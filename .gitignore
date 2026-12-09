@@ -25,6 +25,7 @@ build/
 # (Must ignore docs/* rather than docs/ — git cannot re-include inside an excluded directory.)
 docs/*
 !docs/reference/
+!docs/fork/
 
 # Agent worktrees / local state
 .claude/*
