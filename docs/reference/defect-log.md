@@ -697,7 +697,9 @@ read_when:
   0.8 로 잰다. 두 테스트 모두 결함 주입(선택기 항상 표시/항상 숨김, 눈금 overhang 5pt)에서 실패함을 확인했다.
   남은 같은 부류: `DexColorRenderingTests`·`SnapshotHistoryRenderingTests`·`DexBackNavigationTests` 도 AppKit
   클래스로 뷰를 찾는다(macOS 27 에서는 통과). 새 렌더링 테스트는 레이아웃 결과나 순수 판정 함수를 단언한다.
-  (로컬 실패: 2026-12-11.)
+  (로컬 실패: 2026-12-11.) 이어서 `macos-15` CI 에서 눈금 테스트가 「잰 트랙 + 4pt」 단언으로 실패했다 — 그
+  OS 는 칠해진 트랙을 3pt 로 재서(macOS 27 은 6pt), 원래 임계값 0.6 의 눈금 7pt = 3+4 로 우연히 통과하던 것이었다.
+  OS 가 그린 값끼리 비교하지 말고 설계값(눈금 10pt)과 비교한다.
 - **SwiftUI `View`/`App` 경계는 `@MainActor` 를 명시한다.** Swift 6.3 은 `body` 밖의 `@ViewBuilder` helper·
   동기 클로저를 nonisolated 로 검사해, `@MainActor` `@Observable` store 접근이 수십 개의 오류로 연쇄된다.
   개별 프로퍼티에 `MainActor.assumeIsolated` 를 흩뿌리지 말고 UI 타입 선언 한 곳에 격리를 둔다.
