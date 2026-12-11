@@ -136,7 +136,9 @@ final class LimitProgressRenderingTests: XCTestCase {
         // 눈금에서 몇 pt 떨어진 열 — 트랙만 칠해진 곳.
         let trackOnlyColumn = markerColumn + Int(8 * scale)
         let trackHeight = Double(paintedRows(column: trackOnlyColumn, darkerThan: 0.98)) / scale
-        let markerHeight = Double(paintedRows(column: markerColumn, darkerThan: 0.6)) / scale
+        // 눈금(밝기 ~0.5)과 트랙(~0.9) 사이에서 가른다. 0.6 으로 잡았더니 1배 렌더(macOS 27 의
+        // 화면 밖 창)에서 둥근 끝의 안티에일리어싱 행(0.64)이 빠져 10pt 눈금이 8pt 로 재졌다.
+        let markerHeight = Double(paintedRows(column: markerColumn, darkerThan: 0.8)) / scale
 
         XCTAssertGreaterThan(trackHeight, 0, "트랙이 칠해져야 아래 비교가 뜻을 가진다")
         XCTAssertEqual(markerHeight, trackHeight + 4, accuracy: 1,
