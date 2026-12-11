@@ -76,18 +76,10 @@ private func waitUntil(timeout: TimeInterval = 2, _ condition: @MainActor @escap
 
 @MainActor
 final class SaveV2ScenarioTests: XCTestCase {
-    private var dirs: [URL] = []
-
-    override func tearDown() {
-        for d in dirs { try? FileManager.default.removeItem(at: d) }
-        dirs = []
-        super.tearDown()
-    }
-
     private func tempDir() throws -> URL {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("save-v2-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        dirs.append(dir)
+        addTeardownBlock { try? FileManager.default.removeItem(at: dir) }
         return dir
     }
 
