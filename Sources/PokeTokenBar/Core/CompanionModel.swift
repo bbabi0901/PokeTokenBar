@@ -480,6 +480,11 @@ struct MonState: Codable, Sendable {
     var dittoRevealed = false       // 위장 → 리빌(정체 공개) 전환 여부
     /// Prayers said over the egg this individual hatched from. Nil = none (and every pre-prayer save).
     var prayers: PrayerRecord?
+    /// When the individual was caught. Set on boxed individuals revived from graduation records.
+    var caughtAt: Date?
+    /// Per-species localized names of the reached line, carried over from graduation records (see `DexEntry.names`).
+    var names: [Int: [String: String]]?
+    var namesVersion: Int?
     /// 화면에 이로치로 보여도 되는가 — 위장 중 메타몽은 리빌 전까지 숨긴다. 표시 경로는 전부 이것만 쓴다.
     var displaysShiny: Bool { isShiny && (dittoDisguise == nil || dittoRevealed) }
     // pathIDs 가 비면(손상된 상태 파일) baseID 로 폴백 — 렌더마다 읽히므로 out-of-bounds 크래시 방지.
@@ -545,6 +550,9 @@ struct MonState: Codable, Sendable {
         dittoDisguise = try c.decodeIfPresent(Int.self, forKey: .dittoDisguise)
         dittoRevealed = try c.decodeIfPresent(Bool.self, forKey: .dittoRevealed) ?? false
         prayers = (try? c.decodeIfPresent(PrayerRecord.self, forKey: .prayers)) ?? nil
+        caughtAt = (try? c.decodeIfPresent(Date.self, forKey: .caughtAt)) ?? nil
+        names = (try? c.decodeIfPresent([Int: [String: String]].self, forKey: .names)) ?? nil
+        namesVersion = (try? c.decodeIfPresent(Int.self, forKey: .namesVersion)) ?? nil
         form = PokemonForm.resolved(baseID: baseID, form: PokemonForm.decoded(from: decoder, keys: "form", "unownForm"))
     }
 }
@@ -614,7 +622,8 @@ struct DexEntry: Codable, Sendable, Identifiable {
         finalID = try c.decode(Int.self, forKey: .finalID)
         chainOrder = try c.decode([Int].self, forKey: .chainOrder)
         rarity = try c.decode(Rarity.self, forKey: .rarity)
-        caughtAt = try c.decodeIfPresent(Date.self, forKey: .caughtAt)
+        // An unreadable date must not cost the whole record (it is optional metadata).
+        caughtAt = (try? c.decodeIfPresent(Date.self, forKey: .caughtAt)) ?? nil
         isShiny = try c.decodeIfPresent(Bool.self, forKey: .isShiny) ?? false
         nature = try c.decodeIfPresent(PokemonNature.self, forKey: .nature)
         // 프로필만 손상되면 개체 기록은 보존하고 프로필을 다시 생성한다.
@@ -632,12 +641,12 @@ struct DexEntry: Codable, Sendable, Identifiable {
 
 /// 배열 항목별 격리 디코딩 래퍼 — 손상된 한 항목이 배열 전체(및 상위 상태) 디코드를 실패시키지 않게.
 /// 각 항목을 `try?` 로 감싸므로 실패 항목은 `value == nil` 이 되고 배열 디코드 자체는 성공한다.
-private struct Lossy<T: Decodable>: Decodable {
+struct Lossy<T: Decodable>: Decodable {
     let value: T?
     init(from decoder: Decoder) throws { value = try? decoder.singleValueContainer().decode(T.self) }
 }
 
-private extension KeyedDecodingContainer {
+extension KeyedDecodingContainer {
     /// 관대 디코드 — 키 없음/null/타입 불일치를 모두 기본값으로 흡수한다. 한 필드 손상이 상태 전체
     /// (도감·인벤토리)를 날리지 않게(부분 복원 > 전면 리셋). 최상위가 JSON 객체가 아닌 전면 손상은 여전히 throw.
     func lenient<T: Decodable>(_ type: T.Type, forKey key: Key, default def: T) -> T {
@@ -678,14 +687,23 @@ struct CompanionState: Codable, Sendable {
     /// 키는 `UsageProvider.id`를 그대로 사용한다.
     var claimedTodayTokensByProvider: [String: Int]? = nil
     var lastDate = ""
-    // 현재 포켓몬(없으면 알)
-    var active: MonState?
+    /// Save structure version. 1 = legacy (one raised individual + graduation records), 2 = party/box.
+    /// A legacy file is converted while decoding; `isLegacyJSON` tells the store a backup is due.
+    var saveVersion = 2
+    /// Up to 6 cells, each an individual or an egg. The representative slot is the one being raised
+    /// (`active`); only it receives tokens.
+    var party: [PartySlot] = []
+    /// Individuals outside the party (graduated ones after conversion).
+    var boxes: [Box] = [Box()]
+    /// Party slot id (== `profile.instanceID` for an individual) of the representative.
+    var representativeID: String?
     // 메뉴바와 플로팅 펫에 고정한 대표 종. nil = 현재 키우는 포켓몬(또는 알)을 그대로 따라간다.
     // 종 단위 선택이라 성격 같은 개체 정보는 들고 있지 않는다. 선택 가능한 범위는 도감과 동일하게
     // 졸업분 + 현재 개체의 도달 단계이며, 그 범위에서 빠지면 reconcileRepresentativeSelection 이 nil 로 복구한다.
     var representativeSpeciesID: Int? = nil
     var representativeForm: PokemonForm? = nil
-    // 도감
+    // Pokédex registrations that are not owned individuals (released records after conversion).
+    // Owned individuals (party + boxes) are read through `registeredEntries`.
     var dex: [DexEntry] = []
     // 소유한 (base,final) 쌍 — 분기 다양성용
     var collectedFinals: Set<String> = []
@@ -703,7 +721,10 @@ struct CompanionState: Codable, Sendable {
     // 완성 추적 첫 실행 시드 완료 — 기능 출시 전 이미 완성한 세대에 알림 폭주를 막는다(candyFeatureSeeded 패턴).
     var dexCompletionsSeeded = false
 
-    init() {}
+    /// Keys of the v1 structure that no longer exist as stored properties.
+    private enum LegacyKeys: String, CodingKey { case active }
+
+    init() { normalizeParty() }
 
     // 하위호환 + 손상 복원 디코딩: 누락 키·타입 불일치·일부 손상 필드를 모두 기본값으로 흡수한다 —
     // 한 필드가 깨져도 상태 전체(도감·인벤토리)를 날리지 않는다(부분 복원). 최상위가 JSON 객체가 아닌
@@ -730,13 +751,22 @@ struct CompanionState: Codable, Sendable {
             claimedTodayTokensByProvider = nil
         }
         lastDate           = c.lenient(String.self, forKey: .lastDate, default: "")
-        // active 손상(빈 pathIDs 등) → 알로 폴백하되 도감·인벤토리는 보존.
-        active             = c.lenientOptional(MonState.self, forKey: .active)
         representativeSpeciesID = c.lenientOptional(Int.self, forKey: .representativeSpeciesID)
         representativeForm = PokemonForm.resolved(speciesID: representativeSpeciesID ?? 0,
             form: PokemonForm.decoded(from: decoder, keys: "representativeForm", "representativeUnownForm"))
         // 도감은 항목별 격리 — 손상 항목 하나가 도감 전체를 날리지 않게.
         dex                = c.lenient([Lossy<DexEntry>].self, forKey: .dex, default: []).compactMap(\.value)
+        if c.lenient(Int.self, forKey: .saveVersion, default: 1) >= 2 {
+            party          = c.lenient([Lossy<PartySlot>].self, forKey: .party, default: []).compactMap(\.value)
+            boxes          = c.lenient([Lossy<Box>].self, forKey: .boxes, default: []).compactMap(\.value)
+            representativeID = c.lenientOptional(String.self, forKey: .representativeID)
+        } else {
+            // active 손상(빈 pathIDs 등) → 알로 폴백하되 도감·인벤토리는 보존.
+            let legacy = try decoder.container(keyedBy: LegacyKeys.self)
+            adoptLegacy(active: legacy.lenientOptional(MonState.self, forKey: .active), records: dex)
+        }
+        saveVersion = 2
+        normalizeParty()
         collectedFinals    = c.lenient(Set<String>.self, forKey: .collectedFinals, default: [])
         language           = c.lenient(AppLanguage.self, forKey: .language, default: .systemDefault)
         inventory          = c.lenient([String: Int].self, forKey: .inventory, default: [:])
@@ -755,9 +785,10 @@ struct CompanionState: Codable, Sendable {
             $0.chainOrder.contains(speciesID)
                 && PokemonForm.resolved(speciesID: speciesID, form: $0.form) == form
         }) { return true }
-        guard let active else { return false }
-        return active.pathIDs.prefix(active.stageIndex + 1).contains(speciesID)
-            && PokemonForm.resolved(speciesID: speciesID, form: active.form) == form
+        return ownedMons.contains {
+            $0.pathIDs.prefix($0.stageIndex + 1).contains(speciesID)
+                && PokemonForm.resolved(speciesID: speciesID, form: $0.form) == form
+        }
     }
 
     func hasCollectedFinal(forBaseID baseID: Int) -> Bool {
@@ -771,9 +802,8 @@ struct CompanionState: Codable, Sendable {
         var forms = Set(dex.filter { $0.chainOrder.contains(speciesID) }.compactMap {
             PokemonForm.resolved(speciesID: speciesID, form: $0.form)
         })
-        if let active, active.pathIDs.prefix(active.stageIndex + 1).contains(speciesID),
-           let form = PokemonForm.resolved(speciesID: speciesID, form: active.form) {
-            forms.insert(form)
+        for mon in ownedMons where mon.pathIDs.prefix(mon.stageIndex + 1).contains(speciesID) {
+            if let form = PokemonForm.resolved(speciesID: speciesID, form: mon.form) { forms.insert(form) }
         }
         return forms
     }
@@ -797,10 +827,10 @@ struct CompanionState: Codable, Sendable {
             $0.isShiny && $0.chainOrder.contains(speciesID)
                 && PokemonForm.resolved(speciesID: speciesID, form: $0.form) == form
         }) { return true }
-        guard let active,
-              active.pathIDs.prefix(active.stageIndex + 1).contains(speciesID),
-              PokemonForm.resolved(speciesID: speciesID, form: active.form) == form else { return false }
-        return active.displaysShiny
+        return ownedMons.contains {
+            $0.displaysShiny && $0.pathIDs.prefix($0.stageIndex + 1).contains(speciesID)
+                && PokemonForm.resolved(speciesID: speciesID, form: $0.form) == form
+        }
     }
 
     /// Forget the prayers of the previous egg. Call on every path that starts a new egg (or consumes this one).
