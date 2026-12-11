@@ -10,7 +10,8 @@ import Foundation
 struct SaveEnvelope: Codable, Sendable {
     static let formatID = "poketokenbar.save"
     /// v2 adds persistent generated Pokémon profiles (IVs, gender, ability, level and moves).
-    static let schemaVersion = 2
+    /// v3 is the party/box structure; v2 envelopes (v1 structure) are converted while decoding.
+    static let schemaVersion = 3
 
     var format: String
     var schema: Int
@@ -35,7 +36,7 @@ struct SaveSummary: Equatable, Sendable {
     var lifetimeTokens: Int
 
     init(state: CompanionState) {
-        dexCount = state.dex.count
+        dexCount = state.dexCount
         lifetimeTokens = state.usedSinceInstall
     }
 }
@@ -171,7 +172,7 @@ enum SaveTransfer {
             var seen = Set<Int>()
             return ids.filter { seen.insert($0).inserted }
         }
-        if var active = s.active {
+        func sanitizeMon(_ active: inout MonState) {
             active.usedAtStage = clampToken(active.usedAtStage)
             // totalForms 는 `kk * (kk + 1)` 형태로 쓰여(PokemonBalance.phaseThreshold) 큰 값이 그 자체로 트랩이다.
             active.totalForms = min(max(1, active.totalForms), 12)
@@ -182,7 +183,12 @@ enum SaveTransfer {
             active.stageIndex = active.pathIDs.firstIndex(of: currentID) ?? active.stageIndex
             active.stageIndex = min(active.stageIndex, max(0, active.pathIDs.count - 1))
             active.profile?.sanitize()
-            s.active = active
+        }
+        for index in s.party.indices where s.party[index].mon != nil {
+            sanitizeMon(&s.party[index].mon!)
+        }
+        for b in s.boxes.indices {
+            for m in s.boxes[b].mons.indices { sanitizeMon(&s.boxes[b].mons[m]) }
         }
         for index in s.dex.indices {
             s.dex[index].chainOrder = deduped(s.dex[index].chainOrder)

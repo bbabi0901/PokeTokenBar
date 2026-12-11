@@ -686,6 +686,30 @@ read_when:
   안에 보관한다. 객체 동일성 검증과 동시 요청은 유지하며, Sendable 우회 선언을 추가하지 않는다.
   회귀 가드: `SpriteImageCacheTests` 의 두 동시 로드 테스트와 `macos-15` CI의 테스트 컴파일.
   (CI 실패: 2026-09-10.)
+- **`@MainActor` XCTestCase 의 `setUp()`/`tearDown()` 오버라이드에서 저장 프로퍼티를 건드리지 마라.**
+  임시 폴더 목록(`dirs`)을 `tearDown()` 에서 지우던 테스트가 로컬 Swift 6.4(Xcode 27)에서는 통과했지만,
+  CI의 Xcode 16/Swift 6.1 에서는 `main actor-isolated property 'dirs' can not be referenced from a
+  nonisolated context` 로 테스트 컴파일이 실패했다(동기 오버라이드가 nonisolated 로 취급된다).
+  **왜 못 걸렀나:** 로컬에 구 SDK가 없어 verify가 초록이었고, 같은 패턴이 이미 CI를 통과하던
+  `nonisolated(unsafe)` 우회 파일들 사이에 섞여 있어 눈에 띄지 않았다.
+  → 임시 자원 정리는 생성 지점에서 `addTeardownBlock { try? FileManager.default.removeItem(at: dir) }` 로
+  값(`URL`)만 잡아 등록한다. 프로퍼티·`nonisolated(unsafe)`·`MainActor.assumeIsolated` 우회는 쓰지 않는다.
+  회귀 가드: `macos-15` CI의 테스트 컴파일뿐이다(기존 9개 클래스가 `nonisolated(unsafe)` 로 이미 같은
+  오버라이드를 쓰고 있어 소스 스캔 테스트는 오탐으로 실패한다). (CI 실패: 2026-12-11, PR #6.)
+- **렌더링 테스트는 OS가 바꿀 수 있는 구현 세부(AppKit 클래스·안티에일리어싱 픽셀)에 기대지 마라.**
+  macOS 27/Xcode 27 에서 `IndividualPickerRenderingTests` 와 `LimitProgressRenderingTests` 의 눈금 길이
+  테스트가 제품 코드 변경 없이 실패했다(`macos-15` CI 는 통과). ① SwiftUI 가 `.menu` Picker 를 더는
+  `NSPopUpButton` 으로 만들지 않아(화면 밖 창에서는 접근성 요소도 없다) 뷰 트리 탐색이 0개를 돌려줬고,
+  ② 화면 밖 창이 1배로 렌더되면서 둥근 눈금 끝의 안티에일리어싱 행(밝기 0.64)이 임계값 0.6 을 넘지 못해
+  10pt 눈금이 8pt 로 재졌다. **왜 못 걸렀나:** 테스트가 "선택기가 있다"·"눈금이 10pt 다"가 아니라
+  그것을 그린 OS 의 방식(클래스 이름, 2배 렌더의 픽셀 값)을 단언했고, 그 가정은 한 OS 에서만 검증됐다.
+  → 선택기는 개체 1마리/2마리 렌더의 **콘텐츠 높이 차**로, 눈금은 눈금(~0.5)과 트랙(~0.9) 사이의 임계값
+  0.8 로 잰다. 두 테스트 모두 결함 주입(선택기 항상 표시/항상 숨김, 눈금 overhang 5pt)에서 실패함을 확인했다.
+  남은 같은 부류: `DexColorRenderingTests`·`SnapshotHistoryRenderingTests`·`DexBackNavigationTests` 도 AppKit
+  클래스로 뷰를 찾는다(macOS 27 에서는 통과). 새 렌더링 테스트는 레이아웃 결과나 순수 판정 함수를 단언한다.
+  (로컬 실패: 2026-12-11.) 이어서 `macos-15` CI 에서 눈금 테스트가 「잰 트랙 + 4pt」 단언으로 실패했다 — 그
+  OS 는 칠해진 트랙을 3pt 로 재서(macOS 27 은 6pt), 원래 임계값 0.6 의 눈금 7pt = 3+4 로 우연히 통과하던 것이었다.
+  OS 가 그린 값끼리 비교하지 말고 설계값(눈금 10pt)과 비교한다.
 - **SwiftUI `View`/`App` 경계는 `@MainActor` 를 명시한다.** Swift 6.3 은 `body` 밖의 `@ViewBuilder` helper·
   동기 클로저를 nonisolated 로 검사해, `@MainActor` `@Observable` store 접근이 수십 개의 오류로 연쇄된다.
   개별 프로퍼티에 `MainActor.assumeIsolated` 를 흩뿌리지 말고 UI 타입 선언 한 곳에 격리를 둔다.

@@ -96,27 +96,31 @@ final class StorePerformanceTests: XCTestCase {
 
 @MainActor
 final class StoreTerminationTests: XCTestCase {
-    func testHugeDeltaGraduatesOnceAndTerminates() async {
-        // 거대한 단일 델타가 무한 루프 없이 라인을 통과해 정확히 1회 졸업하는지 (guardCount 캡 보호).
+    func testHugeDeltaReachesTheLimitOnceAndTerminates() async {
+        // 거대한 단일 델타가 무한 루프 없이 라인을 통과해 최종체 한도에서 멈추는지 (guardCount 캡 보호).
         let s = CompanionStore(provider: StubProvider(value: pline(base: 1, rarity: .common)),
                                clock: { pNow }, fileURL: tmpURL(), rng: SeededRNG(seed: 1))
         await s.hatch(baseID: 1)
         s.applyUsage(Int(PokemonBalance.graduationTotal(.common)) * 10)   // 졸업 총량의 10배
-        XCTAssertNil(s.state.active)            // 졸업 완료
-        XCTAssertEqual(s.dexEntries.count, 1)   // 정확히 1회
+        XCTAssertEqual(s.state.active?.currentID, 3)   // 최종체 한도, 파티에 남는다
+        XCTAssertEqual(s.state.active?.usedAtStage, s.threshold, "넘치는 XP 는 버린다")
+        XCTAssertEqual(s.dexEntries.count, 1)
         XCTAssertEqual(s.dexEntries[0].chainOrder, [1, 2, 3])
-        XCTAssertEqual(s.state.eggUsage, 0)     // 새 알 인큐베이션 리셋
+        XCTAssertEqual(s.state.eggUsage, 0)
     }
 
-    func testRepeatedGraduationGrowsDexLinearly() async {
-        // 무진화 라인을 반복 졸업 — dex 가 선형으로 증가하고 상태가 매번 정합한지.
+    func testRepeatedHugeDeltasAtTheLimitKeepTheStateStable() async {
+        // 한도에 닿은 개체에 거대한 델타를 반복해도 파티·도감이 늘거나 흔들리지 않는지.
         let provider = StubProvider(value: pline(base: 1, rarity: .common))
         let s = CompanionStore(provider: provider, clock: { pNow }, fileURL: tmpURL(), rng: SeededRNG(seed: 9))
-        for n in 1...20 {
-            await s.hatch(baseID: 1)
+        await s.hatch(baseID: 1)
+        let id = s.state.representativeID
+        for _ in 1...20 {
             s.applyUsage(Int(PokemonBalance.graduationTotal(.common)) * 10)
-            XCTAssertEqual(s.dexEntries.count, n)
-            XCTAssertNil(s.state.active)
+            XCTAssertEqual(s.dexEntries.count, 1)
+            XCTAssertEqual(s.state.party.count, 1)
+            XCTAssertEqual(s.state.representativeID, id)
+            XCTAssertNotNil(s.state.active)
         }
     }
 }

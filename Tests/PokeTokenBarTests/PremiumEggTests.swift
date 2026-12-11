@@ -357,17 +357,16 @@ final class PremiumEggTests: XCTestCase {
         XCTAssertNil(s.eggGuarantee)
     }
 
-    /// 졸업으로 받는 다음 알은 무료 알이어야 한다 — 보증이 따라가면 산 적 없는 프리미엄이 영구히 붙는다.
-    /// 구매→부화→졸업 전 구간에서 보증이 되살아나지 않는지 실제 흐름으로 확인한다.
+    /// 보증은 부화로 소비된 뒤 되살아나면 안 된다 — 산 적 없는 프리미엄이 영구히 붙는다.
+    /// 구매→부화→한도 도달 전 구간에서 보증이 되살아나지 않는지 실제 흐름으로 확인한다.
     func testGuaranteeDoesNotSurviveIntoTheNextEgg() async {
         let s = eggStore(tier: .rare, seed: 1, provider: TieredProvider())
         await s.hatchIfNeeded()
         guard let active = s.state.active else { return XCTFail("부화 실패") }
         XCTAssertNil(s.state.eggTier, "부화 시점에 보증 소비")
         s.applyUsage(PokemonBalance.graduationTotal(active.rarity) * 2)   // 단일 형태 → 졸업
-        XCTAssertNil(s.state.active, "졸업")
-        XCTAssertEqual(s.state.dex.count, 1)
-        XCTAssertNil(s.state.eggTier, "졸업으로 받는 알에는 보증이 없다")
+        XCTAssertNotNil(s.state.active, "졸업 없음 — 한도에 닿아도 파티에 남는다")
+        XCTAssertNil(s.state.eggTier, "한도 도달이 보증을 되살리지 않는다")
         XCTAssertNil(s.eggGuarantee)
     }
 

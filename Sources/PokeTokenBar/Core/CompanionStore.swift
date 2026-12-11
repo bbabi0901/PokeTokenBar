@@ -58,6 +58,10 @@ final class CompanionStore {
     /// 세션 내 활성 개체 교체 감지용. await 뒤 이전 개체의 결과가 새 개체를 덮지 않게 한다.
     private var activeGeneration = 0
     private var lastAutoSnapshotDate: Date?
+    /// Set by `load()` when the file on disk was the v1 structure; the converted state is written once at init.
+    private var convertedFromLegacy = false
+    /// The v1 file must not be overwritten until its `pre-party-v2` copy exists; `save()` retries the copy.
+    private var legacyBackupPending = false
     private(set) var availableSnapshots: [SaveSnapshot] = []
 
     // MARK: 난이도 배율 (설정 — UserDefaults)
@@ -102,6 +106,7 @@ final class CompanionStore {
         defaults.set(shopDifficulty, forKey: "shopDifficulty")
         migratePokemonProfilesIfNeeded()
         seedDexCompletionsIfNeeded()
+        if convertedFromLegacy { save() }
         refreshRepresentativeSubject()
         refreshSnapshots()
         if state.active != nil { displayState = .idle }
@@ -375,8 +380,8 @@ final class CompanionStore {
     }
 
     var dexEntries: [DexEntry] {
-        guard let activeDexEntry else { return state.dex }
-        return state.dex + [activeDexEntry]
+        guard let activeDexEntry else { return state.registeredEntries }
+        return state.registeredEntries + [activeDexEntry]
     }
 
     /// 합성된 현재 포켓몬 항목인지 판별한다. caughtAt 이 없는 구버전 졸업 항목과 혼동하지 않는다.
@@ -392,7 +397,7 @@ final class CompanionStore {
     ///
     /// caughtAt 이 없는 구버전 항목은 .distantPast 로 묶여 맨 뒤에 온다(그들끼리의 순서는 미정).
     var dexEntriesSorted: [DexEntry] {
-        let graduated = state.dex.sorted {
+        let graduated = state.registeredEntries.sorted {
             ($0.caughtAt ?? .distantPast) > ($1.caughtAt ?? .distantPast)
         }
         guard let activeDexEntry else { return graduated }
@@ -558,7 +563,7 @@ final class CompanionStore {
     private func collectedDexSpecies(groupForms: Bool) -> [DexSpecies] {
         // 종별 누적을 한 번에 훑는다(뷰가 body 에서 1회 소비 — 메모이즈 없이 충분).
         var acc: [DexKey: DexAccumulator] = [:]
-        for entry in state.dex {
+        for entry in state.registeredEntries {
             for id in entry.chainOrder {
                 let key = DexKey(id, form: entry.form, groupForms: groupForms)
                 var a = acc[key] ?? DexAccumulator(rarity: entry.rarity)
@@ -800,8 +805,8 @@ final class CompanionStore {
     /// 라인 조회는 `PokeAPIClient` 가 base 단위로 캐시하므로 같은 라인이 여러 항목이어도 네트워크는 1회.
     /// 오프라인이면 `dexResolveChainNames` 가 저장 없이 폴백만 돌려주므로 다음 진입에서 다시 시도한다.
     func backfillMissingDexNames() async {
-        for entry in state.dex where entry.needsNamesRefresh {
-            _ = await dexResolveChainNames(entry)   // 성공분만 내부에서 state.dex 에 저장
+        for entry in state.registeredEntries where entry.needsNamesRefresh {
+            _ = await dexResolveChainNames(entry)   // 성공분만 내부에서 저장
         }
     }
 
@@ -826,7 +831,7 @@ final class CompanionStore {
 
     func dexResolveChainNames(_ entry: DexEntry) async -> [Int: String] {
         // Another row of this evolution line may already have refreshed the stored entry.
-        let entry = state.dex.first { $0.id == entry.id } ?? entry
+        let entry = state.registeredEntries.first { $0.id == entry.id } ?? entry
         if !entry.needsNamesRefresh, let stored = dexStoredChainNames(entry) { return stored }
         let oldNames = dexStoredChainNames(entry) ?? [:]
         guard let line = try? await dexNameLine(baseID: entry.baseID) else {
@@ -852,6 +857,15 @@ final class CompanionStore {
         for index in state.dex.indices where state.dex[index].baseID == entry.baseID
             && state.dex[index].needsNamesRefresh {
             state.dex[index] = refreshed(state.dex[index])
+        }
+        for b in state.boxes.indices {
+            for m in state.boxes[b].mons.indices where state.boxes[b].mons[m].baseID == entry.baseID {
+                let current = DexEntry(state.boxes[b].mons[m], id: nil)
+                guard current.needsNamesRefresh else { continue }
+                let updated = refreshed(current)
+                state.boxes[b].mons[m].names = updated.names
+                state.boxes[b].mons[m].namesVersion = updated.namesVersion
+            }
         }
         save()
         let chainNames = refreshed(entry).names ?? [:]
@@ -1018,7 +1032,7 @@ final class CompanionStore {
                 break
             }
             if node.children.isEmpty {
-                graduate(); break
+                reachGrowthLimit(); break
             } else {
                 let nextIndex = a.stageIndex + 1
                 let next: EvoNode
@@ -1120,37 +1134,15 @@ final class CompanionStore {
         return normalized
     }
 
-    private func graduate() {
+    /// Final form at its growth limit: the individual stays in the party (no graduation, no new egg).
+    /// XP beyond the limit is discarded; the tokens still count toward `usedSinceInstall` (balance).
+    private func reachGrowthLimit() {
         guard var a = state.active else { return }
+        a.usedAtStage = stageThreshold(for: a)
         a.profile?.advanceGrowth(to: PokemonBalance.graduationTotal(a.rarity), rarity: a.rarity)
         if let details = pokemonDetailsByID[a.currentID] { a.profile?.enrich(with: details) }
-        let finalID = a.currentID
-        state.collectedFinals.insert("\(a.baseID):\(finalID)")
-        state.dex.append(DexEntry(id: a.profile?.instanceID ?? UUID().uuidString,
-                                  baseID: a.baseID, finalID: finalID,
-                                  chainOrder: a.pathIDs, rarity: a.rarity, caughtAt: clock(),
-                                  isShiny: a.isShiny, nature: a.nature,
-                                  profile: a.profile,
-                                  names: currentLine.map { line in   // 체인 각 종의 다국어 이름 저장(표시 즉시)
-                                      Dictionary(uniqueKeysWithValues:
-                                          a.pathIDs.compactMap { id in line.names[id].map { (id, $0) } })
-                                  }, form: a.form, prayers: a.prayers))
-        let name = formDisplayName(currentLine?.localizedName(finalID, state.language) ?? "",
-                                   speciesID: finalID, form: a.form)
-        justGraduated = name
-        notifyCompanionEvent(l.notifGraduateTitle, l.notifGraduateBody(name))
-        eventUntil = clock().addingTimeInterval(6)
-        state.active = nil
-        state.reconcileRepresentativeSelection()   // 졸업 체인이 dex 로 옮겨져 선택은 정상적으로 유지된다
-        activeGeneration += 1
-        currentLine = nil
-        state.eggUsage = 0   // 새 알은 처음부터 인큐베이션
-        state.resetEggPrayers()
-        isHatchRetryDelayed = false
-        // eggTier 는 손대지 않는다 — 여기 도달했다는 건 활성 포켓몬이 있었다는 뜻이라 보증은 이미 nil 이다
-        // (부화가 소비, 디스크/불러오기는 sanitized 가 정규화). 소비 지점은 hatchCore 한 곳으로 유지한다.
-        // "알을 받는 순간" 즉시 프리패칭 시작 — 다음 부화의 종·라인·스프라이트 예열.
-        Task { await self.ensureEggPrefetch() }
+        state.active = a
+        state.collectedFinals.insert("\(a.baseID):\(a.currentID)")
     }
 
     // MARK: 인벤토리 / 이상한 사탕
@@ -1243,7 +1235,7 @@ final class CompanionStore {
         candyFeedbackAmount = xp
         candyFeedbackSeq += 1
         applyUsage(xp)   // Saves inventory and growth together, with existing evolution effects.
-        if state.active == nil { return .graduated }
+        if preview.graduates { return .graduated }   // reached the final form's growth limit (no graduation any more)
         if state.active!.stageIndex > beforeStage { return .evolved }
         return .progressed
     }
@@ -1817,7 +1809,7 @@ final class CompanionStore {
         eventUntil = clock().addingTimeInterval(4)
         if overflow > 0 { applyUsage(overflow) }   // 이월분 즉시 반영(필요 시 진화/리빌까지)
         // 연출은 이월 진화 뒤에 발화 — 이월 evolve 가 shiny 부화 버스트를 덮지 않도록
-        // 마지막 이벤트를 hatch 로 유지한다. 이월로 즉시 졸업한 극단 케이스면 생략(이미 도감행).
+        // 마지막 이벤트를 hatch 로 유지한다.
         if state.active != nil { fireCelebration(.hatch(shiny: showShiny)) }
         save()
         if detailProvider != nil { Task { await self.loadPokemonDetails(speciesID: line.baseID) } }
@@ -2045,7 +2037,7 @@ final class CompanionStore {
         save()
         if state.active != nil { Task { await loadCurrentLine() } }
         if detailProvider != nil { Task { await preparePokemonProfiles() } }
-        AppLog.write("save imported from \(envelope.sourceDevice): dex=\(state.dex.count) lifetime=\(state.usedSinceInstall)")
+        AppLog.write("save imported from \(envelope.sourceDevice): dex=\(state.dexCount) lifetime=\(state.usedSinceInstall)")
     }
 
     /// 덮어쓰기 직전 현재 상태를 옆에 남긴다 — 잘못 불러왔을 때 되돌릴 수단.
@@ -2111,7 +2103,7 @@ final class CompanionStore {
             return
         }
 
-        guard state.usedSinceInstall > 0 || !state.dex.isEmpty || state.active != nil else { return }
+        guard state.usedSinceInstall > 0 || state.dexCount > 0 || state.active != nil else { return }
 
         _ = try? createManualSnapshot(now: timestamp)
     }
@@ -2193,6 +2185,17 @@ final class CompanionStore {
                 changed = true
             }
         }
+        for b in state.boxes.indices {
+            for m in state.boxes[b].mons.indices where state.boxes[b].mons[m].currentID == speciesID {
+                guard var profile = state.boxes[b].mons[m].profile else { continue }
+                let before = profile
+                profile.enrich(with: details)
+                if profile != before {
+                    state.boxes[b].mons[m].profile = profile
+                    changed = true
+                }
+            }
+        }
         if changed { save() }
     }
 
@@ -2227,6 +2230,7 @@ final class CompanionStore {
                 changed = true
             }
         }
+        if recoverMissingProfilesOfStoredMons() { changed = true }
         let before = state.active?.profile
         reconcileActiveProfileGrowth()
         if !changed {
@@ -2243,6 +2247,38 @@ final class CompanionStore {
         }
         save()
         AppLog.write("pokemon profile migration complete — previous state kept as \(backup.lastPathComponent)")
+    }
+
+    /// Boxed and non-representative party individuals whose profile failed to decode get one back, keyed by
+    /// the party slot id (kept in sync) or a deterministic box position id so a re-read yields the same id.
+    private func recoverMissingProfilesOfStoredMons() -> Bool {
+        func profile(for mon: MonState, key: String, instanceID: String) -> PokemonProfile {
+            let growth = Self.reconstructedGrowthTokens(
+                rarity: mon.rarity, totalForms: mon.totalForms, completedStages: mon.stageIndex,
+                currentStageUsage: mon.usedAtStage)
+            let seed = PokemonProfileMigration.seed(key)
+            var profile = PokemonProfile.generate(seed: seed, growthTokens: growth, instanceID: instanceID)
+            profile.applyGrowth(0, rarity: mon.rarity)
+            return profile
+        }
+        var changed = false
+        let representative = state.party.firstIndex { $0.id == state.representativeID } ?? 0
+        for i in state.party.indices where i != representative {
+            guard let mon = state.party[i].mon, mon.profile == nil else { continue }
+            let id = state.party[i].id
+            state.party[i].mon?.profile = profile(for: mon, key: "party:\(id):\(mon.baseID)", instanceID: id)
+            changed = true
+        }
+        for b in state.boxes.indices {
+            for m in state.boxes[b].mons.indices where state.boxes[b].mons[m].profile == nil {
+                let mon = state.boxes[b].mons[m]
+                let key = "box:\(b):\(m):\(mon.baseID):\(mon.pathIDs.map(String.init).joined(separator: ","))"
+                state.boxes[b].mons[m].profile = profile(for: mon, key: key,
+                                                         instanceID: "mon-\(String(PokemonProfileMigration.seed(key), radix: 16))")
+                changed = true
+            }
+        }
+        return changed
     }
 
     /// Completed phases retain their earned credit. Only the current raw phase is repriced
@@ -2302,11 +2338,35 @@ final class CompanionStore {
         // 극단값은 그대로 남아, 앱이 매 기동마다 같은 값을 읽어 산술 트랩으로 죽는 상태를 못 벗어난다
         // (디코드는 *성공*하므로 위의 .corrupt 복구도 발동하지 않는다). 여기서 걸면 자가 복구된다.
         state = SaveTransfer.sanitized(s)
+        if CompanionState.isLegacyJSON(data) {
+            legacyBackupPending = true
+            convertedFromLegacy = true
+            if ensureLegacyBackup() { legacyBackupPending = false }
+        }
+    }
+
+    /// One recoverable copy of the pre-conversion file (same scheme as `pre-profiles-v1`). Never overwritten.
+    /// An existing copy counts as done; a failed copy leaves the original untouched (see `save()`).
+    private func ensureLegacyBackup() -> Bool {
+        let backup = fileURL.deletingLastPathComponent()
+            .appendingPathComponent("companion-state.pre-party-v2.json")
+        if !FileManager.default.fileExists(atPath: backup.path) {
+            do { try FileManager.default.copyItem(at: fileURL, to: backup) } catch {
+                AppLog.write("save v2 backup failed, keeping the v1 file as is: \(error)")
+                return false
+            }
+        }
+        AppLog.write("save v2 conversion — previous state kept as \(backup.lastPathComponent)")
+        return true
     }
     private func save() {
         refreshRepresentativeSubject()
         checkDexCompletions()   // 보유 성장분이 영속되는 매 지점에서 세대 완성 알림을 한 번만 띄운다
         guard let data = try? JSONEncoder().encode(state) else { return }
+        if legacyBackupPending {
+            guard ensureLegacyBackup() else { return }   // keep the v1 original until it is backed up
+            legacyBackupPending = false
+        }
         try? data.write(to: fileURL, options: .atomic)   // 부분 쓰기 손상 방지(펫 상태)
     }
 }
