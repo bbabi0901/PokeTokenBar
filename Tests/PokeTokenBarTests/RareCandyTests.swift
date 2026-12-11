@@ -446,7 +446,7 @@ final class RareCandyStoreTests: XCTestCase {
                 let result = s.useRareCandy()
                 if preview.graduates {
                     XCTAssertEqual(result, .graduated)
-                    XCTAssertNil(s.state.active)
+                    XCTAssertNotNil(s.state.active, "no graduation: stays at the limit")
                 } else {
                     XCTAssertEqual(result, .evolved)
                     XCTAssertEqual(s.state.active?.usedAtStage, preview.carryoverXP)
@@ -459,7 +459,7 @@ final class RareCandyStoreTests: XCTestCase {
                 let reloaded = CompanionStore(provider: StubProvider(value: rcLinear3), fileURL: url,
                                                defaults: defaults)
                 XCTAssertEqual(reloaded.rareCandyCount, s.rareCandyCount)
-                XCTAssertNil(reloaded.state.active)
+                XCTAssertNotNil(reloaded.state.active)
                 XCTAssertEqual(reloaded.state.dex.count, s.state.dex.count)
             }
         }
@@ -522,15 +522,15 @@ final class RareCandyStoreTests: XCTestCase {
         XCTAssertLessThan(s.state.active?.usedAtStage ?? Int.max, s.threshold)
     }
 
-    /// 최종단계에서 잔여가 사탕XP 이하면 졸업 → 도감 + 새 알.
-    func testUseGraduatesFinalStage() async {
+    /// 최종단계에서 잔여가 사탕XP 이하면 성장 한도 도달(.graduated) — 개체는 파티에 남고 새 알은 없다.
+    func testUseReachesTheLimitAtFinalStage() async {
         let s = store(rcNoEvo)
         await s.hatch(baseID: 20)
         s.applyUsage(700_000_000)   // 졸업 총량 750M 잔여 50M ≤ 100M
         giveCandies(s, 1)
         let result = s.useRareCandy()
         XCTAssertEqual(result, .graduated)
-        XCTAssertNil(s.state.active)
+        XCTAssertNotNil(s.state.active)
         XCTAssertEqual(s.dexEntries.count, 1)
     }
 
@@ -550,7 +550,7 @@ final class RareCandyStoreTests: XCTestCase {
         } onChange: { fired.fulfill() }
         XCTAssertEqual(s.useRareCandy(), .graduated)
         await fulfillment(of: [fired], timeout: 1)
-        XCTAssertNil(s.currentSpeciesID, "졸업 → 알(메뉴바 스프라이트 키 nil)")
+        XCTAssertEqual(s.currentSpeciesID, 20, "한도 도달 — 개체가 그대로 남는다")
     }
 
     /// 알(부화 전)에는 사용 불가 — 재고가 있어도 소모되지 않는다.

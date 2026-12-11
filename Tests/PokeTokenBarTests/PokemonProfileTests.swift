@@ -367,8 +367,8 @@ final class PokemonProfileMigrationTests: XCTestCase {
         let store = CompanionStore(provider: ProfileLineProvider(), fileURL: file)
         XCTAssertEqual(store.state.active?.currentID, 79)
         XCTAssertNotNil(store.state.active?.profile)
-        XCTAssertEqual(store.state.dex.first?.id, "kept")
-        XCTAssertNotNil(store.state.dex.first?.profile)
+        XCTAssertEqual(store.state.boxMons.first?.profile?.instanceID, "kept")
+        XCTAssertEqual(store.state.boxMons.first?.profile?.level, 100)
     }
 
     func testLegacyActiveAndDexProfilesMigrateOnceAndAreBackedUp() async throws {

@@ -45,7 +45,7 @@ final class ProfileGrowthIntegrationTests: XCTestCase {
                                dittoDisguiseRollingEnabled: false, defaults: defaults), file, defaults)
     }
 
-    func testEveryDifficultyAndRepeatHatchGraduatesAtLevel100() async throws {
+    func testEveryDifficultyAndRepeatHatchReachesLevel100AtTheLimit() async throws {
         for difficulty in [0.1, 1, 2] {
             for forms in 1...3 {
                 let (s, _, _) = try fixture(difficulty: difficulty, forms: forms)
@@ -55,10 +55,10 @@ final class ProfileGrowthIntegrationTests: XCTestCase {
                     XCTAssertEqual(s.state.active?.profile?.level, 5)
                     await s.loadPokemonDetails(speciesID: forms)
                     for _ in 0..<forms { s.applyUsage(s.tokensToNext) }
-                    XCTAssertNil(s.state.active)
-                    XCTAssertEqual(s.state.dex.last?.profile?.level, 100)
-                    XCTAssertEqual(s.state.dex.last?.profile?.growthTokens, 750_000_000)
-                    XCTAssertEqual(s.state.dex.last?.profile?.moves.map(\.name), ["final-\(forms)"])
+                    XCTAssertNotNil(s.state.active, "stays in the party at the limit")
+                    XCTAssertEqual(s.state.active?.profile?.level, 100)
+                    XCTAssertEqual(s.state.active?.profile?.growthTokens, 750_000_000)
+                    XCTAssertEqual(s.state.active?.profile?.moves.map(\.name), ["final-\(forms)"])
                 }
             }
         }
@@ -82,8 +82,8 @@ final class ProfileGrowthIntegrationTests: XCTestCase {
         XCTAssertEqual(s.progress, 0.5, accuracy: 0.000001)
         XCTAssertEqual(s.state.active?.profile?.level, 52)
         s.applyUsage(s.tokensToNext)
-        XCTAssertNil(s.state.active)
-        XCTAssertEqual(s.state.dex.last?.profile?.level, 100)
+        XCTAssertNotNil(s.state.active, "stays in the party at the limit")
+        XCTAssertEqual(s.state.active?.profile?.level, 100)
     }
 
     func testSmallUsageChunksMatchSingleDeltaAtHardDifficulty() async throws {
@@ -118,11 +118,11 @@ final class ProfileGrowthIntegrationTests: XCTestCase {
         s.update(todayTokensByProvider: [:], todayDate: "day", monthTotal: 0,
                  burnTier: .idle, limitWarning: false, hasUsageData: false)
         for _ in 0..<200 {
-            if s.state.active == nil { break }
+            if s.state.active?.profile?.level == 100 { break }
             await Task.yield()
         }
-        XCTAssertNil(s.state.active)
-        XCTAssertEqual(s.state.dex.last?.profile?.level, 100)
+        XCTAssertNotNil(s.state.active, "stays in the party at the limit")
+        XCTAssertEqual(s.state.active?.profile?.level, 100)
     }
 
     func testImportOntoHarderDeviceKeepsEarnedIdentityAndLevel() async throws {
@@ -144,18 +144,18 @@ final class ProfileGrowthIntegrationTests: XCTestCase {
             await Task.yield()
         }
         destination.applyUsage(destination.tokensToNext)
-        XCTAssertEqual(destination.state.dex.last?.profile?.level, 100)
+        XCTAssertEqual(destination.state.active?.profile?.level, 100)
     }
 
-    func testRareCandyFinalizesGraduationProfile() async throws {
+    func testRareCandyFinalizesTheLimitProfile() async throws {
         var seed = CompanionState()
         seed.inventory[ItemKind.rareCandy.rawValue] = 1
         let (s, _, _) = try fixture(seed, difficulty: 0.1)
         await s.hatch(baseID: 1)
         await s.loadPokemonDetails(speciesID: 3)
         _ = s.useRareCandy()
-        XCTAssertNil(s.state.active)
-        XCTAssertEqual(s.state.dex.last?.profile?.level, 100)
-        XCTAssertEqual(s.state.dex.last?.profile?.moves.map(\.name), ["final-3"])
+        XCTAssertNotNil(s.state.active, "stays in the party at the limit")
+        XCTAssertEqual(s.state.active?.profile?.level, 100)
+        XCTAssertEqual(s.state.active?.profile?.moves.map(\.name), ["final-3"])
     }
 }

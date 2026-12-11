@@ -38,9 +38,10 @@ final class DifficultyTests: XCTestCase {
 
     func testRepeatBoostComposesWithDifficultyAndLiveChanges() async {
         let s = await hatched(growth: 0.5)
-        s.applyUsage(PokemonBalance.graduationTotal(.common) / 2)
-        XCTAssertNil(s.state.active)
-        await s.hatch(baseID: 1)
+        s.applyUsage(PokemonBalance.graduationTotal(.common) / 2)   // 한도 도달 — 파티에 남는다
+        XCTAssertNotNil(s.state.active)
+        XCTAssertTrue(s.state.collectedFinals.contains("1:3"))
+        await s.hatch(baseID: 1)   // 같은 라인을 다시 부화 — 반복 성장 부스트
         XCTAssertEqual(s.state.active?.hasGrowthBoost, true)
         let base = PokemonBalance.phaseThreshold(rarity: .common, totalForms: 3, stageIndex: 0)
         XCTAssertEqual(s.threshold, base / 4)
@@ -58,8 +59,9 @@ final class DifficultyTests: XCTestCase {
         s.applyUsage(s.tokensToNext)
         XCTAssertEqual(s.state.active?.stageIndex, 2)
         s.applyUsage(s.tokensToNext)
-        XCTAssertNil(s.state.active)
-        XCTAssertEqual(s.state.dex.last?.finalID, 3)
+        XCTAssertEqual(s.state.active?.currentID, 3)
+        XCTAssertEqual(s.tokensToNext, 0, "최종체 한도")
+        XCTAssertTrue(s.state.collectedFinals.contains("1:3"))
     }
 
     // MARK: 1. 진화 — 같은 토큰, 다른 결과 (표시가 아니라 상태 전이)

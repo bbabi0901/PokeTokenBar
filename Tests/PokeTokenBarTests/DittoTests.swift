@@ -195,7 +195,7 @@ final class DittoRevealTests: XCTestCase {
         XCTAssertEqual(revealed.profile?.gender, .genderless)
         XCTAssertEqual(revealed.profile?.moves.map(\.name), ["transform"])
         s.applyUsage(s.tokensToNext)
-        XCTAssertEqual(s.state.dex.last?.profile?.level, 100)
+        XCTAssertEqual(s.state.active?.profile?.level, 100)
     }
 
     /// The disguise hatches with its own line's boost. After the reveal only a repeat Ditto keeps it.

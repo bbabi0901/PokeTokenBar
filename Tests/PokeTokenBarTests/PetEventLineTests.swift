@@ -85,13 +85,13 @@ final class PetEventLineTests: XCTestCase {
         XCTAssertNotEqual(store.latestEvent?.seq, hatchSeq, "a new event gets a new id")
     }
 
-    func testGraduationIsRecordedToo() async {
+    func testReachingTheLimitRecordsNoGraduationEvent() async {
         let store = store(clock: { self.now })
         await store.hatch(baseID: 1)
         for stage in 0..<3 {
             store.applyUsage(PokemonBalance.phaseThreshold(rarity: .common, totalForms: 3, stageIndex: stage))
         }
-        XCTAssertEqual(store.latestEvent?.text, L(.en).notifGraduateBody("Venu"))
+        XCTAssertEqual(store.latestEvent?.text, "Ivy evolved into Venu!", "the last event stays the evolution")
     }
 
     // MARK: the evolution line names both Pokémon

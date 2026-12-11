@@ -95,16 +95,15 @@ final class EggPrayerTests: XCTestCase {
         XCTAssertNil(store.state.eggPrayers)
     }
 
-    func testGraduationKeepsPrayersOnTheDexEntryAndStartsAPlainEgg() async throws {
+    func testReachingTheLimitKeepsPrayersOnTheIndividual() async throws {
         let store = hatchReadyEgg(pending: true)
         store.pray()
         await store.hatchIfNeeded()
         for stage in 0..<3 {
             store.applyUsage(PokemonBalance.phaseThreshold(rarity: .common, totalForms: 3, stageIndex: stage))
         }
-        XCTAssertNil(store.state.active)
-        XCTAssertEqual(store.state.dex.first?.prayers?.count, 1)
-        XCTAssertNil(store.state.eggPrayers, "the next egg starts without prayers")
+        XCTAssertEqual(store.state.active?.prayers?.count, 1)
+        XCTAssertNil(store.state.eggPrayers, "the egg's prayers moved onto the individual")
     }
 
     func testBuyEggStartsWithoutPrayers() {
