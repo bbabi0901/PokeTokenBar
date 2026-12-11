@@ -1,14 +1,42 @@
 import Foundation
 
-/// One party cell: an individual (`mon`) or an egg (`mon == nil`).
+/// Per-egg state: what used to live once at the top of the save, now carried by each egg slot.
+struct EggState: Codable, Sendable, Equatable {
+    /// Tokens incubated so far (hatch incubation, separate from the lifetime counter).
+    var usage = 0
+    /// Rarity floor this egg guarantees (premium eggs). Persisted: the roll needs the network and happens later.
+    var tier: Rarity?
+    /// Species pre-rolled while an egg (prefetch), kept across restarts.
+    var pendingHatchID: Int?
+    /// Form chosen with the species so prefetch warms the exact sprite that will hatch.
+    var pendingForm: PokemonForm?
+    /// Prayers said over this egg; copied onto the hatched individual.
+    var prayers: PrayerRecord?
+
+    init() {}
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        usage = c.lenient(Int.self, forKey: .usage, default: 0)
+        tier = c.lenientOptional(Rarity.self, forKey: .tier)
+        pendingHatchID = c.lenientOptional(Int.self, forKey: .pendingHatchID)
+        pendingForm = PokemonForm.resolved(baseID: pendingHatchID ?? 0,
+            form: PokemonForm.decoded(from: decoder, keys: "pendingForm", "pendingUnownForm"))
+        prayers = c.lenientOptional(PrayerRecord.self, forKey: .prayers)
+    }
+}
+
+/// One party cell: an individual (`mon`) or an egg (`mon == nil`, `egg` always present).
 /// For an individual, `id` is `mon.profile.instanceID` (kept in sync by `CompanionState.active`'s setter).
 struct PartySlot: Codable, Sendable, Identifiable {
     var id: String
     var mon: MonState?
+    var egg: EggState?
 
-    init(id: String, mon: MonState?) {
+    init(id: String, mon: MonState?, egg: EggState? = nil) {
         self.id = id
         self.mon = mon
+        self.egg = mon == nil ? (egg ?? EggState()) : nil
     }
 
     // A slot whose `mon` is present but corrupt must fail (the Lossy wrapper then drops the slot)
@@ -17,19 +45,32 @@ struct PartySlot: Codable, Sendable, Identifiable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = try c.decode(String.self, forKey: .id)
         mon = try c.decodeIfPresent(MonState.self, forKey: .mon)
+        // An egg slot written before per-egg state existed has no `egg` key: it starts empty here and
+        // `CompanionState` moves the old top-level egg fields onto the representative one.
+        egg = mon == nil ? (c.lenientOptional(EggState.self, forKey: .egg) ?? EggState()) : nil
     }
 }
 
-/// Storage for individuals that are not in the party. Boxes are filled in 30-cell chunks.
+/// Storage for individuals and eggs that are not in the party. Boxes are filled in 30-cell chunks.
 struct Box: Codable, Sendable {
     static let capacity = 30
     var mons: [MonState] = []
+    /// Boxed eggs (`mon == nil`, `egg != nil`).
+    var eggs: [PartySlot] = []
 
-    init(mons: [MonState] = []) { self.mons = mons }
+    var filled: Int { mons.count + eggs.count }
+    var hasRoom: Bool { filled < Self.capacity }
+
+    init(mons: [MonState] = [], eggs: [PartySlot] = []) {
+        self.mons = mons
+        self.eggs = eggs
+    }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         mons = c.lenient([Lossy<MonState>].self, forKey: .mons, default: []).compactMap(\.value)
+        eggs = c.lenient([Lossy<PartySlot>].self, forKey: .eggs, default: []).compactMap(\.value)
+            .filter { $0.mon == nil }
     }
 }
 
@@ -57,10 +98,58 @@ extension CompanionState {
             let id: String
             if let newValue { id = newValue.profile?.instanceID ?? old.id }
             else { id = old.mon == nil ? old.id : Self.newEggSlotID() }
-            party[index] = PartySlot(id: id, mon: newValue)
+            party[index] = PartySlot(id: id, mon: newValue, egg: old.egg)   // an egg stays itself when re-set to nil
             representativeID = id
         }
     }
+
+    /// The representative slot's egg, or nil while an individual is being raised. The top-level egg names
+    /// (`eggUsage`...) read and write through this, so a write while an individual is raised is a no-op
+    /// (it must never leak onto another egg).
+    private var representativeEgg: EggState? {
+        get { representativeIndex.flatMap { party[$0].egg } }
+        set {
+            guard let index = representativeIndex, party[index].egg != nil, let newValue else { return }
+            party[index].egg = newValue
+        }
+    }
+    var eggUsage: Int {
+        get { representativeEgg?.usage ?? 0 }
+        set { representativeEgg?.usage = newValue }
+    }
+    var eggTier: Rarity? {
+        get { representativeEgg?.tier }
+        set { representativeEgg?.tier = newValue }
+    }
+    var pendingHatchID: Int? {
+        get { representativeEgg?.pendingHatchID }
+        set { representativeEgg?.pendingHatchID = newValue }
+    }
+    var pendingForm: PokemonForm? {
+        get { representativeEgg?.pendingForm }
+        set { representativeEgg?.pendingForm = newValue }
+    }
+    var eggPrayers: PrayerRecord? {
+        get { representativeEgg?.prayers }
+        set { representativeEgg?.prayers = newValue }
+    }
+
+    /// Every egg the player owns (party + boxes).
+    var allEggSlots: [PartySlot] { party.filter { $0.egg != nil } + boxes.flatMap(\.eggs) }
+
+    /// Free cell for a purchased egg: party end first, else the first box with room (a box is created
+    /// only when none exists). nil = party and every box are full.
+    @discardableResult
+    mutating func addEgg(_ egg: EggState) -> Bool {
+        let slot = PartySlot(id: Self.newEggSlotID(), mon: nil, egg: egg)
+        if party.count < Self.maxPartySize { party.append(slot); return true }
+        if boxes.isEmpty { boxes = [Box()] }
+        guard let b = boxes.firstIndex(where: \.hasRoom) else { return false }
+        boxes[b].eggs.append(slot)
+        return true
+    }
+
+    var hasRoomForEgg: Bool { party.count < Self.maxPartySize || boxes.isEmpty || boxes.contains(where: \.hasRoom) }
 
     var boxMons: [MonState] { boxes.flatMap(\.mons) }
     /// Every individual the player owns (party + boxes).
@@ -81,6 +170,7 @@ extension CompanionState {
 
     /// Restore the party invariants: at least one slot, and `representativeID` names a party slot.
     mutating func normalizeParty() {
+        party = party.map { PartySlot(id: $0.id, mon: $0.mon, egg: $0.egg) }   // egg == nil <=> individual
         if party.isEmpty { party = [PartySlot(id: Self.newEggSlotID(), mon: nil)] }
         if boxes.isEmpty { boxes = [Box()] }
         if !party.contains(where: { $0.id == representativeID }) { representativeID = party[0].id }

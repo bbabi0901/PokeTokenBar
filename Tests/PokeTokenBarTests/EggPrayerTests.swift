@@ -106,15 +106,19 @@ final class EggPrayerTests: XCTestCase {
         XCTAssertNil(store.state.eggPrayers, "the egg's prayers moved onto the individual")
     }
 
-    func testBuyEggStartsWithoutPrayers() {
+    func testBoughtEggStartsWithoutPrayersAndPrayersGoToTheRepresentativeEgg() {
         let store = activeStoreWithWallet()
         XCTAssertTrue(store.buyFreshEgg())
-        XCTAssertNil(store.state.eggPrayers)
+        XCTAssertNil(store.state.party[1].egg?.prayers)
+        store.pray()   // the representative is still an individual: prayers do nothing
+        XCTAssertNil(store.state.party[1].egg?.prayers)
+        XCTAssertTrue(store.setRepresentative(slotID: store.state.party[1].id))
         store.pray()
         XCTAssertEqual(store.state.eggPrayers?.count, 1)
+        XCTAssertEqual(store.state.party[1].egg?.prayers?.count, 1)
     }
 
-    func testReleasedEntryKeepsThePrayersOfTheIndividual() {
+    func testBuyingAnEggKeepsThePrayersOfTheIndividual() {
         let store = activeStoreWithWallet()
         var state = store.state
         state.active?.prayers = PrayerRecord(count: 4)
@@ -124,14 +128,16 @@ final class EggPrayerTests: XCTestCase {
                                       rng: SeededRNG(seed: 7))
         XCTAssertEqual(reloaded.dexEntries.first?.prayers?.count, 4, "detail view reads the synthesized active entry")
         XCTAssertTrue(reloaded.buyFreshEgg())
-        XCTAssertEqual(reloaded.state.dex.last?.prayers?.count, 4)
+        XCTAssertEqual(reloaded.state.active?.prayers?.count, 4)
+        XCTAssertTrue(reloaded.state.dex.isEmpty, "no release record")
     }
 
-    func testImportedSaveWithAnActivePokemonDropsEggPrayers() {
-        var state = CompanionState()
-        state.active = MonState(baseID: 4, pathIDs: [4], stageIndex: 0, usedAtStage: 0, rarity: .common, totalForms: 1)
-        state.eggPrayers = PrayerRecord(count: 9)
-        XCTAssertNil(SaveTransfer.sanitized(state).eggPrayers)
+    func testFileWithAnActivePokemonDropsTopLevelEggPrayers() throws {
+        let mon = #"{"baseID":4,"pathIDs":[4],"stageIndex":0,"usedAtStage":0,"rarity":"common","totalForms":1}"#
+        let state = try JSONDecoder().decode(CompanionState.self, from:
+            Data(#"{"eggPrayers":{"count":9},"active":\#(mon)}"#.utf8))
+        XCTAssertNil(state.eggPrayers)
+        XCTAssertNil(state.party.compactMap(\.egg).first)
     }
 
     func testSanitizeClampsAnAbsurdPrayerCount() {

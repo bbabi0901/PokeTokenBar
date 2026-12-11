@@ -146,26 +146,30 @@ enum SaveTransfer {
         var s = state
         s.usedSinceInstall = clampToken(s.usedSinceInstall)
         s.spentTokens = clampToken(s.spentTokens)
-        s.eggUsage = clampToken(s.eggUsage)
         s.claimedTodayTokensByProvider = s.claimedTodayTokensByProvider?.reduce(into: [:]) { result, entry in
             result[entry.key] = clampToken(entry.value)
         }
-        // 알 보증은 "지금 품고 있는 알"에만 붙는 값이라 활성 포켓몬과 공존할 수 없다. 손편집·구버전
-        // 조합으로 둘 다 들어오면 그 보증이 다음 알로 새어 영구 프리미엄이 되므로 여기서 떨군다.
-        // 그 보증으로 미리 뽑아둔 종(pendingHatchID)도 함께 버린다 — 보증만 지우면 졸업 후 받는 **무료**
-        // 알이 그 pre-roll 로 부화해, 아무도 사지 않은 프리미엄 결과가 나온다.
-        if s.active != nil { s.eggTier = nil; s.pendingHatchID = nil; s.resetEggPrayers() }
-        if var prayers = s.eggPrayers {   // pray() increments it, so an absurd saved count must not trap
-            prayers.count = clampToken(prayers.count)
-            s.eggPrayers = prayers
-        }
-        s.pendingForm = PokemonForm.resolved(baseID: s.pendingHatchID ?? 0, form: s.pendingForm)
+        // Egg state is per egg slot (party and boxes), so each egg is normalized on its own. A guarantee only
+        // exists on an egg slot, so it can no longer coexist with an individual and leak onto the next egg.
         // 만족시킬 수 없는 보증은 알을 영구히 못 깨게 만든다 — 전설은 capture_rate 로 표현할 수 없어
         // (captureRateCeiling == nil) 두 롤 경로 모두 후보를 0개로 만들고, 부화가 없으니 보증도 소비되지
-        // 않으며, 새 알 구매는 `hasActive` 게이트에 막혀 빠져나갈 수단이 없다. 디코드는 *성공*하므로
-        // load() 의 .corrupt 복구도 안 걸려 파일을 손으로 지우기 전엔 앱을 못 쓴다.
-        // 관대 디코딩은 모르는 rawValue 만 걸러낼 뿐 **아는데 만족 불가능한 값**은 그대로 통과시킨다.
-        if s.eggTier?.captureRateCeiling == nil { s.eggTier = nil }
+        // 않는다. 디코드는 *성공*하므로 load() 의 .corrupt 복구도 안 걸려 파일을 손으로 지우기 전엔 앱을
+        // 못 쓴다. 관대 디코딩은 모르는 rawValue 만 걸러낼 뿐 **아는데 만족 불가능한 값**은 통과시킨다.
+        func sanitizeEgg(_ slot: inout PartySlot) {
+            guard var egg = slot.egg else { return }
+            egg.usage = clampToken(egg.usage)
+            if var prayers = egg.prayers {   // pray() increments it, so an absurd saved count must not trap
+                prayers.count = clampToken(prayers.count)
+                egg.prayers = prayers
+            }
+            egg.pendingForm = PokemonForm.resolved(baseID: egg.pendingHatchID ?? 0, form: egg.pendingForm)
+            if egg.tier?.captureRateCeiling == nil { egg.tier = nil }
+            slot.egg = egg
+        }
+        for index in s.party.indices { sanitizeEgg(&s.party[index]) }
+        for b in s.boxes.indices {
+            for e in s.boxes[b].eggs.indices { sanitizeEgg(&s.boxes[b].eggs[e]) }
+        }
         // 진화 체인에 같은 종이 두 번 들어오면(손편집) 도감 이름 조회·놓아주기·졸업의
         // `Dictionary(uniqueKeysWithValues:)` 가 트랩한다. 첫 등장만 남긴다.
         func deduped(_ ids: [Int]) -> [Int] {

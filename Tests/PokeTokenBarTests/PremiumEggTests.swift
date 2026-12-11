@@ -83,10 +83,11 @@ final class PremiumEggTests: XCTestCase {
     }
 
     /// 부화 직전 알(임계 충족) + 보증 등급. seed 로 롤을 바꾼다.
-    private func eggStore(tier: Rarity?, seed: UInt64, provider: any PokeProviding) -> CompanionStore {
+    private func eggStore(tier: Rarity?, seed: UInt64, provider: any PokeProviding,
+                          used: Int = 10_000_000) -> CompanionStore {
         let f = url()
         let tierJSON = tier.map { "\"\($0.rawValue)\"" } ?? "null"
-        let json = "{\"installBaselineSet\":true,\"usedSinceInstall\":10000000,\"spentTokens\":0,"
+        let json = "{\"installBaselineSet\":true,\"usedSinceInstall\":\(used),\"spentTokens\":0,"
             + "\"lastDate\":\"d\",\"active\":null,\"dex\":[],\"collectedFinals\":[],"
             + "\"eggUsage\":\(PokemonBalance.eggHatchThreshold),\"eggTier\":\(tierJSON)}"
         try? json.data(using: .utf8)!.write(to: f)
@@ -173,30 +174,27 @@ final class PremiumEggTests: XCTestCase {
 
     // MARK: 구매 — 게이트·차감·보증 기록
 
-    func testBuyPremiumEggRecordsGuaranteeAndDebitsTierPrice() {
+    func testBuyPremiumEggRecordsGuaranteeOnTheNewEggAndDebitsTierPrice() {
         let s = activeStore()
         XCTAssertTrue(s.canBuyEgg(.rare))
         XCTAssertTrue(s.buyEgg(.rare))
-        XCTAssertEqual(s.state.eggTier, .rare, "보증이 상태에 기록됨")
-        XCTAssertEqual(s.eggGuarantee, .rare)
+        XCTAssertEqual(s.state.party[1].egg?.tier, .rare, "보증이 새 알 칸에 기록됨")
+        XCTAssertNil(s.eggGuarantee, "대표가 개체인 동안 대표 알의 보증은 없다")
         XCTAssertEqual(s.state.spentTokens, FreshEgg.price(guaranteeing: .rare))
-        XCTAssertNil(s.state.active, "현재 포켓몬은 더 이상 활성이 아니다")
-        XCTAssertEqual(s.state.eggUsage, 0, "새 알은 처음부터 인큐베이션")
-        // 등급 알도 새 알과 같은 놓아줌 경로를 쓴다 — 종은 남기되 졸업으로 세지는 않는다.
-        XCTAssertEqual(s.state.dex.count, 1, "놓아준 개체가 기록으로 남는다")
-        XCTAssertTrue(s.state.dex.first?.isReleased ?? false, "졸업이 아니라 놓아줌")
+        XCTAssertNotNil(s.state.active, "키우던 개체는 그대로 활성")
+        XCTAssertEqual(s.state.party[1].egg?.usage, 0, "새 알은 처음부터 인큐베이션")
+        XCTAssertTrue(s.state.dex.isEmpty, "방출 기록이 생기지 않는다")
         XCTAssertTrue(s.state.collectedFinals.isEmpty, "최종체 완성으로 세지 않는다")
     }
 
-    /// 알 상태에선 등급 알도 못 산다 — 기존 새 알과 게이트 통일.
-    func testCannotBuyAnyEggWhileIncubating() {
-        let s = eggStore(tier: nil, seed: 1, provider: TieredProvider())
+    /// 알 상태에서도 등급 알을 살 수 있다 — 칸이 하나 더 생기고 대표 알의 보증은 그대로다.
+    func testCanBuyAnyEggWhileIncubating() {
+        let s = eggStore(tier: nil, seed: 1, provider: TieredProvider(), used: 5_000_000_000)
         XCTAssertFalse(s.hasActive)
-        for tier in FreshEgg.shopTiers {
-            XCTAssertFalse(s.canBuyEgg(tier))
-            XCTAssertFalse(s.buyEgg(tier))
-        }
-        XCTAssertEqual(s.state.spentTokens, 0, "no-op")
+        XCTAssertTrue(s.canBuyEgg(nil))
+        XCTAssertTrue(s.buyEgg(nil))
+        XCTAssertEqual(s.state.party.count, 2)
+        XCTAssertNil(s.state.eggTier)
     }
 
     /// 잔액이 그 **티어의** 가격에 미달이면 불가 — 기본 알은 살 수 있어도 희귀 알은 못 산다.
@@ -220,9 +218,9 @@ final class PremiumEggTests: XCTestCase {
         let s = activeStore()
         XCTAssertNil(s.state.pendingHatchID, "활성 포켓몬이 있는 동안엔 pre-roll 이 없다")
         XCTAssertTrue(s.buyEgg(.rare))
-        XCTAssertEqual(s.state.eggTier, .rare)
-        XCTAssertNil(s.state.pendingHatchID, "새 보증으로 다시 롤한다")
-        XCTAssertEqual(s.state.eggUsage, 0)
+        XCTAssertEqual(s.state.party[1].egg?.tier, .rare)
+        XCTAssertNil(s.state.party[1].egg?.pendingHatchID, "새 보증으로 다시 롤한다")
+        XCTAssertEqual(s.state.party[1].egg?.usage, 0)
     }
 
     /// 보증은 재시작을 건너 살아남아야 한다 — 구매 시점엔 종을 못 정하기 때문(롤에 네트워크 필요).
@@ -231,7 +229,8 @@ final class PremiumEggTests: XCTestCase {
         let s1 = activeStore(at: f)
         XCTAssertTrue(s1.buyEgg(.uncommon))
         let s2 = CompanionStore(provider: TieredProvider(), clock: { self.now }, fileURL: f, rng: SeededRNG(seed: 7))
-        XCTAssertEqual(s2.state.eggTier, .uncommon, "재시작 후에도 산 보증 유지")
+        XCTAssertEqual(s2.state.party[1].egg?.tier, .uncommon, "재시작 후에도 산 보증 유지")
+        XCTAssertTrue(s2.setRepresentative(slotID: s2.state.party[1].id))
         XCTAssertEqual(s2.eggGuarantee, .uncommon)
     }
 
@@ -386,21 +385,29 @@ final class PremiumEggTests: XCTestCase {
     /// 안 그러면 지금 개체가 졸업할 때 그 보증이 다음 알로 새어 영구 프리미엄이 된다.
     /// 그 보증으로 미리 뽑아둔 종(pendingHatchID)도 같이 버려야 한다: 보증만 지우면 졸업으로 받는 **무료**
     /// 알이 그 pre-roll 로 부화해 아무도 사지 않은 프리미엄 결과가 나온다.
-    func testSanitizedDropsGuaranteeAndItsPreRollWhenActiveExists() {
+    func testGuaranteeFieldsOfARaisedIndividualFileAreDroppedButOtherEggSlotsKeepTheirs() throws {
+        // A file whose representative is an individual drops the top-level egg fields (the old rule).
+        let mon = #"{"baseID":1,"pathIDs":[1],"stageIndex":0,"usedAtStage":0,"rarity":"common","totalForms":1}"#
+        let legacy = try JSONDecoder().decode(CompanionState.self, from:
+            Data(#"{"eggTier":"rare","pendingHatchID":3,"active":\#(mon)}"#.utf8))
+        XCTAssertNil(legacy.eggTier)
+        XCTAssertNil(legacy.pendingHatchID, "보증으로 뽑아둔 종이 남으면 다음 무료 알이 그 결과를 받는다")
+        // An egg slot that is not the representative keeps its own guarantee through sanitizing.
         var s = CompanionState()
-        s.eggTier = .rare
-        s.pendingHatchID = 3
-        s.active = MonState(baseID: 1, pathIDs: [1], stageIndex: 0, usedAtStage: 0,
-                            rarity: .common, totalForms: 1)
-        let cleaned = SaveTransfer.sanitized(s)
-        XCTAssertNil(cleaned.eggTier)
-        XCTAssertNil(cleaned.pendingHatchID, "보증으로 뽑아둔 종이 남으면 다음 무료 알이 그 결과를 받는다")
-        // 알 상태(active 없음)에선 그대로 보존.
-        var egg = CompanionState()
-        egg.eggTier = .rare
+        s.active = MonState(baseID: 1, pathIDs: [1], stageIndex: 0, usedAtStage: 0, rarity: .common, totalForms: 1)
+        var egg = EggState()
+        egg.tier = .rare
         egg.pendingHatchID = 3
-        XCTAssertEqual(SaveTransfer.sanitized(egg).eggTier, .rare)
-        XCTAssertEqual(SaveTransfer.sanitized(egg).pendingHatchID, 3)
+        s.party.append(PartySlot(id: "egg-other", mon: nil, egg: egg))
+        let cleaned = SaveTransfer.sanitized(s)
+        XCTAssertEqual(cleaned.party[1].egg?.tier, .rare)
+        XCTAssertEqual(cleaned.party[1].egg?.pendingHatchID, 3)
+        // A representative egg keeps its own too.
+        var rep = CompanionState()
+        rep.eggTier = .rare
+        rep.pendingHatchID = 3
+        XCTAssertEqual(SaveTransfer.sanitized(rep).eggTier, .rare)
+        XCTAssertEqual(SaveTransfer.sanitized(rep).pendingHatchID, 3)
     }
 
     // MARK: 만족 불가능한 보증 — 알이 영구히 안 깨지는 벽돌 상태 방지

@@ -166,7 +166,10 @@ final class PokemonFormTests: XCTestCase {
          "dex":[{"baseID":201,"finalID":201,"chainOrder":[201],"rarity":"common","unownForm":"q"}]}
         """
         let state = try JSONDecoder().decode(CompanionState.self, from: Data(json.utf8))
-        XCTAssertEqual(state.pendingForm, .k)
+        XCTAssertNil(state.pendingForm, "a raised individual drops the top-level egg fields")
+        let egg = try JSONDecoder().decode(CompanionState.self,
+            from: Data(#"{"pendingHatchID":201,"pendingUnownForm":"k"}"#.utf8))
+        XCTAssertEqual(egg.pendingForm, .k, "the legacy key moves onto the representative egg")
         XCTAssertEqual(state.active?.form, .z)
         XCTAssertEqual(state.boxMons.first?.form, .q, "the graduation record is now a boxed individual")
         // The species-level pin is dropped by the v2 conversion.

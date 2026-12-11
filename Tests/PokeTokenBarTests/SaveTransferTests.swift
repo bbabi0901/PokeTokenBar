@@ -491,7 +491,11 @@ final class SaveTransferTests: XCTestCase {
         evil.installBaselineSet = true
         evil.usedSinceInstall = Int.max
         evil.spentTokens = Int.min
-        evil.eggUsage = Int.max
+        evil.party.append(PartySlot(id: "egg-extreme", mon: nil, egg: {
+            var egg = EggState()
+            egg.usage = Int.max
+            return egg
+        }()))
         evil.claimedTodayTokensByProvider = ["test": -42]
         evil.active = MonState(baseID: 1, pathIDs: [1], plannedPathIDs: [1],
                                stageIndex: Int.max, usedAtStage: Int.max, rarity: .common,
@@ -504,7 +508,7 @@ final class SaveTransferTests: XCTestCase {
 
         XCTAssertEqual(s.usedSinceInstall, SaveTransfer.maxTokenValue)
         XCTAssertEqual(s.spentTokens, 0, "음수는 0 으로")
-        XCTAssertEqual(s.eggUsage, SaveTransfer.maxTokenValue)
+        XCTAssertEqual(s.party[1].egg?.usage, SaveTransfer.maxTokenValue)
         XCTAssertEqual(s.claimedTodayTokensByProvider?["test"], 0)
         XCTAssertEqual(s.active?.usedAtStage, SaveTransfer.maxTokenValue)
         XCTAssertEqual(s.active?.totalForms, 12)
@@ -549,12 +553,10 @@ final class SaveTransferTests: XCTestCase {
     /// [딥리뷰 M-g] 이전 시 필드 분류가 산문 규약뿐이라, 새 필드가 추가되면 아무 판단 없이 "진행"으로
     /// 딸려 들어간다(`language` 가 실제로 그랬다). 필드 목록을 테스트로 고정해 **분류를 강제**한다.
     func testEveryCompanionStateFieldIsClassifiedForTransfer() {
-        // eggTier(알 등급 보증) = 진행 — 산 물건이지 이 기기의 장부가 아니라 기기를 옮겨도 따라간다.
-        // eggPrayers = 진행 — 품고 있는 알에 붙은 기록이라 알과 함께 이동한다.
+        // 알 상태(등급 보증·예정 종·기도)는 알 칸(`party`/`boxes`)에 붙어 있어 알과 함께 이동한다 = 진행.
         // notifiedDexCompletions·dexCompletionsSeeded = 진행 — 완성 알림 기록은 도감(dex)에서 파생되므로
         // 도감과 함께 따라가야 한다(옮긴 기기에서 같은 완성분에 중복 알림을 울리지 않는다).
-        let progress: Set<String> = ["usedSinceInstall", "spentTokens", "eggUsage", "eggTier",
-                                     "pendingHatchID", "pendingForm", "eggPrayers", "saveVersion", "party", "boxes", "representativeID",
+        let progress: Set<String> = ["usedSinceInstall", "spentTokens", "saveVersion", "party", "boxes", "representativeID",
                                      "representativeSpeciesID", "representativeForm", "dex",
                                      "collectedFinals", "inventory",
                                      "notifiedDexCompletions", "dexCompletionsSeeded"]
