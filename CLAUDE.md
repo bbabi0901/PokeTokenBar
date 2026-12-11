@@ -14,6 +14,13 @@
 
 각 문서의 frontmatter(`summary`/`read_when`)가 그 문서의 적용 범위를 다시 명시한다.
 
+## 에이전트 하네스 (gen4, fork/v2)
+
+포크 v2 작업은 `/feature` 루프로 한다. 역할 분리·머지 게이트·테스트 규칙은 `AGENTS.md`의
+「Agent harness」 이하가 정본이다.
+
+@AGENTS.md
+
 ## 기여 언어 규약 (오픈소스 대비 — English first)
 
 외부 컨트리뷰션을 받을 수 있도록 이 저장소는 **영어를 first language** 로 한다.

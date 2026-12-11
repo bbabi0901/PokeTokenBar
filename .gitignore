@@ -26,13 +26,24 @@ build/
 docs/*
 !docs/reference/
 !docs/fork/
+!docs/decisions/
+!docs/engineering-notes.md
 
 # Agent worktrees / local state
+# The agent harness (hooks, agents, /feature skill, config) is tracked: the merge gate
+# reads its config from the PR base branch and CI runs the hook tests.
 .claude/*
 !.claude/skills/
 .claude/skills/*
 !.claude/skills/prepare-pr
+!.claude/skills/feature/
+!.claude/agents/
+!.claude/hooks/
+!.claude/settings.json
+!.claude/harness.config.json
 .worktrees/
+.bkit/
+node_modules/
 
 # Local-only review-gate opt-out (not published)
 .no-review-gate

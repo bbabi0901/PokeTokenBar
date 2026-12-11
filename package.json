@@ -1,0 +1,12 @@
+{
+  "name": "PokeTokenBar",
+  "private": true,
+  "scripts": {
+    "verify": "swift build && ./scripts/test-gate.sh",
+    "pr:merge": "node .claude/hooks/pr-merge.mjs",
+    "harness:stats": "node .claude/hooks/harness-stats.mjs",
+    "harness:test": "node --test \".claude/hooks/*.test.mjs\"",
+    "harness:protect": "node .claude/hooks/protect.mjs",
+    "harness:doctor": "node .claude/hooks/doctor.mjs"
+  }
+}

@@ -1,0 +1,86 @@
+{
+  "permissions": {
+    "deny": [
+      "Read(./.env*)",
+      "Read(./node_modules/**)",
+      "Bash(npm run pr:merge *)",
+      "Bash(pnpm pr:merge *)",
+      "Bash(pnpm run pr:merge *)",
+      "Bash(yarn pr:merge *)",
+      "Bash(yarn run pr:merge *)",
+      "Bash(node .claude/hooks/pr-merge.mjs *)",
+      "Bash(git push *--no-verify*)",
+      "Bash(npm run harness:protect *)",
+      "Bash(pnpm harness:protect *)",
+      "Bash(yarn harness:protect *)",
+      "Bash(node .claude/hooks/protect.mjs *)",
+      "mcp__github__merge_pull_request"
+    ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "^(Write|Edit|MultiEdit|NotebookEdit)$|^mcp__.*(write|edit|move|create|append|copy)",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/protect-paths.mjs",
+            "timeout": 10,
+            "onFailure": "block"
+          },
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/secret-scan.mjs",
+            "timeout": 10,
+            "onFailure": "block"
+          }
+        ]
+      },
+      {
+        "matcher": "^Bash$|^mcp__.*merge_pull_request",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/merge-gate.mjs",
+            "timeout": 30,
+            "onFailure": "block"
+          }
+        ]
+      },
+      {
+        "matcher": "SubagentHandback",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/record-verdict.mjs",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "SubagentStop": [
+      {
+        "matcher": "reviewer|qa",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/record-verdict.mjs",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Write|Edit|MultiEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/format-check.mjs",
+            "timeout": 180
+          }
+        ]
+      }
+    ]
+  }
+}

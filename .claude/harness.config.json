@@ -1,0 +1,91 @@
+{
+  "v": 1,
+  "commands": {
+    "verify": "npm run verify",
+    "test": "swift test",
+    "typecheck": "",
+    "formatWrite": "",
+    "formatCheck": ""
+  },
+  "protectedBase": "fork/v2",
+  "requireCi": true,
+  "requiredChecks": [
+    "build-test",
+    "secret-scan",
+    "harness-hooks"
+  ],
+  "mergeMethod": "squash",
+  "humanOnlyPaths": [
+    ".claude/hooks/**",
+    ".claude/agents/**",
+    ".claude/skills/**",
+    ".claude/settings.json",
+    ".claude/harness.config.json",
+    ".github/workflows/**",
+    "REVIEW.md",
+    "AGENTS.md",
+    "CLAUDE.md",
+    ".review/**",
+    "tools/review-layer/**",
+    ".gitleaks*",
+    "vitest.config.*",
+    "jest.config.*",
+    "eslint.config.*",
+    ".eslintrc*",
+    "tsconfig*.json",
+    "scripts/test-gate.sh"
+  ],
+  "qaSkipPaths": [
+    "**/*.md"
+  ],
+  "planningDocs": [
+    "docs/fork",
+    "docs/decisions"
+  ],
+  "verdict": {
+    "reviewer": "verdict:",
+    "qa": "qa-verdict:",
+    "unverifiedLabel": "unverified:",
+    "source": "record"
+  },
+  "modules": {
+    "releaseBranch": false,
+    "designFirst": false,
+    "e2eQa": false,
+    "reviewLayer": false
+  },
+  "releaseBranch": {
+    "pattern": "^release/(\\d+\\.\\d+\\.0)$",
+    "hotfixPaths": []
+  },
+  "scenarioGlob": "*ScenarioTests.swift",
+  "adrDir": "docs/decisions",
+  "notesFile": "docs/engineering-notes.md",
+  "protect": {
+    "harnessExtra": [],
+    "immutable": [],
+    "lockfiles": [
+      "pnpm-lock.yaml",
+      "package-lock.json",
+      "yarn.lock"
+    ]
+  },
+  "secretPatterns": [],
+  "format": {
+    "ext": [
+      "js",
+      "jsx",
+      "ts",
+      "tsx",
+      "mjs",
+      "mts",
+      "cjs",
+      "json",
+      "md",
+      "css",
+      "yml",
+      "yaml"
+    ]
+  },
+  "harnessVersion": "bd55c4a"
+}
