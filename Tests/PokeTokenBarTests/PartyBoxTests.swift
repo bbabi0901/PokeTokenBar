@@ -112,18 +112,10 @@ final class PartyBoxTests: XCTestCase {
 /// Load-time hardening of the v2 save (issue #2 review follow-ups).
 @MainActor
 final class PartyBoxLoadTests: XCTestCase {
-    private var dirs: [URL] = []
-
-    override func tearDown() {
-        for d in dirs { try? FileManager.default.removeItem(at: d) }
-        dirs = []
-        super.tearDown()
-    }
-
     private func open(_ json: String, blockBackup: Bool = false) throws -> (store: CompanionStore, file: URL, dir: URL) {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("party-load-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        dirs.append(dir)
+        addTeardownBlock { try? FileManager.default.removeItem(at: dir) }
         let file = dir.appendingPathComponent("companion-state.json")
         try Data(json.utf8).write(to: file)
         if blockBackup {
