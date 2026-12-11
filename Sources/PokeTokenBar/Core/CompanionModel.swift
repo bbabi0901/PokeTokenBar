@@ -756,7 +756,8 @@ struct CompanionState: Codable, Sendable {
             form: PokemonForm.decoded(from: decoder, keys: "representativeForm", "representativeUnownForm"))
         // 도감은 항목별 격리 — 손상 항목 하나가 도감 전체를 날리지 않게.
         dex                = c.lenient([Lossy<DexEntry>].self, forKey: .dex, default: []).compactMap(\.value)
-        if c.lenient(Int.self, forKey: .saveVersion, default: 1) >= 2 {
+        // A broken `saveVersion` must not send a v2 file down the legacy path (that would drop party/boxes).
+        if c.lenient(Int.self, forKey: .saveVersion, default: 1) >= 2 || c.contains(.party) || c.contains(.boxes) {
             party          = c.lenient([Lossy<PartySlot>].self, forKey: .party, default: []).compactMap(\.value)
             boxes          = c.lenient([Lossy<Box>].self, forKey: .boxes, default: []).compactMap(\.value)
             representativeID = c.lenientOptional(String.self, forKey: .representativeID)

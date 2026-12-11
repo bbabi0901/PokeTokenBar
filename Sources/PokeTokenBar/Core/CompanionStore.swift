@@ -60,6 +60,8 @@ final class CompanionStore {
     private var lastAutoSnapshotDate: Date?
     /// Set by `load()` when the file on disk was the v1 structure; the converted state is written once at init.
     private var convertedFromLegacy = false
+    /// The v1 file must not be overwritten until its `pre-party-v2` copy exists; `save()` retries the copy.
+    private var legacyBackupPending = false
     private(set) var availableSnapshots: [SaveSnapshot] = []
 
     // MARK: 난이도 배율 (설정 — UserDefaults)
@@ -2228,6 +2230,7 @@ final class CompanionStore {
                 changed = true
             }
         }
+        if recoverMissingProfilesOfStoredMons() { changed = true }
         let before = state.active?.profile
         reconcileActiveProfileGrowth()
         if !changed {
@@ -2244,6 +2247,38 @@ final class CompanionStore {
         }
         save()
         AppLog.write("pokemon profile migration complete — previous state kept as \(backup.lastPathComponent)")
+    }
+
+    /// Boxed and non-representative party individuals whose profile failed to decode get one back, keyed by
+    /// the party slot id (kept in sync) or a deterministic box position id so a re-read yields the same id.
+    private func recoverMissingProfilesOfStoredMons() -> Bool {
+        func profile(for mon: MonState, key: String, instanceID: String) -> PokemonProfile {
+            let growth = Self.reconstructedGrowthTokens(
+                rarity: mon.rarity, totalForms: mon.totalForms, completedStages: mon.stageIndex,
+                currentStageUsage: mon.usedAtStage)
+            let seed = PokemonProfileMigration.seed(key)
+            var profile = PokemonProfile.generate(seed: seed, growthTokens: growth, instanceID: instanceID)
+            profile.applyGrowth(0, rarity: mon.rarity)
+            return profile
+        }
+        var changed = false
+        let representative = state.party.firstIndex { $0.id == state.representativeID } ?? 0
+        for i in state.party.indices where i != representative {
+            guard let mon = state.party[i].mon, mon.profile == nil else { continue }
+            let id = state.party[i].id
+            state.party[i].mon?.profile = profile(for: mon, key: "party:\(id):\(mon.baseID)", instanceID: id)
+            changed = true
+        }
+        for b in state.boxes.indices {
+            for m in state.boxes[b].mons.indices where state.boxes[b].mons[m].profile == nil {
+                let mon = state.boxes[b].mons[m]
+                let key = "box:\(b):\(m):\(mon.baseID):\(mon.pathIDs.map(String.init).joined(separator: ","))"
+                state.boxes[b].mons[m].profile = profile(for: mon, key: key,
+                                                         instanceID: "mon-\(String(PokemonProfileMigration.seed(key), radix: 16))")
+                changed = true
+            }
+        }
+        return changed
     }
 
     /// Completed phases retain their earned credit. Only the current raw phase is repriced
@@ -2304,20 +2339,34 @@ final class CompanionStore {
         // (디코드는 *성공*하므로 위의 .corrupt 복구도 발동하지 않는다). 여기서 걸면 자가 복구된다.
         state = SaveTransfer.sanitized(s)
         if CompanionState.isLegacyJSON(data) {
-            // One recoverable copy of the pre-conversion file (same scheme as `pre-profiles-v1`). Never overwrite it.
-            let backup = fileURL.deletingLastPathComponent()
-                .appendingPathComponent("companion-state.pre-party-v2.json")
-            if !FileManager.default.fileExists(atPath: backup.path) {
-                try? FileManager.default.copyItem(at: fileURL, to: backup)
-            }
+            legacyBackupPending = true
             convertedFromLegacy = true
-            AppLog.write("save v2 conversion — previous state kept as \(backup.lastPathComponent)")
+            if ensureLegacyBackup() { legacyBackupPending = false }
         }
+    }
+
+    /// One recoverable copy of the pre-conversion file (same scheme as `pre-profiles-v1`). Never overwritten.
+    /// An existing copy counts as done; a failed copy leaves the original untouched (see `save()`).
+    private func ensureLegacyBackup() -> Bool {
+        let backup = fileURL.deletingLastPathComponent()
+            .appendingPathComponent("companion-state.pre-party-v2.json")
+        if !FileManager.default.fileExists(atPath: backup.path) {
+            do { try FileManager.default.copyItem(at: fileURL, to: backup) } catch {
+                AppLog.write("save v2 backup failed, keeping the v1 file as is: \(error)")
+                return false
+            }
+        }
+        AppLog.write("save v2 conversion — previous state kept as \(backup.lastPathComponent)")
+        return true
     }
     private func save() {
         refreshRepresentativeSubject()
         checkDexCompletions()   // 보유 성장분이 영속되는 매 지점에서 세대 완성 알림을 한 번만 띄운다
         guard let data = try? JSONEncoder().encode(state) else { return }
+        if legacyBackupPending {
+            guard ensureLegacyBackup() else { return }   // keep the v1 original until it is backed up
+            legacyBackupPending = false
+        }
         try? data.write(to: fileURL, options: .atomic)   // 부분 쓰기 손상 방지(펫 상태)
     }
 }

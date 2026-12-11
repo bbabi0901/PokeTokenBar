@@ -105,9 +105,11 @@ extension CompanionState {
         }
     }
 
-    /// True when the raw file predates the v2 structure (no `saveVersion >= 2`).
+    /// True when the raw file predates the v2 structure (no `saveVersion >= 2` and no `party`/`boxes`).
+    /// Must agree with the decoder's v2 test in `init(from:)`.
     static func isLegacyJSON(_ data: Data) -> Bool {
         guard let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return false }
+        if object["party"] != nil || object["boxes"] != nil { return false }
         return ((object["saveVersion"] as? Int) ?? 1) < 2
     }
 }
