@@ -1269,9 +1269,9 @@ final class CompanionStore {
     /// 정렬 규칙은 purchasableItems 와 동일: 구매 완료한 보유형은 맨 아래, 나머지는 가격 저렴한 순.
     /// 알은 즉시 액션이라 '보유' 개념이 없어 가격 순서에만 참여한다.
     ///
-    /// 알은 활성 포켓몬이 없어도(알 상태) 목록에 남는다 — 구매는 `canBuyEgg` 의 `hasActive` 게이트가
-    /// 막고, EggCard 가 비활성 버튼 + 사유 한 줄로 보여준다. 목록에서 통째로 빼면 "상점에 알이 원래
-    /// 없다"로 읽혀서, 게이트는 유지하되 존재는 계속 보이게 한다.
+    /// 알은 대표가 알이어도(활성 포켓몬 없음) 목록에 남고 살 수도 있다 — 구매는 새 칸을 더할 뿐 아무것도
+    /// 대체하지 않는다. 막는 건 `canBuyEgg` 의 빈 칸·지갑·판매 티어 검사뿐이고, 못 사는 알은 EggCard 가
+    /// 비활성 버튼 + 사유 한 줄로 보여준다. 목록에서 통째로 빼면 "상점에 알이 원래 없다"로 읽힌다.
     ///
     /// 등급 알끼리 붙여 '티어 사다리'로 묶어 보이게 하는 안도 검토했으나 채택하지 않았다 — 지금의 순수
     /// 가격 오름차순은 "알이 무조건 맨 아래로 append 돼 더 비싼 부적보다 아래에 놓이던" 표시 회귀를
@@ -1372,6 +1372,9 @@ final class CompanionStore {
         eventUntil = nil
         celebration = nil
         isHatchRetryDelayed = false
+        // One-shot +XP / nature feedback belongs to the old representative (same reason as `applySave`).
+        candyFeedbackAmount = 0
+        mintFeedbackNature = nil
         displayState = state.active != nil ? .idle : .egg
         save()
         if state.active != nil { Task { await loadCurrentLine() } }
