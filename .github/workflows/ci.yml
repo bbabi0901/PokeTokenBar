@@ -4,7 +4,8 @@ on:
   push:
     branches: [main]
   pull_request:
-    branches: [main]
+    # fork/v2 is the base branch of the fork's v2 work (see .claude/harness.config.json).
+    branches: [main, fork/v2]
 
 # Cancel superseded runs on the same ref (e.g. rapid pushes to a PR).
 concurrency:
@@ -43,6 +44,23 @@ jobs:
           path: ${{ runner.temp }}/snapshot-history-renders
           if-no-files-found: ignore
           retention-days: 7
+
+  # Tests of the agent harness hooks themselves (merge gate, path protection, secret scan).
+  harness-hooks:
+    name: harness-hooks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      # A glob, not the folder: `node --test .claude/hooks/` fails on Node 22.
+      - name: Harness hook tests
+        run: node --test ".claude/hooks/*.test.mjs"
 
   secret-scan:
     name: secret-scan
