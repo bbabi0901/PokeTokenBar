@@ -34,9 +34,10 @@ private func profileJSON(_ id: String, level: Int = 20) -> String {
 
 private func monJSON(id: String, base: Int, path: [Int], planned: [Int], stage: Int, used: Int,
                      shiny: Bool = false, nature: String = "modest", totalForms: Int = 3,
-                     caughtAt: Double? = nil) -> String {
+                     caughtAt: Double? = nil, form: String? = nil) -> String {
     let caught = caughtAt.map { #","caughtAt":\#($0)"# } ?? ""
-    return #"{"baseID":\#(base),"pathIDs":\#(path),"plannedPathIDs":\#(planned),"stageIndex":\#(stage),"usedAtStage":\#(used),"rarity":"common","totalForms":\#(totalForms),"isShiny":\#(shiny),"nature":"\#(nature)","profile":\#(profileJSON(id))\#(caught)}"#
+    let formKey = form.map { #","form":"\#($0)""# } ?? ""
+    return #"{"baseID":\#(base),"pathIDs":\#(path),"plannedPathIDs":\#(planned),"stageIndex":\#(stage),"usedAtStage":\#(used),"rarity":"common","totalForms":\#(totalForms),"isShiny":\#(shiny),"nature":"\#(nature)","profile":\#(profileJSON(id))\#(caught)\#(formKey)}"#
 }
 
 private func ivysaurActive() -> String {
@@ -45,10 +46,11 @@ private func ivysaurActive() -> String {
 }
 
 private func dexJSON(id: String, base: Int, final: Int, chain: [Int], shiny: Bool = false,
-                     nature: String = "hardy", caughtAt: Double? = 700_000_000, releasedAt: Double? = nil) -> String {
+                     nature: String = "hardy", caughtAt: Double? = 700_000_000, releasedAt: Double? = nil, form: String? = nil) -> String {
+    let formKey = form.map { #","form":"\#($0)""# } ?? ""
     let caught = caughtAt.map { #","caughtAt":\#($0)"# } ?? ""
     let released = releasedAt.map { #","releasedAt":\#($0)"# } ?? ""
-    return #"{"id":"\#(id)","baseID":\#(base),"finalID":\#(final),"chainOrder":\#(chain),"rarity":"common","isShiny":\#(shiny),"nature":"\#(nature)"\#(caught)\#(released)}"#
+    return #"{"id":"\#(id)","baseID":\#(base),"finalID":\#(final),"chainOrder":\#(chain),"rarity":"common","isShiny":\#(shiny),"nature":"\#(nature)"\#(caught)\#(released)\#(formKey)}"#
 }
 
 private let charizardGrad = dexJSON(id: "grad-charizard", base: 4, final: 6, chain: [4, 5, 6], nature: "timid", caughtAt: 700_000_000)
@@ -137,6 +139,22 @@ final class SaveV2ScenarioTests: XCTestCase {
         XCTAssertTrue(boxMons(s).isEmpty)
         XCTAssertFalse(s.isEgg)
         XCTAssertEqual(s.currentSpeciesID, 2)
+        XCTAssertNil(s.state.representativeSpeciesID, "the species-level pin is discarded")
+        XCTAssertNil(s.state.representativeForm)
+    }
+
+    func test_GivenV1SaveWithRaisingUnownQuestionAndSpeciesPinOnOtherUnownForm_WhenStoreIsCreated_ThenFormIsKeptAndPinIsDropped() throws {
+        let unown = monJSON(id: "inst-unown", base: 201, path: [201], planned: [201], stage: 0, used: 10,
+                            totalForms: 1, form: "question")
+        let exclGrad = dexJSON(id: "grad-unown-excl", base: 201, final: 201, chain: [201], form: "exclamation")
+        let f = try open(v1State(active: unown, dex: [exclGrad],
+                                 extra: #""representativeSpeciesID":201,"representativeForm":"exclamation""#))
+        let s = f.store
+        XCTAssertEqual(s.state.party[0].mon?.form, PokemonForm("question"))
+        XCTAssertNil(s.state.representativeSpeciesID, "pin on an owned (boxed) species must not survive")
+        XCTAssertNil(s.state.representativeForm)
+        XCTAssertEqual(s.state.representativeID, "inst-unown")
+        XCTAssertEqual(s.currentForm, PokemonForm("question"), "representative is the raising mon, not the pinned form")
     }
 
     // MARK: AC2
@@ -157,6 +175,18 @@ final class SaveV2ScenarioTests: XCTestCase {
         XCTAssertEqual(toise.nature, .adamant)
         XCTAssertEqual(toise.caughtAt, Date(timeIntervalSinceReferenceDate: 710_000_000))
         XCTAssertEqual(toise.profile?.level, 100)
+    }
+
+    func test_GivenV1SaveWithGraduatedUnownQuestionUnownExclamationAndCharizard_WhenStoreIsCreated_ThenEachBoxMonKeepsItsOwnForm() throws {
+        let q = dexJSON(id: "grad-unown-q", base: 201, final: 201, chain: [201], form: "question")
+        let e = dexJSON(id: "grad-unown-e", base: 201, final: 201, chain: [201], form: "exclamation")
+        let f = try open(v1State(dex: [q, charizardGrad, e]))
+        let mons = boxMons(f.store)
+        XCTAssertEqual(mons.count, 3)
+        func mon(_ id: String) throws -> MonState { try XCTUnwrap(mons.first { $0.profile?.instanceID == id }) }
+        XCTAssertEqual(try mon("grad-unown-q").form, PokemonForm("question"))
+        XCTAssertEqual(try mon("grad-unown-e").form, PokemonForm("exclamation"))
+        XCTAssertNil(try mon("grad-charizard").form)
     }
 
     // MARK: AC3
