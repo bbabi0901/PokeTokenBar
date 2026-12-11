@@ -148,12 +148,26 @@ final class CompanionStore {
             // Rounding must never turn an incomplete stage into a completed one.
             return credits < oldThreshold ? min(newThreshold - 1, rounded) : rounded
         }
-        if var active = state.active {
-            active.usedAtStage = rescaled(active.usedAtStage, base: active.phaseThreshold)
-            state.active = active
-        } else {
-            state.eggUsage = rescaled(state.eggUsage, base: PokemonBalance.eggHatchThreshold)
+        // Every cell that carries progress — not only the representative: a slot taken off the
+        // representative keeps its credits, and so do boxed individuals and eggs.
+        func mon(_ m: MonState) -> MonState {
+            var m = m
+            m.usedAtStage = rescaled(m.usedAtStage, base: m.phaseThreshold)
+            return m
         }
+        func egg(_ e: EggState) -> EggState {
+            var e = e
+            e.usage = rescaled(e.usage, base: PokemonBalance.eggHatchThreshold)
+            return e
+        }
+        func slot(_ s: PartySlot) -> PartySlot {
+            var s = s
+            s.mon = s.mon.map(mon)
+            s.egg = s.egg.map(egg)
+            return s
+        }
+        state.party = state.party.map(slot)
+        state.boxes = state.boxes.map { Box(mons: $0.mons.map(mon), eggs: $0.eggs.map(slot)) }
     }
 
     /// 상점 배율 변경 — 가격은 순수 읽기(파생값)라 재평가할 상태가 없다.
