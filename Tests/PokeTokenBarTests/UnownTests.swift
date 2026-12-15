@@ -155,15 +155,12 @@ final class UnownTests: XCTestCase {
         XCTAssertEqual(s.formSpecies(speciesID: PokemonForm.unownSpeciesID).map(\.isRaising), [false, false, false, true])
     }
 
-    func testMissingADoesNotCreateAnOwnedFormOrPermitAnUncollectedRepresentative() throws {
+    func testMissingADoesNotCreateAnOwnedForm() throws {
         var original = CompanionState()
         original.dex = [entry(.question, shiny: true)]
         let s = try store(original)
         XCTAssertEqual(s.dexSpecies.map(\.id), [201])
         XCTAssertEqual(s.formSpecies(speciesID: PokemonForm.unownSpeciesID).compactMap(\.form), [.question])
-        XCTAssertFalse(s.setRepresentativeSpeciesID(201, form: .a))
-        XCTAssertTrue(s.setRepresentativeSpeciesID(201, form: .question))
-        XCTAssertTrue(s.isRepresentative(try XCTUnwrap(s.dexSpecies.first)))
     }
 
     func testHatchUsesOwnedFormWeightsAfterUnchangedShinyNatureAndProfileRolls() async throws {
@@ -233,8 +230,6 @@ final class UnownTests: XCTestCase {
             var original = CompanionState()
             original.active = mon(.z, shiny: true)
             original.dex = [entry(.question, shiny: true)]
-            original.representativeSpeciesID = 201
-            original.representativeForm = .question
             original.usedSinceInstall = 123_456_789
             original.inventory = ["rareCandy": 3]
             let data = try JSONEncoder().encode(original)
@@ -247,7 +242,6 @@ final class UnownTests: XCTestCase {
             party[0]["mon"] = active
             json["party"] = party
             json["dex"] = dex
-            json["representativeForm"] = invalid
 
             let restored = try JSONDecoder().decode(CompanionState.self,
                 from: JSONSerialization.data(withJSONObject: json))
@@ -258,7 +252,6 @@ final class UnownTests: XCTestCase {
             XCTAssertEqual(restored.dex.first?.id, original.dex.first?.id)
             XCTAssertEqual(restored.dex.first?.form, .a)
             XCTAssertEqual(restored.dex.first?.isShiny, true)
-            XCTAssertEqual(restored.representativeForm, .a)
             XCTAssertEqual(restored.usedSinceInstall, original.usedSinceInstall)
             XCTAssertEqual(restored.inventory, original.inventory)
         }
@@ -336,7 +329,6 @@ final class UnownTests: XCTestCase {
             XCTAssertEqual(s.currentNature, nature)
             let profile = try XCTUnwrap(s.state.active?.profile)
             XCTAssertEqual(profile.seed, profileSeed)
-            XCTAssertTrue(s.setRepresentativeSpeciesID(201, form: form))
             XCTAssertEqual(reload(at: url).state.active?.form, form)
 
             s.applyUsage(PokemonBalance.graduationTotal(.common))
@@ -347,12 +339,12 @@ final class UnownTests: XCTestCase {
             XCTAssertEqual(s.state.active?.profile?.instanceID, profile.instanceID)
             XCTAssertEqual(s.state.active?.profile?.ivs, profile.ivs)
             XCTAssertEqual(s.state.active?.profile?.level, 100)
-            XCTAssertEqual(s.representativeForm, form)
+            XCTAssertEqual(s.representativeSubject.form, form)
 
             let restored = reload(at: url)
             XCTAssertEqual(restored.state.active?.form, form)
             XCTAssertEqual(restored.state.active?.isShiny, shiny)
-            XCTAssertEqual(restored.representativeForm, form)
+            XCTAssertEqual(restored.representativeSubject.form, form)
             XCTAssertEqual(restored.representativeSubject.isShiny, shiny)
         }
     }
@@ -397,56 +389,34 @@ final class UnownTests: XCTestCase {
         XCTAssertFalse(s.state.ownsShinySpecies(201, form: .c))
     }
 
-    func testRepresentativeUsesExactLetterAndPersistsSelection() throws {
+    func testRepresentativeSubjectUsesTheRepresentativeIndividualsExactLetter() throws {
         var original = CompanionState()
         original.language = .en
-        original.dex = [entry(.a), entry(.b, shiny: true)]
-        let url = try stateURL()
-        let s = try store(original, at: url)
+        original.active = mon(.a)
+        original.dex = [entry(.b, shiny: true)]
+        let s = try store(original)
 
-        XCTAssertTrue(s.setRepresentativeSpeciesID(201, form: .a))
+        XCTAssertEqual(s.representativeSubject.form, .a)
         XCTAssertFalse(s.representativeSubject.isShiny, "이로치 B가 일반 A의 색을 바꾸면 안 된다")
-        XCTAssertEqual(s.representativeDexSpecies?.name, "Unown [A]")
-        XCTAssertEqual(s.representativeDexSpecies?.isShiny, false)
-        XCTAssertEqual(s.formSpecies(speciesID: PokemonForm.unownSpeciesID).map { s.isRepresentative($0) }, [true, false])
-        XCTAssertTrue(s.setRepresentativeSpeciesID(201, form: .b))
-        XCTAssertTrue(s.representativeSubject.isShiny)
-        XCTAssertEqual(s.representativeDexSpecies?.name, "Unown [B]")
-        XCTAssertEqual(s.representativeDexSpecies?.isShiny, true)
-        XCTAssertTrue(s.isRepresentative(try XCTUnwrap(s.dexSpecies.first)), "The single species cell marks any representative form")
-        XCTAssertEqual(s.formSpecies(speciesID: PokemonForm.unownSpeciesID).map { s.isRepresentative($0) }, [false, true])
-        XCTAssertFalse(s.setRepresentativeSpeciesID(201, form: .z))
-        XCTAssertEqual(s.representativeForm, .b, "미보유 글자 요청은 기존 선택을 보존")
-
-        let restored = reload(at: url)
-        XCTAssertEqual(restored.representativeSpeciesID, 201)
-        XCTAssertEqual(restored.representativeForm, .b)
-        XCTAssertTrue(restored.representativeSubject.isShiny)
-        XCTAssertTrue(restored.setRepresentativeSpeciesID(nil))
-        XCTAssertNil(restored.representativeForm)
-        XCTAssertNil(restored.representativeDexSpecies)
     }
 
     func testBuyingAnEggKeepsActiveLetterProfileAndRepresentative() throws {
         var original = CompanionState()
         original.dex = [entry(.a, shiny: true)]
         original.active = mon(.b)
-        original.representativeSpeciesID = 201
-        original.representativeForm = .b
         original.usedSinceInstall = FreshEgg.price
         let url = try stateURL()
         let s = try store(original, at: url)
         let profile = try XCTUnwrap(s.state.active?.profile)
 
         XCTAssertTrue(s.buyFreshEgg())
-        XCTAssertEqual(s.representativeSpeciesID, 201)
-        XCTAssertEqual(s.representativeForm, .b)
+        XCTAssertEqual(s.representativeSubject.form, .b)
         XCTAssertEqual(s.state.dex.count, 1, "no release record")
         XCTAssertEqual(s.state.party.count, 2)
         XCTAssertEqual(s.state.active?.form, .b)
         XCTAssertEqual(s.state.active?.profile, profile)
         XCTAssertTrue(s.state.ownsShinySpecies(201, form: .a))
-        XCTAssertEqual(reload(at: url).representativeForm, .b)
+        XCTAssertEqual(reload(at: url).representativeSubject.form, .b)
         XCTAssertTrue(s.state.collectedFinals.isEmpty)
     }
 
@@ -504,8 +474,6 @@ final class UnownTests: XCTestCase {
         var original = CompanionState()
         original.active = mon(.question, shiny: true)
         original.dex = [entry(.a), entry(.exclamation, shiny: true)]
-        original.representativeSpeciesID = 201
-        original.representativeForm = .exclamation
         let source = try store(original)
         let data = try source.exportedSaveData(appVersion: "test", deviceName: "Source")
         let envelope = try SaveTransfer.decode(data)
@@ -519,7 +487,7 @@ final class UnownTests: XCTestCase {
         XCTAssertEqual(restored.state.active?.isShiny, true)
         XCTAssertEqual(restored.state.dex.compactMap(\.form), [.a, .exclamation])
         XCTAssertEqual(restored.state.dex.map(\.isShiny), [false, true])
-        XCTAssertEqual(restored.representativeForm, .exclamation)
+        XCTAssertEqual(restored.representativeSubject.form, .question)
         XCTAssertTrue(restored.representativeSubject.isShiny)
     }
 

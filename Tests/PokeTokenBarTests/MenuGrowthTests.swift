@@ -143,18 +143,6 @@ final class MenuGrowthTests: XCTestCase {
         }
     }
 
-    func testPinnedRepresentativeDoesNotReplaceRaisedCompanionProgress() async throws {
-        try await fixture { usage, companion in
-            await companion.hatch(baseID: 1)
-            XCTAssertTrue(companion.setRepresentativeSpeciesID(1))
-            companion.applyUsage(companion.tokensToNext)
-            XCTAssertEqual(companion.representativeSubject.speciesID, 1)
-            XCTAssertEqual(companion.currentSpeciesID, 2)
-            companion.applyUsage(companion.threshold / 2)
-            XCTAssertEqual(MenuBarContent.lines(store: usage, companion: companion), ["Growth 50%"])
-        }
-    }
-
     func testAllLanguagesIncludePercentageInBothStates() {
         for language in AppLanguage.allCases {
             let l = L(language)

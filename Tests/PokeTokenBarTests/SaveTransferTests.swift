@@ -90,7 +90,6 @@ final class SaveTransferTests: XCTestCase {
         s.inventory = ["rareCandy": 2]
         s.collectedFinals = ["1-3"]
         s.dex = [DexEntry(baseID: 1, finalID: 3, chainOrder: [1, 2, 3], rarity: .common, caughtAt: transferNow)]
-        s.representativeSpeciesID = 2
         return s
     }
 
@@ -109,7 +108,6 @@ final class SaveTransferTests: XCTestCase {
         XCTAssertEqual(envelope.state.inventory, original.inventory)
         XCTAssertEqual(envelope.state.dex.count, 1)
         XCTAssertEqual(envelope.state.collectedFinals, original.collectedFinals)
-        XCTAssertEqual(envelope.state.representativeSpeciesID, 2, "대표 포켓몬 선택도 세이브와 함께 이동")
     }
 
     /// A hand-edited or imported save with a repeated species id in `chainOrder` / `pathIDs` decodes
@@ -319,7 +317,6 @@ final class SaveTransferTests: XCTestCase {
         XCTAssertEqual(s.state.spentTokens, 3_500_000_000)
         XCTAssertEqual(s.state.dex.count, 1)
         XCTAssertEqual(s.state.inventory["rareCandy"], 2)
-        XCTAssertEqual(s.state.representativeSpeciesID, 2, "대표 포켓몬은 진행 상태와 함께 보존")
         XCTAssertEqual(s.state.candyGrantTier["five_hour|2026-08-03T00:00:00Z"], 100,
                        "사탕 지급 원장 보존 — 버리면 같은 창에서 재지급된다")
         XCTAssertTrue(s.state.candyFeatureSeeded)
@@ -557,7 +554,7 @@ final class SaveTransferTests: XCTestCase {
         // notifiedDexCompletions·dexCompletionsSeeded = 진행 — 완성 알림 기록은 도감(dex)에서 파생되므로
         // 도감과 함께 따라가야 한다(옮긴 기기에서 같은 완성분에 중복 알림을 울리지 않는다).
         let progress: Set<String> = ["usedSinceInstall", "spentTokens", "saveVersion", "party", "boxes", "representativeID",
-                                     "representativeSpeciesID", "representativeForm", "dex",
+                                     "dex",
                                      "collectedFinals", "inventory",
                                      "notifiedDexCompletions", "dexCompletionsSeeded"]
         let deviceLedger: Set<String> = ["installBaselineSet", "claimedTodayTokensByProvider", "lastDate"]

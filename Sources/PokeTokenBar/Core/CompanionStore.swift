@@ -209,7 +209,7 @@ final class CompanionStore {
         state.active?.hasGrowthBoost == true ? PokemonBalance.repeatGrowthMultiplier : nil
     }
 
-    /// 메뉴바와 플로팅 펫이 그릴 대표 종과 색. nil 선택은 기존 동작(현재 개체/알)을 보존한다.
+    /// 메뉴바와 플로팅 펫이 그릴 대표 종과 색.
     /// 저장된 값이라 상시 렌더링 경로가 도감 전체를 다시 접거나 불필요한 상태를 관찰하지 않는다.
     struct RepresentativeSubject: Equatable, Sendable {
         let speciesID: Int?
@@ -217,45 +217,10 @@ final class CompanionStore {
         var form: PokemonForm? = nil
     }
 
-    var representativeSpeciesID: Int? { state.representativeSpeciesID }
-    var representativeForm: PokemonForm? { state.representativeForm }
-
-    /// 관련 상태가 바뀌어 저장되는 경계에서만 갱신한다. 고정 종 하나의 이로치 여부만 조회하므로
-    /// 이름 해석·정렬을 포함한 `dexSpecies` 계산을 메뉴바/플로팅 펫 렌더마다 반복하지 않는다.
+    /// 관련 상태가 바뀌어 저장되는 경계에서만 갱신한다. 파티 대표 칸(개체면 현재 종·이로치·폼, 알이면 종 없음)에서만 나온다.
     private func refreshRepresentativeSubject() {
-        let next: RepresentativeSubject
-        if let selected = state.representativeSpeciesID {
-            next = RepresentativeSubject(speciesID: selected,
-                isShiny: state.ownsShinySpecies(selected, form: state.representativeForm),
-                form: PokemonForm.resolved(speciesID: selected, form: state.representativeForm))
-        } else {
-            next = RepresentativeSubject(speciesID: currentSpeciesID, isShiny: currentIsShiny,
-                                         form: currentForm)
-        }
+        let next = RepresentativeSubject(speciesID: currentSpeciesID, isShiny: currentIsShiny, form: currentForm)
         if representativeSubject != next { representativeSubject = next }
-    }
-
-    /// nil 은 자동 추적. 도감에 없는 id 는 저장하지 않는다 — UI 밖 호출이나 손상된 입력도 같은
-    /// 불변식을 지키며, 실패한 요청이 기존 선택을 조용히 해제하지 않도록 false 만 반환한다.
-    @discardableResult
-    func setRepresentativeSpeciesID(_ id: Int?, form: PokemonForm? = nil) -> Bool {
-        if let id, !state.ownsSpecies(id, form: form) { return false }
-        state.representativeSpeciesID = id
-        state.representativeForm = PokemonForm.resolved(speciesID: id ?? 0, form: form)
-        save()
-        return true
-    }
-
-    func isRepresentative(_ species: DexSpecies) -> Bool {
-        state.representativeSpeciesID == species.id
-            && (species.form == nil || state.representativeForm == species.form)
-    }
-
-    /// Settings describe the selected form, even though the main Pokédex aggregates the species.
-    var representativeDexSpecies: DexSpecies? {
-        guard let selected = representativeSpeciesID else { return nil }
-        let candidates = PokemonForm.hasForms(speciesID: selected) ? formSpecies(speciesID: selected) : dexSpecies
-        return candidates.first { isRepresentative($0) }
     }
 
     // 알 인큐베이션 (active 없을 때)
@@ -359,6 +324,11 @@ final class CompanionStore {
         guard let activeDexEntry else { return state.registeredEntries }
         return state.registeredEntries + [activeDexEntry]
     }
+
+    var hasRegisteredSpecies: Bool { !dexEntries.isEmpty }
+
+    /// Any box holds a mon or an egg.
+    var hasBoxedContent: Bool { state.boxes.contains { $0.filled > 0 } }
 
     /// 합성된 현재 포켓몬 항목인지 판별한다. caughtAt 이 없는 구버전 졸업 항목과 혼동하지 않는다.
     func isActiveDexEntry(_ entry: DexEntry) -> Bool {
@@ -1849,7 +1819,6 @@ final class CompanionStore {
         }
         let shiny = m.isShiny
         state.active = m
-        state.reconcileRepresentativeSelection()   // 위장 종만 근거였던 선택은 리빌과 함께 제거
         currentLine = dittoLine
         AppLog.write("ditto reveal: disguise=\(m.dittoDisguise ?? -1) → ditto rarity=\(dittoLine.rarity) shiny=\(shiny)")
         fireCelebration(.dittoReveal(shiny: shiny))
@@ -1876,7 +1845,6 @@ final class CompanionStore {
             guard activeGeneration == generation,
                   let latest = state.active, latest.baseID == a.baseID, currentLine == nil else { return }
             state.active = normalizedEvolutionState(latest, from: line.tree)
-            state.reconcileRepresentativeSelection()   // 손상 경로 정규화로 사라진 단계가 대표로 남지 않게
             currentLine = line
             save()   // 마이그레이션 선택을 사용량 재평가 전에 영속화해 재시작마다 다시 롤리지 않는다.
             applyUsage(0)   // 라인 미로딩 동안 적립된 사용량이 임계를 넘었으면 지금 진화 판정
