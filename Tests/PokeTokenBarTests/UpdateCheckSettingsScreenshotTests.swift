@@ -28,7 +28,7 @@ final class UpdateCheckSettingsScreenshotTests: XCTestCase {
         companion.setLanguage(.en)
         let checker = UpdateChecker(defaults: defaults, enabled: enabled)
         let size = NSSize(width: PopoverMetrics.width, height: 460)
-        let host = NSHostingView(rootView: SettingsView(onClose: {}, onChooseRepresentative: {})
+        let host = NSHostingView(rootView: SettingsView(onClose: {})
             .environment(companion).environment(usage).environment(checker)
             .environment(\.colorScheme, .light)
             .frame(width: size.width, height: size.height))

@@ -687,11 +687,6 @@ struct CompanionState: Codable, Sendable {
     var boxes: [Box] = [Box()]
     /// Party slot id (== `profile.instanceID` for an individual) of the representative.
     var representativeID: String?
-    // 메뉴바와 플로팅 펫에 고정한 대표 종. nil = 현재 키우는 포켓몬(또는 알)을 그대로 따라간다.
-    // 종 단위 선택이라 성격 같은 개체 정보는 들고 있지 않는다. 선택 가능한 범위는 도감과 동일하게
-    // 졸업분 + 현재 개체의 도달 단계이며, 그 범위에서 빠지면 reconcileRepresentativeSelection 이 nil 로 복구한다.
-    var representativeSpeciesID: Int? = nil
-    var representativeForm: PokemonForm? = nil
     // Pokédex registrations that are not owned individuals (released records after conversion).
     // Owned individuals (party + boxes) are read through `registeredEntries`.
     var dex: [DexEntry] = []
@@ -736,9 +731,6 @@ struct CompanionState: Codable, Sendable {
             claimedTodayTokensByProvider = nil
         }
         lastDate           = c.lenient(String.self, forKey: .lastDate, default: "")
-        representativeSpeciesID = c.lenientOptional(Int.self, forKey: .representativeSpeciesID)
-        representativeForm = PokemonForm.resolved(speciesID: representativeSpeciesID ?? 0,
-            form: PokemonForm.decoded(from: decoder, keys: "representativeForm", "representativeUnownForm"))
         // 도감은 항목별 격리 — 손상 항목 하나가 도감 전체를 날리지 않게.
         dex                = c.lenient([Lossy<DexEntry>].self, forKey: .dex, default: []).compactMap(\.value)
         // A broken `saveVersion` must not send a v2 file down the legacy path (that would drop party/boxes).
@@ -838,20 +830,6 @@ struct CompanionState: Codable, Sendable {
 
     /// Forget the prayers of the previous egg. Call on every path that starts a new egg (or consumes this one).
     mutating func resetEggPrayers() { eggPrayers = nil }
-
-    /// 대표 포켓몬은 사용자가 현재 보유한 종만 가리킨다. Fresh Egg·메타몽 리빌·손편집 세이브가
-    /// 유령 종을 메뉴바와 플로팅 펫에 영구히 남기지 않게 한다.
-    mutating func reconcileRepresentativeSelection() {
-        guard let selected = representativeSpeciesID else {
-            representativeForm = nil
-            return
-        }
-        representativeForm = PokemonForm.resolved(speciesID: selected, form: representativeForm)
-        if !ownsSpecies(selected, form: representativeForm) {
-            representativeSpeciesID = nil
-            representativeForm = nil
-        }
-    }
 }
 
 // NOTE: 부화 후보는 더 이상 하드코딩하지 않는다 — CompanionStore.chooseBase() 가

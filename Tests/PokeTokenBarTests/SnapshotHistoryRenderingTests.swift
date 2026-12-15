@@ -121,7 +121,7 @@ final class SnapshotHistoryRenderingTests: XCTestCase {
     private func host(_ companion: CompanionStore, _ usage: UsageStore) -> NSView {
         _ = NSApplication.shared
         if previousKeyWindow == nil { previousKeyWindow = NSApp.keyWindow }
-        let host = NSHostingView(rootView: SettingsView(onClose: {}, onChooseRepresentative: {})
+        let host = NSHostingView(rootView: SettingsView(onClose: {})
             .environment(companion).environment(usage).environment(UpdateChecker())
             .environment(\.colorScheme, .light)
             .frame(width: PopoverMetrics.width))

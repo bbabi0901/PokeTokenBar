@@ -120,7 +120,6 @@ struct PopoverView: View {
                         nav.showSettings = false
                         nav.expandAdvancedOnOpen = false
                     },
-                    onChooseRepresentative: { nav.openRepresentativeDex() },
                     startExpanded: nav.expandAdvancedOnOpen
                 )
                     .environment(store)

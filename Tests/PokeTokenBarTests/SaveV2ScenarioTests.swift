@@ -111,6 +111,14 @@ final class SaveV2ScenarioTests: XCTestCase {
         s.state.party.map(\.id) + boxMons(s).compactMap { $0.profile?.instanceID }
     }
 
+    /// The species-level pin is neither honoured nor written back (conversion writes the file on open).
+    private func assertNoPinSaved(_ file: URL, line: UInt = #line) throws {
+        let json = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any])
+        for key in ["representativeSpeciesID", "representativeForm"] {
+            XCTAssertTrue(json[key] == nil || json[key] is NSNull, "\(key) must not be persisted", line: line)
+        }
+    }
+
     // MARK: AC1
 
     func test_GivenV1SaveWithRaisingShinyIvysaur_WhenStoreIsCreated_ThenItIsPartySlot1AndRepresentativeWithSameValues() throws {
@@ -131,8 +139,9 @@ final class SaveV2ScenarioTests: XCTestCase {
         XCTAssertTrue(boxMons(s).isEmpty)
         XCTAssertFalse(s.isEgg)
         XCTAssertEqual(s.currentSpeciesID, 2)
-        XCTAssertNil(s.state.representativeSpeciesID, "the species-level pin is discarded")
-        XCTAssertNil(s.state.representativeForm)
+        XCTAssertEqual(s.representativeSubject.speciesID, 2, "the species-level pin (1) is ignored; the subject is the party representative")
+        XCTAssertTrue(s.representativeSubject.isShiny)
+        try assertNoPinSaved(f.file)
     }
 
     func test_GivenV1SaveWithRaisingUnownQuestionAndSpeciesPinOnOtherUnownForm_WhenStoreIsCreated_ThenFormIsKeptAndPinIsDropped() throws {
@@ -143,8 +152,9 @@ final class SaveV2ScenarioTests: XCTestCase {
                                  extra: #""representativeSpeciesID":201,"representativeForm":"exclamation""#))
         let s = f.store
         XCTAssertEqual(s.state.party[0].mon?.form, PokemonForm("question"))
-        XCTAssertNil(s.state.representativeSpeciesID, "pin on an owned (boxed) species must not survive")
-        XCTAssertNil(s.state.representativeForm)
+        XCTAssertEqual(s.representativeSubject.speciesID, 201)
+        XCTAssertEqual(s.representativeSubject.form, PokemonForm("question"), "the subject is the raising mon, not the pinned form")
+        try assertNoPinSaved(f.file)
         XCTAssertEqual(s.state.representativeID, "inst-unown")
         XCTAssertEqual(s.currentForm, PokemonForm("question"), "representative is the raising mon, not the pinned form")
     }
