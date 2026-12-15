@@ -296,7 +296,6 @@ struct L {
           "\(count) Tage in Folge – heute nutzen, um sie zu halten",
           "\(count) дн. подряд — используйте сегодня, чтобы не прервать")
     }
-    var recapGraduates: String { t("졸업", "Graduated", "卒業", "Graduados", "Diplômés", "Formados", "Abschlüsse", "Выпускники") }
     var recapNoData: String { t("기록 없음", "no data", "記録なし", "sin datos", "pas de données", "sem dados", "keine Daten", "нет данных") }
     func recapDays(_ count: Int) -> String {
         t("\(count)일", "\(count)d", "\(count)日", "\(count) d", "\(count) j", "\(count) d", "\(count) T", "\(count) дн.")
@@ -310,11 +309,6 @@ struct L {
           "Seu melhor dia foi \(day): \(tokens) tokens.",
           "Dein bester Tag war \(day) — \(tokens) Tokens.",
           "Лучший день — \(day), токенов: \(tokens).")
-    }
-    var recapNoGraduates: String {
-        t("이 기간에 졸업한 포켓몬이 없어요.", "No graduation in this period.", "この期間の卒業はありません。",
-          "Ninguna graduación en este periodo.", "Aucun diplômé sur cette période.",
-          "Nenhuma formatura neste período.", "Kein Abschluss in diesem Zeitraum.", "За этот период выпускников нет.")
     }
 
     var generalSectionTitle: String { t("일반", "General", "一般", "General", "Général", "Geral", "Allgemein", "Основные") }
@@ -336,14 +330,14 @@ struct L {
           "Croissance du Pokémon %", "Crescimento do Pokémon %", "Pokémon-Wachstum %", "Рост покемона, %")
     }
     var pokemonGrowthPercentHint: String {
-        t("키우는 알의 부화 또는 포켓몬의 다음 진화·졸업 진행률",
-          "Progress toward hatching or your companion's next evolution or graduation",
-          "育てているタマゴの孵化、またはポケモンの次の進化・卒業までの進捗",
-          "Progreso hasta la eclosión o la próxima evolución o graduación de tu compañero",
-          "Progression vers l'éclosion ou la prochaine évolution ou le diplôme de ton compagnon",
-          "Progresso até a eclosão ou a próxima evolução ou formatura do seu companheiro",
-          "Fortschritt bis zum Schlüpfen oder zur nächsten Entwicklung oder zum Abschied deines Begleiters",
-          "Прогресс до вылупления, следующей эволюции или выпуска вашего покемона")
+        t("키우는 알의 부화 또는 포켓몬의 다음 진화 진행률",
+          "Progress toward hatching or your companion's next evolution",
+          "育てているタマゴの孵化、またはポケモンの次の進化までの進捗",
+          "Progreso hasta la eclosión o la próxima evolución de tu compañero",
+          "Progression vers l'éclosion ou la prochaine évolution de ton compagnon",
+          "Progresso até a eclosão ou a próxima evolução do seu companheiro",
+          "Fortschritt bis zum Schlüpfen oder zur nächsten Entwicklung deines Begleiters",
+          "Прогресс до вылупления, следующей эволюции вашего покемона")
     }
     func menuGrowthProgress(_ percent: Int, isEgg: Bool) -> String {
         if isEgg {
@@ -676,7 +670,7 @@ struct L {
     }
 
     var limitNotificationsLabel: String { t("한도 알림", "Limit alerts", "上限通知", "Alertas de límite", "Alertes de limite", "Alertas de limite", "Limit-Warnungen", "Оповещения о лимитах") }
-    var companionNotificationsLabel: String { t("Companion 이벤트 (부화·진화·졸업)", "Companion events (hatch / evolve / graduate)", "コンパニオンイベント（孵化・進化・卒業）", "Eventos del compañero (eclosión / evolución / graduación)", "Événements du compagnon (éclosion / évolution / diplôme)", "Eventos do companheiro (nascimento / evolução / formatura)", "Begleiter-Ereignisse (Schlüpfen / Entwicklung / Abschied)", "События компаньона (вылупление / эволюция / выпуск)") }
+    var companionNotificationsLabel: String { t("Companion 이벤트 (부화·진화)", "Companion events (hatch / evolve)", "コンパニオンイベント（孵化・進化）", "Eventos del compañero (eclosión / evolución)", "Événements du compagnon (éclosion / évolution)", "Eventos do companheiro (nascimento / evolução)", "Begleiter-Ereignisse (Schlüpfen / Entwicklung)", "События компаньона (вылупление / эволюция)") }
     var statusChecksLabel: String { t("프로바이더 상태 확인", "Provider status checks", "プロバイダー状態チェック", "Comprobación de estado de proveedores", "Vérification de l'état des fournisseurs", "Verificação de status dos provedores", "Anbieterstatus prüfen", "Проверка статуса провайдеров") }
     var statusChecksHint: String { t("Claude·OpenAI 장애를 팝오버에 표시 (알림 아님)", "Show Claude / OpenAI incidents in the popover (not a notification)", "Claude・OpenAIの障害をポップオーバーに表示（通知ではない）", "Muestra incidentes de Claude/OpenAI en el popover (no es una notificación)", "Affiche les incidents Claude / OpenAI dans le popover (pas une notification)", "Mostra incidentes do Claude/OpenAI no painel (não é uma notificação)", "Störungen bei Claude / OpenAI im Popover anzeigen (keine Benachrichtigung)", "Показывать инциденты Claude / OpenAI во всплывающем окне (не уведомлением)") }
     var warning: String { t("경고", "Warning", "警告", "Aviso", "Avertissement", "Aviso", "Warnung", "Предупреждение") }
@@ -1442,8 +1436,6 @@ struct L {
     var notifShinyDittoRevealTitle: String { t("🎭✨ 어라? 이로치 메타몽!", "🎭✨ Huh? A shiny Ditto!", "🎭✨ あれ？色違いメタモン！", "🎭✨ ¿Eh? ¡Un Ditto variocolor!", "🎭✨ Hein ? Un Métamorph chromatique !", "🎭✨ Ué? Um Ditto shiny!", "🎭✨ Huch? Ein schillerndes Ditto!", "🎭✨ Что? Шайни-Ditto!") }
     /// 확률을 적지 않는다 — 이로치는 부화 때 굴렸고, 그때의 부적 보유 여부는 저장되지 않는다.
     func notifShinyDittoRevealBody(_ disguise: String) -> String { t("\(disguise)인 줄 알았는데 — 이로치 메타몽이었어요!", "You thought it was \(disguise) — it was a shiny Ditto!", "\(disguise) だと思ってた… 色違いのメタモンでした！", "Pensabas que era \(disguise) — ¡era un Ditto variocolor!", "Tu croyais que c'était \(disguise) — c'était un Métamorph chromatique !", "Você achava que era \(disguise) — era um Ditto shiny!", "Du dachtest, es wäre \(disguise) – dabei war es ein schillerndes Ditto!", "Думали, это \(disguise)? А это шайни-Ditto!") }
-    var notifGraduateTitle: String { t("🎓 졸업!", "🎓 Graduated!", "🎓 卒業！", "🎓 ¡Graduado!", "🎓 Diplômé !", "🎓 Formatura!", "🎓 Abschied!", "🎓 Выпуск!") }
-    func notifGraduateBody(_ name: String) -> String { t("\(name) — 도감에 보존! 새 알이 도착했어요.", "\(name) — saved to your Pokédex! A new egg has arrived.", "\(name) — 図鑑に保存！新しいタマゴが届きました。", "\(name) — ¡guardado en tu Pokédex! Ha llegado un nuevo huevo.", "\(name) — conservé dans ton Pokédex ! Un nouvel œuf est arrivé.", "\(name) — guardado na sua Pokédex! Chegou um novo ovo.", "\(name) – in deinem Pokédex gespeichert! Ein neues Ei ist da.", "\(name) — запись в Покедексе! Появилось новое яйцо.") }
 
     // MARK: 세대(지역) 도감 완성 — 지역 이름·진행·완성 알림·배지
     func regionName(_ region: PokedexRegion) -> String {

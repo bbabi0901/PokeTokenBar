@@ -110,7 +110,6 @@ final class LocalizationInterpolationTests: XCTestCase {
             expect(lang, "notifEvolveBody", l.notifEvolveBody(from: a, to: b), a, b)
             expect(lang, "notifDittoRevealBody", l.notifDittoRevealBody(a), a)
             expect(lang, "notifShinyDittoRevealBody", l.notifShinyDittoRevealBody(a), a)
-            expect(lang, "notifGraduateBody", l.notifGraduateBody(a), a)
             expect(lang, "notifBody", l.notifBody(a, b), a, b)
             expect(lang, "notifCandyTitle", l.notifCandyTitle(item: a, count: 4242), a, "4242")
             expect(lang, "notifCandyBody", l.notifCandyBody(window: a), a)
