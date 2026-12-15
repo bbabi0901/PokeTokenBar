@@ -285,8 +285,8 @@ final class CompanionStoreTests: XCTestCase {
         let s = CompanionStore(provider: StubProvider(value: linear3), clock: { fixedNow },
                                fileURL: url, rng: SeededRNG(seed: 7))
 
-        XCTAssertEqual(s.state.dex.count, 2, "손상 항목만 드롭, 유효 2개 유지")
-        XCTAssertEqual(Set(s.state.dex.map(\.baseID)), [1, 7])
+        XCTAssertEqual(s.state.boxMons.count, 2, "손상 항목만 드롭, 유효 2개 유지 (졸업 기록은 박스 개체로 전환)")
+        XCTAssertEqual(Set(s.state.boxMons.map(\.baseID)), [1, 7])
         XCTAssertEqual(s.state.inventory["rareCandy"], 2, "도감 손상이 다른 상태(인벤토리)를 날리지 않음")
     }
 
@@ -325,7 +325,7 @@ final class CompanionStoreTests: XCTestCase {
                                fileURL: url, rng: SeededRNG(seed: 7))
 
         XCTAssertNil(s.state.active, "손상 active 는 nil(알)로 폴백")
-        XCTAssertEqual(s.state.dex.count, 1, "도감 보존")
+        XCTAssertEqual(s.state.boxMons.count, 1, "도감 보존 (박스 개체로)")
         XCTAssertEqual(s.state.inventory["rareCandy"], 3, "인벤토리 보존")
         XCTAssertEqual(s.state.usedSinceInstall, 5000, "누적 토큰 보존")
         XCTAssertFalse(FileManager.default.fileExists(atPath: url.appendingPathExtension("corrupt").path),
@@ -355,21 +355,6 @@ final class CompanionStoreTests: XCTestCase {
         XCTAssertEqual(names, [1: "포1", 2: "포2", 3: "포3"])
     }
 
-    /// 졸업 시 체인 각 종의 다국어 이름이 도감 항목에 저장된다 → 단계별 표시가 네트워크 없이 즉시.
-    func testGraduationStoresChainNames() async {
-        let s = store(linear3)
-        await s.hatch(baseID: 1)
-        s.applyUsage(PokemonBalance.phaseThreshold(rarity: .common, totalForms: 3, stageIndex: 0))  // →2
-        s.applyUsage(PokemonBalance.phaseThreshold(rarity: .common, totalForms: 3, stageIndex: 1))  // →3(최종)
-        s.applyUsage(PokemonBalance.phaseThreshold(rarity: .common, totalForms: 3, stageIndex: 2))  // 졸업
-        XCTAssertEqual(s.state.dex.count, 1)
-        XCTAssertEqual(s.state.dex.first?.chainOrder, [1, 2, 3])
-        XCTAssertEqual(s.state.dex.first?.names?[1]?["ko"], "포1")   // 초기 단계도 저장
-        XCTAssertEqual(s.state.dex.first?.names?[3]?["ja"], "ポ3")   // 최종 단계도 저장
-        s.setLanguage(.ko)
-        XCTAssertEqual(s.state.dex.first.map { s.dexStoredChainNames($0) }, [1: "포1", 2: "포2", 3: "포3"])
-    }
-
     /// 백필(트리거 브랜치): 이름 미저장(구버전) 항목을 조회하면 line 에서 체인 이름을 얻어 **항목에 저장**
     /// 한다. 구버전 저장 JSON(“names” 키 없음)을 로드해 실제 마이그레이션 경로를 재현한다.
     func testDexResolveChainNamesBackfillsLegacyEntry() async {
@@ -379,11 +364,11 @@ final class CompanionStoreTests: XCTestCase {
         let s = CompanionStore(provider: StubProvider(value: linear3), clock: { fixedNow },
                                fileURL: url, rng: SeededRNG(seed: 7))
         s.setLanguage(.ko)
-        XCTAssertEqual(s.state.dex.count, 1)                        // 구버전 JSON 로드 성공
-        XCTAssertNil(s.state.dex.first?.names)                      // 이름 없음(구버전)
-        let names = await s.dexResolveChainNames(s.state.dex[0])
+        XCTAssertEqual(s.state.boxMons.count, 1)                    // 구버전 JSON 로드 성공 (박스 개체로 전환)
+        XCTAssertNil(s.state.boxMons.first?.names)                  // 이름 없음(구버전)
+        let names = await s.dexResolveChainNames(s.dexEntries[0])
         XCTAssertEqual(names, [1: "포1", 2: "포2", 3: "포3"])       // fetch 로 체인 전부
-        XCTAssertEqual(s.state.dex.first?.names?[2]?["ko"], "포2")  // 항목에 백필 저장됨(트리거 브랜치)
+        XCTAssertEqual(s.state.boxMons.first?.names?[2]?["ko"], "포2")  // 개체에 백필 저장됨(트리거 브랜치)
     }
 
     // MARK: 도감 (종 단위 집계 — 로그의 개체 단위와 축이 다르다)
@@ -404,7 +389,7 @@ final class CompanionStoreTests: XCTestCase {
 
         let s = CompanionStore(provider: StubProvider(value: linear3), clock: { fixedNow },
                                fileURL: url, rng: SeededRNG(seed: 7))
-        XCTAssertEqual(s.state.dex.count, 2, "로그(개체 단위)는 2건")
+        XCTAssertEqual(s.dexEntries.count, 2, "로그(개체 단위)는 2건")
 
         let folded = s.dexSpecies
         XCTAssertEqual(folded.map(\.id), [1, 2, 3], "6칸이 아니라 종별 1칸, 도감 번호 오름차순")
@@ -538,8 +523,8 @@ final class CompanionStoreTests: XCTestCase {
                        CompanionStore.RepresentativeSubject(speciesID: 2, isShiny: true))
     }
 
-    /// 현재 개체에서 고른 종도 졸업 순간 같은 체인이 영구 dex 로 이동하므로 대표 선택이 끊기지 않는다.
-    func testRepresentativeSelectionSurvivesGraduation() async {
+    /// 고른 종은 진화·성장 한도 도달 내내 유지된다(개체는 파티에 남는다).
+    func testRepresentativeSelectionSurvivesReachingTheLimit() async {
         let s = store(linear3)
         await s.hatch(baseID: 1)
         XCTAssertTrue(s.setRepresentativeSpeciesID(1))
@@ -547,12 +532,12 @@ final class CompanionStoreTests: XCTestCase {
         for stage in 0..<3 {
             s.applyUsage(PokemonBalance.phaseThreshold(rarity: .common, totalForms: 3, stageIndex: stage))
             XCTAssertEqual(s.representativeSubject.speciesID, 1,
-                           "진화·졸업·새 알 전환이 고정한 대표 포켓몬을 덮어쓰면 안 된다")
+                           "진화·한도 도달이 고정한 대표 포켓몬을 덮어쓰면 안 된다")
         }
 
-        XCTAssertNil(s.state.active, "졸업 후 새 알")
-        XCTAssertEqual(s.state.dex.first?.chainOrder, [1, 2, 3])
-        XCTAssertEqual(s.representativeSpeciesID, 1, "도감에 영구 보존됐으므로 고정 유지")
+        XCTAssertNotNil(s.state.active, "한도에 닿아도 파티에 남는다")
+        XCTAssertEqual(s.dexEntries.first?.chainOrder, [1, 2, 3])
+        XCTAssertEqual(s.representativeSpeciesID, 1, "계속 보유하므로 고정 유지")
         XCTAssertEqual(s.representativeSubject.speciesID, 1)
     }
 
@@ -566,10 +551,12 @@ final class CompanionStoreTests: XCTestCase {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("poke-\(UUID().uuidString).json")
         let dexJSON = String(decoding: try JSONEncoder().encode(dex), as: UTF8.self)
         let activeJSON = String(decoding: try JSONEncoder().encode(active), as: UTF8.self)
-        try Data(#"{"dex":\#(dexJSON),"active":\#(activeJSON),"representativeSpeciesID":1}"#.utf8)
+        try Data(#"{"dex":\#(dexJSON),"active":\#(activeJSON)}"#.utf8)
             .write(to: url)
         let s = CompanionStore(provider: StubProvider(value: linear3), clock: { fixedNow },
                                fileURL: url, rng: SeededRNG(seed: 7))
+        // The v1 species-level pin is dropped by the conversion, so pin through the store.
+        XCTAssertTrue(s.setRepresentativeSpeciesID(1))
 
         nonisolated(unsafe) var didChange = false   // onChange는 동기 발화; 테스트 스레드 밖 접근 없음
         withObservationTracking {
@@ -592,11 +579,12 @@ final class CompanionStoreTests: XCTestCase {
                               rarity: .common, totalForms: 3)
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("poke-\(UUID().uuidString).json")
         let activeJSON = String(decoding: try JSONEncoder().encode(active), as: UTF8.self)
-        try Data(#"{"active":\#(activeJSON),"representativeSpeciesID":1,"usedSinceInstall":1000000000}"#.utf8)
+        try Data(#"{"active":\#(activeJSON),"usedSinceInstall":1000000000}"#.utf8)
             .write(to: url)
 
         let s = CompanionStore(provider: StubProvider(value: linear3), clock: { fixedNow },
                                fileURL: url, rng: SeededRNG(seed: 7))
+        XCTAssertTrue(s.setRepresentativeSpeciesID(1))   // the v1 species-level pin is dropped by the conversion
         XCTAssertEqual(s.representativeSpeciesID, 1)
         XCTAssertTrue(s.buyFreshEgg())
         XCTAssertEqual(s.representativeSpeciesID, 1, "놓아준 종도 보유분이라 선택이 유지된다")
@@ -655,13 +643,13 @@ final class CompanionStoreTests: XCTestCase {
     /// 백필 전/후를 한 테스트에서 함께 본다: 백필 호출을 지우면 첫 단언에서 멈추므로 가드가 살아 있다.
     func testBackfillFillsNamesForEntriesSavedBeforeNamesExisted() async throws {
         let s = try storeWithNamelessEntry()
-        XCTAssertNil(s.state.dex.first?.names, "구버전 저장분엔 이름이 없다")
+        XCTAssertNil(s.state.boxMons.first?.names, "구버전 저장분엔 이름이 없다")
         XCTAssertEqual(s.dexSpecies.map(\.name), ["#1", "#2", "#3"], "백필 전엔 종 번호")
 
         await s.backfillMissingDexNames()
 
         XCTAssertEqual(s.dexSpecies.map(\.name), ["포1", "포2", "포3"])
-        XCTAssertNotNil(s.state.dex.first?.names, "항목에 저장돼 다음 실행부터 네트워크 0")
+        XCTAssertNotNil(s.state.boxMons.first?.names, "개체에 저장돼 다음 실행부터 네트워크 0")
     }
 
     /// 이미 이름이 저장된 항목은 조회하지 않는다 — 격자를 열 때마다 도감 전체를 다시 받아오면 안 된다.
@@ -691,7 +679,7 @@ final class CompanionStoreTests: XCTestCase {
         let offline = CompanionStore(provider: LineThrowsProvider(), clock: { fixedNow },
                                      fileURL: url, rng: SeededRNG(seed: 7))
         await offline.backfillMissingDexNames()
-        XCTAssertNil(offline.state.dex.first?.names, "폴백은 저장하지 않는다")
+        XCTAssertNil(offline.state.boxMons.first?.names, "폴백은 저장하지 않는다")
         XCTAssertEqual(offline.dexSpecies.map(\.name), ["#1", "#2", "#3"])
 
         // 같은 저장 파일을 온라인 provider 로 다시 연다(= 다음 진입).
@@ -1007,9 +995,9 @@ final class CompanionStoreTests: XCTestCase {
         XCTAssertEqual(s.state.eggUsage, 0)
     }
 
-    /// [회귀] 부화한 현재 포켓몬은 졸업 전에도 도감에 보여야 한다. 영구 dex 에 미리 저장하지 않고
-    /// 화면용 엔트리로 합쳐, 진화 경로는 즉시 갱신되고 졸업 시 중복이 생기지 않는다.
-    func testActiveCompanionAppearsInDexBeforeGraduationWithoutDuplicate() async {
+    /// [회귀] 부화한 현재 포켓몬은 도감에 보여야 한다. 영구 dex 에 미리 저장하지 않고
+    /// 화면용 엔트리로 합쳐, 진화 경로는 즉시 갱신되고 성장 한도에 닿아도 중복이 생기지 않는다.
+    func testActiveCompanionAppearsInDexWithoutDuplicate() async {
         let s = store(linear3)
         await s.hatch(baseID: 1)
 
@@ -1025,9 +1013,9 @@ final class CompanionStoreTests: XCTestCase {
 
         s.applyUsage(PokemonBalance.phaseThreshold(rarity: .common, totalForms: 3, stageIndex: 1))
         s.applyUsage(PokemonBalance.phaseThreshold(rarity: .common, totalForms: 3, stageIndex: 2))
-        XCTAssertNil(s.state.active)
-        XCTAssertEqual(s.state.dex.count, 1, "졸업 시 영구 엔트리 하나만 저장")
-        XCTAssertEqual(s.dexEntries.count, 1, "화면용 active 가 영구 엔트리와 중복되면 안 됨")
+        XCTAssertNotNil(s.state.active, "한도에 닿아도 파티에 남는다")
+        XCTAssertTrue(s.state.dex.isEmpty, "영구 등록 기록은 늘지 않는다")
+        XCTAssertEqual(s.dexEntries.count, 1, "화면용 active 가 중복되면 안 됨")
         XCTAssertEqual(s.dexEntries[0].chainOrder, [1, 2, 3])
     }
 
@@ -1094,19 +1082,6 @@ final class CompanionStoreTests: XCTestCase {
         XCTAssertEqual(s.state.eggUsage, 0)
     }
 
-    func testNewEggAfterGraduationReincubates() async {
-        let s = store(noEvo)
-        base(s)
-        use(s, PokemonBalance.eggHatchThreshold)
-        await s.hatchIfNeeded()
-        XCTAssertNotNil(s.state.active)
-        s.applyUsage(PokemonBalance.graduationTotal(.common))   // 무진화 졸업
-        XCTAssertNil(s.state.active)
-        XCTAssertEqual(s.state.eggUsage, 0)                     // 새 알 인큐베이션 리셋
-        await s.hatchIfNeeded()                                 // eggUsage=0 → 즉시 부화 안 함
-        XCTAssertNil(s.state.active)
-    }
-
     func testStateDecodesWithoutEggUsage() throws {
         // 기존 저장(필드 없음)도 깨지지 않고 eggUsage=0 으로 로드
         let json = #"{"installBaselineSet":true,"usedSinceInstall":5,"claimedTodayTokens":5,"lastDate":"d","active":null,"dex":[],"collectedFinals":[],"language":"ko"}"#
@@ -1116,7 +1091,7 @@ final class CompanionStoreTests: XCTestCase {
         XCTAssertNil(state.claimedTodayTokensByProvider)
     }
 
-    func testEvolvesThroughLineAndGraduatesWithFullChain() async {
+    func testEvolvesThroughLineAndStaysInPartyAtTheLimitWithFullChain() async {
         let s = store(linear3)
         s.setLanguage(.ko)   // 로케일 무관하게 한국어 표시명("포3") 검증 (CI 는 영어 로케일)
         await s.hatch(baseID: 1)
@@ -1127,11 +1102,12 @@ final class CompanionStoreTests: XCTestCase {
         s.applyUsage(PokemonBalance.phaseThreshold(rarity: .common, totalForms: 3, stageIndex: 1)) // →3 (final)
         XCTAssertEqual(s.currentSpeciesID, 3)
         XCTAssertTrue(s.isFinalStage)
-        s.applyUsage(PokemonBalance.phaseThreshold(rarity: .common, totalForms: 3, stageIndex: 2)) // 졸업
-        XCTAssertNil(s.state.active)
+        s.applyUsage(PokemonBalance.phaseThreshold(rarity: .common, totalForms: 3, stageIndex: 2)) // 한도 도달
+        XCTAssertNotNil(s.state.active, "졸업 없음 — 파티에 남는다")
         XCTAssertEqual(s.dexEntries.count, 1)
         XCTAssertEqual(s.dexEntries[0].chainOrder, [1, 2, 3])   // 라인 전체 보존
-        XCTAssertEqual(s.justGraduated, "포3")
+        XCTAssertNil(s.justGraduated)
+        XCTAssertTrue(s.state.collectedFinals.contains("1:3"))
     }
 
     func testNoEvolutionGraduatesAtSingleThreshold() async {
@@ -1451,20 +1427,18 @@ final class CompanionStoreTests: XCTestCase {
 
     /// [문서화] 비대칭 깊이 분기에서도 부화 시 선택한 경로 길이를 totalForms 로 고정한다.
     /// 크래시·무한루프 없이 최종체에서 졸업하고 실제 경로가 보존됨을 잠근다.
-    func testAsymmetricBranchGraduatesSafely() async {
+    func testAsymmetricBranchReachesTheLimitSafely() async {
         let line = makeLine(base: 1, tree: node(1, [node(2), node(3, [node(4)])]))   // depth=3, 분기 {2, 3→4}
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("poke-asym-\(UUID().uuidString).json")
         let s = CompanionStore(provider: StubProvider(value: line), clock: { fixedNow }, fileURL: url, rng: SeededRNG(seed: 7))
         await s.hatch(baseID: 1)
         XCTAssertEqual(s.state.active?.totalForms, s.state.active?.plannedPathIDs.count,
                        "totalForms = 선택된 계획 경로 길이")
-        var guardCount = 0
-        while s.state.active != nil, guardCount < 12 {
-            guardCount += 1
+        for _ in 0..<4 {   // 모든 분기에서 최종체 한도까지 충분한 횟수
             let stage = s.state.active!.stageIndex
             s.applyUsage(PokemonBalance.phaseThreshold(rarity: .common, totalForms: s.state.active!.totalForms, stageIndex: stage))
         }
-        XCTAssertNil(s.state.active, "어느 분기든 최종체에서 졸업(크래시·무한루프 없음)")
+        XCTAssertNotNil(s.state.active, "어느 분기든 최종체 한도에서 멈춘다(크래시·무한루프 없음)")
         XCTAssertEqual(s.dexEntries.count, 1)
         let chain = s.dexEntries[0].chainOrder
         XCTAssertTrue(chain == [1, 2] || chain == [1, 3, 4], "실제 진화 경로 보존: \(chain)")
@@ -1569,32 +1543,18 @@ final class DexSortingTests: XCTestCase {
     /// 로그는 시간순 기록이다 — 희귀도가 높아도 오래되면 아래로 내려간다.
     /// legendary 를 **가장 먼저** 졸업시켜, 희귀도 우선 정렬이면 통과하지 못하게 한다
     /// (과거 정렬은 legendary 를 맨 앞에 고정해 오래된 상위 희귀도가 최신 일반 위에 남았다).
-    func testDexEntriesSortedByRecencyRegardlessOfRarity() async {
-        // legendary 1개 + common 라인 2개(시각 다름)를 같은 store 에 졸업시킨다.
-        // StubProvider 는 라인 1개만 주므로, 라인별로 store 를 분리하지 않고
-        // 직접 졸업 흐름을 재현: 무진화(단일 임계) 라인을 hatch→applyUsage 로 졸업.
+    func testDexEntriesSortedByRecencyRegardlessOfRarity() throws {
+        // legendary 가 가장 오래된 졸업 기록 — 희귀도 우선 정렬이면 맨 앞으로 올라온다.
+        func record(_ id: Int, _ rarity: Rarity, at tick: TimeInterval) -> DexEntry {
+            DexEntry(baseID: id, finalID: id, chainOrder: [id], rarity: rarity,
+                     caughtAt: fixedNow.addingTimeInterval(tick))
+        }
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("poke-\(UUID().uuidString).json")
-        var tick = 0
-        // 라인을 바꿔가며 졸업시키기 위해 가변 provider 사용.
-        let provider = MutableProvider()
-        let s = CompanionStore(provider: provider,
-                               clock: { fixedNow.addingTimeInterval(TimeInterval(tick)) },
+        let dexJSON = String(decoding: try JSONEncoder().encode(
+            [record(200, .legendary, at: 1), record(100, .common, at: 2), record(101, .common, at: 3)]), as: UTF8.self)
+        try Data(#"{"dex":\#(dexJSON)}"#.utf8).write(to: url)
+        let s = CompanionStore(provider: StubProvider(value: linear3), clock: { fixedNow },
                                fileURL: url, rng: SeededRNG(seed: 3))
-
-        // legendary (가장 먼저 — 희귀도 우선 정렬이면 맨 앞으로 올라온다)
-        provider.line = makeLine(base: 200, tree: node(200), rarity: .legendary)
-        tick = 1; await s.hatch(baseID: 200)
-        s.applyUsage(PokemonBalance.graduationTotal(.legendary))
-
-        // common #1
-        provider.line = makeLine(base: 100, tree: node(100), rarity: .common)
-        tick = 2; await s.hatch(baseID: 100)
-        s.applyUsage(PokemonBalance.graduationTotal(.common))
-
-        // common #2 (가장 나중)
-        provider.line = makeLine(base: 101, tree: node(101), rarity: .common)
-        tick = 3; await s.hatch(baseID: 101)
-        s.applyUsage(PokemonBalance.graduationTotal(.common))
 
         XCTAssertEqual(s.dexEntries.count, 3)
         let sorted = s.dexEntriesSorted
@@ -1655,18 +1615,18 @@ final class CompanionIdentityTests: XCTestCase {
         XCTAssertTrue(s.currentIsShiny)
     }
 
-    /// 진화를 거쳐 졸업해도 shiny/nature 가 도감 항목에 보존되는지.
-    func testGraduateCarriesIdentityToDex() async {
-        let s = store(noEvo, seed: 3)   // 무진화 → 임계 도달 시 바로 졸업
+    /// 성장 한도에 닿아도 개체가 그대로 남아 shiny/nature 가 보존되는지.
+    func testReachingTheLimitKeepsIdentity() async {
+        let s = store(noEvo, seed: 3)   // 무진화 → 임계 도달 시 바로 한도
         await s.hatch(baseID: 20)
         let shiny = s.state.active!.isShiny
         let nature = s.state.active!.nature
         XCTAssertNotNil(nature)
         s.applyUsage(PokemonBalance.graduationTotal(.common))
-        XCTAssertNil(s.state.active)   // 졸업
-        XCTAssertEqual(s.state.dex.count, 1)
-        XCTAssertEqual(s.state.dex[0].isShiny, shiny)
-        XCTAssertEqual(s.state.dex[0].nature, nature)
+        XCTAssertEqual(s.state.active?.isShiny, shiny)   // 파티에 남는다
+        XCTAssertEqual(s.state.active?.nature, nature)
+        XCTAssertEqual(s.state.active?.profile?.level, 100)
+        XCTAssertTrue(s.state.dex.isEmpty)
     }
 
     /// 구버전 저장(shiny/nature 키 없음) 디코딩 — 기본값(false/nil)으로 로드.
@@ -1683,8 +1643,8 @@ final class CompanionIdentityTests: XCTestCase {
         XCTAssertEqual(s.active?.isShiny, false)
         XCTAssertNil(s.active?.nature)
         XCTAssertNil(s.claimedTodayTokensByProvider, "구버전 aggregate ledger는 프로바이더별 값으로 추정하지 않는다")
-        XCTAssertEqual(s.dex[0].isShiny, false)
-        XCTAssertNil(s.dex[0].nature)
+        XCTAssertEqual(s.boxMons[0].isShiny, false)   // 졸업 기록 → 박스 개체
+        XCTAssertNil(s.boxMons[0].nature)
         // 재인코딩 후 재디코딩도 안정적(라운드트립)
         let round = try JSONDecoder().decode(CompanionState.self, from: JSONEncoder().encode(s))
         XCTAssertEqual(round.active?.isShiny, false)
@@ -1803,16 +1763,16 @@ final class CompanionIdentityTests: XCTestCase {
         XCTAssertEqual(s.celebration, .hatch(shiny: true), "evolve 가 shiny 부화 버스트를 덮으면 안 된다")
     }
 
-    /// [회귀] 이월이 졸업 총량을 넘어 부화 즉시 졸업한 극단 케이스 — hatch 연출은 생략(이미 도감행).
-    func testHatchCelebrationSkippedOnInstantGraduate() async {
+    /// 이월이 성장 한도를 넘어도 개체는 파티에 남으므로 hatch 연출을 그대로 재생한다.
+    func testHatchCelebrationPlaysWhenCarryoverReachesTheLimit() async {
         let s = store(noEvo, seed: 11)
         s.update(todayTokensByProvider: ["test": 0], todayDate: "d1", monthTotal: 0, burnTier: .idle, limitWarning: false, hasUsageData: true)
         // 알 임계 + 졸업 총량(750M) 초과
         s.update(todayTokensByProvider: ["test": 800_000_000], todayDate: "d1", monthTotal: 0, burnTier: .idle, limitWarning: false, hasUsageData: true)
         await s.hatchIfNeeded()
-        XCTAssertNil(s.state.active, "즉시 졸업")
-        XCTAssertEqual(s.state.dex.count, 1)
-        XCTAssertNil(s.celebration, "떠난 mon 의 hatch 연출을 재생하면 안 된다")
+        XCTAssertNotNil(s.state.active, "즉시 한도지만 파티에 남는다")
+        XCTAssertTrue(s.state.dex.isEmpty)
+        XCTAssertEqual(s.celebration, .hatch(shiny: s.state.active?.isShiny ?? false))
     }
 
     // MARK: 부화 샘플러 (PokéAPI rejection sampling — 하드코딩 풀 대체)

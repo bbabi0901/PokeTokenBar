@@ -45,7 +45,7 @@ final class MenuGrowthTests: XCTestCase {
         try await body(usage, companion)
     }
 
-    func testEggEvolutionAndGraduationUseCurrentStageProgress() async throws {
+    func testEggEvolutionAndGrowthLimitUseCurrentStageProgress() async throws {
         try await fixture { usage, companion in
             XCTAssertEqual(MenuBarContent.lines(store: usage, companion: companion), ["Hatch 0%"])
             companion.update(todayTokensByProvider: ["test": 0], todayDate: "d", monthTotal: 0,
@@ -66,8 +66,8 @@ final class MenuGrowthTests: XCTestCase {
             companion.applyUsage(companion.threshold / 2)
             XCTAssertEqual(companion.menuGrowthText, "Growth 50%")
             companion.applyUsage(companion.tokensToNext)
-            XCTAssertTrue(companion.isEgg)
-            XCTAssertEqual(companion.menuGrowthText, "Hatch 0%")
+            XCTAssertFalse(companion.isEgg, "no graduation: the individual stays at its limit")
+            XCTAssertEqual(companion.menuGrowthText, "Growth 100%")
         }
     }
 

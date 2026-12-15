@@ -168,12 +168,13 @@ final class PokemonFormTests: XCTestCase {
         let state = try JSONDecoder().decode(CompanionState.self, from: Data(json.utf8))
         XCTAssertEqual(state.pendingForm, .k)
         XCTAssertEqual(state.active?.form, .z)
-        XCTAssertEqual(state.dex.first?.form, .q)
-        XCTAssertEqual(state.representativeForm, .q)
+        XCTAssertEqual(state.boxMons.first?.form, .q, "the graduation record is now a boxed individual")
+        // The species-level pin is dropped by the v2 conversion.
+        XCTAssertNil(state.representativeForm)
 
         let reencoded = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(state)) as? [String: Any])
-        XCTAssertEqual((reencoded["active"] as? [String: Any])?["form"] as? String, "z")
-        XCTAssertEqual(reencoded["representativeForm"] as? String, "q")
+        let slot = try XCTUnwrap((reencoded["party"] as? [[String: Any]])?.first)
+        XCTAssertEqual((slot["mon"] as? [String: Any])?["form"] as? String, "z")
     }
 
     func testStoredFormIsNormalizedAgainstTheLine() throws {
@@ -184,7 +185,7 @@ final class PokemonFormTests: XCTestCase {
         """
         let state = try JSONDecoder().decode(CompanionState.self, from: Data(json.utf8))
         XCTAssertEqual(state.active?.form, plant, "A form from another line falls back to the line default")
-        XCTAssertNil(state.dex.first?.form, "Lines without forms store none")
+        XCTAssertNil(state.boxMons.first?.form, "Lines without forms store none")
     }
 
     // MARK: Collection

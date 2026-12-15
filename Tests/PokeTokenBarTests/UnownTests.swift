@@ -239,11 +239,13 @@ final class UnownTests: XCTestCase {
             original.inventory = ["rareCandy": 3]
             let data = try JSONEncoder().encode(original)
             var json = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
-            var active = try XCTUnwrap(json["active"] as? [String: Any])
+            var party = try XCTUnwrap(json["party"] as? [[String: Any]])
+            var active = try XCTUnwrap(party[0]["mon"] as? [String: Any])
             var dex = try XCTUnwrap(json["dex"] as? [[String: Any]])
             active["form"] = invalid
             dex[0]["form"] = invalid
-            json["active"] = active
+            party[0]["mon"] = active
+            json["party"] = party
             json["dex"] = dex
             json["representativeForm"] = invalid
 
@@ -338,19 +340,18 @@ final class UnownTests: XCTestCase {
             XCTAssertEqual(reload(at: url).state.active?.form, form)
 
             s.applyUsage(PokemonBalance.graduationTotal(.common))
-            XCTAssertNil(s.state.active)
-            XCTAssertEqual(s.state.dex.count, 1)
-            XCTAssertEqual(s.state.dex.first?.form, form)
-            XCTAssertEqual(s.state.dex.first?.isShiny, shiny)
-            XCTAssertEqual(s.state.dex.first?.nature, nature)
-            XCTAssertEqual(s.state.dex.first?.profile?.instanceID, profile.instanceID)
-            XCTAssertEqual(s.state.dex.first?.profile?.ivs, profile.ivs)
-            XCTAssertEqual(s.state.dex.first?.profile?.level, 100)
+            XCTAssertEqual(s.state.party.count, 1)   // 한도에 닿아도 파티에 남는다
+            XCTAssertEqual(s.state.active?.form, form)
+            XCTAssertEqual(s.state.active?.isShiny, shiny)
+            XCTAssertEqual(s.state.active?.nature, nature)
+            XCTAssertEqual(s.state.active?.profile?.instanceID, profile.instanceID)
+            XCTAssertEqual(s.state.active?.profile?.ivs, profile.ivs)
+            XCTAssertEqual(s.state.active?.profile?.level, 100)
             XCTAssertEqual(s.representativeForm, form)
 
             let restored = reload(at: url)
-            XCTAssertEqual(restored.state.dex.first?.form, form)
-            XCTAssertEqual(restored.state.dex.first?.isShiny, shiny)
+            XCTAssertEqual(restored.state.active?.form, form)
+            XCTAssertEqual(restored.state.active?.isShiny, shiny)
             XCTAssertEqual(restored.representativeForm, form)
             XCTAssertEqual(restored.representativeSubject.isShiny, shiny)
         }
@@ -481,9 +482,12 @@ final class UnownTests: XCTestCase {
             let firstForm = try XCTUnwrap(s.currentForm)
             let unboostedThreshold = s.threshold
             s.applyUsage(s.tokensToNext)
-            XCTAssertNil(s.state.active)
+            XCTAssertNotNil(s.state.active)
             XCTAssertEqual(s.state.collectedFinals, ["201:201"])
             var nextEgg = s.state
+            // The first individual moves to the box; the party slot becomes the next egg.
+            nextEgg.boxes[0].mons.append(try XCTUnwrap(nextEgg.active))
+            nextEgg.active = nil
             nextEgg.pendingHatchID = 201
             nextEgg.pendingForm = firstForm == .a ? .b : .a
             nextEgg.eggUsage = PokemonBalance.eggHatchThreshold
@@ -494,10 +498,10 @@ final class UnownTests: XCTestCase {
             XCTAssertNotEqual(repeated.currentForm, firstForm)
             XCTAssertTrue(try XCTUnwrap(repeated.state.active).hasGrowthBoost)
             XCTAssertEqual(repeated.threshold, unboostedThreshold / PokemonBalance.repeatGrowthMultiplier)
-            XCTAssertEqual(repeated.state.dex.first?.form, firstForm)
+            XCTAssertEqual(repeated.state.boxMons.first?.form, firstForm)
             repeated.applyUsage(repeated.tokensToNext)
-            XCTAssertEqual(repeated.state.dex.count, 2)
-            XCTAssertTrue(repeated.state.dex.allSatisfy { $0.profile?.level == 100 })
+            XCTAssertEqual(repeated.state.ownedMons.count, 2)
+            XCTAssertTrue(repeated.state.ownedMons.allSatisfy { $0.profile?.level == 100 })
         }
     }
 

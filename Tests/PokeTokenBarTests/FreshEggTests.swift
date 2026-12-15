@@ -34,10 +34,10 @@ final class FreshEggTests: XCTestCase {
     /// 끝까지 키운 게 아니므로 최종체 완성으로 세지 않는다.
     func testBuyFreshEggReleasesIntoDexWithoutProbabilityImpact() {
         let s = store(used: 5_000_000_000, spent: 0)
-        let persistedDexBefore = s.state.dex
+        let persistedDexBefore = s.state.registeredEntries   // 등록 + 박스 개체
         let collectedBefore = s.state.collectedFinals
         XCTAssertEqual(s.dexEntries.count, persistedDexBefore.count + 1,
-                       "현재 포켓몬은 졸업 전에도 도감 화면에 표시")
+                       "현재 포켓몬도 도감 화면에 표시")
         XCTAssertTrue(s.hasActive)
         XCTAssertTrue(s.buyFreshEgg())
         XCTAssertNil(s.state.active, "현재 포켓몬은 더 이상 활성이 아니다")
@@ -45,11 +45,11 @@ final class FreshEggTests: XCTestCase {
         XCTAssertEqual(s.state.eggUsage, 0, "새 알은 처음부터 인큐베이션")
         XCTAssertNil(s.state.pendingHatchID)
 
-        XCTAssertEqual(s.state.dex.count, persistedDexBefore.count + 1,
+        XCTAssertEqual(s.state.registeredEntries.count, persistedDexBefore.count + 1,
                        "놓아준 개체가 영구 기록으로 추가된다")
         let released = try? XCTUnwrap(s.state.dex.last)
         XCTAssertEqual(released?.baseID, 10)
-        XCTAssertTrue(released?.isReleased ?? false, "졸업분과 구분되는 놓아줌 기록")
+        XCTAssertTrue(released?.isReleased ?? false, "개체와 구분되는 놓아줌 기록")
         XCTAssertEqual(released?.chainOrder, [10], "도달한 형태만 — stageIndex 0 이라 1형태")
         XCTAssertEqual(s.dexEntries.count, persistedDexBefore.count + 1,
                        "합성 엔트리는 사라지고 영구 기록이 그 자리를 대신한다")

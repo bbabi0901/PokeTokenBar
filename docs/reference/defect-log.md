@@ -686,6 +686,16 @@ read_when:
   안에 보관한다. 객체 동일성 검증과 동시 요청은 유지하며, Sendable 우회 선언을 추가하지 않는다.
   회귀 가드: `SpriteImageCacheTests` 의 두 동시 로드 테스트와 `macos-15` CI의 테스트 컴파일.
   (CI 실패: 2026-09-10.)
+- **`@MainActor` XCTestCase 의 `setUp()`/`tearDown()` 오버라이드에서 저장 프로퍼티를 건드리지 마라.**
+  임시 폴더 목록(`dirs`)을 `tearDown()` 에서 지우던 테스트가 로컬 Swift 6.4(Xcode 27)에서는 통과했지만,
+  CI의 Xcode 16/Swift 6.1 에서는 `main actor-isolated property 'dirs' can not be referenced from a
+  nonisolated context` 로 테스트 컴파일이 실패했다(동기 오버라이드가 nonisolated 로 취급된다).
+  **왜 못 걸렀나:** 로컬에 구 SDK가 없어 verify가 초록이었고, 같은 패턴이 이미 CI를 통과하던
+  `nonisolated(unsafe)` 우회 파일들 사이에 섞여 있어 눈에 띄지 않았다.
+  → 임시 자원 정리는 생성 지점에서 `addTeardownBlock { try? FileManager.default.removeItem(at: dir) }` 로
+  값(`URL`)만 잡아 등록한다. 프로퍼티·`nonisolated(unsafe)`·`MainActor.assumeIsolated` 우회는 쓰지 않는다.
+  회귀 가드: `macos-15` CI의 테스트 컴파일뿐이다(기존 9개 클래스가 `nonisolated(unsafe)` 로 이미 같은
+  오버라이드를 쓰고 있어 소스 스캔 테스트는 오탐으로 실패한다). (CI 실패: 2026-12-11, PR #6.)
 - **렌더링 테스트는 OS가 바꿀 수 있는 구현 세부(AppKit 클래스·안티에일리어싱 픽셀)에 기대지 마라.**
   macOS 27/Xcode 27 에서 `IndividualPickerRenderingTests` 와 `LimitProgressRenderingTests` 의 눈금 길이
   테스트가 제품 코드 변경 없이 실패했다(`macos-15` CI 는 통과). ① SwiftUI 가 `.menu` Picker 를 더는
