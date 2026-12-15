@@ -134,6 +134,7 @@ struct RecapCard: View {
     private static let meterBlocks = 8
 
     var body: some View {
+        let report = onLayout
         VStack(alignment: .leading, spacing: 8) {
             header
             screen
@@ -159,7 +160,7 @@ struct RecapCard: View {
         })
         .coordinateSpace(name: Self.space)
         .onPreferenceChange(RecapCardFramesKey.self) { frames in
-            guard let report = onLayout else { return }
+            guard let report else { return }
             let layout = RecapCardLayout(card: frames.card, summaryCells: (0..<3).compactMap { frames.cells[$0] })
             Task { @MainActor in report(layout) }
         }
