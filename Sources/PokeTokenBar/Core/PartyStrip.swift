@@ -39,6 +39,14 @@ struct PartyStripLayout: Equatable {
 }
 
 enum PartyStrip {
+    /// The mon's own saved name for its current species, `#<id>` while none is saved (#9). Eggs have no mon: "".
+    @MainActor static func displayName(for slot: PartySlot, language: AppLanguage) -> String {
+        guard let mon = slot.mon else { return "" }
+        let id = mon.currentID
+        let name = mon.names?[id].flatMap { language.resolveName($0) } ?? "#\(id)"
+        return PokemonForm.displayName(name, speciesID: id, form: mon.form, language: language)
+    }
+
     static func cells(for state: CompanionState) -> [PartyStripCell] {
         let rep = state.representativeID
         let filled = state.party.prefix(CompanionState.maxPartySize).map { slot -> PartyStripCell in

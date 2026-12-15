@@ -834,14 +834,13 @@ final class CompanionStore {
             && state.dex[index].needsNamesRefresh {
             state.dex[index] = refreshed(state.dex[index])
         }
-        for b in state.boxes.indices {
-            for m in state.boxes[b].mons.indices where state.boxes[b].mons[m].baseID == entry.baseID {
-                let current = DexEntry(state.boxes[b].mons[m], id: nil)
-                guard current.needsNamesRefresh else { continue }
-                let updated = refreshed(current)
-                state.boxes[b].mons[m].names = updated.names
-                state.boxes[b].mons[m].namesVersion = updated.namesVersion
-            }
+        state.updateEveryMon { mon in
+            guard mon.baseID == entry.baseID else { return }
+            let current = DexEntry(mon, id: nil)
+            guard current.needsNamesRefresh else { return }
+            let updated = refreshed(current)
+            mon.names = updated.names
+            mon.namesVersion = updated.namesVersion
         }
         save()
         let chainNames = refreshed(entry).names ?? [:]
@@ -2164,15 +2163,6 @@ final class CompanionStore {
 
     private func enrichProfiles(for speciesID: Int, with details: PokemonDetails) {
         var changed = false
-        if var active = state.active, active.currentID == speciesID, var profile = active.profile {
-            let before = profile
-            profile.enrich(with: details)
-            if profile != before {
-                active.profile = profile
-                state.active = active
-                changed = true
-            }
-        }
         for index in state.dex.indices where state.dex[index].finalID == speciesID {
             guard var profile = state.dex[index].profile else { continue }
             let before = profile
@@ -2182,15 +2172,13 @@ final class CompanionStore {
                 changed = true
             }
         }
-        for b in state.boxes.indices {
-            for m in state.boxes[b].mons.indices where state.boxes[b].mons[m].currentID == speciesID {
-                guard var profile = state.boxes[b].mons[m].profile else { continue }
-                let before = profile
-                profile.enrich(with: details)
-                if profile != before {
-                    state.boxes[b].mons[m].profile = profile
-                    changed = true
-                }
+        state.updateEveryMon { mon in
+            guard mon.currentID == speciesID, var profile = mon.profile else { return }
+            let before = profile
+            profile.enrich(with: details)
+            if profile != before {
+                mon.profile = profile
+                changed = true
             }
         }
         if changed { save() }

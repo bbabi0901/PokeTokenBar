@@ -56,6 +56,7 @@ struct PartyStripView: View {
             let layout = PartyStripLayout(cells: (0..<6).compactMap { frames.cells[$0] }, actionArea: frames.actionArea)
             Task { @MainActor in report(layout) }
         }
+        .task { await store.backfillMissingDexNames() }   // party mons' names must not wait for the collection tab (#9)
     }
 
     // MARK: cells
@@ -108,12 +109,9 @@ struct PartyStripView: View {
 
     /// A non-representative party mon has no loaded line, so its own saved names (or the number) stand in.
     private func name(of slot: PartySlot, _ l: L) -> String {
-        guard let mon = slot.mon else { return l.partyEgg }
+        guard slot.mon != nil else { return l.partyEgg }
         if slot.id == store.state.representativeID { return store.displayName }
-        let id = mon.currentID
-        let line = store.currentLine?.baseID == mon.baseID ? store.currentLine : nil
-        let names = mon.names?[id] ?? line?.names[id] ?? [:]
-        return store.formDisplayName(store.language.resolveName(names) ?? "#\(id)", speciesID: id, form: mon.form)
+        return PartyStrip.displayName(for: slot, language: store.language)
     }
 
     // MARK: action row

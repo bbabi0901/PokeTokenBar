@@ -353,7 +353,13 @@ read_when:
   범위(20·0.01)로 기동하는 경로를 칸마다 다른 진행률로 검증(수정 전 5건 실패, 범위 안 기동 대조군만 통과).
   **재발 방지:** 새 「칸」 상태를 더할 때는 `state.active`·대표 알 접근자(`eggUsage`·`eggTier`…)를 쓰는
   일괄 처리(`rescale*`·`enrich*`·이름 백필·기동 시 이전)를 전수 확인한다.
-  (`enrichProfiles`·`dexResolveChainNames` 는 파티의 비대표 개체를 건너뛰지만 #7 이전부터의 별건이다.)
+  **이어서 (#9, 이름·프로필 보강):** `enrichProfiles`·`dexResolveChainNames` 가 파티의 비대표 개체를 건너뛰어
+  홈 파티 줄에서 `#19` 로 보였다(위 별건이 #12 화면에서 드러남). **왜 못 걸렀나:** 개체가 사는 곳(대표·비대표
+  파티·박스·등록)마다 쓰기 코드가 따로였고 #2 의 테스트는 「박스 개체가 채워진다」만 쟀다. 백필 호출도
+  컬렉션 탭·리캡에만 있어 홈만 열면 시도조차 없었다. **수정:** `CompanionState.updateEveryMon` 한 곳이 파티(대표
+  포함)·박스의 모든 개체를 순회하고 두 함수가 그걸 쓴다. 파티 줄이 뜰 때도 백필을 시작한다. **회귀 가드:**
+  `PartyNameEnrichmentScenarioTests`(AC1·2·5·6), `PartyEnrichmentTests.test_updateEveryMon_visits…`. 새 종류의
+  칸을 더하면 이 헬퍼가 방문하는지 확인한다.
 
 ## 외부 로그·사용량 소스
 
