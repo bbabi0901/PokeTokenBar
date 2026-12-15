@@ -32,8 +32,8 @@ extension View {
 @MainActor
 @Observable
 final class PopoverNavigation {
-    var showSettings = false { didSet { if showSettings { dexDetailCollectionID = nil } } }
-    var tab: PopoverTab = .home { didSet { if tab != .collection { dexDetailCollectionID = nil } } }
+    var showSettings = false { didSet { if showSettings { dexDetailCollectionID = nil; dexRegion = nil } } }
+    var tab: PopoverTab = .home { didSet { if tab != .collection { dexDetailCollectionID = nil; dexRegion = nil } } }
     /// 일반적인 컬렉션 재진입에는 마지막 세그먼트를 유지하되, 대표 포켓몬 선택 진입점은 도감으로 강제한다.
     var collectionSection: CollectionSection = .dex {
         didSet { if collectionSection != oldValue { dexDetailCollectionID = nil } }
@@ -44,12 +44,16 @@ final class PopoverNavigation {
         set { collectionSection = newValue ? .log : .dex }
     }
     /// The usage recap takes over the popover like Settings does; closing the popover drops it.
-    var showingRecap = false { didSet { if showingRecap { dexDetailCollectionID = nil } } }
+    var showingRecap = false { didSet { if showingRecap { dexDetailCollectionID = nil; dexRegion = nil } } }
     /// The Collection tab's open Pokédex detail page (`DexSpecies.collectionID`); nil = grid or log.
     /// It lives here so Home sprites can open it, but it only lasts while the collection content is
     /// on screen: leaving the tab, switching segment, or covering it with Settings/Recap drops it —
     /// the same lifetime it had as `CollectionView`'s own `@State`.
     var dexDetailCollectionID: String?
+    /// The Pokédex region filter. Same lifetime as it had as `CollectionView`'s `@State`: it survives
+    /// segment switches and detail pages, and is dropped when the collection content leaves the screen.
+    /// It lives here so tests can set it without clicking a chip.
+    var dexRegion: PokedexRegion?
     /// 프로바이더 탭 선택 — reset() 대상이 아님(팝오버를 다시 열어도 보던 서비스 유지).
     var providerID: String?
     /// Claude account tab in the limits section. Kept across openings, like `providerID`.
@@ -58,7 +62,13 @@ final class PopoverNavigation {
     /// 그냥 설정만 열면 "만료됐다"를 보고 들어온 사용자가 고칠 입력란을 못 찾는다.
     var expandAdvancedOnOpen = false
 
+    /// Chip tap: the same region clears the filter, another region replaces it.
+    func toggleDexRegion(_ region: PokedexRegion) {
+        dexRegion = (dexRegion == region) ? nil : region
+    }
+
     func reset() {
+        dexRegion = nil
         showSettings = false
         expandAdvancedOnOpen = false
         showingRecap = false
