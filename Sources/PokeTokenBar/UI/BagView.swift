@@ -80,15 +80,9 @@ private struct ItemCard: View {
                 }
             }
             if kind == .rareCandy, let preview = store.planRareCandyUse(count: selectedCandyCount) {
-                if preview.graduates {
-                    Text(l.candyGraduates).font(.caption2).foregroundStyle(.secondary)
-                }
-                if preview.discardedXP > 0 {
-                    Text(l.candyDiscardedXP(TokenFormatter.compact(preview.discardedXP)))
-                        .font(.caption2).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
-                } else if preview.evolves && !preview.graduates {
-                    Text(l.candyCarryoverXP(TokenFormatter.compact(preview.carryoverXP)))
-                        .font(.caption2).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                ForEach(CandyPreview.lines(for: preview, l: l), id: \.text) { line in
+                    Text(line.text).font(.caption2).foregroundStyle(line.isWarning ? Color.orange : Color.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
             useControls(l)

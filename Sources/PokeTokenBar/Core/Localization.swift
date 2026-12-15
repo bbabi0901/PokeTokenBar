@@ -1202,18 +1202,9 @@ struct L {
           "⏳ Вылупление задерживается — повторим при следующем обновлении")
     }
     func toNextEvolution(_ amount: String) -> String { t("다음 진화까지 \(amount)", "\(amount) to next evolution", "次の進化まで \(amount)", "\(amount) para la siguiente evolución", "\(amount) avant la prochaine évolution", "\(amount) para a próxima evolução", "\(amount) bis zur nächsten Entwicklung", "Ещё \(amount) до следующей эволюции") }
-    func toGraduation(_ amount: String) -> String { t("졸업까지 \(amount)", "\(amount) to graduation", "卒業まで \(amount)", "\(amount) para graduarse", "\(amount) avant le diplôme", "\(amount) para se formar", "\(amount) bis zum Abschied", "Ещё \(amount) до выпуска") }
+    func toGrowthLimit(_ amount: String) -> String { t("성장 한도까지 \(amount)", "\(amount) to growth limit", "成長の限界まで \(amount)", "\(amount) para el límite de crecimiento", "\(amount) avant la limite de croissance", "\(amount) para o limite de crescimento", "\(amount) bis zum Wachstumslimit", "Ещё \(amount) до предела роста") }
+    var fullyGrown: String { t("다 컸어요", "Fully grown", "成長しきりました", "Totalmente crecido", "Pleinement développé", "Totalmente crescido", "Ausgewachsen", "Полностью вырос") }
     func growthBoost(_ multiplier: Int) -> String { t("\(multiplier)× 성장", "\(multiplier)× growth", "成長 \(multiplier)倍", "Crecimiento ×\(multiplier)", "Croissance ×\(multiplier)", "Crescimento ×\(multiplier)", "\(multiplier)× Wachstum", "Рост ×\(multiplier)") }
-    func graduated(_ name: String) -> String {
-        t("\(name) 졸업 → 도감에 보존. 새 Token Egg가 도착했어요!",
-          "\(name) graduated → saved to the dex. A new Token Egg has arrived!",
-          "\(name) 卒業 → 図鑑に保存。新しいToken Eggが届きました！",
-          "\(name) se graduó → guardado en la Pokédex. ¡Ha llegado un nuevo Token Egg!",
-          "\(name) a été diplômé → conservé dans le Pokédex. Un nouveau Token Egg est arrivé !",
-          "\(name) se formou → guardado na Pokédex. Chegou um novo Token Egg!",
-          "\(name) verabschiedet sich → im Pokédex gespeichert. Ein neues Token Egg ist da!",
-          "\(name) выпускается → запись в Покедексе. Появилось новое Token Egg!")
-    }
     var dexEmptyTitle: String { t("아직 잡은 포켓몬이 없어요!", "No Pokémon caught yet!", "まだ捕まえたポケモンがいません！", "¡Todavía no has capturado ningún Pokémon!", "Aucun Pokémon capturé pour l'instant !", "Você ainda não capturou nenhum Pokémon!", "Du hast noch kein Pokémon gefangen!", "Пока ни одного покемона!") }
     var dexEmptyHint: String { t("토큰을 써서 첫 포켓몬을 부화시켜 보세요.", "Spend tokens to hatch your first Pokémon.", "トークンを使って最初のポケモンを孵化させましょう。", "Usa tokens para eclosionar tu primer Pokémon.", "Dépense des tokens pour faire éclore ton premier Pokémon.", "Use tokens para chocar seu primeiro Pokémon.", "Verwende Tokens, damit dein erstes Pokémon schlüpft.", "Тратьте токены, чтобы вывести первого покемона.") }
 
@@ -1806,11 +1797,11 @@ struct L {
     var useAfterHatch: String { t("부화 후 사용할 수 있어요", "Usable after hatching", "孵化後に使えます", "Se puede usar después de eclosionar", "Utilisable après l'éclosion", "Dá para usar depois que chocar", "Nach dem Schlüpfen verwendbar", "Можно применить после вылупления") }
     var useNeedsPokemon: String { t("사용할 포켓몬이 없어요", "No Pokémon to use it on", "使えるポケモンがいません", "No hay ningún Pokémon en quien usarlo", "Aucun Pokémon sur qui l'utiliser", "Nenhum Pokémon para usar o item", "Kein Pokémon, bei dem du es verwenden kannst", "Не к кому применить") }
 
-    /// Rare Candy batch preview, including carryover and graduation waste.
-    var candyGraduates: String {
-        t("이 포켓몬은 졸업할 것으로 예상돼요.", "Expected to graduate.", "卒業する見込みです。",
-          "Se espera que se gradúe.", "Devrait terminer sa croissance.",
-          "Deve se formar.", "Schließt voraussichtlich sein Training ab.", "Ожидается выпуск.")
+    /// Rare Candy batch preview, including carryover and growth-limit waste.
+    var candyReachesLimit: String {
+        t("성장 한도에 닿을 것으로 예상돼요.", "Expected to reach the growth limit.", "成長の限界に達する見込みです。",
+          "Se espera que alcance el límite de crecimiento.", "Devrait atteindre la limite de croissance.",
+          "Deve atingir o limite de crescimento.", "Erreicht voraussichtlich das Wachstumslimit.", "Ожидается достижение предела роста.")
     }
     func candyCarryoverXP(_ xp: String) -> String {
         t("예상 진화 후 이월 경험치: \(xp) XP.",
@@ -1823,12 +1814,12 @@ struct L {
           "После эволюции ожидается перенос \(xp) XP.")
     }
     func candyDiscardedXP(_ xp: String) -> String {
-        t("졸업 시 남는 \(xp) XP는 사라져요.", "On graduation, \(xp) leftover XP will be discarded.",
-          "卒業時、余った\(xp) XPは失われます。", "Al graduarse, se perderán \(xp) XP sobrantes.",
-          "À la fin de la croissance, les \(xp) XP restants seront perdus.",
-          "Ao se formar, \(xp) XP restantes serão descartados.",
-          "Beim Trainingsabschluss verfallen \(xp) überschüssige EP.",
-          "При выпуске сгорит остаток: \(xp) XP.")
+        t("한도에 닿으면 남는 \(xp) XP는 사라져요.", "At the growth limit, \(xp) leftover XP will be discarded.",
+          "成長の限界に達すると、余った\(xp) XPは失われます。", "Al llegar al límite de crecimiento, se perderán \(xp) XP sobrantes.",
+          "À la limite de croissance, les \(xp) XP restants seront perdus.",
+          "No limite de crescimento, \(xp) XP restantes serão descartados.",
+          "Am Wachstumslimit verfallen \(xp) überschüssige EP.",
+          "На пределе роста сгорит остаток: \(xp) XP.")
     }
 
     /// 아이템 표시명 — species 처럼 공식 현지명.
@@ -1898,74 +1889,77 @@ struct L {
     }
     func eggDescription(_ tier: Rarity?) -> String {
         guard let tier, tier != .common else {
-            return t("지금 포켓몬을 놓아주고 새 알로 다시 시작해요.",
-                     "Send off your current Pokémon and start fresh with a new egg.",
-                     "いまのポケモンを手放して新しいタマゴからやり直します。",
-                     "Suelta a tu Pokémon actual y empieza de nuevo con un huevo nuevo.",
-                     "Laisse partir ton Pokémon actuel et repars de zéro avec un nouvel œuf.",
-                     "Solte seu Pokémon atual e recomece com um ovo novo.",
-                     "Verabschiede dein aktuelles Pokémon und starte mit einem neuen Ei.",
-                     "Отпустите текущего покемона и начните заново с новым яйцом.")
+            return t("새 알을 한 칸 더해요. 파티가 가득이면 박스에 들어가요.",
+                     "Adds a new egg. If your party is full it goes to a box.",
+                     "新しいタマゴを1つ追加します。パーティが満員ならボックスに入ります。",
+                     "Añade un huevo nuevo. Si tu equipo está lleno, va a una caja.",
+                     "Ajoute un nouvel œuf. Si ton équipe est pleine, il va dans une boîte.",
+                     "Adiciona um ovo novo. Se a equipe estiver cheia, ele vai para uma caixa.",
+                     "Fügt ein neues Ei hinzu. Ist dein Team voll, kommt es in eine Box.",
+                     "Добавляет новое яйцо. Если команда заполнена, оно попадёт в бокс.")
         }
         let r = rarityLabel(tier)
-        return t("지금 포켓몬을 놓아주고 \(r) 이상이 확정으로 나오는 알을 받아요.",
-                 "Send off your current Pokémon for an egg guaranteed to hatch \(r) or better.",
-                 "いまのポケモンを手放して \(r) 以上が確定で孵るタマゴをもらいます。",
-                 "Suelta a tu Pokémon actual y consigue un huevo garantizado de \(r) o superior.",
-                 "Laisse partir ton Pokémon actuel pour un œuf garanti \(r) ou mieux.",
-                 "Solte seu Pokémon atual e ganhe um ovo que garante \(r) ou melhor.",
-                 "Verabschiede dein aktuelles Pokémon und erhalte ein Ei, aus dem garantiert ein Pokémon der Seltenheitsstufe \(r) oder höher schlüpft.",
-                 "Отпустите текущего покемона и получите яйцо с гарантией: \(r) или выше.")
+        return t("\(r) 이상이 확정으로 나오는 알을 한 칸 더해요. 파티가 가득이면 박스에 들어가요.",
+                 "Adds an egg guaranteed to hatch \(r) or better. If your party is full it goes to a box.",
+                 "\(r) 以上が確定で孵るタマゴを1つ追加します。パーティが満員ならボックスに入ります。",
+                 "Añade un huevo garantizado de \(r) o superior. Si tu equipo está lleno, va a una caja.",
+                 "Ajoute un œuf garanti \(r) ou mieux. Si ton équipe est pleine, il va dans une boîte.",
+                 "Adiciona um ovo que garante \(r) ou melhor. Se a equipe estiver cheia, ele vai para uma caixa.",
+                 "Fügt ein Ei hinzu, aus dem garantiert ein Pokémon der Seltenheitsstufe \(r) oder höher schlüpft. Ist dein Team voll, kommt es in eine Box.",
+                 "Добавляет яйцо с гарантией: \(r) или выше. Если команда заполнена, оно попадёт в бокс.")
     }
-    /// 알 상태의 상점 알 카드 비활성 사유 — 항목은 보이되 구매 버튼 아래에 한 줄로 붙는다(EggCard).
-    var eggShopLockedHint: String {
-        t("지금 품고 있는 알이 부화하면 살 수 있어요.",
-          "Available once your current egg hatches.",
-          "いま抱えているタマゴが孵ると購入できます。",
-          "Disponible cuando eclosione tu huevo actual.",
-          "Disponible une fois ton œuf actuel éclos.",
-          "Disponível quando seu ovo atual chocar.",
-          "Verfügbar, sobald dein aktuelles Ei geschlüpft ist.",
-          "Станет доступно, когда вылупится текущее яйцо.")
+    /// 알을 살 자리가 없을 때(파티 6칸 + 모든 박스 가득) — 구매 버튼 옆 한 줄.
+    var eggShopNoRoomHint: String {
+        t("파티와 박스가 가득 찼어요", "Party and boxes are full", "パーティとボックスが満員です",
+          "Equipo y cajas llenos", "Équipe et boîtes pleines", "Equipe e caixas cheias",
+          "Team und Boxen sind voll", "Команда и боксы заполнены")
     }
-    /// 놓아주면 무엇이 남는지 — `eggDescription` 바로 아래 줄(EggCard).
-    ///
-    /// 경고가 아니라 **안심**이 목적이다. `eggDescription` 이 "놓아준다"까지만 말해서 도감까지 잃는다고
-    /// 읽히지만, `buyEgg` 는 `releasedDexEntry` 로 도감에 남긴다.
-    ///
-    /// "같은 확률"은 비유가 아니라 실제 수치다. `chooseBase` 의 가중치는 이미 수집한 base 를 ½ 로
-    /// 깎는데(미수집 부스트), 그 판정인 `collectedFinals` 는 졸업에서만 채워지고 놓아줌에선 그대로다
-    /// → 놓아준 종의 부화 가중치는 100% 를 유지한다. 재인큐베이션은 말하지 않는다(`eggDescription`
-    /// 의 "새 알로 다시 시작해요" 와 중복).
-    var eggReleaseNote: String {
-        t("놓아준 포켓몬도 도감에 남고, 같은 확률로 다시 만날 수 있어요. 키운 진행도만 사라져요.",
-          "A released Pokémon stays in your Pokédex and can hatch again at the same odds — only the growth progress is lost.",
-          "手放したポケモンも図鑑に残り、同じ確率でまた出会えます。失われるのは育てた進み具合だけです。",
-          "El Pokémon liberado permanece en la Pokédex y puede volver a salir con la misma probabilidad; solo se pierde el progreso de crianza.",
-          "Un Pokémon relâché reste dans le Pokédex et peut réapparaître avec la même probabilité ; seule la progression est perdue.",
-          "O Pokémon solto continua na Pokédex e pode voltar a aparecer com a mesma chance; só o progresso de criação se perde.",
-          "Ein freigelassenes Pokémon bleibt im Pokédex und kann mit gleicher Wahrscheinlichkeit wieder schlüpfen; nur der Aufzuchtfortschritt geht verloren.",
-          "Отпущенный покемон остаётся в Покедексе и может вылупиться снова с тем же шансом — теряется только прогресс роста.")
+    /// 알 구매 확인 — 무엇을 사는지와 어디에 들어가는지만 말한다.
+    func eggBuyConfirm(_ eggName: String, destination: EggDestination) -> String {
+        switch destination {
+        case .party:
+            return t("\(KoreanParticle.object.attach(to: eggName)) 사서 파티에 넣을까요?",
+                     "Buy the \(eggName)? It will join your party.",
+                     "\(eggName) を購入してパーティに入れますか？",
+                     "¿Comprar \(eggName)? Se unirá a tu equipo.",
+                     "Acheter \(eggName) ? Il rejoindra ton équipe.",
+                     "Comprar \(eggName)? Ele entra na sua equipe.",
+                     "\(eggName) kaufen? Es kommt in dein Team.",
+                     "Купить «\(eggName)»? Оно попадёт в команду.")
+        case .box:
+            return t("\(KoreanParticle.object.attach(to: eggName)) 사서 박스에 넣을까요? 파티가 가득 찼어요.",
+                     "Buy the \(eggName)? Your party is full, so it will go to a box.",
+                     "\(eggName) を購入しますか？パーティが満員なのでボックスに入ります。",
+                     "¿Comprar \(eggName)? Tu equipo está lleno, así que irá a una caja.",
+                     "Acheter \(eggName) ? Ton équipe est pleine : il ira dans une boîte.",
+                     "Comprar \(eggName)? A equipe está cheia, então ele vai para uma caixa.",
+                     "\(eggName) kaufen? Dein Team ist voll, es kommt in eine Box.",
+                     "Купить «\(eggName)»? Команда заполнена — оно попадёт в бокс.")
+        }
+    }
+
+    // MARK: 홈 파티 줄
+    var partyMakeRepresentative: String { t("대표로", "Make lead", "代表にする", "Principal", "Principal", "Principal", "Hauptpokémon", "Основным") }
+    var partySendToBox: String { t("박스로", "To box", "ボックスへ", "A la caja", "En boîte", "Para caixa", "In Box", "В бокс") }
+    var partyRelease: String { t("내보내기", "Release", "逃がす", "Liberar", "Relâcher", "Soltar", "Freilassen", "Отпустить") }
+    var partyBoxesFull: String { t("박스가 가득 참", "Boxes are full", "ボックスが満員", "Cajas llenas", "Boîtes pleines", "Caixas cheias", "Boxen voll", "Боксы заполнены") }
+    var partyEgg: String { t("알", "Egg", "タマゴ", "Huevo", "Œuf", "Ovo", "Ei", "Яйцо") }
+    var partyEmptySlot: String { t("빈 칸", "Empty slot", "空きスロット", "Espacio vacío", "Emplacement vide", "Espaço vazio", "Leerer Platz", "Пустая ячейка") }
+    func partyReleaseConfirm(_ name: String) -> String {
+        t("\(KoreanParticle.object.attach(to: name)) 내보낼까요? 되돌릴 수 없어요.",
+          "Release \(name)? This can't be undone.",
+          "\(name) を逃がしますか？元に戻せません。",
+          "¿Liberar a \(name)? No se puede deshacer.",
+          "Relâcher \(name) ? Irréversible.",
+          "Soltar \(name)? Isso não pode ser desfeito.",
+          "\(name) freilassen? Das lässt sich nicht rückgängig machen.",
+          "Отпустить \(name)? Это нельзя отменить.")
     }
     /// 인큐베이션 중 표시하는 보증 배지 — 어떤 알을 품고 있는지 한 줄로.
     func eggGuaranteeHint(_ tier: Rarity) -> String {
         let r = rarityLabel(tier)
         return t("\(r) 이상 확정", "\(r) or better", "\(r) 以上確定", "\(r) o superior garantizado", "\(r) ou mieux garanti", "\(r) ou melhor garantido", "Garantiert \(r) oder besser", "\(r) или выше")
     }
-    func eggConfirm(_ monName: String, _ eggName: String) -> String {
-        t("\(KoreanParticle.object.attach(to: monName)) 놓아주고 \(KoreanParticle.direction.attach(to: eggName)) 바꿀까요?",
-          "Send off \(monName) for the \(eggName)?",
-          "\(monName) を手放して \(eggName) にしますか？",
-          "¿Soltar a \(monName) y cambiarlo por \(eggName)?",
-          "Laisser partir \(monName) pour le \(eggName) ?",
-          "Soltar \(monName) e trocar pelo \(eggName)?",
-          "\(monName) verabschieden und gegen \(eggName) tauschen?",
-          "Отпустить \(monName) и взять «\(eggName)»?")
-    }
-    var freshEggShinyWarning: String { t("⚠️ 이로치 포켓몬이에요! 정말 놓아줄까요?", "⚠️ This one is shiny! Really send it off?", "⚠️ 色違いです！本当に手放しますか？", "⚠️ ¡Este es variocolor! ¿Seguro que quieres soltarlo?", "⚠️ Celui-ci est chromatique ! Vraiment le laisser partir ?", "⚠️ Esse é shiny! Quer mesmo soltar?", "⚠️ Dieses Pokémon ist schillernd! Wirklich verabschieden?", "⚠️ Это шайни! Точно отпустить?") }
-    var freshEggLegendaryWarning: String { t("⚠️ 전설 포켓몬이에요! 정말 놓아줄까요?", "⚠️ This is a Legendary Pokémon! Really send it off?", "⚠️ 伝説のポケモンです！本当に手放しますか？", "⚠️ ¡Es un Pokémon legendario! ¿Seguro que quieres soltarlo?", "⚠️ C'est un Pokémon légendaire ! Vraiment le laisser partir ?", "⚠️ Esse é um Pokémon lendário! Quer mesmo soltar?", "⚠️ Dieses Pokémon ist legendär! Wirklich verabschieden?", "⚠️ Это легендарный покемон! Точно отпустить?") }
-    var freshEggDiscardShiny: String { t("이로치 놓아주기", "Send shiny off", "手放す", "Soltar variocolor", "Laisser partir le chromatique", "Soltar o shiny", "Schillerndes Pokémon verabschieden", "Отпустить шайни") }
-    var freshEggDiscardValuable: String { t("놓아주기", "Send off", "手放す", "Soltar", "Laisser partir", "Soltar", "Verabschieden", "Отпустить") }
 
     // MARK: 사탕 획득 알림 ("왜 받는지" = 토큰 한도를 다 채운 수고에 대한 보상)
     func notifCandyTitle(item: String, count: Int) -> String {
