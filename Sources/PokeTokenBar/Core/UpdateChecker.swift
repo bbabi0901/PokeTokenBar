@@ -27,6 +27,10 @@ final class UpdateChecker {
     private(set) var isUpdating = false
 
     let currentVersion: String
+    /// false = never touches the network or applies updates (the fork build, D15).
+    let isEnabled: Bool
+    /// The fork installs locally only, so this build never checks for updates. Upstream merges keep the code.
+    nonisolated static let enabledInThisBuild = false
     private let clock: () -> Date
     private let defaults: UserDefaults
     /// Injected so tests can fail or succeed without hitting the network.
@@ -39,13 +43,23 @@ final class UpdateChecker {
     static let skippedVersionKey = "skippedUpdateVersion"
 
     init(currentVersion: String? = nil, clock: @escaping () -> Date = Date.init, defaults: UserDefaults = .standard,
-         fetchLatest: (() async -> LatestRelease?)? = nil) {
+         enabled: Bool = true, fetchLatest: (() async -> LatestRelease?)? = nil) {
         self.currentVersion = currentVersion
             ?? (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String) ?? "0"
+        self.isEnabled = enabled
         self.clock = clock
         self.defaults = defaults
         self.fetchLatest = fetchLatest ?? { await Self.liveLatestRelease(repo: "chattymin/PokeTokenBar") }
     }
+
+    static func forThisBuild(currentVersion: String? = nil, clock: @escaping () -> Date = Date.init,
+                             defaults: UserDefaults = .standard,
+                             fetchLatest: (() async -> LatestRelease?)? = nil) -> UpdateChecker {
+        UpdateChecker(currentVersion: currentVersion, clock: clock, defaults: defaults,
+                      enabled: enabledInThisBuild, fetchLatest: fetchLatest)
+    }
+
+    nonisolated static func showsSettingsSection(updateCheckEnabled: Bool) -> Bool { updateCheckEnabled }
 
     var settingsNotice: SettingsNotice {
         if let available { return .offer(available.version) }
@@ -60,7 +74,7 @@ final class UpdateChecker {
     /// minInterval 은 **성공한** 조회 사이에만 적용한다(레이트리밋 보호). 실패 — 네트워크·비정상 응답·
     /// 불안전 URL·지원하지 않는 태그 — 는 쿨다운을 시작하지 않아, 팝오버를 다시 열면 곧장 재시도한다.
     func check(minInterval: TimeInterval = 1800) async {
-        if checkInFlight { return }
+        guard isEnabled, !checkInFlight else { return }
         if let last = lastChecked, clock().timeIntervalSince(last) < minInterval { return }
         checkInFlight = true
         defer { checkInFlight = false }
@@ -144,7 +158,7 @@ final class UpdateChecker {
 
     /// 업데이트 적용: brew cask 설치본이면 `brew upgrade` 후 재시작, 아니면 릴리스 페이지.
     func applyUpdate() {
-        guard let update = updateTarget, !isUpdating else { return }
+        guard isEnabled, let update = updateTarget, !isUpdating else { return }
         isUpdating = true
         Task { @MainActor in
             // brew cask 설치본이면 분리(detached) 스크립트가 앱 종료 후 tap 갱신→업그레이드→재오픈.

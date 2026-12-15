@@ -77,7 +77,9 @@ struct SettingsView: View {
                         trackedProvidersGroup(store)
                         floatingPetGroup(store)
                         notificationsGroup(store)
-                        updateGroup(store)
+                        if UpdateChecker.showsSettingsSection(updateCheckEnabled: updater.isEnabled) {
+                            updateGroup(store)
+                        }
                         transferGroup(store)
                         advancedGroup(store)
                             .id("advancedSettingsSection")
