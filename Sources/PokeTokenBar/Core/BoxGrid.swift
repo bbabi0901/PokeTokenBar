@@ -51,9 +51,6 @@ struct BoxGridLayout: Equatable {
 enum BoxGrid {
     /// Always `Box.capacity` cells: individuals, then eggs, then empties.
     static func cells(forBoxAt index: Int, in state: CompanionState) -> [BoxGridCell] {
-        guard state.boxes.indices.contains(index) else {
-            return Array(repeating: BoxGridCell(slotID: nil, kind: .empty, isRepresentative: false), count: Box.capacity)
-        }
         let source = state.boxes[index]
         let mons = source.mons.map {
             BoxGridCell(slotID: $0.profile?.instanceID,
@@ -79,7 +76,7 @@ enum BoxGrid {
 
     static func header(forBoxAt index: Int, in state: CompanionState) -> BoxHeader {
         BoxHeader(number: index + 1,
-                  filled: state.boxes.indices.contains(index) ? state.boxes[index].filled : 0,
+                  filled: state.boxes[index].filled,
                   capacity: Box.capacity)
     }
 
