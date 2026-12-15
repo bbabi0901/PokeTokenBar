@@ -38,15 +38,10 @@ private func ledger(since: String, _ days: [(String, Int)]) -> UsageLedger {
     return ledger
 }
 
-private func recap(_ ledger: UsageLedger, _ scope: RecapScope, offset: Int = 0, dex: [DexEntry] = [],
+private func recap(_ ledger: UsageLedger, _ scope: RecapScope, offset: Int = 0,
                    calendar: Calendar = calendar()) -> UsageRecap {
     let period = RecapPeriod(scope: scope, containing: now, calendar: calendar).shifted(by: offset, calendar: calendar)
-    return UsageRecap.make(ledger: ledger, dex: dex, period: period, now: now, calendar: calendar)
-}
-
-private func graduate(_ id: String, on day: Date, shiny: Bool = false, released: Bool = false) -> DexEntry {
-    DexEntry(id: id, baseID: 10, finalID: 10, chainOrder: [10], rarity: .common, caughtAt: day,
-             isShiny: shiny, names: [10: ["en": "S10"]], releasedAt: released ? day : nil)
+    return UsageRecap.make(ledger: ledger, period: period, now: now, calendar: calendar)
 }
 
 // MARK: Ledger
@@ -296,18 +291,6 @@ final class UsageRecapTests: XCTestCase {
         XCTAssertEqual(recap(ledger(since: key(2026, 9, 1), days), .month).bestStreak, 6)
     }
 
-    func testGraduationsInThePeriodOnly() {
-        let dex = [graduate("this-week", on: date(2026, 9, 17)),
-                   graduate("monday", on: date(2026, 9, 14, hour: 0), shiny: true),
-                   graduate("let-go", on: date(2026, 9, 16), released: true),
-                   graduate("last-week", on: date(2026, 9, 13, hour: 23))]
-        let l = ledger(since: key(2026, 9, 1), [])
-
-        XCTAssertEqual(recap(l, .week, dex: dex).graduated.map(\.id), ["this-week", "monday"],
-                       "newest first, released out, Sunday 13 is last week")
-        XCTAssertEqual(recap(l, .month, dex: dex).graduated.count, 3)
-    }
-
     func testGoingBackStopsWhereTheLedgerStarts() {
         let l = ledger(since: key(2026, 9, 1), [(key(2026, 9, 2), 10)])
 
@@ -341,9 +324,7 @@ final class UsageRecapRenderingTests: XCTestCase {
     }
 
     func testTheCardRendersInEveryLanguageAndScope() throws {
-        let dex = [graduate("a", on: date(2026, 9, 17)), graduate("b", on: date(2026, 9, 15), shiny: true)]
-        let dexJSON = String(decoding: try JSONEncoder().encode(dex), as: UTF8.self)
-        try Data(#"{"installBaselineSet":true,"usedSinceInstall":1000,"lastDate":"d","dex":\#(dexJSON)}"#.utf8)
+        try Data(#"{"installBaselineSet":true,"usedSinceInstall":1000,"lastDate":"d"}"#.utf8)
             .write(to: url)
         let defaults = UserDefaults(suiteName: "recap-render-\(UUID().uuidString)")!
         ledger(since: key(2026, 8, 1), [(key(2026, 9, 17), 5_000), (key(2026, 8, 20), 900)]).save(to: defaults)
@@ -410,29 +391,5 @@ final class UsageRecapRenderingTests: XCTestCase {
                 }
             }
         }
-    }
-
-    func testTheGraduateStripCarriesTheUnownLetterAndOnlyTheSpriteOfOtherForms() throws {
-        let unown = DexEntry(id: "unown-q", baseID: PokemonForm.unownSpeciesID, finalID: PokemonForm.unownSpeciesID,
-                             chainOrder: [PokemonForm.unownSpeciesID], rarity: .rare, caughtAt: date(2026, 9, 17),
-                             names: [PokemonForm.unownSpeciesID: ["en": "Unown"]], form: .q)
-        let wormadam = DexEntry(id: "wormadam-sandy", baseID: 412, finalID: 413, chainOrder: [412, 413],
-                                rarity: .common, caughtAt: date(2026, 9, 16),
-                                names: [413: ["en": "Wormadam"]], form: PokemonForm("sandy"))
-        let dexJSON = String(decoding: try JSONEncoder().encode([unown, wormadam]), as: UTF8.self)
-        try Data(#"{"installBaselineSet":true,"usedSinceInstall":1000,"lastDate":"d","language":"en","dex":\#(dexJSON)}"#.utf8)
-            .write(to: url)
-        let defaults = UserDefaults(suiteName: "recap-unown-\(UUID().uuidString)")!
-        ledger(since: key(2026, 9, 1), [(key(2026, 9, 17), 5_000)]).save(to: defaults)
-        let content = RecapContent(store: UsageStore(providers: [], autoRefresh: false, defaults: defaults),
-                                   companion: CompanionStore(fileURL: url, defaults: defaults),
-                                   scope: .week, offset: 0, now: now, calendar: calendar())
-
-        let graduate = try XCTUnwrap(content.graduates.first { $0.entry.id == "unown-q" })
-        XCTAssertEqual(graduate.entry.form, .q, "the strip would otherwise draw the default A sprite")
-        XCTAssertEqual(graduate.name, "Unown [Q]")
-        let cloaked = try XCTUnwrap(content.graduates.first { $0.entry.id == "wormadam-sandy" })
-        XCTAssertEqual(cloaked.entry.form, PokemonForm("sandy"))
-        XCTAssertEqual(cloaked.name, "Wormadam", "a form name does not fit a quarter-row chip")
     }
 }

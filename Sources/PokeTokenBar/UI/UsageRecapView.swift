@@ -5,10 +5,6 @@ import SwiftUI
 struct RecapContent {
     let language: AppLanguage
     let recap: UsageRecap
-    let companionSpeciesID: Int?
-    let companionShiny: Bool
-    let companionForm: PokemonForm?
-    let graduates: [(entry: DexEntry, name: String)]
     private let calendar: Calendar
     /// Built once per read: a `DateFormatter` is expensive and the card asks for a label per meter.
     private let dayKeyFormatter: DateFormatter
@@ -21,18 +17,7 @@ struct RecapContent {
         self.calendar = calendar
         let period = RecapPeriod(scope: scope, containing: now, calendar: calendar)
             .shifted(by: offset, calendar: calendar)
-        recap = UsageRecap.make(ledger: store.dailyLedger, dex: companion.state.registeredEntries, period: period,
-                                now: now, calendar: calendar)
-        // The Pokémon being raised right now, not the pinned representative: the recap is about
-        // usage that just happened, so it shows who lived it.
-        companionSpeciesID = companion.currentSpeciesID
-        companionShiny = companion.currentIsShiny
-        companionForm = companion.currentForm
-        graduates = recap.graduated.prefix(4).map { entry in
-            let name = companion.dexStoredChainNames(entry)?[entry.finalID] ?? "#\(entry.finalID)"
-            // Four chips share a row: only Unown's letter fits, the sprite already shows other forms.
-            return (entry, PokemonForm.displayName(name, speciesID: entry.finalID, form: entry.form, label: nil))
-        }
+        recap = UsageRecap.make(ledger: store.dailyLedger, period: period, now: now, calendar: calendar)
         dayKeyFormatter = LocalUsageReader.localDayFormatter(timeZone: calendar.timeZone)
         dayNameFormatter = Self.formatter(language, calendar, template: "EEEE d MMM")
         monthNameFormatter = Self.formatter(language, calendar, template: "MMMM y")
@@ -111,14 +96,35 @@ struct RecapContent {
 
 }
 
+/// Card and summary-cell frames in the card's own coordinate space.
+struct RecapCardLayout: Equatable {
+    var card: CGRect
+    var summaryCells: [CGRect]
+}
+
+private struct RecapCardFramesKey: PreferenceKey {
+    struct Frames: Equatable {
+        var card: CGRect = .zero
+        var cells: [Int: CGRect] = [:]
+    }
+    static let defaultValue = Frames()
+    static func reduce(value: inout Frames, nextValue: () -> Frames) {
+        let next = nextValue()
+        if next.card != .zero { value.card = next.card }
+        value.cells.merge(next.cells) { _, new in new }
+    }
+}
+
 /// The recap panel — a Pokédex readout, not a second trainer card: red shell, dark LCD,
 /// monospaced digits and segmented meters. Colors are all explicit so the card never shifts
 /// with the system appearance.
 @MainActor
 struct RecapCard: View {
     let content: RecapContent
+    var onLayout: (@MainActor (RecapCardLayout) -> Void)? = nil
 
-    private static let size = CGSize(width: PopoverMetrics.contentWidth, height: 226)
+    private static let space = "recapCard"
+    private static let size = CGSize(width: PopoverMetrics.contentWidth, height: 200)
     private static let shellTop = Color(red: 0.84, green: 0.21, blue: 0.18)
     private static let shellBottom = Color(red: 0.66, green: 0.12, blue: 0.11)
     private static let screenInk = Color(red: 0.05, green: 0.07, blue: 0.08)
@@ -131,10 +137,10 @@ struct RecapCard: View {
         VStack(alignment: .leading, spacing: 8) {
             header
             screen
-            graduateStrip
         }
         .padding(12)
-        .frame(width: Self.size.width, height: Self.size.height, alignment: .topLeading)
+        .frame(minWidth: 0, idealWidth: Self.size.width, maxWidth: Self.size.width,
+               minHeight: Self.size.height, maxHeight: Self.size.height, alignment: .topLeading)
         .background(
             ZStack {
                 LinearGradient(colors: [Self.shellTop, Self.shellBottom],
@@ -147,6 +153,16 @@ struct RecapCard: View {
             }
             .clipShape(RoundedRectangle(cornerRadius: 10))
         )
+        .background(GeometryReader { proxy in
+            Color.clear.preference(key: RecapCardFramesKey.self,
+                                   value: .init(card: proxy.frame(in: .named(Self.space))))
+        })
+        .coordinateSpace(name: Self.space)
+        .onPreferenceChange(RecapCardFramesKey.self) { frames in
+            guard let report = onLayout else { return }
+            let layout = RecapCardLayout(card: frames.card, summaryCells: (0..<3).compactMap { frames.cells[$0] })
+            Task { @MainActor in report(layout) }
+        }
         .environment(\.colorScheme, .light)
         .environment(\.locale, content.language.displayLocale)
     }
@@ -202,15 +218,10 @@ struct RecapCard: View {
                 deltaChip
             }
             meters
-            HStack(spacing: 10) {
-                VStack(alignment: .leading, spacing: 3) {
-                    readout(l.recapBestDay, recap.bestDay.map { TokenFormatter.compact($0.tokens) } ?? "--")
-                    readout(l.recapBestStreak, l.recapDays(recap.bestStreak))
-                }
-                VStack(alignment: .leading, spacing: 3) {
-                    readout(l.recapActiveDays, "\(recap.activeDays)/\(recap.countedDays)")
-                    readout(l.recapGraduates, "\(recap.graduated.count)")
-                }
+            HStack(alignment: .top, spacing: 8) {
+                readout(l.recapBestDay, recap.bestDay.map { TokenFormatter.compact($0.tokens) } ?? "--", index: 0)
+                readout(l.recapBestStreak, l.recapDays(recap.bestStreak), index: 1)
+                readout(l.recapActiveDays, "\(recap.activeDays)/\(recap.countedDays)", index: 2)
             }
         }
         .padding(10)
@@ -292,57 +303,23 @@ struct RecapCard: View {
         }
     }
 
-    private func readout(_ label: String, _ value: String) -> some View {
-        HStack(spacing: 4) {
+    /// One summary cell: label over value, three across so the row has no gap.
+    private func readout(_ label: String, _ value: String, index: Int) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
             Text(label.uppercased())
                 .font(.system(size: 7, weight: .medium, design: .monospaced))
                 .foregroundStyle(Self.lcd.opacity(0.5))
-                .lineLimit(1).minimumScaleFactor(0.7)
-            Spacer(minLength: 2)
+                .lineLimit(1).minimumScaleFactor(0.6)
             Text(value)
                 .font(.system(size: 9.5, weight: .bold, design: .monospaced))
                 .foregroundStyle(Self.lcd)
                 .lineLimit(1).minimumScaleFactor(0.7)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    @ViewBuilder
-    private var graduateStrip: some View {
-        HStack(spacing: 5) {
-            SpriteView(speciesID: content.companionSpeciesID, size: 18, animated: false,
-                       shiny: content.companionShiny, form: content.companionForm)
-            Rectangle().fill(.white.opacity(0.35)).frame(width: 1, height: 14)
-            if content.graduates.isEmpty {
-                Text(content.l.recapNoGraduates)
-                    .font(.system(size: 8, design: .monospaced))
-                    .foregroundStyle(.white.opacity(0.8))
-                    .lineLimit(2).fixedSize(horizontal: false, vertical: true)
-            } else {
-                ForEach(content.graduates, id: \.entry.id) { graduate in
-                    HStack(spacing: 2) {
-                        SpriteView(speciesID: graduate.entry.finalID, size: 18, animated: false,
-                                   shiny: graduate.entry.isShiny,
-                                   form: graduate.entry.form)
-                            // A badge on the sprite rather than after the name: four chips share
-                            // the row, and a trailing sparkle cut "Charizard" to "Chariza…".
-                            .overlay(alignment: .topTrailing) {
-                                if graduate.entry.isShiny {
-                                    Text("✨").font(.system(size: 7)).offset(x: 3, y: -2)
-                                }
-                            }
-                        Text(graduate.name)
-                            .font(.system(size: 8, weight: .semibold, design: .monospaced))
-                            .foregroundStyle(.white)
-                            .lineLimit(1).minimumScaleFactor(0.7)
-                    }
-                    .padding(.horizontal, 4).padding(.vertical, 2)
-                    .background(RoundedRectangle(cornerRadius: 3).fill(.black.opacity(0.22)))
-                }
-            }
-            Spacer(minLength: 0)
-        }
-        .padding(.leading, 2)
+        .background(GeometryReader { proxy in
+            Color.clear.preference(key: RecapCardFramesKey.self,
+                                   value: .init(cells: [index: proxy.frame(in: .named(Self.space))]))
+        })
     }
 }
 
