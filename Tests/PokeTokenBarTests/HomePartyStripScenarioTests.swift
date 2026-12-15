@@ -230,6 +230,20 @@ final class HomePartyStripScenarioTests: XCTestCase {
         XCTAssertNil(c.selectedSlotID)
     }
 
+    // Decoding and the store's load both run `normalizeParty` (CompanionModel.swift:755, PartyBox.swift:230), which
+    // always leaves one box. So an empty `boxes` only exists on an in-memory CompanionState; measured there directly.
+    func test_GivenNoBoxExistsAtAll_WhenReadingAndPerformingSendToBox_ThenItIsEnabledAndTheIndividualEndsUpInANewBox() throws {
+        let json = v2State(party: [slot("bulb", bulbasaur()), slot("ivy", ivysaur())], rep: "bulb")
+        var state = try JSONDecoder().decode(CompanionState.self, from: Data(json.utf8))
+        state.boxes = []
+        XCTAssertTrue(state.boxes.isEmpty, "Given: no box exists")
+        XCTAssertNil(PartyStrip.actions(for: "ivy", in: state).first { $0.kind == .sendToBox }?.disabledReason)
+        XCTAssertTrue(state.moveToBox(slotID: "ivy"))
+        XCTAssertEqual(state.party.map(\.id), ["bulb"])
+        XCTAssertEqual(state.boxes.count, 1)
+        XCTAssertEqual(state.boxes[0].mons.compactMap { $0.profile?.instanceID }, ["ivy"])
+    }
+
     func test_GivenEveryBoxCellTaken_WhenSelectingAPartyIndividual_ThenSendToBoxIsDisabledForBoxesFullAndTheOthersStayEnabled() throws {
         let s = try open(v2State(party: [slot("bulb", bulbasaur()), slot("ivy", ivysaur())], boxes: [fullBox()], rep: "bulb"))
         XCTAssertEqual(PartyStrip.actions(for: "ivy", in: s.state), [
@@ -571,6 +585,8 @@ final class HomePartyStripRenderScenarioTests: XCTestCase {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("home-party-sprites-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         addTeardownBlock { try? FileManager.default.removeItem(at: dir) }
+        // The mounted views fill the shared NSCache (countLimit 64); NSCache then evicts other tests' entries.
+        addTeardownBlock { @MainActor in SpriteLoader.imageCache.removeAllObjects() }
         return SpriteStore(directory: dir)
     }
 
