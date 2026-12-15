@@ -1474,17 +1474,26 @@ read_when:
   the unrelated chart caption `Daily` as `Dally`; do not teach OCR that misspelling or relax
   the original chart guard to make a period-row regression pass.
 
-- **A period-label OCR assertion must survive a one-glyph misread, and labels must not share a spot.**
+- **Fold only the OCR confusion CI actually showed; a general one-glyph tolerance hides a mislabelled row.**
   Adding the party strip to the home moved the text below it, and CI (macos-15) Vision then read
   `이번 주` as `미번 주`, failing the existing `ZeroUsageHomeRenderingTests`
-  (`testEmptyHistoryStillShowsZeroPeriodSummaries`). The screen was correct: the CI artifact image
-  showed `이번 주 0` and `이번 달 0`, and none of the 10 candidates contained `이번`. Local macOS 27
-  OCR reads it correctly, so the local gate was green; the test relied on an exact match against the
-  top-ranked string. `visibleLabelPositions` accepts exact labels first, then a same-length window with
-  one differing glyph (labels of 3+ glyphs), and never lets two labels use the same window: `이번 주`
-  and `이번 달` differ by one glyph, so a missing week line must not pass on the month line.
-  `OCRLabelMatchingTests` pins the CI string, the missing-line and two-glyph cases, and English.
-  Sweep: only `ZeroUsageHomeRenderingTests` and `FormMetadataNoteRenderingTests` render the home
-  header; both passed this CI run. A PR that changes the home layout is judged after CI `build-test`
-  and the render artifacts are read, and new screen tests should measure pure decision types and
-  layout instead of OCR text. (CI failure: 2026-12-15, PR #13.)
+  (`testEmptyHistoryStillShowsZeroPeriodSummaries`, run `49453336925`). The screen was correct: the
+  CI artifact image showed `이번 주 0` and `이번 달 0`. All ten candidates of that observation read
+  `미번`, and the month observation ranked `미번 달 0` level with `이번 달 0`, so the earlier remedies
+  (maximum-confidence tie, fixture wording, recognition language) cannot recover production text here.
+  Local macOS 27 OCR reads it correctly, so the local gate was green.
+  The first repair (`5a21433`) accepted any same-length window with one differing glyph and assigned
+  windows to labels greedily. `이번 주` and `이번 달` are themselves one glyph apart: with the week row
+  in `PopoverView.periodLabels` labelled `l.thisMonth`, both Korean fixtures still passed, which the
+  exact assertion on `fork/v2` rejected. The helper also needed a length cutoff for `今週`/`今月` and a
+  test for each of its branches, and QA found one of them unguarded.
+  `labelsMissing` now compares exactly after reading `미` as `이` on both sides, the single pair with
+  CI evidence. `OCRLabelMatchingTests` pins the CI text, a missing week line, a week row labelled as
+  the month, a different misread (`이벗`, `Thls`), and the two-glyph Japanese labels; removing the
+  fold, folding one side only, or restoring a one-glyph tolerance each fails it. When CI shows another
+  misread, compare the artifact image and add that pair; do not widen the tolerance.
+  Sweep: no other test matches OCR text approximately, and only `ZeroUsageHomeRenderingTests` and
+  `FormMetadataNoteRenderingTests` render the home header; both passed CI at `5a21433`. A PR that
+  changes the home layout is judged after CI `build-test` and the render artifacts are read, and new
+  screen tests should measure pure decision types and layout instead of OCR text.
+  (CI failure and repair: 2026-12-15, PR #13.)
