@@ -155,6 +155,15 @@ extension CompanionState {
     /// Every individual the player owns (party + boxes).
     var ownedMons: [MonState] { party.compactMap(\.mon) + boxMons }
 
+    /// Visits every stored individual exactly once (representative and other party mons, then boxed mons;
+    /// eggs are skipped). Bulk updates go through here so a new kind of slot cannot be missed (#9).
+    mutating func updateEveryMon(_ body: (inout MonState) -> Void) {
+        for i in party.indices where party[i].mon != nil { body(&party[i].mon!) }
+        for b in boxes.indices {
+            for m in boxes[b].mons.indices { body(&boxes[b].mons[m]) }
+        }
+    }
+
     /// Pokédex registrations that are not individuals plus every individual that is not the one being
     /// raised (that one is synthesized by the store so it can carry live line names).
     var registeredEntries: [DexEntry] {
