@@ -27,7 +27,7 @@ final class UpdateChecker {
     private(set) var isUpdating = false
 
     let currentVersion: String
-    /// false = never touches the network or applies updates (the fork build, D15).
+    /// false = never touches the network (the fork build, D15), so it never has an update to apply.
     let isEnabled: Bool
     /// The fork installs locally only, so this build never checks for updates. Upstream merges keep the code.
     nonisolated static let enabledInThisBuild = false
@@ -158,7 +158,7 @@ final class UpdateChecker {
 
     /// 업데이트 적용: brew cask 설치본이면 `brew upgrade` 후 재시작, 아니면 릴리스 페이지.
     func applyUpdate() {
-        guard isEnabled, let update = updateTarget, !isUpdating else { return }
+        guard let update = updateTarget, !isUpdating else { return }
         isUpdating = true
         Task { @MainActor in
             // brew cask 설치본이면 분리(detached) 스크립트가 앱 종료 후 tap 갱신→업그레이드→재오픈.
