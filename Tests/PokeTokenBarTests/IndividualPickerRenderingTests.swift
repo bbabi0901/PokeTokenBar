@@ -17,6 +17,7 @@ private struct PickerRenderProvider: PokeProviding, PokemonDetailProviding {
 @MainActor
 final class IndividualPickerRenderingTests: XCTestCase {
     func testMountedSingleAndMultipleIndividuals() async throws {
+        var contentHeights: [Int: CGFloat] = [:]
         for count in [1, 2] {
             let dir = FileManager.default.temporaryDirectory.appendingPathComponent("individual-picker-\(UUID())")
             try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
@@ -50,9 +51,11 @@ final class IndividualPickerRenderingTests: XCTestCase {
             try await Task.sleep(for: .milliseconds(100))
             host.layoutSubtreeIfNeeded()
             func descendants(_ v: NSView) -> [NSView] { [v] + v.subviews.flatMap(descendants) }
-            let menus = descendants(host).compactMap { $0 as? NSPopUpButton }
-            XCTAssertEqual(menus.count, count == 1 ? 0 : 1)
-            if count == 2 { XCTAssertEqual(menus.first?.numberOfItems, 2) }
+            // Measure the laid-out content instead of looking for an NSPopUpButton: since macOS 27
+            // SwiftUI draws a `.menu` Picker itself, with no AppKit control (or accessibility
+            // element) to find in an offscreen window.
+            let scroll = try XCTUnwrap(descendants(host).compactMap { $0 as? NSScrollView }.first)
+            contentHeights[count] = try XCTUnwrap(scroll.documentView).frame.height
             if let output = ProcessInfo.processInfo.environment["PTB_PICKER_RENDER_DIR"] {
                 // Capture only the selector/profile area; no sprite or user save data is included.
                 let captureBounds = NSRect(x: 0, y: 140, width: PopoverMetrics.contentWidth, height: 370)
@@ -62,5 +65,10 @@ final class IndividualPickerRenderingTests: XCTestCase {
                     URL(fileURLWithPath: output).appendingPathComponent("individual-\(count).png"))
             }
         }
+        // Same species and profile in both fixtures, so the selector row is the only difference:
+        // shown for two individuals, absent for one.
+        let single = try XCTUnwrap(contentHeights[1]), multiple = try XCTUnwrap(contentHeights[2])
+        XCTAssertGreaterThanOrEqual(multiple - single, 12,
+            "the individual selector should take a row only when there is more than one individual")
     }
 }

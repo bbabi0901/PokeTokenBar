@@ -99,6 +99,8 @@ final class LimitProgressRenderingTests: XCTestCase {
     /// 눈금 길이는 오버레이 칸이 아니라 **칠해진 트랙**을 따라야 한다. `ProgressView` 의 칸은
     /// 트랙보다 두 배 높아서, 칸을 기준으로 잡으면 6pt 막대에 16pt 눈금이 붙어 눈금이 막대보다
     /// 커 보였다. 위치 테스트는 어느 쪽이든 통과하므로(가장 어두운 *열*만 본다) 길이를 따로 잰다.
+    /// 눈금은 OS 가 그린 트랙의 측정값이 아니라 설계값(트랙 6 + 위아래 2pt = 10pt)과 비교한다.
+    /// 트랙 높이는 OS 마다 달리 재진다(macos-15 CI 3pt, macOS 27 6pt) — 「측정 트랙 + 4」는 한 OS 에서만 맞았다.
     func testPaceMarkerStaysCloseToPaintedTrackHeight() throws {
         let suite = "LimitPaceHeight-\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
@@ -136,10 +138,13 @@ final class LimitProgressRenderingTests: XCTestCase {
         // 눈금에서 몇 pt 떨어진 열 — 트랙만 칠해진 곳.
         let trackOnlyColumn = markerColumn + Int(8 * scale)
         let trackHeight = Double(paintedRows(column: trackOnlyColumn, darkerThan: 0.98)) / scale
-        let markerHeight = Double(paintedRows(column: markerColumn, darkerThan: 0.6)) / scale
+        // 눈금(밝기 ~0.5)과 트랙(~0.9) 사이에서 가른다. 0.6 으로 잡았더니 1배 렌더(macOS 27 의
+        // 화면 밖 창)에서 둥근 끝의 안티에일리어싱 행(0.64)이 빠져 10pt 눈금이 8pt 로 재졌다.
+        let markerHeight = Double(paintedRows(column: markerColumn, darkerThan: 0.8)) / scale
 
         XCTAssertGreaterThan(trackHeight, 0, "트랙이 칠해져야 아래 비교가 뜻을 가진다")
-        XCTAssertEqual(markerHeight, trackHeight + 4, accuracy: 1,
-                       "눈금은 트랙 위아래로 2pt 씩만 물려야 한다 (트랙 \(trackHeight)pt, 눈금 \(markerHeight)pt)")
+        // 설계값 10pt. 칸(20pt 프레임, ProgressView 칸 12~16pt)을 따라가면 12pt 이상, overhang 이 커져도 마찬가지.
+        XCTAssertEqual(markerHeight, 10, accuracy: 1.5,
+                       "눈금은 설계 길이(10pt)여야 하고 레이아웃 칸을 따라가면 안 된다 (눈금 \(markerHeight)pt, 트랙 \(trackHeight)pt)")
     }
 }
