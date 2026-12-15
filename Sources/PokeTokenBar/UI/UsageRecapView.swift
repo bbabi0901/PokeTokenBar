@@ -387,6 +387,5 @@ struct RecapScreen: View {
             Spacer(minLength: 0)
         }
         .padding(PopoverMetrics.padding)
-        .task { await companion.backfillMissingDexNames() }
     }
 }
