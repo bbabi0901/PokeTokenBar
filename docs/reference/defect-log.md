@@ -1503,3 +1503,16 @@ read_when:
   changes the home layout is judged after CI `build-test` and the render artifacts are read, and new
   screen tests should measure pure decision types and layout instead of OCR text.
   (CI failure and repair: 2026-12-15, PR #13.)
+
+- **A synthetic mouse event sent to an off-screen window can be dropped on a CI runner; retrying the click hides the cause.**
+  `DexBackNavigationTests.testRegionChipFiltersMountedCollectionAndTogglesBack` clicked a region chip
+  with `window.sendEvent` and passed locally, but failed on CI run `49491746208` attempt 1: all five
+  clicks of the clear-filter step were ignored (the filter step before it worked). The click loop
+  added in PR #13 and refined in #16 and #18 only retried and logged; the same code passed on the
+  next attempt, so the flake kept coming back. The test measured the click delivery, not the filter.
+  Fix (#21): the filter state moved out of the view into `PopoverNavigation.dexRegion` /
+  `toggleDexRegion(_:)`, and the tests set that state and measure the rendered result. A test that
+  needs a click to change state should expose the state instead of retrying the click.
+  Sweep: other tests that send synthetic mouse events are `DexPageButtonHitAreaTests`,
+  `CollectionReadabilityRenderingTests`, and `DexBackNavigationTests.press`; they do not retry and
+  have not flaked, but they are the same class if one does.
