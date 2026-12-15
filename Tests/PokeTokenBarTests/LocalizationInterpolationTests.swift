@@ -128,6 +128,7 @@ final class LocalizationInterpolationTests: XCTestCase {
             expect(lang, "eggBuyConfirm(.party)", l.eggBuyConfirm(a, destination: .party), a)
             expect(lang, "eggBuyConfirm(.box)", l.eggBuyConfirm(a, destination: .box), a)
             expect(lang, "partyReleaseConfirm", l.partyReleaseConfirm(a), a)
+            expect(lang, "boxName", l.boxName(73), "73")
             // Constant-derived substitution: hardcode it and the candy blurb drifts
             // away from the real XP value.
             // 상수 파생 치환 — 하드코딩으로 드리프트하면 사탕 설명이 실제 XP 와 어긋난다.

@@ -24,7 +24,6 @@ struct PartyStripView: View {
     var onLayout: (@MainActor (PartyStripLayout) -> Void)? = nil
 
     private static let space = "partyStrip"
-    private static let cellSize: CGFloat = 48
     private static let spacing: CGFloat = 4
 
     var body: some View {
@@ -61,44 +60,11 @@ struct PartyStripView: View {
 
     // MARK: cells
 
-    @ViewBuilder
     private func cellView(_ cell: PartyStripCell, _ l: L) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 8)
-        if cell.kind == .empty {
-            shape.strokeBorder(Color.secondary.opacity(0.3), style: StrokeStyle(lineWidth: 1, dash: [3]))
-                .frame(width: Self.cellSize, height: Self.cellSize)
-                .accessibilityLabel(l.partyEmptySlot)
-        } else {
-            let selected = cell.slotID != nil && cell.slotID == controller.selectedSlotID
-            let cellLabel = label(of: cell, l)
-            Button { controller.select(cell.slotID) } label: {
-                sprite(cell)
-                    .frame(width: Self.cellSize, height: Self.cellSize)
-                    // Representative = persistent accent fill (same as the Pokédex grid), selection = accent border.
-                    .background(cell.isRepresentative ? Color.accentColor.opacity(0.16)
-                                                      : Color.secondary.opacity(selected ? 0.16 : 0.06))
-                    .clipShape(shape)
-                    .overlay(alignment: .topLeading) {
-                        if cell.isRepresentative {
-                            Image(systemName: "star.fill").font(.system(size: 9)).foregroundStyle(.yellow).padding(3)
-                        }
-                    }
-                    .overlay { if selected { shape.strokeBorder(Color.accentColor, lineWidth: 1.5) } }
-            }
-            .buttonStyle(.plain)
-            .help(cellLabel)
-            .accessibilityLabel(cellLabel)
-        }
-    }
-
-    @ViewBuilder
-    private func sprite(_ cell: PartyStripCell) -> some View {
-        switch cell.kind {
-        case .mon(let id, let shiny, let form):
-            SpriteView(speciesID: id, size: 40, shiny: shiny, spriteStore: spriteStore, form: form)
-                .frame(width: 40, height: 40)
-        case .egg, .empty:
-            SpriteView(speciesID: nil, size: 32, spriteStore: spriteStore).frame(width: 40, height: 40)
+        StripCellView(cell: cell,
+                      selected: cell.slotID != nil && cell.slotID == controller.selectedSlotID,
+                      label: label(of: cell, l), emptyLabel: l.partyEmptySlot, spriteStore: spriteStore) {
+            controller.select(cell.slotID)
         }
     }
 

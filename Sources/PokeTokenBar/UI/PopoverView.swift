@@ -35,8 +35,13 @@ final class PopoverNavigation {
     var showSettings = false { didSet { if showSettings { dexDetailCollectionID = nil } } }
     var tab: PopoverTab = .home { didSet { if tab != .collection { dexDetailCollectionID = nil } } }
     /// 일반적인 컬렉션 재진입에는 마지막 세그먼트를 유지하되, 대표 포켓몬 선택 진입점은 도감으로 강제한다.
-    var showingCollectionLog = false {
-        didSet { if showingCollectionLog != oldValue { dexDetailCollectionID = nil } }
+    var collectionSection: CollectionSection = .dex {
+        didSet { if collectionSection != oldValue { dexDetailCollectionID = nil } }
+    }
+    /// Derived: true only for the catch log (the box section is not the log).
+    var showingCollectionLog: Bool {
+        get { collectionSection == .log }
+        set { collectionSection = newValue ? .log : .dex }
     }
     /// The usage recap takes over the popover like Settings does; closing the popover drops it.
     var showingRecap = false { didSet { if showingRecap { dexDetailCollectionID = nil } } }
@@ -71,6 +76,7 @@ final class PopoverNavigation {
     func openDexEntry(collectionID: String) {
         showSettings = false
         tab = .collection
+        if collectionSection == .box { collectionSection = .dex }
         dexDetailCollectionID = collectionID   // last: the didSets above clear it
     }
 
@@ -78,7 +84,7 @@ final class PopoverNavigation {
     /// 컬렉션 세그먼트를 도감으로 명시해, 직전에 포획 로그를 봤어도 선택 액션이 있는 화면을 연다.
     func openRepresentativeDex() {
         showSettings = false
-        showingCollectionLog = false
+        collectionSection = .dex
         tab = .collection
     }
 }

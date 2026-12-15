@@ -1944,6 +1944,11 @@ struct L {
     var partyRelease: String { t("내보내기", "Release", "逃がす", "Liberar", "Relâcher", "Soltar", "Freilassen", "Отпустить") }
     var partyBoxesFull: String { t("박스가 가득 참", "Boxes are full", "ボックスが満員", "Cajas llenas", "Boîtes pleines", "Caixas cheias", "Boxen voll", "Боксы заполнены") }
     var partyEgg: String { t("알", "Egg", "タマゴ", "Huevo", "Œuf", "Ovo", "Ei", "Яйцо") }
+    // MARK: 박스 화면
+    var boxTitle: String { t("박스", "Box", "ボックス", "Caja", "Boîte", "Caixa", "Box", "Бокс") }
+    func boxName(_ number: Int) -> String { t("박스 \(number)", "Box \(number)", "ボックス \(number)", "Caja \(number)", "Boîte \(number)", "Caixa \(number)", "Box \(number)", "Бокс \(number)") }
+    var boxMoveToParty: String { t("파티로", "To party", "パーティへ", "Al equipo", "À l'équipe", "Para a equipe", "Ins Team", "В команду") }
+    var boxPartyFull: String { t("파티가 가득 참", "Party is full", "パーティが満員", "Equipo lleno", "Équipe pleine", "Equipe cheia", "Team voll", "Команда заполнена") }
     var partyEmptySlot: String { t("빈 칸", "Empty slot", "空きスロット", "Espacio vacío", "Emplacement vide", "Espaço vazio", "Leerer Platz", "Пустая ячейка") }
     func partyReleaseConfirm(_ name: String) -> String {
         t("\(KoreanParticle.object.attach(to: name)) 내보낼까요? 되돌릴 수 없어요.",

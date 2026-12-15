@@ -1051,6 +1051,8 @@ struct DexSummaryHeader: View {
 struct CollectionView: View {
     let store: CompanionStore
     let navigation: PopoverNavigation
+    var spriteStore: SpriteStore = .shared
+    @State private var boxController: BoxController
     @State private var selectedRarity: Rarity?
     @State private var selectedRegion: PokedexRegion?
     @State private var searchText = ""
@@ -1076,6 +1078,13 @@ struct CollectionView: View {
             shinyOnly: shinyOnly,
             sort: logSort
         )
+    }
+
+    init(store: CompanionStore, navigation: PopoverNavigation, spriteStore: SpriteStore = .shared) {
+        self.store = store
+        self.navigation = navigation
+        self.spriteStore = spriteStore
+        _boxController = State(initialValue: BoxController(store: store))
     }
 
     private var isCustomSortActive: Bool {
@@ -1106,18 +1115,23 @@ struct CollectionView: View {
                 .frame(height: Self.contentHeight)
         } else {
             VStack(alignment: .leading, spacing: 6) {
-                Picker("", selection: $nav.showingCollectionLog) {
-                    Text(store.l.dexTitle).tag(false)
-                    Text(store.l.catchLogTitle).tag(true)
+                Picker("", selection: $nav.collectionSection) {
+                    ForEach(CollectionSection.allCases, id: \.self) { section in
+                        Text(section.title(in: store.l)).tag(section)
+                    }
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
 
-                filterToolbar
-
-                if nav.showingCollectionLog {
+                switch nav.collectionSection {
+                case .box:
+                    BoxGridView(store: store, controller: boxController, spriteStore: spriteStore)
+                    Spacer(minLength: 0)
+                case .log:
+                    filterToolbar
                     catchLog
-                } else {
+                case .dex:
+                    filterToolbar
                     DexGridView(
                         store: store,
                         searchText: searchText,
