@@ -1,3 +1,5 @@
+import AppKit
+import SwiftUI
 import XCTest
 @testable import PokeTokenBar
 
@@ -147,6 +149,24 @@ final class PartyNameEnrichmentScenarioTests: XCTestCase {
         XCTAssertEqual(PartyStrip.displayName(for: nameless, language: .ko), "#19")
     }
 
+    private func evolvedRaticate(named: Bool) throws -> PartySlot {
+        var m = try JSONDecoder().decode(MonState.self, from: Data(monJSON("rat", base: 19, path: [19, 20], planned: [19, 20]).utf8))
+        if named { m.names = rattataNames }
+        return PartySlot(id: "rat", mon: m)
+    }
+
+    func test_GivenNamedEvolvedNonRepRaticate_WhenAskingTheStripDisplayName_ThenItIsTheCurrentSpeciesNameNotTheBaseSpeciesName() throws {
+        let slot = try evolvedRaticate(named: true)
+        XCTAssertEqual(PartyStrip.displayName(for: slot, language: .en), "Raticate")
+        XCTAssertEqual(PartyStrip.displayName(for: slot, language: .ko), "레트라")
+    }
+
+    func test_GivenNamelessEvolvedRaticate_WhenAskingTheStripDisplayName_ThenItIsTheCurrentSpeciesNumberNotTheBaseNumber() throws {
+        let slot = try evolvedRaticate(named: false)
+        XCTAssertEqual(PartyStrip.displayName(for: slot, language: .en), "#20")
+        XCTAssertEqual(PartyStrip.displayName(for: slot, language: .ko), "#20")
+    }
+
     // MARK: AC4
 
     func test_GivenPartyRepAndNamelessRattata_WhenTheStoreOpensAndTheNameBackfillRuns_ThenTheRattataLineIsRequested() async throws {
@@ -195,5 +215,37 @@ final class PartyNameEnrichmentScenarioTests: XCTestCase {
         XCTAssertNil(try mon(s, "pid").names)
         XCTAssertNil(try mon(s, "bulb").names)
         XCTAssertNil(try mon(s, "ratA").names?[16], "another line's species id must not leak into the rattata")
+    }
+
+    func test_GivenPartyRepAndNamelessRattata_WhenThePartyStripAppearsInAWindow_ThenTheRattataLineIsRequestedAndTheNameIsFilled() async throws {
+        let file = try writeSave(v2State(party: [slot("bulb", bulbasaur()), slot("rat", rattata("rat"))]))
+        let provider = LineProvider([rattataLine()])
+        let s = try open(file, provider: provider)
+        let spriteDir = FileManager.default.temporaryDirectory.appendingPathComponent("party-name-sprites-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: spriteDir, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: spriteDir) }
+        addTeardownBlock { @MainActor in SpriteLoader.imageCache.removeAllObjects() }
+        let view = PartyStripView(store: s, controller: PartyStripController(store: s), spriteStore: SpriteStore(directory: spriteDir),
+                                  onLayout: nil)
+            .frame(width: PopoverMetrics.scrollContentWidth)
+        let host = NSHostingView(rootView: view)
+        host.frame = NSRect(x: 0, y: 0, width: PopoverMetrics.scrollContentWidth, height: 200)
+        let window = NSWindow(contentRect: host.frame, styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        window.contentView = host
+        window.setFrameOrigin(NSPoint(x: -10000, y: -10000))
+        window.orderFront(nil)
+
+        var requested: [Int] = []
+        var filled = false
+        for _ in 0..<60 {   // up to ~3s
+            requested = await provider.requestedBases
+            filled = (try? mon(s, "rat").names?[19]?["en"]) == "Rattata"
+            if requested.contains(19) && filled { break }
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        XCTAssertTrue(requested.contains(19), "the strip appearing did not request the rattata line: \(requested)")
+        XCTAssertTrue(filled, "the rattata's name was not filled after the strip appeared")
     }
 }
