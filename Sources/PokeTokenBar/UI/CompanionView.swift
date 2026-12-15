@@ -1100,11 +1100,19 @@ struct CollectionView: View {
     }
 
     var body: some View {
-        @Bindable var nav = navigation
-        if store.dexEntries.isEmpty {
+        let nav = navigation
+        let layout = CollectionLayout.resolve(store: store, navigation: nav)
+        if case .empty = layout {
             emptyState
-        } else if let id = nav.dexDetailCollectionID,
-                  let species = store.dexSpecies.first(where: { $0.collectionID == id }) {
+        } else if case .sections(let showing, let isPlaceholder) = layout {
+            sectionsBody(showing: showing, isPlaceholder: isPlaceholder, nav: nav)
+        }
+    }
+
+    @ViewBuilder
+    private func sectionsBody(showing: CollectionSection, isPlaceholder: Bool, nav: PopoverNavigation) -> some View {
+        if let id = nav.dexDetailCollectionID,
+               let species = store.dexSpecies.first(where: { $0.collectionID == id }) {
             PokemonDetailView(store: store, species: species) {
                 // Back to the log would leave it for the next switch to the grid.
                 if !nav.showingCollectionLog { dexReturnAnchor = id }
@@ -1114,7 +1122,7 @@ struct CollectionView: View {
                 .frame(height: Self.contentHeight)
         } else {
             VStack(alignment: .leading, spacing: 6) {
-                Picker("", selection: $nav.collectionSection) {
+                Picker("", selection: Binding(get: { showing }, set: { nav.pickCollectionSection($0) })) {
                     ForEach(CollectionSection.allCases, id: \.self) { section in
                         Text(section.title(in: store.l)).tag(section)
                     }
@@ -1122,29 +1130,34 @@ struct CollectionView: View {
                 .pickerStyle(.segmented)
                 .labelsHidden()
 
-                switch nav.collectionSection {
-                case .box:
-                    BoxGridView(store: store, controller: boxController, spriteStore: spriteStore)
+                if isPlaceholder {
+                    emptyState
                     Spacer(minLength: 0)
-                case .log:
-                    filterToolbar
-                    catchLog
-                case .dex:
-                    filterToolbar
-                    DexGridView(
-                        store: store,
-                        searchText: searchText,
-                        shinyOnly: shinyOnly,
-                        sortOption: dexSort,
-                        selectedRarity: $selectedRarity,
-                        selectedRegion: nav.dexRegion,
-                        onToggleRegion: nav.toggleDexRegion,
-                        returnAnchor: dexReturnAnchor,
-                        onSelectSpecies: { sp in nav.dexDetailCollectionID = sp.collectionID },
-                        onResetFilters: resetFilters
-                    )
-                    // The grid kept its own copy of the anchor; a later rebuild (segment switch) starts on page 1.
-                    .onAppear { dexReturnAnchor = nil }
+                } else {
+                    switch showing {
+                    case .box:
+                        BoxGridView(store: store, controller: boxController, spriteStore: spriteStore)
+                        Spacer(minLength: 0)
+                    case .log:
+                        filterToolbar
+                        catchLog
+                    case .dex:
+                        filterToolbar
+                        DexGridView(
+                            store: store,
+                            searchText: searchText,
+                            shinyOnly: shinyOnly,
+                            sortOption: dexSort,
+                            selectedRarity: $selectedRarity,
+                            selectedRegion: nav.dexRegion,
+                            onToggleRegion: nav.toggleDexRegion,
+                            returnAnchor: dexReturnAnchor,
+                            onSelectSpecies: { sp in nav.dexDetailCollectionID = sp.collectionID },
+                            onResetFilters: resetFilters
+                        )
+                        // The grid kept its own copy of the anchor; a later rebuild (segment switch) starts on page 1.
+                        .onAppear { dexReturnAnchor = nil }
+                    }
                 }
             }
             .frame(height: Self.contentHeight)

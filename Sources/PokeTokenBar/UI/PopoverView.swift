@@ -38,6 +38,12 @@ final class PopoverNavigation {
     var collectionSection: CollectionSection = .dex {
         didSet { if collectionSection != oldValue { dexDetailCollectionID = nil } }
     }
+    /// Set only by a user pick in the section row; lets an unregistered save show Box first until then.
+    private(set) var userPickedCollectionSection = false
+    func pickCollectionSection(_ section: CollectionSection) {
+        collectionSection = section
+        userPickedCollectionSection = true
+    }
     /// Derived: true only for the catch log (the box section is not the log).
     var showingCollectionLog: Bool {
         get { collectionSection == .log }
@@ -69,6 +75,7 @@ final class PopoverNavigation {
 
     func reset() {
         dexRegion = nil
+        userPickedCollectionSection = false
         showSettings = false
         expandAdvancedOnOpen = false
         showingRecap = false
