@@ -80,8 +80,9 @@ private struct ItemCard: View {
                 }
             }
             if kind == .rareCandy, let preview = store.planRareCandyUse(count: selectedCandyCount) {
-                ForEach(CandyPreview.notes(for: preview, l: l), id: \.self) { note in
-                    Text(note).font(.caption2).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                ForEach(CandyPreview.lines(for: preview, l: l), id: \.text) { line in
+                    Text(line.text).font(.caption2).foregroundStyle(line.isWarning ? Color.orange : Color.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
             useControls(l)
