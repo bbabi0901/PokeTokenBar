@@ -667,6 +667,8 @@ struct CompanionHeader: View {
     var onOpenDexEntry: ((String) -> Void)? = nil
     /// Injectable so render tests stay offline and away from the real sprite cache.
     var spriteStore: SpriteStore = .shared
+    /// nil = the header owns its party strip controller.
+    var partyStrip: PartyStripController? = nil
     // 연출 상태 — 부화/진화 순간 흰 플래시 + 스프링 스케일(본가 진화 신 오마주)
     @State private var flashOpacity: Double = 0
     @State private var celebScale: CGFloat = 1
@@ -776,10 +778,9 @@ struct CompanionHeader: View {
                         LabeledProgressBar(value: store.progress,
                                            label: Self.progressDetail(used: store.state.active?.usedAtStage ?? 0,
                                                                       total: store.threshold))
-                        if store.tokensToNext > 0 {
-                            let amount = TokenFormatter.compact(store.tokensToNext)
-                            Text(store.isFinalStage ? store.l.toGraduation(amount) : store.l.toNextEvolution(amount))
-                                .font(.caption2).foregroundStyle(.tertiary)
+                        let caption = HomeProgressCaption.make(store: store)
+                        if caption != .toNextEvolution(0), let text = caption.text(store.l) {
+                            Text(text).font(.caption2).foregroundStyle(.tertiary)
                         }
                     } else {
                         // 알 인큐베이션 — 부화까지 진행 (임박 시 문구·색 전환)
@@ -823,9 +824,10 @@ struct CompanionHeader: View {
                             maxWidth: PopoverMetrics.scrollContentWidth, form: store.currentForm,
                             dexLinks: dexLinks, onOpenDexEntry: onOpenDexEntry, spriteStore: spriteStore)
             }
-            if let g = store.justGraduated {
-                Text(store.l.graduated(g))
-                    .font(.caption2).foregroundStyle(.orange)
+            if let partyStrip {
+                PartyStripView(store: store, controller: partyStrip, spriteStore: spriteStore)
+            } else {
+                OwnedPartyStripView(store: store, spriteStore: spriteStore)
             }
         }
         // Types come from PokéAPI details; cached after the first fetch. Same ID as the sprite,
