@@ -41,7 +41,7 @@ final class UpdateCheckSettingsScreenshotTests: XCTestCase {
         try await Task.sleep(for: .milliseconds(400))
         host.layoutSubtreeIfNeeded()
         // Settings scrolls; bring the notifications/update area into view.
-        let scrollY = Double(ProcessInfo.processInfo.environment["PTB_SCROLL_Y"] ?? "") ?? 700
+        let scrollY = Double(ProcessInfo.processInfo.environment["PTB_SCROLL_Y"] ?? "") ?? 1000
         if let scroll = descendants(host).compactMap({ $0 as? NSScrollView }).first {
             scroll.contentView.scroll(to: NSPoint(x: 0, y: scrollY))
             scroll.reflectScrolledClipView(scroll.contentView)
