@@ -41,6 +41,34 @@ private struct QuietHomePokemon: PokeProviding {
     func baseSpecies(id: Int) async throws -> BaseSpecies? { nil }
 }
 
+/// Places every label at its own non-overlapping spot in space-stripped OCR text, or returns nil.
+/// Exact matches are claimed first; the rest may differ by one glyph (Hamming distance 1, labels of 3+
+/// glyphs only) because CI's Vision reads `이번 주` as `미번 주`. `이번 주` and `이번 달` differ by one
+/// glyph, so a spot claimed by one label can never serve another.
+func visibleLabelPositions(_ labels: [String], in ocrText: String) -> [String: Range<Int>]? {
+    let text = Array(ocrText.replacingOccurrences(of: " ", with: ""))
+    let wanted = labels.map { Array($0.replacingOccurrences(of: " ", with: "")) }
+    var claimed: [Range<Int>] = []
+    var found: [String: Range<Int>] = [:]
+    func claim(_ index: Int, maxDifferences: Int) {
+        let label = wanted[index]
+        guard found[labels[index]] == nil, label.count <= text.count else { return }
+        for start in 0...(text.count - label.count) {
+            let range = start..<(start + label.count)
+            guard !claimed.contains(where: { $0.overlaps(range) }) else { continue }
+            let differences = zip(label, text[range]).filter { $0 != $1 }.count
+            if differences <= maxDifferences {
+                claimed.append(range)
+                found[labels[index]] = range
+                return
+            }
+        }
+    }
+    for index in labels.indices { claim(index, maxDifferences: 0) }
+    for index in labels.indices where wanted[index].count >= 3 { claim(index, maxDifferences: 1) }
+    return found.count == labels.count ? found : nil
+}
+
 /// Render the production home after the real refresh pipeline returns no usage today.
 /// Optional PNG output is fixture data, isolated from the user's saves and credentials.
 @MainActor
@@ -169,10 +197,9 @@ final class ZeroUsageHomeRenderingTests: XCTestCase {
             return "observation \(index) bbox=\(NSStringFromRect(observation.boundingBox)): \(alternatives)"
         }.joined(separator: "\n")
         let diagnostics = "OCR revision=\(request.revision) pixels=\(bitmap.pixelsWide)x\(bitmap.pixelsHigh)\n\(candidates)"
-        for label in [companion.l.todayTokens, companion.l.thisWeek, companion.l.thisMonth] {
-            XCTAssertTrue(normalizedText.contains(label.replacingOccurrences(of: " ", with: "")),
-                          "Missing visible \(label): \(text)\n\(diagnostics)")
-        }
+        let periodLabels = [companion.l.todayTokens, companion.l.thisWeek, companion.l.thisMonth]
+        XCTAssertNotNil(visibleLabelPositions(periodLabels, in: normalizedText),
+                        "Missing visible \(periodLabels): \(text)\n\(diagnostics)")
         if costs == .source {
             // A split currency value creates separate OCR observations; do not join their digits.
             for amount in ["$31.64", "$121.30"] {
@@ -204,5 +231,38 @@ final class ZeroUsageHomeRenderingTests: XCTestCase {
                 : (history ? "ko-zero-today-with-history.png" : "ko-zero-all-periods.png")
             try XCTUnwrap(bitmap.representation(using: .png, properties: [:])).write(to: directory.appendingPathComponent(name))
         }
+    }
+}
+
+final class OCRLabelMatchingTests: XCTestCase {
+    private let ko = ["오늘 사용한 토큰", "이번 주", "이번 달"]
+
+    func test_GivenAllLabelsExact_WhenMatched_ThenEachGetsItsOwnSpot() throws {
+        let spots = try XCTUnwrap(visibleLabelPositions(ko, in: "오늘사용한토큰0이번주0이번달0"))
+        XCTAssertEqual(Set(spots.values.map(\.lowerBound)).count, 3)
+    }
+
+    func test_GivenCIOcrReadingMiBeonJu_WhenMatched_ThenWeekIsAcceptedAtThatSpot() throws {
+        let ci = "홈상점갸라도스최종진화체•노력상장한도까지329.9M오늘은조용히자리를지켜요.가방컬렉션오늘사용한토큰미번주0이번달01L상세갱신0초"
+        let spots = try XCTUnwrap(visibleLabelPositions(ko, in: ci))
+        let week = try XCTUnwrap(spots["이번 주"])
+        let month = try XCTUnwrap(spots["이번 달"])
+        XCTAssertEqual(String(Array(ci)[week]), "미번주")
+        XCTAssertEqual(String(Array(ci)[month]), "이번달")
+    }
+
+    func test_GivenWeekLineMissing_WhenMatched_ThenMonthSpotIsNotReusedForWeek() {
+        XCTAssertNil(visibleLabelPositions(ko, in: "오늘사용한토큰이번달0"))
+    }
+
+    func test_GivenTwoGlyphsDiffer_WhenMatched_ThenLabelIsNotAccepted() {
+        XCTAssertNil(visibleLabelPositions(ko, in: "오늘사용한토큰미벗주0이번달0"))
+    }
+
+    func test_GivenEnglishLabels_WhenOneGlyphMisreadOrLineMissing_ThenSameRulesApply() throws {
+        let en = ["Today's tokens", "This week", "This month"]
+        XCTAssertNotNil(visibleLabelPositions(en, in: "Today'stokens0Thlsweek0Thismonth0"))
+        XCTAssertNil(visibleLabelPositions(en, in: "Today'stokens0Thismonth0"))
+        XCTAssertNil(visibleLabelPositions(en, in: "Today'stokens0Thlaweek0Thismonth0"))
     }
 }
