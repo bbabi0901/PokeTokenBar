@@ -61,9 +61,11 @@ private func sixInParty() -> [String] {
 }
 private func fullBoxJSON() -> String { boxJSON(mons: (0..<Box.capacity).map { rattata("fill\($0)") }) }
 
+@MainActor
 private func boxedIDs(_ s: CompanionStore, _ index: Int = 0) -> [String] {
     s.state.boxes[index].mons.compactMap { $0.profile?.instanceID } + s.state.boxes[index].eggs.map(\.id)
 }
+@MainActor
 private func partyIDs(_ s: CompanionStore) -> [String] { s.state.party.map(\.id) }
 
 private func waitUntil(timeout: TimeInterval = 2, _ condition: @MainActor @escaping () -> Bool) async -> Bool {
