@@ -69,7 +69,7 @@ struct PartyStripView: View {
                 .accessibilityLabel(l.partyEmptySlot)
         } else {
             let selected = cell.slotID != nil && cell.slotID == controller.selectedSlotID
-            let label = label(of: cell, l)
+            let cellLabel = label(of: cell, l)
             Button { controller.select(cell.slotID) } label: {
                 sprite(cell)
                     .frame(width: Self.cellSize, height: Self.cellSize)
@@ -85,8 +85,8 @@ struct PartyStripView: View {
                     .overlay { if selected { shape.strokeBorder(Color.accentColor, lineWidth: 1.5) } }
             }
             .buttonStyle(.plain)
-            .help(label)
-            .accessibilityLabel(label)
+            .help(cellLabel)
+            .accessibilityLabel(cellLabel)
         }
     }
 
@@ -102,8 +102,8 @@ struct PartyStripView: View {
     }
 
     private func label(of cell: PartyStripCell, _ l: L) -> String {
-        let name = cell.slotID.flatMap { id in store.state.party.first { $0.id == id } }.map { name(of: $0, l) } ?? ""
-        return cell.isRepresentative ? "\(name) · \(l.representativeBadge)" : name
+        let slotName = cell.slotID.flatMap { id in store.state.party.first { $0.id == id } }.map { name(of: $0, l) } ?? ""
+        return cell.isRepresentative ? "\(slotName) · \(l.representativeBadge)" : slotName
     }
 
     /// A non-representative party mon has no loaded line, so its own saved names (or the number) stand in.
@@ -120,11 +120,11 @@ struct PartyStripView: View {
 
     @ViewBuilder
     private func actionRow(_ slot: PartySlot, _ l: L) -> some View {
-        let name = name(of: slot, l)
+        let slotName = name(of: slot, l)
         VStack(alignment: .leading, spacing: 4) {
             if controller.stage == .confirmingRelease {
                 HStack(spacing: 8) {
-                    Text(l.partyReleaseConfirm(name))
+                    Text(l.partyReleaseConfirm(slotName))
                         .font(.caption2).foregroundStyle(.secondary).lineLimit(2)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     Button(l.partyRelease) { controller.confirmRelease() }
@@ -136,7 +136,7 @@ struct PartyStripView: View {
                 let actions = PartyStrip.actions(for: slot.id, in: store.state)
                 HStack(spacing: 6) {
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(name).font(.caption.weight(.semibold)).lineLimit(1).truncationMode(.tail)
+                        Text(slotName).font(.caption.weight(.semibold)).lineLimit(1).truncationMode(.tail)
                         if let mon = slot.mon, slot.id != store.state.representativeID {
                             Text(l.stage(mon.stageIndex + 1, mon.totalForms))
                                 .font(.caption2).foregroundStyle(.tertiary).lineLimit(1)

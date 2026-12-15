@@ -711,6 +711,14 @@ read_when:
   값(`URL`)만 잡아 등록한다. 프로퍼티·`nonisolated(unsafe)`·`MainActor.assumeIsolated` 우회는 쓰지 않는다.
   회귀 가드: `macos-15` CI의 테스트 컴파일뿐이다(기존 9개 클래스가 `nonisolated(unsafe)` 로 이미 같은
   오버라이드를 쓰고 있어 소스 스캔 테스트는 오탐으로 실패한다). (CI 실패: 2026-12-11, PR #6.)
+- **지역 상수가 초기화 식 안에서 같은 이름의 메서드를 부르게 짓지 마라.**
+  `let name = … .map { name(of: $0, l) }`, `let label = label(of: cell, l)` 처럼 지역 상수가 같은 스코프의
+  메서드를 가리면, 로컬 Swift 6.4 는 메서드로 풀어 컴파일하지만 CI의 Swift 6.1 은
+  `cannot call value of non-function type 'String'` 로 컴파일을 거부한다.
+  **왜 못 걸렀나:** 로컬에 구 툴체인이 없어 verify가 초록이었다. 「로컬 최신 툴체인 통과 ≠ CI 컴파일」 부류의
+  세 번째다(앞의 두 개는 위의 `setUp()`/`tearDown()` 항목과 Sendable 동시 로드 항목).
+  → 지역 이름을 스코프의 메서드와 겹치지 않게 짓는다(`slotName`, `cellLabel`). PR은 CI의 `build-test` 가
+  초록이 된 뒤에만 판정을 요청한다. 회귀 가드: `macos-15` CI뿐이다. (CI 실패: 2026-12-15, PR #13.)
 - **렌더링 테스트는 OS가 바꿀 수 있는 구현 세부(AppKit 클래스·안티에일리어싱 픽셀)에 기대지 마라.**
   macOS 27/Xcode 27 에서 `IndividualPickerRenderingTests` 와 `LimitProgressRenderingTests` 의 눈금 길이
   테스트가 제품 코드 변경 없이 실패했다(`macos-15` CI 는 통과). ① SwiftUI 가 `.menu` Picker 를 더는
