@@ -49,7 +49,7 @@ final class GraduationLeftoversScreenshotTests: XCTestCase {
         try recapPNG.write(to: URL(fileURLWithPath: directory).appendingPathComponent("\(prefix)-recap.png"))
 
         let size = NSSize(width: PopoverMetrics.width, height: 460)
-        let host = NSHostingView(rootView: SettingsView(onClose: {}, onChooseRepresentative: {})
+        let host = NSHostingView(rootView: SettingsView(onClose: {})
             .environment(companion).environment(usage).environment(UpdateChecker(defaults: .standard, enabled: false))
             .environment(\.colorScheme, .light)
             .frame(width: size.width, height: size.height))
