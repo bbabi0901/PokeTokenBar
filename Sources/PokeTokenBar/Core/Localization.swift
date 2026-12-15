@@ -337,7 +337,7 @@ struct L {
           "Progression vers l'éclosion ou la prochaine évolution de ton compagnon",
           "Progresso até a eclosão ou a próxima evolução do seu companheiro",
           "Fortschritt bis zum Schlüpfen oder zur nächsten Entwicklung deines Begleiters",
-          "Прогресс до вылупления, следующей эволюции вашего покемона")
+          "Прогресс до вылупления или следующей эволюции вашего покемона")
     }
     func menuGrowthProgress(_ percent: Int, isEgg: Bool) -> String {
         if isEgg {
