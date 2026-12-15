@@ -1,3 +1,6 @@
+import AppKit
+import SwiftUI
+import Vision
 import XCTest
 @testable import PokeTokenBar
 
@@ -186,5 +189,84 @@ final class CollectionEmptyBoxScenarioTests: XCTestCase {
         c.confirmRelease()
         XCTAssertTrue(s.hasBoxedContent)
         XCTAssertEqual(layout(s, PopoverNavigation()), .sections(showing: .box, isPlaceholder: false))
+    }
+
+    // MARK: Mounted collection tab (AC1-AC3, drawn on screen)
+
+    // Reads the tab drawn in an off-screen window with Vision OCR and polls until the condition holds,
+    // like DexRegionFilterScenarioTests. State changes go through `navigation`, never synthetic mouse events.
+    // Anchors (English): box head fill "1/30" (spaces ignored), segment label "Catchlog", empty title.
+
+    func test_GivenEggLeadOneBoxedEggNothingRegistered_WhenCollectionTabIsDrawnThenDexPicked_ThenBoxShownThenPlaceholderWithSectionRow() async throws {
+        let s = try eggLeadStore(boxEggs: ["boxed"])
+        let nav = PopoverNavigation()
+        let host = try mount(s, nav)
+
+        try await waitUntil("box section and section row", in: host) { $0.shows("1/30") && $0.shows("Catchlog") }
+
+        nav.pickCollectionSection(.dex)
+        try await waitUntil("placeholder, section row, no box", in: host) {
+            $0.shows("caughtyet") && $0.shows("Catchlog") && !$0.shows("1/30")
+        }
+    }
+
+    func test_GivenEggLeadEmptyBoxesNothingRegistered_WhenCollectionTabIsDrawn_ThenOnlyTheEmptyScreenWithNoBoxNorSectionRow() async throws {
+        let s = try eggLeadStore(boxEggs: [])
+        let host = try mount(s, PopoverNavigation())
+
+        try await waitUntil("empty screen only", in: host) {
+            $0.shows("caughtyet") && !$0.shows("Catchlog") && !$0.shows("1/30")
+        }
+    }
+
+    private func mount(_ store: CompanionStore, _ navigation: PopoverNavigation) throws -> NSView {
+        navigation.tab = .collection
+        let size = NSSize(width: PopoverMetrics.contentWidth, height: 520)
+        let hosting = NSHostingView(rootView: CollectionView(store: store, navigation: navigation)
+            .frame(width: size.width, height: size.height)
+            .background(Color.white)
+            .environment(\.colorScheme, .light))
+        hosting.frame = NSRect(origin: .zero, size: size)
+        let window = NSWindow(contentRect: NSRect(x: -10000, y: -10000, width: size.width, height: size.height),
+                              styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.appearance = NSAppearance(named: .aqua)
+        window.contentView = hosting
+        window.orderFront(nil)
+        addTeardownBlock { @MainActor in
+            window.close()
+            SpriteLoader.imageCache.removeAllObjects()
+        }
+        return hosting
+    }
+
+    private struct Seen {
+        let readings: [[String]]
+        func shows(_ text: String) -> Bool {
+            readings.contains { $0.contains { $0.replacingOccurrences(of: " ", with: "").contains(text) } }
+        }
+    }
+
+    private func read(_ host: NSView) throws -> Seen {
+        host.layoutSubtreeIfNeeded()
+        let bitmap = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+        host.cacheDisplay(in: host.bounds, to: bitmap)
+        let request = VNRecognizeTextRequest()
+        request.recognitionLevel = .accurate
+        request.recognitionLanguages = ["en-US"]
+        try VNImageRequestHandler(cgImage: XCTUnwrap(bitmap.cgImage)).perform([request])
+        return Seen(readings: request.results?.map { $0.topCandidates(10).map(\.string) } ?? [])
+    }
+
+    private func waitUntil(_ what: String, in host: NSView, file: StaticString = #filePath, line: UInt = #line,
+                           _ condition: (Seen) -> Bool) async throws {
+        let deadline = ContinuousClock.now + .seconds(5)
+        var seen = Seen(readings: [])
+        repeat {
+            seen = try read(host)
+            if condition(seen) { return }
+            try await Task.sleep(for: .milliseconds(50))
+        } while ContinuousClock.now < deadline
+        XCTFail("Timed out waiting for: \(what). Seen: \(seen.readings)", file: file, line: line)
     }
 }
