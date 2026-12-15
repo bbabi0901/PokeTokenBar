@@ -1054,7 +1054,6 @@ struct CollectionView: View {
     var spriteStore: SpriteStore = .shared
     @State private var boxController: BoxController
     @State private var selectedRarity: Rarity?
-    @State private var selectedRegion: PokedexRegion?
     @State private var searchText = ""
     @State private var shinyOnly = false
     @State private var dexSort: CompanionStore.DexSortOption = .numberAsc
@@ -1095,7 +1094,7 @@ struct CollectionView: View {
         searchText = ""
         shinyOnly = false
         selectedRarity = nil
-        selectedRegion = nil
+        navigation.dexRegion = nil
         dexSort = .numberAsc
         logSort = .recentFirst
     }
@@ -1138,7 +1137,8 @@ struct CollectionView: View {
                         shinyOnly: shinyOnly,
                         sortOption: dexSort,
                         selectedRarity: $selectedRarity,
-                        selectedRegion: $selectedRegion,
+                        selectedRegion: nav.dexRegion,
+                        onToggleRegion: nav.toggleDexRegion,
                         returnAnchor: dexReturnAnchor,
                         onSelectSpecies: { sp in nav.dexDetailCollectionID = sp.collectionID },
                         onResetFilters: resetFilters
@@ -1482,7 +1482,8 @@ private struct DexGridView: View {
     let shinyOnly: Bool
     let sortOption: CompanionStore.DexSortOption
     @Binding var selectedRarity: Rarity?
-    @Binding var selectedRegion: PokedexRegion?
+    let selectedRegion: PokedexRegion?
+    let onToggleRegion: (PokedexRegion) -> Void
     let onSelectSpecies: (CompanionStore.DexSpecies) -> Void
     let onResetFilters: () -> Void
 
@@ -1503,7 +1504,8 @@ private struct DexGridView: View {
     /// set here rather than in `onAppear`, which would flash page 1 for a frame first.
     init(store: CompanionStore, searchText: String, shinyOnly: Bool,
          sortOption: CompanionStore.DexSortOption, selectedRarity: Binding<Rarity?>,
-         selectedRegion: Binding<PokedexRegion?>,
+         selectedRegion: PokedexRegion?,
+         onToggleRegion: @escaping (PokedexRegion) -> Void,
          returnAnchor: String?,
          onSelectSpecies: @escaping (CompanionStore.DexSpecies) -> Void,
          onResetFilters: @escaping () -> Void) {
@@ -1512,7 +1514,8 @@ private struct DexGridView: View {
         self.shinyOnly = shinyOnly
         self.sortOption = sortOption
         _selectedRarity = selectedRarity
-        _selectedRegion = selectedRegion
+        self.selectedRegion = selectedRegion
+        self.onToggleRegion = onToggleRegion
         self.onSelectSpecies = onSelectSpecies
         self.onResetFilters = onResetFilters
         _returnAnchor = State(initialValue: returnAnchor)
@@ -1616,7 +1619,7 @@ private struct DexGridView: View {
                 ForEach(store.dexCompletions) { completion in
                     Button {
                         withAnimation(.easeInOut(duration: 0.15)) {
-                            selectedRegion = (selectedRegion == completion.region) ? nil : completion.region
+                            onToggleRegion(completion.region)
                             page = 0
                             selectedID = nil
                         }
