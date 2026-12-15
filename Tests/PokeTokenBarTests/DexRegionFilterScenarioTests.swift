@@ -58,7 +58,11 @@ final class DexRegionFilterScenarioTests: XCTestCase {
         try await waitUntil("both species visible", in: root) { $0.shows("Maple") && $0.shows("Willow") }
 
         navigation.dexRegion = .hoenn   // no registered species in 252...386
-        try await waitUntil("neither species visible", in: root) { !$0.shows("Maple") && !$0.shows("Willow") }
+        // The empty-result "Reset filters" button (shows() ignores spaces) is drawn only once the grid is empty,
+        // so a blank or unread frame cannot satisfy the two absences.
+        try await waitUntil("neither species visible", in: root) {
+            $0.shows("Resetfilters") && !$0.shows("Maple") && !$0.shows("Willow")
+        }
 
         navigation.dexRegion = nil
         try await waitUntil("both species visible again", in: root) { $0.shows("Maple") && $0.shows("Willow") }
