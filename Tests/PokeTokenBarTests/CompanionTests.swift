@@ -491,72 +491,25 @@ final class CompanionStoreTests: XCTestCase {
 
         let s = CompanionStore(provider: StubProvider(value: linear3), clock: { fixedNow },
                                fileURL: url, rng: SeededRNG(seed: 7))
-        XCTAssertNil(s.representativeSpeciesID)
         XCTAssertEqual(s.representativeSubject,
                        CompanionStore.RepresentativeSubject(speciesID: 1, isShiny: true))
     }
 
-    /// 대표 종은 현재 개체와 무관하게 그 종을 그리고, 도감에서 이로치를 보유했다면 이로치 색을 쓴다.
-    /// 선택은 companion-state.json 에 저장돼 재실행 후에도 유지된다.
-    func testRepresentativeSelectionUsesOwnedShinySpeciesAndPersists() throws {
-        let dex = [DexEntry(baseID: 1, finalID: 3, chainOrder: [1, 2, 3], rarity: .common,
-                            caughtAt: fixedNow, isShiny: true,
-                            names: [1: ["en": "P1"], 2: ["en": "P2"], 3: ["en": "P3"]])]
-        let active = MonState(baseID: 20, pathIDs: [20], stageIndex: 0, usedAtStage: 0,
-                              rarity: .common, totalForms: 1)
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("poke-\(UUID().uuidString).json")
-        let dexJSON = String(decoding: try JSONEncoder().encode(dex), as: UTF8.self)
-        let activeJSON = String(decoding: try JSONEncoder().encode(active), as: UTF8.self)
-        try Data(#"{"dex":\#(dexJSON),"active":\#(activeJSON),"language":"en"}"#.utf8).write(to: url)
-
-        let s = CompanionStore(provider: StubProvider(value: linear3), clock: { fixedNow },
-                               fileURL: url, rng: SeededRNG(seed: 7))
-        XCTAssertTrue(s.setRepresentativeSpeciesID(2))
-        XCTAssertEqual(s.currentSpeciesID, 20, "육성 대상은 그대로")
-        XCTAssertEqual(s.representativeSubject,
-                       CompanionStore.RepresentativeSubject(speciesID: 2, isShiny: true))
-
-        let reloaded = CompanionStore(provider: StubProvider(value: linear3), clock: { fixedNow },
-                                      fileURL: url, rng: SeededRNG(seed: 7))
-        XCTAssertEqual(reloaded.representativeSpeciesID, 2)
-        XCTAssertEqual(reloaded.representativeSubject,
-                       CompanionStore.RepresentativeSubject(speciesID: 2, isShiny: true))
-    }
-
-    /// 고른 종은 진화·성장 한도 도달 내내 유지된다(개체는 파티에 남는다).
-    func testRepresentativeSelectionSurvivesReachingTheLimit() async {
-        let s = store(linear3)
-        await s.hatch(baseID: 1)
-        XCTAssertTrue(s.setRepresentativeSpeciesID(1))
-
-        for stage in 0..<3 {
-            s.applyUsage(PokemonBalance.phaseThreshold(rarity: .common, totalForms: 3, stageIndex: stage))
-            XCTAssertEqual(s.representativeSubject.speciesID, 1,
-                           "진화·한도 도달이 고정한 대표 포켓몬을 덮어쓰면 안 된다")
+    /// 메뉴바 관찰자는 이 캐시 하나만 구독한다. 파티에서 대표 칸을 바꾸는 즉시 캐시가 바뀌고
+    /// Observation 콜백이 발화해야 다음 사용량 폴링을 기다리지 않고 메뉴바도 새 대표로 바뀐다.
+    func testRepresentativeSubjectNotifiesImmediatelyWhenPartyRepresentativeChanges() throws {
+        func mon(_ id: String, base: Int) -> MonState {
+            MonState(baseID: base, pathIDs: [base], stageIndex: 0, usedAtStage: 0, rarity: .common,
+                     totalForms: 1, profile: PokemonProfile.generate(seed: 1, instanceID: id))
         }
-
-        XCTAssertNotNil(s.state.active, "한도에 닿아도 파티에 남는다")
-        XCTAssertEqual(s.dexEntries.first?.chainOrder, [1, 2, 3])
-        XCTAssertEqual(s.representativeSpeciesID, 1, "계속 보유하므로 고정 유지")
-        XCTAssertEqual(s.representativeSubject.speciesID, 1)
-    }
-
-    /// 메뉴바 관찰자는 이 캐시 하나만 구독한다. 대표 선택을 해제하는 즉시 캐시가 바뀌고
-    /// Observation 콜백이 발화해야 다음 사용량 폴링을 기다리지 않고 메뉴바도 현재 개체로 돌아간다.
-    func testRepresentativeSubjectNotifiesImmediatelyWhenSelectionChanges() throws {
-        let dex = [DexEntry(baseID: 1, finalID: 1, chainOrder: [1], rarity: .common,
-                            caughtAt: fixedNow)]
-        let active = MonState(baseID: 20, pathIDs: [20], stageIndex: 0, usedAtStage: 0,
-                              rarity: .common, totalForms: 1)
+        var state = CompanionState()
+        state.party = [PartySlot(id: "a", mon: mon("a", base: 20)), PartySlot(id: "b", mon: mon("b", base: 30))]
+        state.representativeID = "a"
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("poke-\(UUID().uuidString).json")
-        let dexJSON = String(decoding: try JSONEncoder().encode(dex), as: UTF8.self)
-        let activeJSON = String(decoding: try JSONEncoder().encode(active), as: UTF8.self)
-        try Data(#"{"dex":\#(dexJSON),"active":\#(activeJSON)}"#.utf8)
-            .write(to: url)
+        try JSONEncoder().encode(state).write(to: url)
         let s = CompanionStore(provider: StubProvider(value: linear3), clock: { fixedNow },
                                fileURL: url, rng: SeededRNG(seed: 7))
-        // The v1 species-level pin is dropped by the conversion, so pin through the store.
-        XCTAssertTrue(s.setRepresentativeSpeciesID(1))
+        XCTAssertEqual(s.representativeSubject.speciesID, 20)
 
         nonisolated(unsafe) var didChange = false   // onChange는 동기 발화; 테스트 스레드 밖 접근 없음
         withObservationTracking {
@@ -565,41 +518,9 @@ final class CompanionStoreTests: XCTestCase {
             didChange = true
         }
 
-        XCTAssertTrue(s.setRepresentativeSpeciesID(nil))
+        XCTAssertTrue(s.setRepresentative(slotID: "b"))
         XCTAssertTrue(didChange)
-        XCTAssertEqual(s.representativeSubject.speciesID, 20)
-    }
-
-    /// Fresh Egg 로 놓아준 개체도 이제 도감에 남으므로, 그 종을 가리키던 대표 선택은 **유지된다**.
-    ///
-    /// 예전에는 여기서 선택이 해제됐다 — 놓아주면 종이 도감에서 사라져 존재하지 않는 종을 가리키게
-    /// 됐기 때문이다. 종이 남는 지금 해제하면 오히려 사용자가 고른 대표가 이유 없이 풀린다.
-    func testFreshEggKeepsRepresentativeSelectionOfReleasedSpecies() throws {
-        let active = MonState(baseID: 1, pathIDs: [1], stageIndex: 0, usedAtStage: 0,
-                              rarity: .common, totalForms: 3)
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("poke-\(UUID().uuidString).json")
-        let activeJSON = String(decoding: try JSONEncoder().encode(active), as: UTF8.self)
-        try Data(#"{"active":\#(activeJSON),"usedSinceInstall":1000000000}"#.utf8)
-            .write(to: url)
-
-        let s = CompanionStore(provider: StubProvider(value: linear3), clock: { fixedNow },
-                               fileURL: url, rng: SeededRNG(seed: 7))
-        XCTAssertTrue(s.setRepresentativeSpeciesID(1))   // the v1 species-level pin is dropped by the conversion
-        XCTAssertEqual(s.representativeSpeciesID, 1)
-        XCTAssertTrue(s.buyFreshEgg())
-        XCTAssertEqual(s.representativeSpeciesID, 1, "놓아준 종도 보유분이라 선택이 유지된다")
-        XCTAssertEqual(s.representativeSubject.speciesID, 1, "메뉴바도 그 종을 계속 그린다")
-    }
-
-    /// 외부에서 손편집했거나 다른 상태와 잘못 합쳐진 선택은 로드 경계에서 제거한다.
-    func testUnavailableRepresentativeSelectionIsDroppedAtLoad() throws {
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("poke-\(UUID().uuidString).json")
-        try Data(#"{"representativeSpeciesID":999}"#.utf8).write(to: url)
-
-        let s = CompanionStore(provider: StubProvider(value: linear3), clock: { fixedNow },
-                               fileURL: url, rng: SeededRNG(seed: 7))
-        XCTAssertNil(s.representativeSpeciesID)
-        XCTAssertFalse(s.setRepresentativeSpeciesID(999), "도감 밖 종은 새로 저장할 수도 없다")
+        XCTAssertEqual(s.representativeSubject.speciesID, 30)
     }
 
     /// 위장 메타몽은 리빌 전까지 이로치를 숨긴다 — 도감도 그 규칙을 따라야 한다

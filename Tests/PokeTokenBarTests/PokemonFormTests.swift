@@ -172,8 +172,6 @@ final class PokemonFormTests: XCTestCase {
         XCTAssertEqual(egg.pendingForm, .k, "the legacy key moves onto the representative egg")
         XCTAssertEqual(state.active?.form, .z)
         XCTAssertEqual(state.boxMons.first?.form, .q, "the graduation record is now a boxed individual")
-        // The species-level pin is dropped by the v2 conversion.
-        XCTAssertNil(state.representativeForm)
 
         let reencoded = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(state)) as? [String: Any])
         let slot = try XCTUnwrap((reencoded["party"] as? [[String: Any]])?.first)
@@ -225,11 +223,6 @@ final class PokemonFormTests: XCTestCase {
         XCTAssertEqual(s.formSpecies(speciesID: 413).map(\.isShiny), [true, false])
         XCTAssertEqual(s.formSpecies(speciesID: 412).map(\.form), [plant, sandy, PokemonForm("trash")])
         XCTAssertTrue(s.formSpecies(speciesID: 414).isEmpty)
-
-        XCTAssertTrue(s.setRepresentativeSpeciesID(413, form: sandy))
-        XCTAssertEqual(s.representativeSubject.form, sandy)
-        XCTAssertFalse(s.setRepresentativeSpeciesID(413, form: PokemonForm("trash")), "Trash Wormadam is not owned")
-        XCTAssertEqual(s.representativeDexSpecies?.form, sandy)
     }
 
     // MARK: Hatch

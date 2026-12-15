@@ -53,8 +53,6 @@ final class FormMetadataNoteRenderingTests: XCTestCase {
                          caughtAt: Date(timeIntervalSince1970: 1_700_000_000),
                          names: [speciesID: ["en": "Shaymin"]], form: $0)
             }
-            state.representativeSpeciesID = speciesID
-            state.representativeForm = form
         }
         try JSONEncoder().encode(state).write(to: file)
         let store = CompanionStore(provider: FormMetadataProvider(detailsAvailable: detailsAvailable),
@@ -129,10 +127,11 @@ final class FormMetadataNoteRenderingTests: XCTestCase {
     func testDexExplainsTheDisplayedFormRatherThanTheOriginalSelection() async throws {
         for form in [PokemonForm("land"), PokemonForm("sky")] {
             let store = try await store(form: form)
-            // Pass the aggregate/default species, as CollectionView does; the representative is Sky.
+            // Pass the aggregate/default species, as CollectionView does. The detail opens on the first
+            // form (Land) whichever form the raised individual has, so the Sky note must not appear.
             let species = try XCTUnwrap(store.dexSpecies.first { $0.id == 492 })
             let host = mount(PokemonDetailView(store: store, species: species, onBack: {}), height: 520)
-            try await assertNote(form == PokemonForm("sky"), in: host)
+            try await assertNote(false, in: host)
         }
     }
 }

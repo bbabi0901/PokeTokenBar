@@ -1355,31 +1355,6 @@ struct CollectionView: View {
     }
 }
 
-/// 도감 하단의 대표 설정 액션. 문구는 툴팁·접근성에 유지하되 시각적으로는 아이콘만 써서,
-/// 긴 en/es 문구가 선택한 종의 이름·희귀도를 밀어내지 않게 한다.
-@MainActor
-struct RepresentativeFooterButton: View {
-    let localization: L
-    let isRepresentative: Bool
-    let action: () -> Void
-
-    private var title: String {
-        isRepresentative ? localization.representativeFollowCurrent : localization.representativeSet
-    }
-
-    var body: some View {
-        Button(action: action) {
-            Label(title, systemImage: isRepresentative ? "arrow.triangle.2.circlepath" : "star")
-        }
-        .labelStyle(.iconOnly)
-        .help(title)
-        .accessibilityLabel(title)
-        .buttonStyle(.bordered)
-        .controlSize(.mini)
-        .fixedSize()
-    }
-}
-
 /// 도감 페이지 셰브론. `.plain` 버튼은 라벨 프레임만 클릭되는데 13pt 셰브론은 약 7×12pt 라
 /// 클릭이 자주 빗나갔다(#379). 글리프는 그대로 두고 히트 영역만 `hitSize` 정사각형으로 넓힌다.
 /// 푸터는 18pt 높이로 고정돼 있어 넘치는 부분은 레이아웃을 밀지 않고 위아래로 겹친다.
@@ -1690,7 +1665,6 @@ private struct DexGridView: View {
                             let sp = slice[i]
                             DexSpeciesCell(store: store, species: sp,
                                            isSelected: selectedID == sp.collectionID,
-                                           isRepresentative: store.isRepresentative(sp),
                                            formCount: formCounts[sp.id]) {
                                 selectedID = sp.collectionID
                                 onSelectSpecies(sp)
@@ -1714,13 +1688,6 @@ private struct DexGridView: View {
                 // 칸은 번호·스프라이트·이름만 보여주므로 희귀도가 선택으로 얻는 정보다.
                 Text("#\(sel.id) \(sel.name) · \(store.l.rarityLabel(sel.rarity))")
                     .font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
-                if !PokemonForm.hasForms(speciesID: sel.id) {
-                    let isRepresentative = store.isRepresentative(sel)
-                    RepresentativeFooterButton(localization: store.l,
-                                               isRepresentative: isRepresentative) {
-                        _ = store.setRepresentativeSpeciesID(isRepresentative ? nil : sel.id)
-                    }
-                }
             }
             Spacer(minLength: 4)
             if pageCount > 1 {
@@ -1777,7 +1744,6 @@ struct PokemonDetailView: View {
     private var displayedSpecies: CompanionStore.DexSpecies {
         let forms = formSpecies
         return forms.first { $0.form == selectedForm }
-            ?? forms.first { store.isRepresentative($0) }
             ?? forms.first ?? species
     }
 
@@ -1882,9 +1848,7 @@ struct PokemonDetailView: View {
                         }
                         .frame(maxWidth: .infinity).padding(.vertical, 3)
                         .opacity(owned == nil ? 0.25 : 1)
-                        .background(owned.map { store.isRepresentative($0) } == true
-                                    ? Color.accentColor.opacity(0.16) : Color.secondary.opacity(0.06),
-                                    in: RoundedRectangle(cornerRadius: 6))
+                        .background(Color.secondary.opacity(0.06), in: RoundedRectangle(cornerRadius: 6))
                         .overlay {
                             if selected == form {
                                 RoundedRectangle(cornerRadius: 6)
@@ -1928,12 +1892,6 @@ struct PokemonDetailView: View {
                 }
                 if displayedShiny { Text("✨ \(store.l.dexShinyLabel)").font(.callout) }
                 if let individual, store.isActiveDexEntry(individual) { Text(store.l.dexRaising).font(.callout).foregroundStyle(Color.accentColor) }
-                let isRepresentative = store.isRepresentative(species)
-                RepresentativeFooterButton(localization: store.l,
-                                           isRepresentative: isRepresentative) {
-                    _ = store.setRepresentativeSpeciesID(isRepresentative ? nil : species.id,
-                                                         form: species.form)
-                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -2113,7 +2071,6 @@ private struct DexSpeciesCell: View {
     let store: CompanionStore
     let species: CompanionStore.DexSpecies
     let isSelected: Bool
-    let isRepresentative: Bool
     /// Collected forms, nil for species with a single appearance.
     let formCount: Int?
     let onTap: () -> Void
@@ -2155,10 +2112,7 @@ private struct DexSpeciesCell: View {
                 }
             }
             .padding(2)
-            // 대표 = 영속적인 accent 배경, 방금 클릭한 칸 = 기존 accent 테두리.
-            // 서로 다른 카드여도 같은 강조 두 개가 선택된 것처럼 보이지 않는다.
-            .background(isRepresentative ? Color.accentColor.opacity(0.16)
-                                         : Color.secondary.opacity(isSelected ? 0.16 : 0.06))
+            .background(Color.secondary.opacity(isSelected ? 0.16 : 0.06))
             .clipShape(RoundedRectangle(cornerRadius: 8))
             .overlay {
                 if isSelected {
@@ -2185,14 +2139,6 @@ private struct DexSpeciesCell: View {
         .contextMenu {
             if formCount != nil {
                 Button(store.l.chooseForm, action: onTap)
-            } else {
-                Button {
-                    _ = store.setRepresentativeSpeciesID(isRepresentative ? nil : species.id)
-                } label: {
-                    Label(isRepresentative ? store.l.representativeFollowCurrent
-                                           : store.l.representativeSet,
-                          systemImage: isRepresentative ? "arrow.triangle.2.circlepath" : "star")
-                }
             }
         }
     }
@@ -2200,18 +2146,7 @@ private struct DexSpeciesCell: View {
     /// material 판 — 어두운 스프라이트 위에서도 읽히게(라이트/다크 자동).
     /// 스프라이트 위 라벨에 이미 쓰는 패턴과 동일.
     private var numberTag: some View {
-        HStack(spacing: 2) {
-            Text("#\(species.id)")
-            // 기존 번호 캡슐에 결합해 이로치(우측 상단)·키우는 중(스프라이트 하단)·이름과
-            // 새 자리를 다투지 않는다. 아이콘은 언어에 따라 폭이 달라지지 않고, 의미는 셀의
-            // 현지화된 툴팁·접근성 라벨이 보완한다.
-            if isRepresentative {
-                Image(systemName: "star.fill")
-                    .font(.system(size: 8, weight: .bold))
-                    .foregroundStyle(Color.accentColor)
-                    .accessibilityHidden(true)
-            }
-        }
+        Text("#\(species.id)")
             // 번호 색 = 희귀도 — "전체" 보기에서도 칸마다 희귀도가 보인다.
             .font(.system(size: 10, weight: .semibold))
             .foregroundStyle(rarityColor(species.rarity))
@@ -2233,7 +2168,6 @@ private struct DexSpeciesCell: View {
         if let formCount { parts.append(store.l.formsCollected(formCount, of: formTotal)) }
         if species.isShiny { parts.append(store.l.dexShinyLabel) }
         if species.isRaising { parts.append(store.l.dexRaising) }
-        if isRepresentative { parts.append(store.l.representativeBadge) }
         return parts.joined(separator: " · ")
     }
 }

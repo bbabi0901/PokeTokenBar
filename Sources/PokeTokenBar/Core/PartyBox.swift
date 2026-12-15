@@ -241,7 +241,7 @@ extension CompanionState {
     }
 
     /// v1 -> v2 (D13). `active` becomes party slot 1 (or an egg), graduated records become boxed
-    /// individuals, released records stay as registrations only, the species-level pin is dropped.
+    /// individuals, released records stay as registrations only.
     mutating func adoptLegacy(active: MonState?, records: [DexEntry]) {
         if let active {
             let id = active.profile?.instanceID ?? Self.newEggSlotID()
@@ -250,8 +250,6 @@ extension CompanionState {
             party = [PartySlot(id: Self.newEggSlotID(), mon: nil)]
         }
         representativeID = party[0].id
-        representativeSpeciesID = nil
-        representativeForm = nil
         dex = records.filter(\.isReleased)
         let mons = records.filter { !$0.isReleased }.map(MonState.init(graduated:))
         boxes = stride(from: 0, to: mons.count, by: Box.capacity).map {
