@@ -165,6 +165,24 @@ final class RepresentativePinRemovalScenarioTests: XCTestCase {
         XCTAssertFalse(s.representativeSubject.isShiny)
     }
 
+    func test_GivenHealthyStoreWithRattataRepresentative_WhenImportingAnAlreadyNormalizedSaveExportedByAnotherStoreWithCharmeleonRepresentative_ThenImportSucceedsAndSubjectIsCharmeleon() throws {
+        // Exporter: open the raw save twice so the file on disk is fully normalized (no load-time save left to do).
+        let (first, exportFile) = try openStore(v2JSON(party: [slot("meleon", charmeleon()), slot("ivy", ivysaur())], rep: "meleon"))
+        XCTAssertTrue(first.setRepresentative(slotID: "ivy"))
+        XCTAssertTrue(first.setRepresentative(slotID: "meleon"))
+        let (second, _) = try openStore(try String(contentsOf: exportFile, encoding: .utf8))
+        XCTAssertTrue(second.setRepresentative(slotID: "ivy"))
+        XCTAssertTrue(second.setRepresentative(slotID: "meleon"))
+        let normalized = try String(contentsOf: exportFile, encoding: .utf8)
+
+        let (s, _) = try openStore(v2JSON(party: [slot("rat", rattata())], rep: "rat"))
+        XCTAssertEqual(s.representativeSubject.speciesID, 19)
+        try s.applySave(try envelope(state: normalized), todayTokensByProvider: [:], todayDate: "d1", hasUsageData: false)
+        XCTAssertEqual(s.state.party.map(\.id), ["meleon", "ivy"])
+        XCTAssertEqual(s.representativeSubject.speciesID, 5)
+        XCTAssertTrue(s.representativeSubject.isShiny)
+    }
+
     // MARK: AC5
 
     func test_GivenUISources_WhenSearchingForSpeciesPinAPIAndItsDedicatedStrings_ThenNoneAreFound() throws {
