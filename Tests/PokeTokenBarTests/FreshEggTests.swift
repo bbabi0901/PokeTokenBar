@@ -29,66 +29,46 @@ final class FreshEggTests: XCTestCase {
 
     func testPriceIsOneBillion() { XCTAssertEqual(FreshEgg.price, 1_000_000_000) }
 
-    /// [핵심] 리롤 = 놓아줌: active 사라지고 새 알(eggUsage 0).
-    /// 도감에는 **놓아줌 기록으로 남고**, 확률 가중(collectedFinals)은 여전히 불변이다 —
-    /// 끝까지 키운 게 아니므로 최종체 완성으로 세지 않는다.
-    func testBuyFreshEggReleasesIntoDexWithoutProbabilityImpact() {
+    /// [핵심] 알 구매 = 알 한 칸 추가: 키우던 개체는 그대로 활성이고, 방출 기록이 생기지 않으며,
+    /// 확률 가중(collectedFinals)은 불변이다.
+    func testBuyFreshEggAddsAnEggSlotAndKeepsTheActiveMon() {
         let s = store(used: 5_000_000_000, spent: 0)
-        let persistedDexBefore = s.state.registeredEntries   // 등록 + 박스 개체
+        let registeredBefore = s.state.registeredEntries.count
+        let dexBefore = s.state.dex
         let collectedBefore = s.state.collectedFinals
-        XCTAssertEqual(s.dexEntries.count, persistedDexBefore.count + 1,
-                       "현재 포켓몬도 도감 화면에 표시")
         XCTAssertTrue(s.hasActive)
         XCTAssertTrue(s.buyFreshEgg())
-        XCTAssertNil(s.state.active, "현재 포켓몬은 더 이상 활성이 아니다")
-        XCTAssertTrue(s.isEgg)
-        XCTAssertEqual(s.state.eggUsage, 0, "새 알은 처음부터 인큐베이션")
-        XCTAssertNil(s.state.pendingHatchID)
-
-        XCTAssertEqual(s.state.registeredEntries.count, persistedDexBefore.count + 1,
-                       "놓아준 개체가 영구 기록으로 추가된다")
-        let released = try? XCTUnwrap(s.state.dex.last)
-        XCTAssertEqual(released?.baseID, 10)
-        XCTAssertTrue(released?.isReleased ?? false, "개체와 구분되는 놓아줌 기록")
-        XCTAssertEqual(released?.chainOrder, [10], "도달한 형태만 — stageIndex 0 이라 1형태")
-        XCTAssertEqual(s.dexEntries.count, persistedDexBefore.count + 1,
-                       "합성 엔트리는 사라지고 영구 기록이 그 자리를 대신한다")
-
+        XCTAssertEqual(s.state.active?.baseID, 10, "키우던 개체는 그대로 대표")
+        XCTAssertFalse(s.isEgg)
+        XCTAssertEqual(s.state.party.count, 2)
+        XCTAssertEqual(s.state.party[1].egg?.usage, 0, "새 알은 처음부터 인큐베이션")
+        XCTAssertNil(s.state.party[1].egg?.pendingHatchID)
+        XCTAssertEqual(s.state.dex.count, dexBefore.count, "방출 기록이 생기지 않는다")
+        XCTAssertTrue(s.state.dex.filter(\.isReleased).isEmpty)
+        XCTAssertEqual(s.state.registeredEntries.count, registeredBefore, "알은 도감에 개체로 세지 않는다")
         XCTAssertEqual(s.state.collectedFinals, collectedBefore, "확률 가중(collectedFinals) 불변")
         XCTAssertEqual(s.state.spentTokens, FreshEgg.price, "지갑에서 1B 차감")
         XCTAssertEqual(s.availableTokens, 5_000_000_000 - FreshEgg.price)
     }
 
-    /// [회귀] 놓아준 종은 도감에서 사라지지 않는다.
-    ///
-    /// 이게 이 기능의 존재 이유다. 도감은 "쌓이기만 한다"는 약속을 주는데, 알 구매가 유일하게
-    /// 그 약속을 깨는 경로였다 — 현재 개체에서만 오던 종이 통째로 빠져 종 수가 줄었다.
-    /// `state.dex` 에 남기는 대신 `state.active = nil` 만 하면 이 테스트가 실패한다(주입 확인함).
-    func testReleasedSpeciesStaysInTheDex() {
+    /// 종은 도감에서 사라지지 않고, 키우는 중 표시도 그대로다(알 구매가 개체를 건드리지 않는다).
+    func testSpeciesStaysInTheDexAndKeepsRaisingBadgeAfterBuyingAnEgg() {
         let s = store()
         XCTAssertTrue(s.dexSpecies.contains { $0.id == 10 }, "육성 중엔 도감에 보인다")
         XCTAssertTrue(s.buyFreshEgg())
-        XCTAssertTrue(s.dexSpecies.contains { $0.id == 10 },
-                      "놓아준 뒤에도 남는다 — 도감 종 수는 줄지 않는다")
-        XCTAssertFalse(s.dexSpecies.first { $0.id == 10 }?.isRaising ?? true,
-                       "더 이상 키우는 중이 아니므로 Raising 뱃지는 없다")
+        XCTAssertTrue(s.dexSpecies.contains { $0.id == 10 })
+        XCTAssertTrue(s.dexSpecies.first { $0.id == 10 }?.isRaising ?? false, "여전히 키우는 중")
     }
 
-    /// 폐기한 개체(baseID 10)의 종은 collectedFinals 에 들어가지 않는다(이후 부화 확률에 영향 없음).
-    func testDiscardedSpeciesNotCollected() {
-        let s = store()
-        XCTAssertTrue(s.buyFreshEgg())
-        XCTAssertFalse(s.state.collectedFinals.contains { $0.hasPrefix("10:") },
-                       "폐기 개체 종은 수집 기록에 없어야 함")
-    }
-
-    /// 알 상태(활성 없음)에선 리롤할 게 없어 불가.
-    func testCannotRerollWhenEgg() {
+    /// 대표가 알일 때도 살 수 있다 — 알 칸이 하나 더 생기고 대표 알은 그대로다.
+    func testCanBuyAnEggWhileTheRepresentativeIsAnEgg() {
         let s = store(active: false, used: 5_000_000_000)
         XCTAssertFalse(s.hasActive)
-        XCTAssertFalse(s.canBuyFreshEgg)
-        XCTAssertFalse(s.buyFreshEgg())
-        XCTAssertEqual(s.state.spentTokens, 0, "no-op")
+        XCTAssertTrue(s.canBuyFreshEgg)
+        XCTAssertTrue(s.buyFreshEgg())
+        XCTAssertEqual(s.state.party.count, 2)
+        XCTAssertTrue(s.isEgg)
+        XCTAssertEqual(s.state.spentTokens, FreshEgg.price)
     }
 
     /// 잔액이 가격 미만이면 불가 — 활성 유지.
@@ -100,12 +80,12 @@ final class FreshEggTests: XCTestCase {
         XCTAssertEqual(s.state.spentTokens, 0)
     }
 
-    /// 이로치도 폐기 가능(추가 경고는 UI 단계, 로직은 동일) — 리롤 후 흔적 없음.
-    func testShinyCanBeRerolled() {
+    /// 이로치 대표도 알을 사도 그대로다(방출이 없으니 고가치 개체 경고가 필요한 경로도 없다).
+    func testBuyingAnEggKeepsAShinyRepresentative() {
         let s = store(shiny: true)
         XCTAssertTrue(s.currentIsShiny)
         XCTAssertTrue(s.buyFreshEgg())
-        XCTAssertNil(s.state.active)
-        XCTAssertFalse(s.currentIsShiny)
+        XCTAssertNotNil(s.state.active)
+        XCTAssertTrue(s.currentIsShiny)
     }
 }

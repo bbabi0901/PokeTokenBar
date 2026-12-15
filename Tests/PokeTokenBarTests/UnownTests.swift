@@ -427,7 +427,7 @@ final class UnownTests: XCTestCase {
         XCTAssertNil(restored.representativeDexSpecies)
     }
 
-    func testReleasingActiveLetterPreservesFormProfileAndRepresentative() throws {
+    func testBuyingAnEggKeepsActiveLetterProfileAndRepresentative() throws {
         var original = CompanionState()
         original.dex = [entry(.a, shiny: true)]
         original.active = mon(.b)
@@ -441,18 +441,13 @@ final class UnownTests: XCTestCase {
         XCTAssertTrue(s.buyFreshEgg())
         XCTAssertEqual(s.representativeSpeciesID, 201)
         XCTAssertEqual(s.representativeForm, .b)
-        XCTAssertFalse(s.representativeSubject.isShiny)
-        XCTAssertEqual(s.state.dex.count, 2)
-        XCTAssertEqual(s.formSpecies(speciesID: PokemonForm.unownSpeciesID).compactMap(\.form), [.a, .b])
-        XCTAssertTrue(s.dexSpecies.allSatisfy { !$0.isRaising })
+        XCTAssertEqual(s.state.dex.count, 1, "no release record")
+        XCTAssertEqual(s.state.party.count, 2)
+        XCTAssertEqual(s.state.active?.form, .b)
+        XCTAssertEqual(s.state.active?.profile, profile)
         XCTAssertTrue(s.state.ownsShinySpecies(201, form: .a))
-        XCTAssertTrue(s.state.ownsSpecies(201, form: .b))
-        let released = try XCTUnwrap(s.state.dex.last)
-        XCTAssertTrue(released.isReleased)
-        XCTAssertEqual(released.form, .b)
-        XCTAssertEqual(released.profile, profile)
         XCTAssertEqual(reload(at: url).representativeForm, .b)
-        XCTAssertTrue(s.state.collectedFinals.isEmpty, "놓아줌은 졸업 완료로 세지 않는다")
+        XCTAssertTrue(s.state.collectedFinals.isEmpty)
     }
 
 
@@ -572,9 +567,9 @@ final class UnownTests: XCTestCase {
         XCTAssertNil(restarted.state.pendingHatchID)
         XCTAssertNil(restarted.state.pendingForm)
         XCTAssertTrue(restarted.buyFreshEgg())
-        XCTAssertNil(restarted.state.active)
-        XCTAssertNil(restarted.state.pendingHatchID)
-        XCTAssertNil(restarted.state.pendingForm, "새 알로 이전 글자가 이월되면 안 된다")
+        XCTAssertNotNil(restarted.state.active)
+        XCTAssertNil(restarted.state.party[1].egg?.pendingHatchID)
+        XCTAssertNil(restarted.state.party[1].egg?.pendingForm, "새 알로 이전 글자가 이월되면 안 된다")
     }
 
     func testLegacyPendingUnownKeepsDefaultAAtHatch() async throws {

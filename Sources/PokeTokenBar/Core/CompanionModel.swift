@@ -665,19 +665,9 @@ struct CompanionState: Codable, Sendable {
     // 상점에서 쓴 토큰 누적(재화 지출 원장). 쓸 수 있는 재화 = usedSinceInstall − spentTokens.
     // 성장 미터(usedSinceInstall)는 불변 — 구매는 이 값만 올려 잔액을 깎는다(성장 되감김 없음).
     var spentTokens = 0
-    // 현재 알이 생긴 뒤 쓴 토큰(부화 인큐베이션). 누적(usedSinceInstall)과 별개 — 졸업 후 새 알마다 0.
-    var eggUsage = 0
-    // 현재 알이 보증하는 등급 하한(프리미엄 알). nil = 보증 없음(무료 알·기본 알).
-    // ★영속이어야 한다 — 구매 시점엔 종을 못 정한다(롤에 네트워크가 필요). 보증을 상태에 적어 두고
-    // 롤이 그것을 읽어야 오프라인·재시작을 건너서도 산 것을 받는다. 부화·졸업 때 nil 로 소비된다.
-    var eggTier: Rarity?
-    // 알 상태에서 미리 롤해둔 부화 종(프리패칭) — 부화 순간 네트워크 딜레이 제거. 재시작에도 유지.
-    var pendingHatchID: Int?
-    /// The form is chosen with the species so prefetch warms the exact sprite that will hatch.
-    var pendingForm: PokemonForm?
-    /// Prayers said over the current egg (nil until the first one). Egg-scoped like `eggUsage`:
-    /// reset by `resetEggPrayers` whenever a new egg starts and copied onto the hatched individual.
-    var eggPrayers: PrayerRecord?
+    // Egg state (incubation tokens, tier guarantee, pre-rolled species/form, prayers) lives on each egg
+    // slot (`EggState`). `eggUsage`/`eggTier`/`pendingHatchID`/`pendingForm`/`eggPrayers` are accessors
+    // for the representative egg (see PartyBox.swift).
     /// 오늘 사용량 적립 기준값 — 프로바이더별로 독립 관리한다.
     ///
     /// `nil`은 aggregate `claimedTodayTokens`만 가지고 있던 구버전 세이브가 아직 첫 유효
@@ -723,6 +713,8 @@ struct CompanionState: Codable, Sendable {
 
     /// Keys of the v1 structure that no longer exist as stored properties.
     private enum LegacyKeys: String, CodingKey { case active }
+    /// Egg fields that sat at the top of the save before eggs became slots (#2 and v1 files).
+    private enum TopLevelEggKeys: String, CodingKey { case eggUsage, eggTier, pendingHatchID, eggPrayers }
 
     init() { normalizeParty() }
 
@@ -734,13 +726,6 @@ struct CompanionState: Codable, Sendable {
         installBaselineSet = c.lenient(Bool.self, forKey: .installBaselineSet, default: false)
         usedSinceInstall   = c.lenient(Int.self, forKey: .usedSinceInstall, default: 0)
         spentTokens        = c.lenient(Int.self, forKey: .spentTokens, default: 0)
-        eggUsage           = c.lenient(Int.self, forKey: .eggUsage, default: 0)
-        // 모르는 rawValue 는 nil(보증 없음)로 강등 — 관대 디코딩의 안전한 방향(있지도 않은 보증을 만들지 않는다).
-        eggTier            = c.lenientOptional(Rarity.self, forKey: .eggTier)
-        pendingHatchID     = c.lenientOptional(Int.self, forKey: .pendingHatchID)
-        pendingForm        = PokemonForm.resolved(baseID: pendingHatchID ?? 0,
-            form: PokemonForm.decoded(from: decoder, keys: "pendingForm", "pendingUnownForm"))
-        eggPrayers         = c.lenientOptional(PrayerRecord.self, forKey: .eggPrayers)
         if c.contains(.claimedTodayTokensByProvider) {
             claimedTodayTokensByProvider = c.lenient([String: Int].self,
                                                       forKey: .claimedTodayTokensByProvider,
@@ -768,6 +753,7 @@ struct CompanionState: Codable, Sendable {
         }
         saveVersion = 2
         normalizeParty()
+        moveTopLevelEggOntoRepresentative(decoder)
         collectedFinals    = c.lenient(Set<String>.self, forKey: .collectedFinals, default: [])
         language           = c.lenient(AppLanguage.self, forKey: .language, default: .systemDefault)
         inventory          = c.lenient([String: Int].self, forKey: .inventory, default: [:])
@@ -776,6 +762,22 @@ struct CompanionState: Codable, Sendable {
         candyFeatureSeeded = c.lenient(Bool.self, forKey: .candyFeatureSeeded, default: false)
         notifiedDexCompletions = c.lenient(Set<String>.self, forKey: .notifiedDexCompletions, default: [])
         dexCompletionsSeeded = c.lenient(Bool.self, forKey: .dexCompletionsSeeded, default: false)
+    }
+
+    /// Files from before per-egg state keep the single egg's fields at the top level: move them onto the
+    /// representative egg slot when it has no state of its own. A representative individual drops them.
+    private mutating func moveTopLevelEggOntoRepresentative(_ decoder: Decoder) {
+        guard let index = party.firstIndex(where: { $0.id == representativeID }),
+              party[index].egg == EggState(),
+              let c = try? decoder.container(keyedBy: TopLevelEggKeys.self) else { return }
+        var egg = EggState()
+        egg.usage = c.lenient(Int.self, forKey: .eggUsage, default: 0)
+        egg.tier = c.lenientOptional(Rarity.self, forKey: .eggTier)
+        egg.pendingHatchID = c.lenientOptional(Int.self, forKey: .pendingHatchID)
+        egg.pendingForm = PokemonForm.resolved(baseID: egg.pendingHatchID ?? 0,
+            form: PokemonForm.decoded(from: decoder, keys: "pendingForm", "pendingUnownForm"))
+        egg.prayers = c.lenientOptional(PrayerRecord.self, forKey: .eggPrayers)
+        party[index].egg = egg
     }
 
     /// 졸업 기록 또는 현재 개체가 실제로 도달한 단계에 이 종이 포함되는가.
