@@ -27,6 +27,10 @@ final class UpdateChecker {
     private(set) var isUpdating = false
 
     let currentVersion: String
+    /// false = never touches the network (the fork build, D15), so it never has an update to apply.
+    let isEnabled: Bool
+    /// The fork installs locally only, so this build never checks for updates. Upstream merges keep the code.
+    nonisolated static let enabledInThisBuild = false
     private let clock: () -> Date
     private let defaults: UserDefaults
     /// Injected so tests can fail or succeed without hitting the network.
@@ -39,13 +43,23 @@ final class UpdateChecker {
     static let skippedVersionKey = "skippedUpdateVersion"
 
     init(currentVersion: String? = nil, clock: @escaping () -> Date = Date.init, defaults: UserDefaults = .standard,
-         fetchLatest: (() async -> LatestRelease?)? = nil) {
+         enabled: Bool = true, fetchLatest: (() async -> LatestRelease?)? = nil) {
         self.currentVersion = currentVersion
             ?? (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String) ?? "0"
+        self.isEnabled = enabled
         self.clock = clock
         self.defaults = defaults
         self.fetchLatest = fetchLatest ?? { await Self.liveLatestRelease(repo: "chattymin/PokeTokenBar") }
     }
+
+    static func forThisBuild(currentVersion: String? = nil, clock: @escaping () -> Date = Date.init,
+                             defaults: UserDefaults = .standard,
+                             fetchLatest: (() async -> LatestRelease?)? = nil) -> UpdateChecker {
+        UpdateChecker(currentVersion: currentVersion, clock: clock, defaults: defaults,
+                      enabled: enabledInThisBuild, fetchLatest: fetchLatest)
+    }
+
+    nonisolated static func showsSettingsSection(updateCheckEnabled: Bool) -> Bool { updateCheckEnabled }
 
     var settingsNotice: SettingsNotice {
         if let available { return .offer(available.version) }
@@ -60,7 +74,7 @@ final class UpdateChecker {
     /// minInterval 은 **성공한** 조회 사이에만 적용한다(레이트리밋 보호). 실패 — 네트워크·비정상 응답·
     /// 불안전 URL·지원하지 않는 태그 — 는 쿨다운을 시작하지 않아, 팝오버를 다시 열면 곧장 재시도한다.
     func check(minInterval: TimeInterval = 1800) async {
-        if checkInFlight { return }
+        guard isEnabled, !checkInFlight else { return }
         if let last = lastChecked, clock().timeIntervalSince(last) < minInterval { return }
         checkInFlight = true
         defer { checkInFlight = false }
