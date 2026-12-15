@@ -23,7 +23,7 @@ final class SessionKeySettingsRenderingTests: XCTestCase {
         let navigation = PopoverNavigation()
         navigation.openSessionKeySettings()
         let host = NSHostingController(rootView: SettingsView(
-            onClose: {}, onChooseRepresentative: {}, startExpanded: navigation.expandAdvancedOnOpen)
+            onClose: {}, startExpanded: navigation.expandAdvancedOnOpen)
             .environment(usage).environment(companion).environment(UpdateChecker())
             .frame(width: PopoverMetrics.width)
             .environment(\.colorScheme, .light))

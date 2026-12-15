@@ -53,8 +53,6 @@ final class FormMetadataNoteRenderingTests: XCTestCase {
                          caughtAt: Date(timeIntervalSince1970: 1_700_000_000),
                          names: [speciesID: ["en": "Shaymin"]], form: $0)
             }
-            state.representativeSpeciesID = speciesID
-            state.representativeForm = form
         }
         try JSONEncoder().encode(state).write(to: file)
         let store = CompanionStore(provider: FormMetadataProvider(detailsAvailable: detailsAvailable),
