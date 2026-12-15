@@ -275,10 +275,11 @@ final class HomePartyStripScenarioTests: XCTestCase {
         XCTAssertEqual(c.stage, .actions)
         XCTAssertEqual(c.selectedSlotID, "rat")
         XCTAssertEqual(s.state.party.count, 2)
-        XCTAssertFalse(s.state.ownsSpecies(19))
+        XCTAssertTrue(s.state.dex.isEmpty, "cancelling registers nothing")
         c.requestRelease()
         c.confirmRelease()
         XCTAssertEqual(s.state.party.map(\.id), ["bulb"])
+        XCTAssertFalse(s.state.ownedMons.contains { $0.pathIDs.contains(19) }, "Rattata is no longer in the party or box")
         XCTAssertTrue(s.state.ownsSpecies(19), "a released individual stays registered in the Pokédex")
         XCTAssertNil(c.selectedSlotID)
         XCTAssertEqual(c.stage, .actions)
@@ -646,8 +647,10 @@ final class HomePartyStripRenderScenarioTests: XCTestCase {
 
     // PR images (illustrations of sample data, not assertions). Set PTB_PARTY_STRIP_RENDER_DIR to write PNGs.
     func test_GivenRenderDirIsSet_WhenRenderingHomeHeaderAndShopEggCard_ThenPngsAreWritten() async throws {
-        let out = try XCTUnwrap(ProcessInfo.processInfo.environment["PTB_PARTY_STRIP_RENDER_DIR"].map { URL(fileURLWithPath: $0) },
-                                "set PTB_PARTY_STRIP_RENDER_DIR to write the PR images")
+        guard let dir = ProcessInfo.processInfo.environment["PTB_PARTY_STRIP_RENDER_DIR"] else {
+            throw XCTSkip("set PTB_PARTY_STRIP_RENDER_DIR to write the PR images")
+        }
+        let out = URL(fileURLWithPath: dir)
         try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
         let width = PopoverMetrics.contentWidth
         let sprites = try spriteStore()
