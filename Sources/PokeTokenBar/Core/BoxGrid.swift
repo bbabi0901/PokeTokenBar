@@ -14,6 +14,27 @@ enum CollectionSection: CaseIterable {
     }
 }
 
+/// What the Collection tab draws. With nothing registered the dex/log have nothing to show, but a box
+/// can still hold eggs or mons moved out of the party, so the section row stays reachable then.
+enum CollectionLayout: Equatable {
+    case empty
+    case sections(showing: CollectionSection, isPlaceholder: Bool)
+
+    static func resolve(hasRegisteredSpecies: Bool, hasBoxedContent: Bool,
+                        selected: CollectionSection, userPickedSection: Bool) -> CollectionLayout {
+        if hasRegisteredSpecies { return .sections(showing: selected, isPlaceholder: false) }
+        guard hasBoxedContent else { return .empty }
+        guard userPickedSection else { return .sections(showing: .box, isPlaceholder: false) }
+        return .sections(showing: selected, isPlaceholder: selected != .box)
+    }
+
+    @MainActor
+    static func resolve(store: CompanionStore, navigation: PopoverNavigation) -> CollectionLayout {
+        resolve(hasRegisteredSpecies: store.hasRegisteredSpecies, hasBoxedContent: store.hasBoxedContent,
+                selected: navigation.collectionSection, userPickedSection: navigation.userPickedCollectionSection)
+    }
+}
+
 /// One of a box's 30 cells. Same data as a party cell; `isRepresentative` is always false here.
 typealias BoxGridCell = PartyStripCell
 

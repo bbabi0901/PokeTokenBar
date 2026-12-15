@@ -360,6 +360,11 @@ final class CompanionStore {
         return state.registeredEntries + [activeDexEntry]
     }
 
+    var hasRegisteredSpecies: Bool { !dexEntries.isEmpty }
+
+    /// Any box holds a mon or an egg.
+    var hasBoxedContent: Bool { state.boxes.contains { $0.filled > 0 } }
+
     /// 합성된 현재 포켓몬 항목인지 판별한다. caughtAt 이 없는 구버전 졸업 항목과 혼동하지 않는다.
     func isActiveDexEntry(_ entry: DexEntry) -> Bool {
         entry.id == activeDexEntry?.id
