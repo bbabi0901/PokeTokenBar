@@ -168,6 +168,61 @@ extension CompanionState {
     /// Collection size shown in save summaries: registrations plus boxed individuals.
     var dexCount: Int { dex.count + boxMons.count }
 
+    /// Box -> party end. False when the party is full or the id is not boxed.
+    @discardableResult
+    mutating func moveToParty(slotID: String) -> Bool {
+        guard party.count < Self.maxPartySize else { return false }
+        for b in boxes.indices {
+            if let i = boxes[b].mons.firstIndex(where: { $0.profile?.instanceID == slotID }) {
+                party.append(PartySlot(id: slotID, mon: boxes[b].mons.remove(at: i)))
+                return true
+            }
+            if let i = boxes[b].eggs.firstIndex(where: { $0.id == slotID }) {
+                party.append(boxes[b].eggs.remove(at: i))
+                return true
+            }
+        }
+        return false
+    }
+
+    /// Non-representative party slot -> first box with room (the first box is created when none exists).
+    @discardableResult
+    mutating func moveToBox(slotID: String) -> Bool {
+        guard slotID != representativeID, let i = party.firstIndex(where: { $0.id == slotID }) else { return false }
+        if boxes.isEmpty { boxes = [Box()] }
+        guard let b = boxes.firstIndex(where: \.hasRoom) else { return false }
+        let slot = party.remove(at: i)
+        if let mon = slot.mon { boxes[b].mons.append(mon) } else { boxes[b].eggs.append(slot) }
+        return true
+    }
+
+    /// Remove a non-representative party slot or any boxed slot. A released individual stays in the Pokédex
+    /// as a released registration of the forms it reached; an egg leaves nothing.
+    @discardableResult
+    mutating func release(slotID: String, at date: Date) -> Bool {
+        var gone: MonState?
+        if slotID != representativeID, let i = party.firstIndex(where: { $0.id == slotID }) {
+            gone = party.remove(at: i).mon
+        } else {
+            var found = false
+            for b in boxes.indices where !found {
+                if let i = boxes[b].mons.firstIndex(where: { $0.profile?.instanceID == slotID }) {
+                    gone = boxes[b].mons.remove(at: i); found = true
+                } else if let i = boxes[b].eggs.firstIndex(where: { $0.id == slotID }) {
+                    boxes[b].eggs.remove(at: i); found = true
+                }
+            }
+            if !found { return false }
+        }
+        if let mon = gone, !dex.contains(where: { $0.id == slotID }) {
+            var entry = DexEntry(mon, id: slotID)
+            entry.caughtAt = date
+            entry.releasedAt = date
+            dex.append(entry)
+        }
+        return true
+    }
+
     /// Restore the party invariants: at least one slot, and `representativeID` names a party slot.
     mutating func normalizeParty() {
         party = party.map { PartySlot(id: $0.id, mon: $0.mon, egg: $0.egg) }   // egg == nil <=> individual

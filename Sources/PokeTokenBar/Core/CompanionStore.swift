@@ -1356,6 +1356,22 @@ final class CompanionStore {
         return true
     }
 
+    /// Box -> party end / non-representative party -> box / release. Only non-representative slots change, so the
+    /// raised individual's generation, line cache and prefetch stay untouched. Failure leaves state as it was.
+    @discardableResult
+    func moveToParty(slotID: String) -> Bool { commit(state.moveToParty(slotID: slotID)) }
+
+    @discardableResult
+    func moveToBox(slotID: String) -> Bool { commit(state.moveToBox(slotID: slotID)) }
+
+    @discardableResult
+    func release(slotID: String) -> Bool { commit(state.release(slotID: slotID, at: clock())) }
+
+    private func commit(_ changed: Bool) -> Bool {
+        if changed { save() }
+        return changed
+    }
+
     /// Make a party slot (individual or egg) the one that receives tokens. Boxed ids and unknown ids are
     /// rejected. Everything keyed to "the one being raised" is dropped so an in-flight task for the old
     /// representative cannot land on the new one.
