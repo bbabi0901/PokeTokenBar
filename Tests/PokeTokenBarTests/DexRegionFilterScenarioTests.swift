@@ -120,8 +120,8 @@ final class DexRegionFilterScenarioTests: XCTestCase {
         let request = VNRecognizeTextRequest()
         request.recognitionLevel = .accurate
         request.recognitionLanguages = ["en-US"]
-        try VNImageRequestHandler(cgImage: XCTUnwrap(bitmap.cgImage)).perform([request])
-        return Seen(readings: request.results?.map { $0.topCandidates(10).map(\.string) } ?? [])
+        let results = try TestOCR.perform(request, on: XCTUnwrap(bitmap.cgImage))
+        return Seen(readings: results.map { $0.topCandidates(10).map(\.string) })
     }
 
     /// Polls up to 5s: SwiftUI renders a state change a run-loop turn or two later, so a single read

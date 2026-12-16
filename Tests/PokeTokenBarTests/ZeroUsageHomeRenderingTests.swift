@@ -157,13 +157,13 @@ final class ZeroUsageHomeRenderingTests: XCTestCase {
         default: request.recognitionLanguages = ["ko-KR", "en-US"]
         }
         request.recognitionLevel = .accurate
-        try VNImageRequestHandler(cgImage: XCTUnwrap(bitmap.cgImage)).perform([request])
-        let text = request.results?.compactMap { $0.topCandidates(1).first?.string }.joined(separator: " ") ?? ""
+        let results = try TestOCR.perform(request, on: XCTUnwrap(bitmap.cgImage))
+        let text = results.compactMap { $0.topCandidates(1).first?.string }.joined(separator: " ")
         let chartCaptions = [
             companion.l.title(for: store.dailyTrendWindow).replacingOccurrences(of: " ", with: ""),
             companion.l.dailyTrend.replacingOccurrences(of: " ", with: ""),
         ]
-        let chartVisible = (request.results ?? []).contains { observation in
+        let chartVisible = results.contains { observation in
             // CI ranks "일벌" before "일별" at the same confidence. Vision returns at most 10 candidates.
             // Match the exact caption only within this observation's most confident tie.
             let alternatives = observation.topCandidates(10)
@@ -173,7 +173,7 @@ final class ZeroUsageHomeRenderingTests: XCTestCase {
                     && chartCaptions.contains { candidate.string.replacingOccurrences(of: " ", with: "").contains($0) }
             }
         }
-        let candidates = (request.results ?? []).enumerated().map { index, observation in
+        let candidates = results.enumerated().map { index, observation in
             let alternatives = observation.topCandidates(10).map {
                 "\($0.string.debugDescription) confidence=\($0.confidence)"
             }.joined(separator: " | ")
@@ -186,14 +186,14 @@ final class ZeroUsageHomeRenderingTests: XCTestCase {
         if costs == .source {
             // A split currency value creates separate OCR observations; do not join their digits.
             for amount in ["$31.64", "$121.30"] {
-                XCTAssertTrue((request.results ?? []).contains {
+                XCTAssertTrue(results.contains {
                     $0.topCandidates(1).first?.string.replacingOccurrences(of: " ", with: "").contains(amount) == true
                 }, "Split or missing period cost \(amount) in \(language.rawValue): \(text)\n\(diagnostics)")
             }
         }
         if costs == .unavailable {
             let unavailable = companion.l.costUnavailable.replacingOccurrences(of: " ", with: "")
-            XCTAssertEqual((request.results ?? []).filter {
+            XCTAssertEqual(results.filter {
                 $0.topCandidates(1).first?.string.replacingOccurrences(of: " ", with: "").contains(unavailable) == true
             }.count, 2, "Both unavailable period costs must stay visible\n\(diagnostics)")
         }

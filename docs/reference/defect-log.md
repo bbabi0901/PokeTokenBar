@@ -1516,3 +1516,18 @@ read_when:
   Sweep: other tests that send synthetic mouse events are `DexPageButtonHitAreaTests`,
   `CollectionReadabilityRenderingTests`, and `DexBackNavigationTests.press`; they do not retry and
   have not flaked, but they are the same class if one does.
+
+- **A system-framework call with no timeout, made directly from a test, hangs the whole run when the framework stalls.**
+  Local `swift test` runs hung forever inside `VNImageRequestHandler.perform` (`VNCRImageReaderDetector` ->
+  `TextRecognition`, waiting on a semaphore with no thread working; #5 comment of 12-16). The OCR tests
+  called Vision directly, so a stalled recognizer left the run stuck with no failure and no log. Baseline
+  (`ZeroUsageHomeRenderingTests` + `DexBackNavigationTests`, 20 runs): 7 hung past 150 s. Once one call
+  stalls, `cancel()` does not release it and every later call queues behind it.
+  Fix (#29): tests call `TestOCR.perform` (`Tests/PokeTokenBarTests/TestOCR.swift`): a fresh request per
+  attempt on a background queue, a 15 s timeout, a cancel and retry, then `TestOCR.Failure.timedOut`; after
+  the first `timedOut` later calls fail at once. After the fix 30 runs: 0 hung, 5 failed in ~52 s with
+  `timedOut` (the retries never recovered; the stall is not cured, only turned into a failure). CPU-only
+  compute (`setComputeDevice` on every stage) did not remove it (7 of 30 failed), so it is not used.
+  `TestOCRScenarioTests` fails if any other test file names the Vision handler directly.
+  Sweep: ten direct calls were found across nine test files and all moved to the helper. A new test that
+  needs a system call which can block should get a timeout the same way, not a bare synchronous call.
