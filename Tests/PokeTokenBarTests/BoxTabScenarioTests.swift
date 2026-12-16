@@ -271,6 +271,60 @@ final class BoxTabScenarioTests: XCTestCase {
         XCTAssertEqual(boxedIDs(s), ["boxed0"])
     }
 
+    func test_GivenACellSelectedInTheBoxTab_WhenSettingsOpensAndCloses_ThenNothingIsSelectedAndTheTabIsStillBox() throws {
+        let s = try eggLeadStore(boxEggs: 2)
+        let nav = PopoverNavigation()
+        nav.tab = .box
+        nav.boxController(for: s).select("boxed1")
+        nav.showSettings = true
+        nav.showSettings = false
+        XCTAssertEqual(nav.tab, .box)
+        XCTAssertNil(nav.boxController(for: s).selectedSlotID)
+    }
+
+    func test_GivenACellSelectedInTheBoxTab_WhenTheRecapOpensAndCloses_ThenNothingIsSelectedAndTheTabIsStillBox() throws {
+        let s = try eggLeadStore(boxEggs: 2)
+        let nav = PopoverNavigation()
+        nav.tab = .box
+        nav.boxController(for: s).select("boxed1")
+        nav.showingRecap = true
+        nav.showingRecap = false
+        XCTAssertEqual(nav.tab, .box)
+        XCTAssertNil(nav.boxController(for: s).selectedSlotID)
+    }
+
+    func test_GivenAReleaseConfirmationOpenInTheBoxTab_WhenSettingsOpensAndCloses_ThenTheConfirmationIsGoneAndNothingWasReleased() throws {
+        let s = try eggLeadStore(boxEggs: 1)
+        let nav = PopoverNavigation()
+        nav.tab = .box
+        let c = nav.boxController(for: s)
+        c.select("boxed0")
+        c.requestRelease()
+        XCTAssertEqual(c.stage, .confirmingRelease)
+        nav.showSettings = true
+        nav.showSettings = false
+        let again = nav.boxController(for: s)
+        XCTAssertNil(again.selectedSlotID)
+        XCTAssertEqual(again.stage, .actions)
+        XCTAssertEqual(boxedIDs(s), ["boxed0"])
+    }
+
+    func test_GivenAReleaseConfirmationOpenInTheBoxTab_WhenTheRecapOpensAndCloses_ThenTheConfirmationIsGoneAndNothingWasReleased() throws {
+        let s = try eggLeadStore(boxEggs: 1)
+        let nav = PopoverNavigation()
+        nav.tab = .box
+        let c = nav.boxController(for: s)
+        c.select("boxed0")
+        c.requestRelease()
+        XCTAssertEqual(c.stage, .confirmingRelease)
+        nav.showingRecap = true
+        nav.showingRecap = false
+        let again = nav.boxController(for: s)
+        XCTAssertNil(again.selectedSlotID)
+        XCTAssertEqual(again.stage, .actions)
+        XCTAssertEqual(boxedIDs(s), ["boxed0"])
+    }
+
     func test_GivenASelectionInTheBoxTab_WhenTheNavigationIsReset_ThenNothingIsSelected() throws {
         let s = try eggLeadStore(boxEggs: 1)
         let nav = PopoverNavigation()
