@@ -32,8 +32,8 @@ extension View {
 @MainActor
 @Observable
 final class PopoverNavigation {
-    var showSettings = false { didSet { if showSettings { dexDetailCollectionID = nil; dexRegion = nil } } }
-    var tab: PopoverTab = .home { didSet { if tab != .collection { dexDetailCollectionID = nil; dexRegion = nil } } }
+    var showSettings = false { didSet { if showSettings { dexDetailCollectionID = nil; resetDexFilters() } } }
+    var tab: PopoverTab = .home { didSet { if tab != .collection { dexDetailCollectionID = nil; resetDexFilters() } } }
     /// 일반적인 컬렉션 재진입에는 마지막 세그먼트를 유지하되, 대표 포켓몬 선택 진입점은 도감으로 강제한다.
     var collectionSection: CollectionSection = .dex {
         didSet { if collectionSection != oldValue { dexDetailCollectionID = nil } }
@@ -45,7 +45,7 @@ final class PopoverNavigation {
         userPickedCollectionSection = true
     }
     /// The usage recap takes over the popover like Settings does; closing the popover drops it.
-    var showingRecap = false { didSet { if showingRecap { dexDetailCollectionID = nil; dexRegion = nil } } }
+    var showingRecap = false { didSet { if showingRecap { dexDetailCollectionID = nil; resetDexFilters() } } }
     /// The Collection tab's open Pokédex detail page (`DexSpecies.collectionID`); nil = grid.
     /// It lives here so Home sprites can open it, but it only lasts while the collection content is
     /// on screen: leaving the tab, switching segment, or covering it with Settings/Recap drops it —
@@ -55,6 +55,8 @@ final class PopoverNavigation {
     /// segment switches and detail pages, and is dropped when the collection content leaves the screen.
     /// It lives here so tests can set it without clicking a chip.
     var dexRegion: PokedexRegion?
+    /// The Pokédex owned / not-owned filter. Same lifetime as `dexRegion`.
+    var dexOwnership: DexOwnership = .all
     /// 프로바이더 탭 선택 — reset() 대상이 아님(팝오버를 다시 열어도 보던 서비스 유지).
     var providerID: String?
     /// Claude account tab in the limits section. Kept across openings, like `providerID`.
@@ -68,8 +70,13 @@ final class PopoverNavigation {
         dexRegion = (dexRegion == region) ? nil : region
     }
 
-    func reset() {
+    func resetDexFilters() {
         dexRegion = nil
+        dexOwnership = .all
+    }
+
+    func reset() {
+        resetDexFilters()
         userPickedCollectionSection = false
         showSettings = false
         expandAdvancedOnOpen = false

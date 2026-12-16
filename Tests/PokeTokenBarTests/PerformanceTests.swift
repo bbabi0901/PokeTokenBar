@@ -94,7 +94,7 @@ final class StorePerformanceTests: XCTestCase {
     func testDexCellsWithTwoHundredOwnedAndNoFilter() throws {
         let s = try storeWithLargeDex(200)
         measure {
-            let cells = s.dexCells(query: "", rarity: nil, shinyOnly: false, region: nil, sort: .numberAsc)
+            let cells = s.dexCells(query: "", ownership: .all, shinyOnly: false, region: nil, sort: .numberAsc)
             XCTAssertEqual(cells.count, 650)
         }
     }

@@ -55,6 +55,11 @@ enum DexCell: Equatable, Sendable {
     var isOwned: Bool { collectionID != nil }
 }
 
+/// The Pokédex grid's ownership filter: every number, only owned species, or only numbers not owned yet.
+enum DexOwnership: CaseIterable, Sendable {
+    case all, owned, missing
+}
+
 enum DexCells {
     /// The page that shows `collectionID` — where Back from a detail page lands. 0 when it is nil or
     /// not in `cells`, the same page a fresh grid opens on.

@@ -168,7 +168,7 @@ final class DexSearchAndFilterTests: XCTestCase {
         }
     }
 
-    func testDexSpeciesFilterByShinyAndRarity() {
+    func testDexSpeciesFilterByShiny() {
         let store = createTestStore()
 
         // Shiny only
@@ -176,21 +176,6 @@ final class DexSearchAndFilterTests: XCTestCase {
         XCTAssertTrue(shinyOnly.allSatisfy { $0.isShiny })
         XCTAssertTrue(shinyOnly.contains(where: { $0.id == 25 }))
         XCTAssertFalse(shinyOnly.contains(where: { $0.id == 150 }))
-
-        // Rarity only
-        let legendaries = store.filteredDexSpecies(rarity: .legendary)
-        XCTAssertEqual(legendaries.count, 1)
-        XCTAssertEqual(legendaries.first?.id, 150)
-
-        let commons = store.filteredDexSpecies(rarity: .common)
-        XCTAssertEqual(commons.count, 3) // 1, 2, 3
-
-        // Combined shiny + rarity
-        let shinyRare = store.filteredDexSpecies(rarity: .rare, shinyOnly: true)
-        XCTAssertEqual(shinyRare.count, 2) // 25, 26
-
-        let shinyLegendary = store.filteredDexSpecies(rarity: .legendary, shinyOnly: true)
-        XCTAssertTrue(shinyLegendary.isEmpty)
     }
 
     func testDexSpeciesSorting() {
