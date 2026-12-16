@@ -69,6 +69,11 @@ final class DexRegionFilterScenarioTests: XCTestCase {
         try await waitUntil("Maple visible again", in: root) { $0.shows("Maple") && !$0.shows("#252") }
     }
 
+    func test_GivenTwoSpeciesOwned_WhenUnfilteredGridRenders_ThenHeaderReadsTwoOf649() async throws {
+        let (root, _) = try mount()
+        try await waitUntil("header count 2 / 649", in: root) { $0.contains("2/649") }
+    }
+
     // MARK: Hosting and OCR
 
     private func mount() throws -> (NSView, PopoverNavigation) {
@@ -117,6 +122,9 @@ final class DexRegionFilterScenarioTests: XCTestCase {
     /// Recognized text, as Vision's top readings per observation.
     private struct Seen {
         let readings: [[String]]
+        func contains(_ text: String) -> Bool {
+            readings.contains { $0.contains { $0.replacingOccurrences(of: " ", with: "").contains(text) } }
+        }
         func shows(_ text: String) -> Bool {
             readings.contains { $0.contains { $0.replacingOccurrences(of: " ", with: "") == text } }
         }

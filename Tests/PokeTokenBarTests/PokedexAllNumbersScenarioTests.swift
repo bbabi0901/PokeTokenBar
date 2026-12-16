@@ -1,3 +1,5 @@
+import AppKit
+import SwiftUI
 import XCTest
 @testable import PokeTokenBar
 
@@ -221,5 +223,108 @@ final class PokedexAllNumbersScenarioTests: XCTestCase {
         let cells = makeStore([]).dexCells(query: "", rarity: nil, shinyOnly: false, region: nil, sort: .numberAsc)
         XCTAssertEqual(cells.count, 649)
         XCTAssertTrue(cells.allSatisfy { !$0.isOwned })
+    }
+
+    // MARK: AC6 page boundary (each value has its own Given)
+
+    func test_GivenOwned16And17And32And33And1_WhenAskingPageOfEach_ThenSplitsAtMultiplesOf16() {
+        let store = makeStore([1, 16, 17, 32, 33].map { entry($0, "Mon\($0)", rarity: .common) })
+        let cells = store.dexCells(query: "", rarity: nil, shinyOnly: false, region: nil, sort: .numberAsc)
+        // index = number - 1: #16 is index 15 (last of page 0), #17 index 16 (first of page 1), #32 index 31, #33 index 32.
+        XCTAssertEqual(DexCells.page(containing: "16", in: cells, pageSize: 16), 0)
+        XCTAssertEqual(DexCells.page(containing: "17", in: cells, pageSize: 16), 1)
+        XCTAssertEqual(DexCells.page(containing: "32", in: cells, pageSize: 16), 1)
+        XCTAssertEqual(DexCells.page(containing: "33", in: cells, pageSize: 16), 2)
+        XCTAssertEqual(DexCells.page(containing: "1", in: cells, pageSize: 16), 0)
+    }
+
+    // MARK: AC8 missing-cell label (pure wording)
+
+    func test_GivenEachLanguage_WhenBuildingMissingLabelFor2_ThenHasNumberAndThatLanguagesNotOwnedWording() {
+        let expected: [AppLanguage: String] = [.ko: "미보유", .en: "Not owned", .ja: "未所持", .es: "No obtenido",
+                                               .fr: "non possédé", .pt: "não obtido", .de: "nicht im Besitz", .ru: "не получен"]
+        XCTAssertEqual(Set(expected.keys), Set(AppLanguage.allCases))
+        var seen = Set<String>()
+        for lang in AppLanguage.allCases {
+            let label = L(lang).dexMissingLabel(2)
+            XCTAssertTrue(label.contains("#2"), "\(lang): \(label)")
+            XCTAssertTrue(label.contains(expected[lang]!), "\(lang): \(label)")
+            seen.insert(label)
+        }
+        XCTAssertEqual(seen.count, 8, "each language has its own wording")
+        XCTAssertTrue(L(.en).dexMissingLabel(25).contains("#25"), "the number follows the argument")
+    }
+
+    // MARK: Missing-cell rendering (pixels)
+
+    private func redPNG() throws -> Data {
+        let image = NSImage(size: NSSize(width: 96, height: 96))
+        image.lockFocus()
+        NSColor.red.setFill()
+        NSRect(x: 0, y: 0, width: 96, height: 96).fill()
+        image.unlockFocus()
+        let cg = try XCTUnwrap(image.cgImage(forProposedRect: nil, context: nil, hints: nil))
+        return try XCTUnwrap(NSBitmapImageRep(cgImage: cg).representation(using: .png, properties: [:]))
+    }
+
+    /// Hosts the unfiltered Pokédex (page 1 = #1...#16) in light appearance; every number's sprite is a pure red square.
+    private func mountRedSprites(owned: [DexEntry]) throws -> NSView {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("dex-silhouette-\(UUID())")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let png = try redPNG()
+        for number in 1...16 {
+            try png.write(to: dir.appendingPathComponent(SpriteStore.cacheKey(speciesID: number, animated: false, shiny: false) + ".png"))
+        }
+        let navigation = PopoverNavigation()
+        navigation.tab = .collection
+        let size = NSSize(width: PopoverMetrics.contentWidth, height: 520)
+        let host = NSHostingView(rootView: CollectionView(store: makeStore(owned), navigation: navigation, spriteStore: SpriteStore(directory: dir))
+            .frame(width: size.width, height: size.height)
+            .background(Color.white)
+            .environment(\.colorScheme, .light))
+        host.frame = NSRect(origin: .zero, size: size)
+        let window = NSWindow(contentRect: NSRect(x: -10000, y: -10000, width: size.width, height: size.height),
+                              styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.appearance = NSAppearance(named: .aqua)
+        window.contentView = host
+        window.orderFront(nil)
+        addTeardownBlock { @MainActor in
+            window.close()
+            SpriteLoader.imageCache.removeAllObjects()
+            try? FileManager.default.removeItem(at: dir)
+        }
+        return host
+    }
+
+    /// (red, near-black) pixel counts of the hosted view as drawn right now.
+    private func pixelCounts(_ host: NSView) throws -> (red: Int, black: Int) {
+        host.layoutSubtreeIfNeeded()
+        let raw = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+        host.cacheDisplay(in: host.bounds, to: raw)
+        let png = try XCTUnwrap(raw.representation(using: .png, properties: [:]))
+        let bitmap = try XCTUnwrap(NSBitmapImageRep(data: png))
+        var red = 0, black = 0
+        for y in 0..<bitmap.pixelsHigh {
+            for x in 0..<bitmap.pixelsWide {
+                guard let c = bitmap.colorAt(x: x, y: y)?.usingColorSpace(.deviceRGB) else { continue }
+                if c.redComponent > 0.8, c.greenComponent < 0.3, c.blueComponent < 0.3 { red += 1 }
+                if c.redComponent < 0.25, c.greenComponent < 0.25, c.blueComponent < 0.25 { black += 1 }
+            }
+        }
+        return (red, black)
+    }
+
+    func test_GivenOnlyNo100OwnedAndRedSpritesFor1To16_WhenLightGridRenders_ThenMissingCellsAreBlackSilhouettesWithNoRedPixel() async throws {
+        let host = try mountRedSprites(owned: [entry(100, "Voltorb", rarity: .common)])   // off page 1, so #1...#16 are all missing; an empty dex shows a different screen
+        // Wait until sprites are drawn (black appears, or red leaks), so a pre-load frame cannot pass the red check.
+        let deadline = ContinuousClock.now + .seconds(5)
+        var counts = try pixelCounts(host)
+        while counts.black < 5000, ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(50))
+            counts = try pixelCounts(host)
+        }
+        XCTAssertEqual(counts.red, 0, "an unowned species is never drawn in its own colors")
+        XCTAssertGreaterThanOrEqual(counts.black, 5000, "the silhouettes are drawn in the primary color (black in light mode)")
     }
 }
