@@ -21,7 +21,7 @@ struct L {
     }
 
     // MARK: 탭
-    var home: String { t("홈", "Home", "ホーム", "Inicio", "Accueil", "Início", "Startseite", "Главная") }
+    var home: String { t("홈", "Home", "ホーム", "Inicio", "Accueil", "Início", "Startseite", "Дом") }
     /// 탭 줄의 이름 — 도감 구획 이름(dexTitle)과 같은 말.
     var collection: String { dexTitle }
 
