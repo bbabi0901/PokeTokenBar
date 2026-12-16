@@ -14,7 +14,7 @@ private struct BoxGridFramesKey: PreferenceKey {
     }
 }
 
-/// Collection tab's box section: header (name, filled/30, paging), a 6x5 grid of the shared 48pt cells, and the
+/// The Box tab: header (name, filled/30, paging), a 6x5 grid of the shared 48pt cells, and the
 /// selected cell's action row right under the grid. The cell width does not depend on the action row.
 @MainActor
 struct BoxGridView: View {

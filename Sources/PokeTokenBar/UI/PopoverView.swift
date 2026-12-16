@@ -63,7 +63,7 @@ final class PopoverNavigation {
     var showingRecap = false { didSet { if showingRecap { dexDetailCollectionID = nil; resetDexFilters(); boxCtl = nil } } }
     /// The Collection tab's open Pokédex detail page (`DexSpecies.collectionID`); nil = grid.
     /// It lives here so Home sprites can open it, but it only lasts while the collection content is
-    /// on screen: leaving the tab, switching segment, or covering it with Settings/Recap drops it —
+    /// on screen: leaving the tab or covering it with Settings/Recap drops it —
     /// the same lifetime it had as `CollectionView`'s own `@State`.
     var dexDetailCollectionID: String?
     /// The Pokédex region filter. Same lifetime as it had as `CollectionView`'s `@State`: it survives
@@ -108,7 +108,7 @@ final class PopoverNavigation {
         expandAdvancedOnOpen = true
     }
 
-    /// Clicking a Pokémon sprite (Home or Box) opens that species' Pokédex detail page on the Pokédex tab.
+    /// Clicking the Home sprite (or asking from any tab) opens that species' Pokédex detail page on the Pokédex tab.
     func openDexEntry(collectionID: String) {
         showSettings = false
         tab = .collection

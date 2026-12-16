@@ -22,7 +22,7 @@ struct L {
 
     // MARK: 탭
     var home: String { t("홈", "Home", "ホーム", "Inicio", "Accueil", "Início", "Startseite", "Дом") }
-    /// 탭 줄의 이름 — 도감 구획 이름(dexTitle)과 같은 말.
+    /// 탭 줄의 이름 — 도감 화면 이름(dexTitle)과 같은 말.
     var collection: String { dexTitle }
 
     var costUnavailable: String { t("계산 불가", "Unavailable", "計算不可", "No disponible", "Indisponible", "Indisponível", "Nicht verfügbar", "Недоступно") }
