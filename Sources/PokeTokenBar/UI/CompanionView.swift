@@ -1419,6 +1419,7 @@ private struct DexGridView: View {
                 let progress = store.nationalDexProgress
                 Text("\(progress.owned) / \(progress.total)").font(.caption).foregroundStyle(.secondary)
                     .monospacedDigit()
+                    .accessibilityLabel(store.l.dexNationalProgressLabel(owned: progress.owned, total: progress.total))
                 Spacer(minLength: 4)
                 earnedMedals
             }
