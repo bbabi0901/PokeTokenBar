@@ -588,17 +588,26 @@ final class CompanionStore {
     /// Every cell of the Pokédex grid: owned species (filtered and sorted by `filteredDexSpecies`) plus a
     /// missing cell for each number of #1–649 not owned. `ownership` keeps only owned or only missing
     /// cells. The shiny filter applies to owned species only, so it leaves no missing cells; a name query
-    /// matches owned species only.
-    func dexCells(query: String, ownership: DexOwnership, shinyOnly: Bool,
-                  region: PokedexRegion?, sort: DexSortOption) -> [DexCell] {
+    /// matches owned species only. `type` keeps cells whose number has that type in `typeTable`.
+    func dexCells(query: String, ownership: DexOwnership, type: PokemonType?, shinyOnly: Bool,
+                  region: PokedexRegion?, sort: DexSortOption,
+                  typeTable: [Int: [PokemonType]] = SpeciesTypes.table) -> [DexCell] {
         let all = dexSpecies
+        // A number missing from the table never matches a type (species outside 1-649, or an empty table).
+        // ponytail: the table is keyed by number (base form), so a species whose forms differ in type
+        // (Rotom #479, ...) matches only its base-form types; widen with a per-form table.
+        func hasType(_ number: Int) -> Bool {
+            guard let type else { return true }
+            return typeTable[number]?.contains(type) ?? false
+        }
         let owned = ownership == .missing ? [] : filteredDexSpecies(of: all, query: query, shinyOnly: shinyOnly, region: region, sort: sort)
+            .filter { hasType($0.id) }
             .map { DexCell.owned(id: $0.id, collectionID: $0.collectionID, isShiny: $0.isShiny) }
         guard ownership != .owned, !shinyOnly else { return owned }
         let ownedIDs = Set(all.map(\.id))
         let matcher = DexSearchMatcher(query)
         let missing = (region?.dexRange ?? PokedexRegion.nationalRange)
-            .filter { !ownedIDs.contains($0) && (matcher?.matches(number: $0) ?? true) }
+            .filter { !ownedIDs.contains($0) && hasType($0) && (matcher?.matches(number: $0) ?? true) }
             .map { DexCell.missing(number: $0) }
         switch sort {
         case .numberAsc: return (owned + missing).sorted { $0.number < $1.number }

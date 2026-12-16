@@ -57,6 +57,8 @@ final class PopoverNavigation {
     var dexRegion: PokedexRegion?
     /// The Pokédex owned / not-owned filter. Same lifetime as `dexRegion`.
     var dexOwnership: DexOwnership = .all
+    /// The Pokédex type filter (nil = all types). Same lifetime as `dexRegion`.
+    var dexType: PokemonType?
     /// 프로바이더 탭 선택 — reset() 대상이 아님(팝오버를 다시 열어도 보던 서비스 유지).
     var providerID: String?
     /// Claude account tab in the limits section. Kept across openings, like `providerID`.
@@ -73,6 +75,7 @@ final class PopoverNavigation {
     func resetDexFilters() {
         dexRegion = nil
         dexOwnership = .all
+        dexType = nil
     }
 
     func reset() {

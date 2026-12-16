@@ -13,7 +13,7 @@ private struct OfflineProvider: PokeProviding {
 ///   enum DexCell: Equatable { case owned(id: Int, collectionID: String, isShiny: Bool); case missing(number: Int)
 ///                             var number: Int; var collectionID: String? (nil for missing); var isOwned: Bool }
 ///   enum DexCells { static func page(containing collectionID: String?, in cells: [DexCell], pageSize: Int) -> Int }
-///   CompanionStore.dexCells(query:ownership:shinyOnly:region:sort:) -> [DexCell]
+///   CompanionStore.dexCells(query:ownership:type:shinyOnly:region:sort:typeTable:) -> [DexCell]
 @MainActor
 final class PokedexAllNumbersScenarioTests: XCTestCase {
     private let now = Date(timeIntervalSince1970: 1_700_000_000)
@@ -50,7 +50,7 @@ final class PokedexAllNumbersScenarioTests: XCTestCase {
     // MARK: AC1
 
     func test_GivenOwned1And25ShinyAnd152_WhenNoFilter_ThenAll649CellsInOrderWithOwnedAndMissingMarked() {
-        let cells = baseStore().dexCells(query: "", ownership: .all, shinyOnly: false, region: nil, sort: .numberAsc)
+        let cells = baseStore().dexCells(query: "", ownership: .all, type: nil, shinyOnly: false, region: nil, sort: .numberAsc)
         XCTAssertEqual(cells.count, 649)
         XCTAssertEqual(numbers(cells), Array(1...649))
         XCTAssertEqual(cells[0], .owned(id: 1, collectionID: "1", isShiny: false))
@@ -72,7 +72,7 @@ final class PokedexAllNumbersScenarioTests: XCTestCase {
     // MARK: AC3
 
     func test_GivenSameOwned_WhenJohtoChosen_Then100CellsFrom152To251OwnedThenMissing153() {
-        let cells = baseStore().dexCells(query: "", ownership: .all, shinyOnly: false, region: .johto, sort: .numberAsc)
+        let cells = baseStore().dexCells(query: "", ownership: .all, type: nil, shinyOnly: false, region: .johto, sort: .numberAsc)
         XCTAssertEqual(numbers(cells), Array(152...251))
         XCTAssertEqual(cells[0], .owned(id: 152, collectionID: "152", isShiny: false))
         XCTAssertEqual(cells[1], .missing(number: 153))
@@ -80,14 +80,14 @@ final class PokedexAllNumbersScenarioTests: XCTestCase {
     }
 
     func test_GivenSameOwned_WhenKantoChosen_ThenCells1To151WithBoundary152Excluded() {
-        let cells = baseStore().dexCells(query: "", ownership: .all, shinyOnly: false, region: .kanto, sort: .numberAsc)
+        let cells = baseStore().dexCells(query: "", ownership: .all, type: nil, shinyOnly: false, region: .kanto, sort: .numberAsc)
         XCTAssertEqual(numbers(cells), Array(1...151))
         XCTAssertEqual(ownedNumbers(cells), [1, 25])
     }
 
     func test_GivenOwned251And252_WhenJohtoChosen_Then251InAnd252Out() {
         let store = makeStore([entry(251, "Celebi", rarity: .legendary), entry(252, "Treecko", rarity: .common)])
-        let cells = store.dexCells(query: "", ownership: .all, shinyOnly: false, region: .johto, sort: .numberAsc)
+        let cells = store.dexCells(query: "", ownership: .all, type: nil, shinyOnly: false, region: .johto, sort: .numberAsc)
         XCTAssertEqual(cells.last, .owned(id: 251, collectionID: "251", isShiny: false))
         XCTAssertEqual(cells.count, 100)
     }
@@ -96,7 +96,7 @@ final class PokedexAllNumbersScenarioTests: XCTestCase {
 
     func test_GivenSameOwned_WhenSearching2_ThenEveryNumberContaining2AppearsOwnedOrMissing() {
         // Current rule (DexSearchMatcher): number == 2, or "#n" contains the query text.
-        let cells = baseStore().dexCells(query: "2", ownership: .all, shinyOnly: false, region: nil, sort: .numberAsc)
+        let cells = baseStore().dexCells(query: "2", ownership: .all, type: nil, shinyOnly: false, region: nil, sort: .numberAsc)
         let expected = (1...649).filter { String($0).contains("2") }
         XCTAssertEqual(numbers(cells), expected)
         XCTAssertTrue(cells.contains(.missing(number: 2)))
@@ -104,36 +104,36 @@ final class PokedexAllNumbersScenarioTests: XCTestCase {
     }
 
     func test_GivenSameOwned_WhenSearchingHash2_ThenMissing2Shown() {
-        let cells = baseStore().dexCells(query: "#2", ownership: .all, shinyOnly: false, region: nil, sort: .numberAsc)
+        let cells = baseStore().dexCells(query: "#2", ownership: .all, type: nil, shinyOnly: false, region: nil, sort: .numberAsc)
         XCTAssertTrue(cells.contains(.missing(number: 2)))
     }
 
     func test_GivenSameOwned_WhenSearchingPika_ThenOnlyOwned25() {
-        let cells = baseStore().dexCells(query: "pika", ownership: .all, shinyOnly: false, region: nil, sort: .numberAsc)
+        let cells = baseStore().dexCells(query: "pika", ownership: .all, type: nil, shinyOnly: false, region: nil, sort: .numberAsc)
         XCTAssertEqual(cells, [.owned(id: 25, collectionID: "25", isShiny: true)])
     }
 
     func test_GivenSameOwned_WhenSearchingNameOfUnownedSpecies_ThenNothing() {
-        let cells = baseStore().dexCells(query: "eevee", ownership: .all, shinyOnly: false, region: nil, sort: .numberAsc)
+        let cells = baseStore().dexCells(query: "eevee", ownership: .all, type: nil, shinyOnly: false, region: nil, sort: .numberAsc)
         XCTAssertTrue(cells.isEmpty)
     }
 
     func test_GivenSameOwned_WhenShinyOnly_ThenOnlyOwned25() {
-        let cells = baseStore().dexCells(query: "", ownership: .all, shinyOnly: true, region: nil, sort: .numberAsc)
+        let cells = baseStore().dexCells(query: "", ownership: .all, type: nil, shinyOnly: true, region: nil, sort: .numberAsc)
         XCTAssertEqual(cells, [.owned(id: 25, collectionID: "25", isShiny: true)])
     }
 
     // MARK: AC5
 
     func test_GivenSameOwned_WhenNumberDescending_ThenMissing649FirstAndOwned1Last() {
-        let cells = baseStore().dexCells(query: "", ownership: .all, shinyOnly: false, region: nil, sort: .numberDesc)
+        let cells = baseStore().dexCells(query: "", ownership: .all, type: nil, shinyOnly: false, region: nil, sort: .numberDesc)
         XCTAssertEqual(numbers(cells), Array((1...649).reversed()))
         XCTAssertEqual(cells.first, .missing(number: 649))
         XCTAssertEqual(cells.last, .owned(id: 1, collectionID: "1", isShiny: false))
     }
 
     func test_GivenSameOwned_WhenNameAscending_ThenOwnedByNameThenMissingByNumber() {
-        let cells = baseStore().dexCells(query: "", ownership: .all, shinyOnly: false, region: nil, sort: .nameAsc)
+        let cells = baseStore().dexCells(query: "", ownership: .all, type: nil, shinyOnly: false, region: nil, sort: .nameAsc)
         XCTAssertEqual(cells.count, 649)
         XCTAssertEqual(numbers(Array(cells.prefix(3))), [1, 152, 25])   // Bulbasaur, Chikorita, Pikachu
         XCTAssertEqual(cells[3], .missing(number: 2))
@@ -141,13 +141,13 @@ final class PokedexAllNumbersScenarioTests: XCTestCase {
     }
 
     func test_GivenSameOwned_WhenNameDescending_ThenOwnedReverseNameThenMissingByNumber() {
-        let cells = baseStore().dexCells(query: "", ownership: .all, shinyOnly: false, region: nil, sort: .nameDesc)
+        let cells = baseStore().dexCells(query: "", ownership: .all, type: nil, shinyOnly: false, region: nil, sort: .nameDesc)
         XCTAssertEqual(numbers(Array(cells.prefix(3))), [25, 152, 1])
         XCTAssertEqual(cells[3], .missing(number: 2))
     }
 
     func test_GivenOwnedOfDistinctRarities_WhenRaritySort_ThenOwnedByRarityDescThenMissingByNumber() {
-        let cells = baseStore(extra: unownForms).dexCells(query: "", ownership: .all, shinyOnly: false, region: nil, sort: .rarityDesc)
+        let cells = baseStore(extra: unownForms).dexCells(query: "", ownership: .all, type: nil, shinyOnly: false, region: nil, sort: .rarityDesc)
         XCTAssertEqual(numbers(Array(cells.prefix(4))), [201, 25, 152, 1])   // legendary, rare, uncommon, common
         XCTAssertEqual(cells[4], .missing(number: 2))
         XCTAssertEqual(numbers(Array(cells.dropFirst(4))), (1...649).filter { ![1, 25, 152, 201].contains($0) })
@@ -158,14 +158,14 @@ final class PokedexAllNumbersScenarioTests: XCTestCase {
     func test_GivenSameOwned_WhenLookingUpMissing2_ThenNoLinkTargetAndMissingCellHasNoCollectionID() {
         let store = baseStore()
         XCTAssertNil(store.dexLinkTargets[2], "Home sprite links never target a species that is not owned")
-        let cells = store.dexCells(query: "", ownership: .all, shinyOnly: false, region: nil, sort: .numberAsc)
+        let cells = store.dexCells(query: "", ownership: .all, type: nil, shinyOnly: false, region: nil, sort: .numberAsc)
         XCTAssertNil(cells[1].collectionID, "a missing cell has nothing to open")
         XCTAssertEqual(cells[0].collectionID, "1")
         XCTAssertNil(PopoverNavigation().dexDetailCollectionID, "no detail is open unless a collectionID was given")
     }
 
     func test_GivenFullCellList_WhenAskingPageOf152_ThenZeroBasedPage9() {
-        let cells = baseStore().dexCells(query: "", ownership: .all, shinyOnly: false, region: nil, sort: .numberAsc)
+        let cells = baseStore().dexCells(query: "", ownership: .all, type: nil, shinyOnly: false, region: nil, sort: .numberAsc)
         XCTAssertEqual(DexCells.page(containing: "152", in: cells, pageSize: 16), 9)
         XCTAssertEqual(DexCells.page(containing: "25", in: cells, pageSize: 16), 1)
         XCTAssertEqual(DexCells.page(containing: "1", in: cells, pageSize: 16), 0)
@@ -173,12 +173,12 @@ final class PokedexAllNumbersScenarioTests: XCTestCase {
     }
 
     func test_GivenJohtoFilter_WhenAskingPageOf152_ThenPage0BecauseItIsTheFirstCell() {
-        let cells = baseStore().dexCells(query: "", ownership: .all, shinyOnly: false, region: .johto, sort: .numberAsc)
+        let cells = baseStore().dexCells(query: "", ownership: .all, type: nil, shinyOnly: false, region: .johto, sort: .numberAsc)
         XCTAssertEqual(DexCells.page(containing: "152", in: cells, pageSize: 16), 0)
     }
 
     func test_GivenCellListWithout25_WhenAskingPageOf25_ThenPage0() {
-        let cells = baseStore().dexCells(query: "", ownership: .all, shinyOnly: false, region: .johto, sort: .numberAsc)
+        let cells = baseStore().dexCells(query: "", ownership: .all, type: nil, shinyOnly: false, region: .johto, sort: .numberAsc)
         XCTAssertEqual(DexCells.page(containing: "25", in: cells, pageSize: 16), 0)
     }
 
@@ -187,7 +187,7 @@ final class PokedexAllNumbersScenarioTests: XCTestCase {
     func test_GivenOwned1AndOutOfRange862AndTwoUnownForms_WhenNoFilter_Then650CellsOneUnownCellAnd862Last() {
         let store = makeStore([entry(1, "Bulbasaur", rarity: .common),
                                entry(862, "Obstagoon", rarity: .rare)] + unownForms)
-        let cells = store.dexCells(query: "", ownership: .all, shinyOnly: false, region: nil, sort: .numberAsc)
+        let cells = store.dexCells(query: "", ownership: .all, type: nil, shinyOnly: false, region: nil, sort: .numberAsc)
         XCTAssertEqual(cells.count, 650)
         XCTAssertEqual(cells.filter { $0.number == 201 }.count, 1)
         XCTAssertEqual(cells.last, .owned(id: 862, collectionID: "862", isShiny: false))
@@ -197,7 +197,7 @@ final class PokedexAllNumbersScenarioTests: XCTestCase {
 
     func test_GivenOwned862_WhenNumberDescending_ThenItIsFirstFollowedBy649() {
         let store = makeStore([entry(862, "Obstagoon", rarity: .rare)])
-        let cells = store.dexCells(query: "", ownership: .all, shinyOnly: false, region: nil, sort: .numberDesc)
+        let cells = store.dexCells(query: "", ownership: .all, type: nil, shinyOnly: false, region: nil, sort: .numberDesc)
         XCTAssertEqual(numbers(Array(cells.prefix(2))), [862, 649])
         XCTAssertEqual(cells.count, 650)
     }
@@ -205,15 +205,15 @@ final class PokedexAllNumbersScenarioTests: XCTestCase {
     func test_GivenOwned862_WhenRegionChosenOrSearchedByItsNumber_ThenHiddenByRegionAndFoundBySearch() {
         let store = makeStore([entry(862, "Obstagoon", rarity: .rare)])
         for region in PokedexRegion.allCases {
-            let cells = store.dexCells(query: "", ownership: .all, shinyOnly: false, region: region, sort: .numberAsc)
+            let cells = store.dexCells(query: "", ownership: .all, type: nil, shinyOnly: false, region: region, sort: .numberAsc)
             XCTAssertFalse(numbers(cells).contains(862), "\(region) range is 1...649 only")
         }
-        let found = store.dexCells(query: "862", ownership: .all, shinyOnly: false, region: nil, sort: .numberAsc)
+        let found = store.dexCells(query: "862", ownership: .all, type: nil, shinyOnly: false, region: nil, sort: .numberAsc)
         XCTAssertEqual(found, [.owned(id: 862, collectionID: "862", isShiny: false)])
     }
 
     func test_GivenNothingOwned_WhenNoFilter_ThenAll649CellsAreMissing() {
-        let cells = makeStore([]).dexCells(query: "", ownership: .all, shinyOnly: false, region: nil, sort: .numberAsc)
+        let cells = makeStore([]).dexCells(query: "", ownership: .all, type: nil, shinyOnly: false, region: nil, sort: .numberAsc)
         XCTAssertEqual(cells.count, 649)
         XCTAssertTrue(cells.allSatisfy { !$0.isOwned })
     }
@@ -222,7 +222,7 @@ final class PokedexAllNumbersScenarioTests: XCTestCase {
 
     func test_GivenOwned16And17And32And33And1_WhenAskingPageOfEach_ThenSplitsAtMultiplesOf16() {
         let store = makeStore([1, 16, 17, 32, 33].map { entry($0, "Mon\($0)", rarity: .common) })
-        let cells = store.dexCells(query: "", ownership: .all, shinyOnly: false, region: nil, sort: .numberAsc)
+        let cells = store.dexCells(query: "", ownership: .all, type: nil, shinyOnly: false, region: nil, sort: .numberAsc)
         // index = number - 1: #16 is index 15 (last of page 0), #17 index 16 (first of page 1), #32 index 31, #33 index 32.
         XCTAssertEqual(DexCells.page(containing: "16", in: cells, pageSize: 16), 0)
         XCTAssertEqual(DexCells.page(containing: "17", in: cells, pageSize: 16), 1)
