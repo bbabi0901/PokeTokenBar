@@ -22,9 +22,9 @@ import XCTest
 //                    @MainActor static func displayName(for slotID: String, in: CompanionState, language: AppLanguage) -> String }
 //     @MainActor @Observable final class BoxController { init(store:); boxIndex; canGoPrevious; canGoNext; goPrevious(); goNext();
 //         selectedSlotID; stage: Stage(.actions/.confirmingRelease); select(_:); perform(_:); requestRelease(); confirmRelease(); cancelRelease() }
-//     enum CollectionSection: CaseIterable { case dex, box, log; func title(in l: L) -> String }
+//     enum CollectionSection: CaseIterable { case dex, box; func title(in l: L) -> String }
 //   Core/Localization.swift  L.boxName(_ number: Int) -> String
-//   UI/PopoverView.swift     PopoverNavigation.collectionSection: CollectionSection (showingCollectionLog stays, derived: == .log)
+//   UI/PopoverView.swift     PopoverNavigation.collectionSection: CollectionSection
 //   UI/BoxGridView.swift     BoxGridView(store:controller:spriteStore:onLayout:)   // header + 6x5 grid + action area
 //   UI/CompanionView.swift   CollectionView(store:navigation:spriteStore:)
 
@@ -430,12 +430,12 @@ final class BoxScreenScenarioTests: XCTestCase {
 
     // MARK: AC8
 
-    func test_GivenTheCollectionTab_WhenReadingTheSections_ThenDexBoxLogInThatOrderWithDistinctTitlesInEveryLanguage() {
-        XCTAssertEqual(CollectionSection.allCases, [.dex, .box, .log])
+    func test_GivenTheCollectionTab_WhenReadingTheSections_ThenDexAndBoxInThatOrderWithDistinctTitlesInEveryLanguage() {
+        XCTAssertEqual(CollectionSection.allCases, [.dex, .box])
         for lang in AppLanguage.allCases {
             let titles = CollectionSection.allCases.map { $0.title(in: L(lang)) }
             XCTAssertFalse(titles.contains(""), "\(lang)")
-            XCTAssertEqual(Set(titles).count, 3, "\(lang): \(titles)")
+            XCTAssertEqual(Set(titles).count, 2, "\(lang): \(titles)")
         }
     }
 
@@ -453,20 +453,6 @@ final class BoxScreenScenarioTests: XCTestCase {
         nav.openRepresentativeDex()
         XCTAssertEqual(nav.collectionSection, .dex)
         XCTAssertEqual(nav.tab, .collection)
-    }
-
-    func test_GivenTheOldBooleanSegmentApi_WhenSwitchingSections_ThenItStillMeansCatchLogOrNot() {
-        let nav = PopoverNavigation()
-        XCTAssertEqual(nav.collectionSection, .dex)
-        XCTAssertFalse(nav.showingCollectionLog)
-        nav.showingCollectionLog = true
-        XCTAssertEqual(nav.collectionSection, .log)
-        nav.showingCollectionLog = false
-        XCTAssertEqual(nav.collectionSection, .dex)
-        nav.collectionSection = .box
-        XCTAssertFalse(nav.showingCollectionLog, "the box section is not the catch log")
-        nav.collectionSection = .log
-        XCTAssertTrue(nav.showingCollectionLog)
     }
 
     func test_GivenADexDetailPageIsOpen_WhenSwitchingToTheBoxSection_ThenTheDetailPageIsDroppedButSameSectionKeepsIt() {
