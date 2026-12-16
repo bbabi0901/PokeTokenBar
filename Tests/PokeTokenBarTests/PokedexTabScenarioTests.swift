@@ -53,16 +53,34 @@ final class PokedexTabScenarioTests: XCTestCase {
         }
     }
 
-    // Banned: each old tab name as a WHOLE quoted literal in a non-comment line of Localization.swift.
-    // Whole-literal only, because longer phrases legitimately contain the word and are not tab names
-    // (dexOpenEntryHint "View entry in collection", the Unown "Colección Unown" titles, ...).
-    func test_GivenLocalizationSource_WhenLookingForTheOldTabNamesAsWholeLiterals_ThenNoneRemains() throws {
-        let lines = codeLines(try source("Sources/PokeTokenBar/Core/Localization.swift"))
-        for (lang, name) in oldTabNames {
-            let literal = "\"\(name)\""
-            let hits = lines.filter { $0.contains(literal) }
-            XCTAssertTrue(hits.isEmpty, "\(lang) \(literal) still a screen string: \(hits.map { $0.prefix(80) })")
+    // Banned: the old tab name's stem inside ANY string literal of a non-comment line of Localization.swift
+    // (case-insensitive substring), so phrases like "View entry in collection" are caught too.
+    // Allowed by accessor name (the accessor that owns the literal), only where the word does not point at the tab:
+    //   formNotCollected, dexAppearancePreview  -- fr "collectionnée" = "collected" (past participle)
+    //   dexUnownLabel, dexBadgeLabel, notifDexUnownCompleteTitle -- the Unown set ("Unown collection"), not the tab
+    // Anything else that matches is a failure; the message names accessor, language slot and literal.
+    private static let oldTabStems = ["컬렉션", "collection", "コレクション", "colección", "coleção", "sammlung", "коллекци"]
+    private static let unrelatedToTheTab: Set<String> = [
+        "formNotCollected", "dexAppearancePreview", "dexUnownLabel", "dexBadgeLabel", "notifDexUnownCompleteTitle",
+    ]
+
+    func test_GivenLocalizationSource_WhenLookingForTheOldTabNameAnywhereInScreenStrings_ThenOnlyStringsUnrelatedToTheTabKeepIt() throws {
+        let decl = try NSRegularExpression(pattern: #"\b(?:var|func)\s+([A-Za-z_][A-Za-z0-9_]*)"#)
+        let literal = try NSRegularExpression(pattern: #""(?:[^"\\]|\\.)*""#)
+        var owner = "(top level)"
+        var hits: [String] = []
+        for line in codeLines(try source("Sources/PokeTokenBar/Core/Localization.swift")) {
+            let ns = line as NSString
+            let whole = NSRange(location: 0, length: ns.length)
+            if let m = decl.firstMatch(in: line, range: whole) { owner = ns.substring(with: m.range(at: 1)) }
+            for m in literal.matches(in: line, range: whole) {
+                let lit = ns.substring(with: m.range).lowercased()
+                if Self.oldTabStems.contains(where: { lit.contains($0) }), !Self.unrelatedToTheTab.contains(owner) {
+                    hits.append("\(owner): \(ns.substring(with: m.range))")
+                }
+            }
         }
+        XCTAssertTrue(hits.isEmpty, "old tab name left in screen strings:\n" + hits.joined(separator: "\n"))
     }
 
     // MARK: AC2
