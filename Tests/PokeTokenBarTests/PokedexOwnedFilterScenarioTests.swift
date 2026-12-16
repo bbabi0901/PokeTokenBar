@@ -191,13 +191,14 @@ final class PokedexOwnedFilterScenarioTests: XCTestCase {
         XCTAssertEqual(navigation.dexOwnership, .all)
     }
 
-    func test_GivenOwnershipMissing_WhenSectionSwitchedToBoxAndBackToDex_ThenStillMissing() {
+    func test_GivenOwnershipMissing_WhenGoingToTheBoxTabAndBack_ThenAll() {
         let navigation = PopoverNavigation()
         navigation.tab = .collection
         navigation.dexOwnership = .missing
-        navigation.collectionSection = .box
-        navigation.collectionSection = .dex
-        XCTAssertEqual(navigation.dexOwnership, .missing)
+        navigation.tab = .box
+        XCTAssertEqual(navigation.dexOwnership, .all)
+        navigation.tab = .collection
+        XCTAssertEqual(navigation.dexOwnership, .all)
     }
 
     func test_GivenOwnershipOwned_WhenDetailOpenedAndClosed_ThenStillOwned() {

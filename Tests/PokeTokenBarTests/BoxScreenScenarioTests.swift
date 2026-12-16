@@ -22,11 +22,9 @@ import XCTest
 //                    @MainActor static func displayName(for slotID: String, in: CompanionState, language: AppLanguage) -> String }
 //     @MainActor @Observable final class BoxController { init(store:); boxIndex; canGoPrevious; canGoNext; goPrevious(); goNext();
 //         selectedSlotID; stage: Stage(.actions/.confirmingRelease); select(_:); perform(_:); requestRelease(); confirmRelease(); cancelRelease() }
-//     enum CollectionSection: CaseIterable { case dex, box; func title(in l: L) -> String }
 //   Core/Localization.swift  L.boxName(_ number: Int) -> String
-//   UI/PopoverView.swift     PopoverNavigation.collectionSection: CollectionSection
 //   UI/BoxGridView.swift     BoxGridView(store:controller:spriteStore:onLayout:)   // header + 6x5 grid + action area
-//   UI/CompanionView.swift   CollectionView(store:navigation:spriteStore:)
+//   UI/CompanionView.swift   BoxTabView(store:navigation:spriteStore:)   // since #39 the Box is its own tab
 
 private let epoch = Date(timeIntervalSince1970: 1_700_000_000)
 
@@ -428,42 +426,7 @@ final class BoxScreenScenarioTests: XCTestCase {
         }
     }
 
-    // MARK: AC8
-
-    func test_GivenTheCollectionTab_WhenReadingTheSections_ThenDexAndBoxInThatOrderWithDistinctTitlesInEveryLanguage() {
-        XCTAssertEqual(CollectionSection.allCases, [.dex, .box])
-        for lang in AppLanguage.allCases {
-            let titles = CollectionSection.allCases.map { $0.title(in: L(lang)) }
-            XCTAssertFalse(titles.contains(""), "\(lang)")
-            XCTAssertEqual(Set(titles).count, 2, "\(lang): \(titles)")
-        }
-    }
-
-    func test_GivenBoxSectionIsShowing_WhenOpeningADexEntryOrTheRepresentativeDex_ThenTheDexSectionIsOpen() {
-        let nav = PopoverNavigation()
-        nav.collectionSection = .box
-        nav.showSettings = true
-        nav.openDexEntry(collectionID: "25")
-        XCTAssertEqual(nav.collectionSection, .dex)
-        XCTAssertEqual(nav.tab, .collection)
-        XCTAssertEqual(nav.dexDetailCollectionID, "25", "set after the section change that clears it")
-        XCTAssertFalse(nav.showSettings)
-
-        nav.collectionSection = .box
-        nav.openRepresentativeDex()
-        XCTAssertEqual(nav.collectionSection, .dex)
-        XCTAssertEqual(nav.tab, .collection)
-    }
-
-    func test_GivenADexDetailPageIsOpen_WhenSwitchingToTheBoxSection_ThenTheDetailPageIsDroppedButSameSectionKeepsIt() {
-        let nav = PopoverNavigation()
-        nav.tab = .collection
-        nav.dexDetailCollectionID = "25"
-        nav.collectionSection = .dex
-        XCTAssertEqual(nav.dexDetailCollectionID, "25", "re-selecting the same section keeps the page")
-        nav.collectionSection = .box
-        XCTAssertNil(nav.dexDetailCollectionID)
-    }
+    // AC8 (Collection sections) is replaced by #39: the Box is the top-level tab, see BoxTabScenarioTests.
 
     // MARK: AC9
 
@@ -679,10 +642,9 @@ final class BoxScreenRenderScenarioTests: XCTestCase {
         let twoStore = try makeStore(monCount: 30, eggCount: 0, secondBoxMons: 3, language: .en)
         try await write(BoxGridView(store: twoStore, controller: BoxController(store: twoStore), spriteStore: sprites), "box-two-boxes-header.png")
 
-        let sectionsStore = try makeStore(monCount: 12, eggCount: 2, language: .en)
+        let tabStore = try makeStore(monCount: 12, eggCount: 2, language: .en)
         let nav = PopoverNavigation()
-        nav.tab = .collection
-        nav.collectionSection = .box
-        try await write(CollectionView(store: sectionsStore, navigation: nav, spriteStore: sprites), "collection-sections.png")
+        nav.tab = .box
+        try await write(BoxTabView(store: tabStore, navigation: nav, spriteStore: sprites), "box-tab.png")
     }
 }
