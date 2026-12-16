@@ -17,26 +17,37 @@ enum TestOCR {
         func set(_ value: T) { lock.lock(); stored = value; lock.unlock() }
     }
 
+    /// Vision's text recognizer stays blocked for the rest of the process once an attempt hangs: `cancel()`
+    /// does not release it and every retry queues behind it. After the first `timedOut`, later calls fail
+    /// at once instead of each spending `timeout * attempts` seconds.
+    private static let wedged = Box(false)
+
     static func perform(_ request: VNRecognizeTextRequest, on image: CGImage,
                         timeout: TimeInterval = 15, attempts: Int = 3) throws -> [VNRecognizedTextObservation] {
+        if wedged.get() { throw Failure.timedOut(attempts: 0) }
         let image = Box(image)
         let template = Box(request)
         let live = Box<[VNRecognizeTextRequest]>([])
-        return try retrying(timeout, attempts: attempts, onTimeout: { _ in live.get().last?.cancel() }) {
-            let source = template.get()
-            let copy = VNRecognizeTextRequest()
-            copy.recognitionLevel = source.recognitionLevel
-            copy.recognitionLanguages = source.recognitionLanguages
-            copy.usesLanguageCorrection = source.usesLanguageCorrection
-            copy.customWords = source.customWords
-            copy.minimumTextHeight = source.minimumTextHeight
-            copy.automaticallyDetectsLanguage = source.automaticallyDetectsLanguage
-            copy.regionOfInterest = source.regionOfInterest
-            copy.revision = source.revision
-            live.set(live.get() + [copy])
-            try VNImageRequestHandler(cgImage: image.get()).perform([copy])
-            return Box(copy.results ?? [])
-        }.get()
+        do {
+            return try retrying(timeout, attempts: attempts, onTimeout: { _ in live.get().last?.cancel() }) {
+                let source = template.get()
+                let copy = VNRecognizeTextRequest()
+                copy.recognitionLevel = source.recognitionLevel
+                copy.recognitionLanguages = source.recognitionLanguages
+                copy.usesLanguageCorrection = source.usesLanguageCorrection
+                copy.customWords = source.customWords
+                copy.minimumTextHeight = source.minimumTextHeight
+                copy.automaticallyDetectsLanguage = source.automaticallyDetectsLanguage
+                copy.regionOfInterest = source.regionOfInterest
+                copy.revision = source.revision
+                live.set(live.get() + [copy])
+                try VNImageRequestHandler(cgImage: image.get()).perform([copy])
+                return Box(copy.results ?? [])
+            }.get()
+        } catch let failure as Failure {
+            wedged.set(true)
+            throw failure
+        }
     }
 
     static func withTimeout<T: Sendable>(_ timeout: TimeInterval, attempts: Int,
@@ -57,7 +68,7 @@ enum TestOCR {
             if done.wait(timeout: .now() + timeout) == .success, let result = outcome.get() {
                 return try result.get()
             }
-            print("TestOCR: attempt \(attempt) timed out after \(timeout)s")
+            FileHandle.standardError.write(Data("TestOCR: attempt \(attempt) timed out after \(timeout)s\n".utf8))
             onTimeout(attempt)
         }
         throw Failure.timedOut(attempts: max(attempts, 1))
