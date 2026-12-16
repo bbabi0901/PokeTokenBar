@@ -180,61 +180,10 @@ final class DexBackNavigationTests: XCTestCase {
         try await openPageTwoSpeciesAndGoBack(store, navigation, root)
         try await waitForText("Mon20", in: root)
 
-        navigation.showingCollectionLog = true
+        navigation.collectionSection = .box
         try await Task.sleep(for: .milliseconds(100))
-        navigation.showingCollectionLog = false
+        navigation.collectionSection = .dex
 
         try await waitForText("Mon5", in: root)
-    }
-
-    /// Back to the log must not leave the grid's return page behind for the next segment switch.
-    func testBackToTheLogLeavesTheGridOnItsFirstPage() async throws {
-        let store = try makeStore()
-        let navigation = PopoverNavigation()
-        navigation.tab = .collection
-        navigation.showingCollectionLog = true
-        let root = host(store, navigation)
-        try await openPageTwoSpeciesAndGoBack(store, navigation, root)
-        try await waitForText("Mon20", in: root)   // the log's top row
-
-        navigation.showingCollectionLog = false
-
-        try await waitForText("Mon5", in: root)
-    }
-
-    // MARK: Catch log
-
-    /// Oldest is the first catch, so it is the log's last row — off screen until scrolled to.
-    func testBackFromDetailReturnsTheLogToWhereItWas() async throws {
-        let store = try makeStore()
-        let navigation = PopoverNavigation()
-        navigation.tab = .collection
-        navigation.showingCollectionLog = true
-        let root = host(store, navigation)
-        try await waitForText("Mon20", in: root)
-        func descendants(_ view: NSView) -> [NSView] { [view] + view.subviews.flatMap(descendants) }
-        let log = try XCTUnwrap(descendants(root).compactMap { $0 as? NSScrollView }
-            .max { ($0.documentView?.frame.height ?? 0) < ($1.documentView?.frame.height ?? 0) })
-        // LazyVStack grows the document as rows are realized, so keep scrolling to the end.
-        var row: Word?
-        for _ in 0..<20 where row == nil {
-            let clip = log.contentView
-            let bottom = (log.documentView?.frame.height ?? 0) - clip.bounds.height
-            clip.scroll(to: NSPoint(x: 0, y: clip.isFlipped ? bottom : 0))
-            log.reflectScrolledClipView(clip)
-            try await Task.sleep(for: .milliseconds(100))
-            row = try words(in: root).first { $0.reads("Oldest", exactly: true) }
-        }
-        XCTAssertNotNil(row, "scrolling never reached Oldest")
-        try await press("Oldest", exactly: true, opens: store.l.back, in: root)
-        try await press(store.l.back, in: root)
-
-        try await waitForText("Oldest", exactly: true, in: root)
-
-        // Like the grid's page, the position does not survive a segment switch.
-        navigation.showingCollectionLog = false
-        try await Task.sleep(for: .milliseconds(100))
-        navigation.showingCollectionLog = true
-        try await waitForText("Mon20", in: root)
     }
 }

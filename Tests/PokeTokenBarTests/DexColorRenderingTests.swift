@@ -172,59 +172,12 @@ final class DexColorRenderingTests: XCTestCase {
         }
     }
 
-    func testCatchLogRendersEachIndividualsColorInBothAcquisitionOrdersAndOnReentry() throws {
-        try withSprites {
-            for shinyLast in [false, true] {
-                let (store, file) = try fixture(shinyLast: shinyLast)
-                defer { try? FileManager.default.removeItem(at: file) }
-                for visit in 0..<2 {
-                    let navigation = PopoverNavigation()
-                    navigation.showingCollectionLog = true
-                    let view = CollectionView(store: store, navigation: navigation)
-                        .frame(width: PopoverMetrics.contentWidth, height: 520)
-                        .background(Color.white)
-                        .environment(\.colorScheme, .light)
-                        .environment(\.locale, store.language.displayLocale)
-                    let host = NSHostingView(rootView: view)
-                    host.frame = NSRect(x: 0, y: 0, width: PopoverMetrics.contentWidth, height: 520)
-                    let window = NSWindow(contentRect: NSRect(x: -10000, y: -10000,
-                        width: PopoverMetrics.contentWidth, height: 520),
-                        styleMask: .borderless, backing: .buffered, defer: false)
-                    window.isReleasedWhenClosed = false
-                    window.appearance = NSAppearance(named: .aqua)
-                    window.contentView = host
-                    window.orderFront(nil)
-                    defer { window.close() }
-                    host.layoutSubtreeIfNeeded()
-                    RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.1))
-                    host.layoutSubtreeIfNeeded()
-                    let bitmap = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
-                    host.cacheDisplay(in: host.bounds, to: bitmap)
-                    try XCTUnwrap(bitmap.representation(using: .png, properties: [:])).write(to:
-                        URL(fileURLWithPath: "/private/tmp/dex-color-log-shiny-last-\(shinyLast).png"))
-                    let normalRows = colorRows(bitmap, shiny: false)
-                    let shinyRows = colorRows(bitmap, shiny: true)
-                    XCTAssertGreaterThan(normalRows.count, 20, "normal catch must retain normal pixels")
-                    XCTAssertGreaterThan(shinyRows.count, 20, "shiny catch must retain shiny pixels")
-                    let firstNormal = try XCTUnwrap(normalRows.first)
-                    let firstShiny = try XCTUnwrap(shinyRows.first)
-                    XCTAssertEqual(firstShiny < firstNormal, shinyLast, "newest catch is first; colors must follow its individual")
-                    if visit == 0 {
-                        try XCTUnwrap(bitmap.representation(using: .png, properties: [:])).write(to:
-                            URL(fileURLWithPath: "/private/tmp/dex-color-log-shiny-last-\(shinyLast).png"))
-                    }
-                }
-            }
-        }
-    }
-
     func testPokedexGridRendersShinySpeciesColor() throws {
         try withSprites {
             for shiny in [true, false] {
                 let (store, file) = try fixture(onlyShiny: shiny)
                 defer { try? FileManager.default.removeItem(at: file) }
                 let navigation = PopoverNavigation()
-                navigation.showingCollectionLog = false
                 let view = CollectionView(store: store, navigation: navigation)
                     .frame(width: PopoverMetrics.contentWidth, height: 520)
                     .background(Color.white)

@@ -9,45 +9,45 @@ final class PopoverNavigationTests: XCTestCase {
         let nav = PopoverNavigation()
         XCTAssertFalse(nav.showSettings)
         XCTAssertEqual(nav.tab, .home)
-        XCTAssertFalse(nav.showingCollectionLog)
+        XCTAssertEqual(nav.collectionSection, .dex)
     }
 
     func testResetReturnsToHomeFromSettings() {
         let nav = PopoverNavigation()
         nav.showSettings = true
         nav.tab = .collection
-        nav.showingCollectionLog = true
+        nav.collectionSection = .box
         nav.reset()
         XCTAssertFalse(nav.showSettings)   // 설정 화면 닫힘
         XCTAssertEqual(nav.tab, .home)     // 탭도 Home 으로
-        XCTAssertTrue(nav.showingCollectionLog, "일반 재진입은 사용자가 보던 컬렉션 세그먼트를 유지")
+        XCTAssertEqual(nav.collectionSection, .box, "일반 재진입은 사용자가 보던 컬렉션 세그먼트를 유지")
     }
 
     func testOpenRepresentativeDexLeavesSettingsForCollection() {
         let nav = PopoverNavigation()
         nav.showSettings = true
-        nav.showingCollectionLog = true
+        nav.collectionSection = .box
 
         nav.openRepresentativeDex()
 
         XCTAssertFalse(nav.showSettings)
         XCTAssertEqual(nav.tab, .collection)
-        XCTAssertFalse(nav.showingCollectionLog, "포획 로그에서 설정을 열었어도 대표 선택은 도감으로 이동")
+        XCTAssertEqual(nav.collectionSection, .dex, "박스에서 설정을 열었어도 대표 선택은 도감으로 이동")
     }
 
-    /// Clicking a sprite on Home opens that species' Pokédex page, even from Settings. The segment
-    /// is kept so Back lands where the Collection tab would normally reopen.
+    /// Clicking a sprite on Home opens that species' Pokédex page, even from Settings and from the
+    /// box section. Back then lands on the dex grid.
     func testOpenDexEntryShowsDetailInCollection() {
         let nav = PopoverNavigation()
         nav.showSettings = true
-        nav.showingCollectionLog = true
+        nav.collectionSection = .box
 
         nav.openDexEntry(collectionID: "25")
 
         XCTAssertFalse(nav.showSettings)
         XCTAssertEqual(nav.tab, .collection)
         XCTAssertEqual(nav.dexDetailCollectionID, "25", "set after the tab/settings changes that clear it")
-        XCTAssertTrue(nav.showingCollectionLog, "segment is left as it was")
+        XCTAssertEqual(nav.collectionSection, .dex, "opening an entry from the box section lands on the dex section")
     }
 
     /// The detail page used to be `CollectionView` `@State`, dropped whenever the collection
@@ -57,7 +57,7 @@ final class PopoverNavigationTests: XCTestCase {
             ("other tab", { $0.tab = .home }),
             ("settings", { $0.showSettings = true }),
             ("recap", { $0.showingRecap = true }),
-            ("segment switch", { $0.showingCollectionLog.toggle() }),
+            ("segment switch", { $0.collectionSection = .box }),
             ("popover reopen", { $0.reset() }),
         ]
         for (name, trigger) in triggers {
@@ -73,7 +73,7 @@ final class PopoverNavigationTests: XCTestCase {
     func testDexDetailKeptWhileCollectionContentStaysOnScreen() {
         let keepers: [(String, (PopoverNavigation) -> Void)] = [
             ("same tab", { $0.tab = .collection }),
-            ("same segment", { $0.showingCollectionLog = $0.showingCollectionLog }),
+            ("same segment", { $0.collectionSection = $0.collectionSection }),
             ("settings closed", { $0.showSettings = false }),
             ("recap closed", { $0.showingRecap = false }),
         ]

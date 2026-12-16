@@ -112,7 +112,6 @@ final class DexSearchAndFilterTests: XCTestCase {
 
         // Partial number, with or without the # prefix
         XCTAssertEqual(store.filteredDexSpecies(query: "15").map(\.id), [150])
-        XCTAssertEqual(store.filteredDexEntries(query: "#15").map(\.id), ["entry-3"])
 
         // Search by English name
         let byName = store.filteredDexSpecies(query: "Venusaur")
@@ -143,7 +142,7 @@ final class DexSearchAndFilterTests: XCTestCase {
 
     /// Regression: both screens used `localizedCaseInsensitiveContains`, which keeps accents, so
     /// "flabebe" missed Flabébé although the PR promised diacritic-insensitive name search.
-    func testNameSearchIgnoresCaseAndDiacriticsInPokedexAndCatchLog() {
+    func testNameSearchIgnoresCaseAndDiacriticsInPokedex() {
         let flabebe = DexEntry(
             id: "entry-flabebe",
             baseID: 669,
@@ -166,7 +165,6 @@ final class DexSearchAndFilterTests: XCTestCase {
 
         for query in ["flabebe", "FLABEBE", "Flabébé", "flabébe"] {
             XCTAssertEqual(store.filteredDexSpecies(query: query).map(\.id), [669], "Pokédex: \(query)")
-            XCTAssertEqual(store.filteredDexEntries(query: query).map(\.id), ["entry-flabebe"], "Catch Log: \(query)")
         }
     }
 
@@ -231,66 +229,12 @@ final class DexSearchAndFilterTests: XCTestCase {
         }
     }
 
-    func testCatchLogSearchAndFilters() {
-        let store = createTestStore()
-
-        // Search by chain species ID
-        let matchChain = store.filteredDexEntries(query: "25")
-        XCTAssertEqual(matchChain.count, 1)
-        XCTAssertEqual(matchChain.first?.baseID, 25)
-
-        // Search by name
-        let matchName = store.filteredDexEntries(query: "Raichu")
-        XCTAssertEqual(matchName.count, 1)
-        XCTAssertEqual(matchName.first?.baseID, 25)
-
-        // Shiny only
-        let shinies = store.filteredDexEntries(shinyOnly: true)
-        XCTAssertEqual(shinies.count, 1)
-        XCTAssertEqual(shinies.first?.baseID, 25)
-
-        // Rarity
-        let legendaryEntries = store.filteredDexEntries(rarity: .legendary)
-        XCTAssertEqual(legendaryEntries.count, 1)
-        XCTAssertEqual(legendaryEntries.first?.baseID, 150)
-    }
-
-    func testCatchLogSorting() {
-        let store = createTestStore()
-
-        // Recent first
-        let recent = store.filteredDexEntries(sort: .recentFirst)
-        XCTAssertEqual(recent.first?.finalID, 150) // caughtAt 300 is most recent
-        XCTAssertEqual(recent.last?.finalID, 3)    // caughtAt 100 is oldest
-
-        // Oldest first
-        let oldest = store.filteredDexEntries(sort: .oldestFirst)
-        XCTAssertEqual(oldest.first?.finalID, 3)
-        XCTAssertEqual(oldest.last?.finalID, 150)
-
-        // Number asc
-        let numAsc = store.filteredDexEntries(sort: .numberAsc)
-        XCTAssertEqual(numAsc.map(\.finalID), [3, 26, 150])
-
-        // Number desc
-        let numDesc = store.filteredDexEntries(sort: .numberDesc)
-        XCTAssertEqual(numDesc.map(\.finalID), [150, 26, 3])
-
-        // Rarity desc
-        let rarityDesc = store.filteredDexEntries(sort: .rarityDesc)
-        XCTAssertEqual(rarityDesc.map(\.rarity), [.legendary, .rare, .common])
-    }
-
     func testSortOptionLabelsExistInAllLanguages() {
         for lang in AppLanguage.allCases {
             let l = L(lang)
             for option in CompanionStore.DexSortOption.allCases {
                 let label = l.label(for: option)
                 XCTAssertFalse(label.isEmpty, "Missing DexSortOption label for \(option) in \(lang)")
-            }
-            for option in CompanionStore.CatchLogSortOption.allCases {
-                let label = l.label(for: option)
-                XCTAssertFalse(label.isEmpty, "Missing CatchLogSortOption label for \(option) in \(lang)")
             }
             XCTAssertFalse(l.dexSearchPlaceholder.isEmpty)
             XCTAssertFalse(l.sortTitle.isEmpty)

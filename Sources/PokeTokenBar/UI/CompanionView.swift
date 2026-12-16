@@ -9,7 +9,7 @@ func rarityColor(_ r: Rarity?) -> Color {
     }
 }
 
-/// 희귀도 캡슐을 늘어놓는 순서(귀한 것부터) — 포획 로그 요약 헤더와 도감 헤더가 공유한다.
+/// 희귀도 캡슐을 늘어놓는 순서(귀한 것부터) — 도감 헤더가 쓴다.
 /// 순수 표시 순서다. 목록 정렬에는 쓰지 않는다.
 let rarityDisplayOrder: [Rarity] = [.legendary, .rare, .uncommon, .common]
 
@@ -1005,47 +1005,8 @@ struct DexBadgeMedal: View {
     }
 }
 
-/// 포획 로그 요약 헤더 — 총 개체 수 + 희귀도별 개체 수 캡슐.
-/// 개수 단위가 개체(store.dexCount)라 종 단위인 도감 헤더와 공유하지 않는다.
-@MainActor
-struct DexSummaryHeader: View {
-    let store: CompanionStore
-    let selected: Rarity?                  // nil = 필터 없음(전체)
-    let onSelect: (Rarity) -> Void         // 캡슐 탭 → 토글
-    var body: some View {
-        VStack(alignment: .leading, spacing: 5) {
-            HStack(spacing: 6) {
-                Text(store.l.catchLogTitle).font(.callout.weight(.semibold))
-                Text(store.l.dexTotal(store.dexEntries.count))
-                    .font(.caption).foregroundStyle(.secondary)
-            }
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 4) {
-                    ForEach(rarityDisplayOrder, id: \.self) { r in
-                        let count = store.dexCount(r)
-                        Button { onSelect(r) } label: {
-                            RarityTally(
-                                label: store.l.rarityLabel(r), count: count, color: rarityColor(r),
-                                isSelected: selected == r)
-                        }
-                        .buttonStyle(.plain)
-                        .disabled(count == 0)          // 0마리 희귀도는 필터 불가
-                        .help(store.l.dexFilterHint)
-                    }
-                }
-                .fixedSize(horizontal: true, vertical: false)
-            }
-            .fixedSize(horizontal: false, vertical: true)
-        }
-    }
-}
-
-/// 컬렉션 탭 — 도감과 포획 로그를 하위 세그먼트로 전환한다.
-///
-/// 두 화면은 같은 데이터를 다른 축으로 본다:
+/// 도감 탭 — 도감과 박스를 하위 세그먼트로 전환한다.
 ///  - **도감**: 종 1개 = 1칸. 안농의 28개 글자는 상세 화면에서 모아 본다.
-///  - **로그**: 개체 1마리 = 1행. 같은 라인이 여러 행으로 나오는 게 정상 — 성격·획득 시각처럼
-///    개체에 딸린 정보는 여기에만 있다.
 /// 상위 탭(PopoverTab)은 그대로 4개 — 세그먼트 폭(332/2)이 넉넉해 탭바를 늘릴 필요가 없다.
 @MainActor
 struct CollectionView: View {
@@ -1057,27 +1018,13 @@ struct CollectionView: View {
     @State private var searchText = ""
     @State private var shinyOnly = false
     @State private var dexSort: CompanionStore.DexSortOption = .numberAsc
-    @State private var logSort: CompanionStore.CatchLogSortOption = .recentFirst
     /// The species whose detail page was just closed. The detail page replaces the grid, so Back
     /// rebuilds it; this makes it reopen on that species' page instead of page 1. Used once, and set
     /// only when Back lands on the grid: the grid's appearance is what clears it.
     @State private var dexReturnAnchor: String?
-    /// Same for the catch log: the row (`DexEntry.id`) that opened the detail page, scrolled back
-    /// into view when Back rebuilds the log. Used once.
-    @State private var logReturnAnchor: String?
-
-    /// 도감·로그 공통 높이 — 상점·가방과 같은 520. 세그먼트를 전환할 때도, 탭을 넘나들 때도
+    /// 도감·박스 공통 높이 — 상점·가방과 같은 520. 세그먼트를 전환할 때도, 탭을 넘나들 때도
     /// 팝오버가 리사이즈되지 않는다.
     private static let contentHeight: CGFloat = 520
-
-    private var visibleEntries: [DexEntry] {
-        store.filteredDexEntries(
-            query: searchText,
-            rarity: selectedRarity,
-            shinyOnly: shinyOnly,
-            sort: logSort
-        )
-    }
 
     init(store: CompanionStore, navigation: PopoverNavigation, spriteStore: SpriteStore = .shared) {
         self.store = store
@@ -1087,7 +1034,7 @@ struct CollectionView: View {
     }
 
     private var isCustomSortActive: Bool {
-        navigation.showingCollectionLog ? logSort != .recentFirst : dexSort != .numberAsc
+        dexSort != .numberAsc
     }
 
     private func resetFilters() {
@@ -1096,7 +1043,6 @@ struct CollectionView: View {
         selectedRarity = nil
         navigation.dexRegion = nil
         dexSort = .numberAsc
-        logSort = .recentFirst
     }
 
     var body: some View {
@@ -1114,8 +1060,7 @@ struct CollectionView: View {
         if let id = nav.dexDetailCollectionID,
                let species = store.dexSpecies.first(where: { $0.collectionID == id }) {
             PokemonDetailView(store: store, species: species) {
-                // Back to the log would leave it for the next switch to the grid.
-                if !nav.showingCollectionLog { dexReturnAnchor = id }
+                dexReturnAnchor = id
                 nav.dexDetailCollectionID = nil
             }
                 .id(species.collectionID)
@@ -1138,9 +1083,6 @@ struct CollectionView: View {
                     case .box:
                         BoxGridView(store: store, controller: boxController, spriteStore: spriteStore)
                         Spacer(minLength: 0)
-                    case .log:
-                        filterToolbar
-                        catchLog
                     case .dex:
                         filterToolbar
                         DexGridView(
@@ -1161,7 +1103,7 @@ struct CollectionView: View {
                 }
             }
             .frame(height: Self.contentHeight)
-            // Switching segment drops the open detail page — `PopoverNavigation.showingCollectionLog`.
+            // Switching segment drops the open detail page — `PopoverNavigation.collectionSection`.
         }
     }
 
@@ -1218,29 +1160,14 @@ struct CollectionView: View {
             .accessibilityLabel(store.l.filterShinyOnly)
 
             Menu {
-                if navigation.showingCollectionLog {
-                    ForEach(CompanionStore.CatchLogSortOption.allCases) { option in
-                        Button {
-                            logSort = option
-                        } label: {
-                            HStack {
-                                Text(store.l.label(for: option))
-                                if logSort == option {
-                                    Image(systemName: "checkmark")
-                                }
-                            }
-                        }
-                    }
-                } else {
-                    ForEach(CompanionStore.DexSortOption.allCases) { option in
-                        Button {
-                            dexSort = option
-                        } label: {
-                            HStack {
-                                Text(store.l.label(for: option))
-                                if dexSort == option {
-                                    Image(systemName: "checkmark")
-                                }
+                ForEach(CompanionStore.DexSortOption.allCases) { option in
+                    Button {
+                        dexSort = option
+                    } label: {
+                        HStack {
+                            Text(store.l.label(for: option))
+                            if dexSort == option {
+                                Image(systemName: "checkmark")
                             }
                         }
                     }
@@ -1263,82 +1190,6 @@ struct CollectionView: View {
             .help(store.l.sortTitle)
             .accessibilityLabel(store.l.sortTitle)
         }
-    }
-
-    /// 포획 로그 — 개체 단위 기록. 필터(요약 헤더)는 고정, 목록만 스크롤한다
-    private var catchLog: some View {
-        let dexLinks = store.dexLinkTargets   // once for all rows, not per row
-        return VStack(alignment: .leading, spacing: 6) {
-            DexSummaryHeader(store: store, selected: selectedRarity) { r in
-                withAnimation(.easeInOut(duration: 0.15)) {
-                    selectedRarity = (selectedRarity == r) ? nil : r
-                }
-            }
-            if visibleEntries.isEmpty {
-                emptySearchResults
-            } else {
-                ScrollViewReader { proxy in
-                    ScrollView {
-                        LazyVStack(alignment: .leading, spacing: 8) {
-                            Color.clear.frame(height: 0).id("dexTop")
-                            ForEach(visibleEntries) { entry in
-                                // Keeps the segment, so Back from the detail page returns to the log.
-                                DexEntryRow(store: store, entry: entry, dexLinks: dexLinks) {
-                                    logReturnAnchor = entry.id
-                                    navigation.dexDetailCollectionID = $0
-                                }
-                            }
-                        }
-                        .reservesScrollerLane()
-                    }
-                    .frame(maxHeight: .infinity)
-                    .task {
-                        guard let anchor = logReturnAnchor else { return }
-                        logReturnAnchor = nil
-                        // The first scroll is placed with estimated heights for the lazy rows. The
-                        // rows it reveals are measured afterwards and push the target off its spot
-                        // (a row short on CI), so scroll again once they have been laid out.
-                        proxy.scrollTo(anchor, anchor: .center)
-                        try? await Task.sleep(for: .milliseconds(50))
-                        proxy.scrollTo(anchor, anchor: .center)
-                    }
-                    // 필터·검색·정렬 변경 시 새 결과를 처음부터 보여준다.
-                    .onChange(of: selectedRarity) {
-                        withAnimation(.easeInOut(duration: 0.2)) { proxy.scrollTo("dexTop", anchor: .top) }
-                    }
-                    .onChange(of: searchText) {
-                        withAnimation(.easeInOut(duration: 0.2)) { proxy.scrollTo("dexTop", anchor: .top) }
-                    }
-                    .onChange(of: shinyOnly) {
-                        withAnimation(.easeInOut(duration: 0.2)) { proxy.scrollTo("dexTop", anchor: .top) }
-                    }
-                    .onChange(of: logSort) {
-                        withAnimation(.easeInOut(duration: 0.2)) { proxy.scrollTo("dexTop", anchor: .top) }
-                    }
-                }
-            }
-        }
-    }
-
-    private var emptySearchResults: some View {
-        VStack(spacing: 8) {
-            Spacer()
-            Image(systemName: "magnifyingglass")
-                .font(.system(size: 24))
-                .foregroundStyle(.tertiary)
-            Text(store.l.noSearchResults)
-                .font(.callout.weight(.medium))
-                .foregroundStyle(.secondary)
-            Button(store.l.clearFilters) {
-                withAnimation(.easeInOut(duration: 0.15)) {
-                    resetFilters()
-                }
-            }
-            .buttonStyle(.bordered)
-            .controlSize(.small)
-            Spacer()
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     /// 빈 도감 — 안내 마스코트(피카츄, PokéAPI) + 포켓몬을 모으라는 문구.
@@ -2064,7 +1915,7 @@ private extension Array where Element == String {
     }
 }
 
-/// 도감 한 칸 — 도감 번호 + 스프라이트 + 종 이름. 종 정보만 담는다(성격·획득 횟수는 로그의 몫).
+/// 도감 한 칸 — 도감 번호 + 스프라이트 + 종 이름. 종 정보만 담는다(성격·획득 횟수는 박스의 몫).
 /// 정적 스프라이트만 쓴다(animated 생략) — 한 페이지 16칸을 GIF 로 동시 재생하면 CPU 가 안 된다.
 @MainActor
 private struct DexSpeciesCell: View {
@@ -2155,7 +2006,7 @@ private struct DexSpeciesCell: View {
     }
 
     /// "키우는 중"은 현재 개체의 현재 형태 한 칸에만 표시한다. accent 틴트는 반투명이라
-    /// 스프라이트가 비치므로 material 을 한 겹 깔아 대비를 확보한다(로그는 카드 배경 위라 불필요).
+    /// 스프라이트가 비치므로 material 을 한 겹 깔아 대비를 확보한다.
     private var raisingBadge: some View {
         Badge(store.l.dexRaising.uppercased(), tint: .accent, style: .tinted, size: 10)
             .background(.regularMaterial, in: Capsule())
@@ -2169,61 +2020,5 @@ private struct DexSpeciesCell: View {
         if species.isShiny { parts.append(store.l.dexShinyLabel) }
         if species.isRaising { parts.append(store.l.dexRaising) }
         return parts.joined(separator: " · ")
-    }
-}
-
-/// 포획 로그 한 항목 — 희귀도·성격 헤더 + 진화 체인 스프라이트(각 밑에 종 이름) + 잡은 시각.
-/// 체인 각 종의 이름은 저장분이 있으면 body 에서 즉시(플래시 없음), 없으면(구버전) .task 로 조회 후 백필.
-@MainActor
-private struct DexEntryRow: View {
-    let store: CompanionStore
-    let entry: DexEntry
-    let dexLinks: [Int: String]
-    let onOpenDexEntry: (String) -> Void
-    @State private var resolved: [Int: String] = [:]
-
-    /// 카드 안쪽 여백. 진화 라인이 쓸 수 있는 폭 계산과 단일 소스를 공유한다.
-    private static let cardPadding: CGFloat = 8
-
-    var body: some View {
-        // 저장분 우선(즉시·언어대응), 없으면 async 로 채운 resolved 사용.
-        let names = store.dexStoredChainNames(entry) ?? (resolved.isEmpty ? nil : resolved)
-        VStack(alignment: .leading, spacing: 3) {
-            HStack {
-                Badge(store.l.rarityLabel(entry.rarity).uppercased(), tint: .rarity(entry.rarity), size: 10)
-                if store.isActiveDexEntry(entry) {
-                    Badge(store.l.dexRaising.uppercased(), tint: .accent, style: .tinted, size: 10)
-                } else if entry.isReleased {
-                    // 놓아준 개체 — 종은 도감에 남지만 이 개체는 끝까지 키우지 않았다.
-                    // 중립색(secondary)으로 둔다: 실패가 아니라 다른 종류의 기록이라 경고색은 과하다.
-                    Badge(store.l.dexReleased.uppercased(), tint: .secondary, style: .tinted, size: 10)
-                }
-                if entry.isShiny {
-                    // 이모지는 스크린리더가 일관되게 읽지 못해 명사 라벨을 붙인다(도감 칸과 동일 규칙).
-                    Text("✨").font(.system(size: 10))
-                        .accessibilityLabel(store.l.dexShinyLabel)
-                }
-                Spacer()
-                if let nature = entry.nature {
-                    Text(nature.name(store.language))
-                        .font(.system(size: 11)).foregroundStyle(.secondary)
-                }
-            }
-            EvoLineView(nodes: entry.chainOrder.map { EvoLineItem(.species($0), .done) },
-                        mysteryLabel: store.l.unknownNextEvolution, language: store.language, thumb: 68,
-                        shiny: entry.isShiny, names: names,
-                        maxWidth: PopoverMetrics.scrollContentWidth - Self.cardPadding * 2, form: entry.form,
-                        nameFontSize: 11, nameLineLimit: 2, nameMinimumScaleFactor: 1,
-                        dexLinks: dexLinks, onOpenDexEntry: onOpenDexEntry)
-            if let caughtAt = entry.caughtAt {
-                Text(caughtAt, style: .relative).font(.system(size: 11)).foregroundStyle(.secondary)
-            }
-        }
-        .padding(Self.cardPadding)
-        .background(Color.secondary.opacity(0.06))
-        .clipShape(RoundedRectangle(cornerRadius: 10))
-        .task(id: "\(entry.id)-\(store.language.rawValue)") {
-            resolved = await store.dexResolveChainNames(entry)
-        }
     }
 }

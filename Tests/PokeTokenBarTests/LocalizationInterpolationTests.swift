@@ -100,7 +100,6 @@ final class LocalizationInterpolationTests: XCTestCase {
             expect(lang, "statusEvolved", l.statusEvolved(a), a)
 
             // Pokédex / 도감
-            expect(lang, "dexTotal", l.dexTotal(4242), "4242")
             expect(lang, "dexSpeciesTotal", l.dexSpeciesTotal(4242), "4242")
             expect(lang, "dexPageLabel", l.dexPageLabel(4242, 1717), "4242", "1717")
 

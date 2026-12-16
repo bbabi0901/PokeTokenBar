@@ -335,7 +335,7 @@ final class CompanionStore {
         entry.id == activeDexEntry?.id
     }
 
-    /// 포획 로그 표시 순서 — 현재 키우는 포켓몬을 맨 앞에 고정하고, 졸업 항목은 **기록 시각 최신순**.
+    /// 도감 항목 표시 순서 — 현재 키우는 포켓몬을 맨 앞에 고정하고, 졸업 항목은 **기록 시각 최신순**.
     ///
     /// 과거에는 희귀도 내림차순이 먼저였다(종 단위 도감의 규칙). 로그는 시간순 기록이라 희귀도로
     /// 먼저 묶으면 방금 졸업한 개체가 며칠 전에 잡은 상위 희귀도 밑에 묻힌다. 희귀도로 좁히는 일은
@@ -350,9 +350,6 @@ final class CompanionStore {
         return [activeDexEntry] + graduated
     }
 
-    /// 희귀도별 포획 로그 개수(요약 헤더용) — 개체 수 기준. 도감(종 단위)은 dexSpecies 를 쓴다.
-    func dexCount(_ rarity: Rarity) -> Int { dexEntries.lazy.filter { $0.rarity == rarity }.count }
-
     enum DexSortOption: String, CaseIterable, Identifiable, Sendable {
         case numberAsc
         case numberDesc
@@ -363,20 +360,8 @@ final class CompanionStore {
         var id: String { rawValue }
     }
 
-    enum CatchLogSortOption: String, CaseIterable, Identifiable, Sendable {
-        case recentFirst
-        case oldestFirst
-        case numberAsc
-        case numberDesc
-        case nameAsc
-        case nameDesc
-        case rarityDesc
-
-        var id: String { rawValue }
-    }
-
     /// 도감 한 칸 — 메인 목록은 종별, 폼이 있는 종의 상세 목록은 폼별로 중복 기록을 합친다.
-    /// **종 정보만 담는다** — 성격·획득 횟수처럼 개체에 딸린 것은 포획 로그가 개체 단위로 보여준다.
+    /// **종 정보만 담는다** — 성격·획득 횟수처럼 개체에 딸린 것은 박스가 개체 단위로 보여준다.
     struct DexSpecies: Sendable {
         let id: Int                     // speciesID = 도감 번호(정렬 키)
         let name: String
@@ -546,22 +531,7 @@ final class CompanionStore {
         }
     }
 
-    /// Resolves the primary localized name of an individual final species for sorting and display.
-    func dexEntryName(_ entry: DexEntry) -> String {
-        let targetID = entry.finalID
-        if let stored = entry.names?[targetID], let localized = state.language.resolveName(stored) {
-            return localized
-        }
-        for id in entry.chainOrder.reversed() {
-            if let stored = entry.names?[id], let localized = state.language.resolveName(stored) {
-                return localized
-            }
-        }
-        return "#\(targetID)"
-    }
-
-    /// The one search rule shared by the Pokédex grid and the Catch Log, so the two screens cannot
-    /// drift apart. A query matches a Pokédex number (`25` or `#25`) or part of any stored name
+    /// The one search rule used by the Pokédex grid. A query matches a Pokédex number (`25` or `#25`) or part of any stored name
     /// in any language, ignoring case and diacritics ("flabebe" finds Flabébé).
     struct DexSearchMatcher: Sendable {
         private let query: String
@@ -577,12 +547,6 @@ final class CompanionStore {
 
         func matches(_ species: DexSpecies) -> Bool {
             matches(ids: [species.id], names: [species.name] + (species.names.map { Array($0.values) } ?? []))
-        }
-
-        /// An individual matches through any species of its chain, like its evolution line in the log row.
-        func matches(_ entry: DexEntry) -> Bool {
-            matches(ids: [entry.baseID, entry.finalID] + entry.chainOrder,
-                    names: entry.names?.values.flatMap(\.values) ?? [])
         }
 
         private func matches(ids: [Int], names: [String]) -> Bool {
@@ -644,110 +608,10 @@ final class CompanionStore {
         }
     }
 
-    /// Filters and sorts DexEntry records for the Catch Log.
-    func filteredDexEntries(
-        query: String = "",
-        rarity: Rarity? = nil,
-        shinyOnly: Bool = false,
-        sort: CatchLogSortOption = .recentFirst
-    ) -> [DexEntry] {
-        var result = dexEntries
-        if let rarity {
-            result = result.filter { $0.rarity == rarity }
-        }
-        if shinyOnly {
-            result = result.filter { $0.isShiny }
-        }
-        if let matcher = DexSearchMatcher(query) {
-            result = result.filter { matcher.matches($0) }
-        }
-        return sortDexEntries(result, by: sort)
-    }
-
-    /// Sorts DexEntry records by the given option.
-    func sortDexEntries(_ entries: [DexEntry], by sort: CatchLogSortOption) -> [DexEntry] {
-        switch sort {
-        case .recentFirst:
-            let active = entries.first(where: { isActiveDexEntry($0) })
-            let graduated = entries.filter { !isActiveDexEntry($0) }.sorted {
-                let d0 = $0.caughtAt ?? .distantPast
-                let d1 = $1.caughtAt ?? .distantPast
-                if d0 != d1 { return d0 > d1 }
-                return $0.id < $1.id
-            }
-            return (active.map { [$0] } ?? []) + graduated
-        case .oldestFirst:
-            let active = entries.first(where: { isActiveDexEntry($0) })
-            let graduated = entries.filter { !isActiveDexEntry($0) }.sorted {
-                let d0 = $0.caughtAt ?? .distantPast
-                let d1 = $1.caughtAt ?? .distantPast
-                if d0 != d1 { return d0 < d1 }
-                return $0.id < $1.id
-            }
-            return graduated + (active.map { [$0] } ?? [])
-        case .numberAsc:
-            return entries.sorted {
-                if $0.finalID != $1.finalID {
-                    return $0.finalID < $1.finalID
-                }
-                let d0 = $0.caughtAt ?? .distantPast
-                let d1 = $1.caughtAt ?? .distantPast
-                if d0 != d1 { return d0 > d1 }
-                return $0.id < $1.id
-            }
-        case .numberDesc:
-            return entries.sorted {
-                if $0.finalID != $1.finalID {
-                    return $0.finalID > $1.finalID
-                }
-                let d0 = $0.caughtAt ?? .distantPast
-                let d1 = $1.caughtAt ?? .distantPast
-                if d0 != d1 { return d0 > d1 }
-                return $0.id < $1.id
-            }
-        case .nameAsc:
-            return entries.sorted {
-                let name1 = dexEntryName($0)
-                let name2 = dexEntryName($1)
-                let cmp = name1.localizedCompare(name2)
-                if cmp != .orderedSame {
-                    return cmp == .orderedAscending
-                }
-                let d0 = $0.caughtAt ?? .distantPast
-                let d1 = $1.caughtAt ?? .distantPast
-                if d0 != d1 { return d0 > d1 }
-                return $0.id < $1.id
-            }
-        case .nameDesc:
-            return entries.sorted {
-                let name1 = dexEntryName($0)
-                let name2 = dexEntryName($1)
-                let cmp = name1.localizedCompare(name2)
-                if cmp != .orderedSame {
-                    return cmp == .orderedDescending
-                }
-                let d0 = $0.caughtAt ?? .distantPast
-                let d1 = $1.caughtAt ?? .distantPast
-                if d0 != d1 { return d0 > d1 }
-                return $0.id < $1.id
-            }
-        case .rarityDesc:
-            return entries.sorted {
-                if $0.rarity.sortRank != $1.rarity.sortRank {
-                    return $0.rarity.sortRank > $1.rarity.sortRank
-                }
-                let d0 = $0.caughtAt ?? .distantPast
-                let d1 = $1.caughtAt ?? .distantPast
-                if d0 != d1 { return d0 > d1 }
-                return $0.id < $1.id
-            }
-        }
-    }
-
     /// Refresh legacy names once, including saves that retained only app-supported languages.
     ///
-    /// 격자는 저장된 이름만 읽으므로 백필이 없으면 칸이 종 번호(`#41`)로 남는다. 포획 로그는 행이
-    /// 뜰 때 행 단위로 같은 일을 해 왔지만, 로그를 한 번도 안 열면 격자는 계속 번호다.
+    /// 격자는 저장된 이름만 읽으므로 백필이 없으면 칸이 종 번호(`#41`)로 남는다. 도감을 열기 전에
+    /// 이름을 채워 둔다.
     /// 라인 조회는 `PokeAPIClient` 가 base 단위로 캐시하므로 같은 라인이 여러 항목이어도 네트워크는 1회.
     /// 오프라인이면 `dexResolveChainNames` 가 저장 없이 폴백만 돌려주므로 다음 진입에서 다시 시도한다.
     func backfillMissingDexNames() async {

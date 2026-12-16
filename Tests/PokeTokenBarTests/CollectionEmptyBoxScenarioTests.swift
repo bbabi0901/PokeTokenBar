@@ -91,22 +91,20 @@ final class CollectionEmptyBoxScenarioTests: XCTestCase {
         XCTAssertEqual(layout(s, nav), .sections(showing: .box, isPlaceholder: false))
     }
 
-    func test_GivenEggLeadOneBoxedEggNothingRegisteredAndLogSelectedWithoutAPick_WhenAsking_ThenBoxIsStillTheFirstSection() throws {
+    func test_GivenEggLeadOneBoxedEggNothingRegisteredAndDexSelectedWithoutAPickFromTheRestoredState_WhenAsking_ThenBoxIsStillTheFirstSection() throws {
         let s = try eggLeadStore(boxEggs: ["boxed"])
         let nav = PopoverNavigation()
-        nav.collectionSection = .log   // restored navigation state, not a user pick
+        nav.collectionSection = .dex   // restored navigation state, not a user pick
         XCTAssertEqual(layout(s, nav), .sections(showing: .box, isPlaceholder: false))
     }
 
     // MARK: AC3
 
-    func test_GivenAC2StateAndUserPicksLogThenDexThenBox_WhenAskingEachTime_ThenPlaceholderLogPlaceholderDexThenBox() throws {
+    func test_GivenAC2StateAndUserPicksDexThenBox_WhenAskingEachTime_ThenPlaceholderDexThenBox() throws {
         let s = try eggLeadStore(boxEggs: ["boxed"])
         let nav = PopoverNavigation()
-        nav.pickCollectionSection(.log)
-        XCTAssertTrue(nav.userPickedCollectionSection)
-        XCTAssertEqual(layout(s, nav), .sections(showing: .log, isPlaceholder: true))
         nav.pickCollectionSection(.dex)
+        XCTAssertTrue(nav.userPickedCollectionSection)
         XCTAssertEqual(layout(s, nav), .sections(showing: .dex, isPlaceholder: true))
         nav.pickCollectionSection(.box)
         XCTAssertEqual(layout(s, nav), .sections(showing: .box, isPlaceholder: false))
@@ -114,24 +112,24 @@ final class CollectionEmptyBoxScenarioTests: XCTestCase {
 
     // MARK: AC4
 
-    func test_GivenRegisteredSpeciesAndEmptyBoxes_WhenAskingWithDexThenLogSelected_ThenSectionRowAndThatSectionNotPlaceholder() throws {
+    func test_GivenRegisteredSpeciesAndEmptyBoxes_WhenAskingWithDexThenBoxSelected_ThenSectionRowAndThatSectionNotPlaceholder() throws {
         let s = try registeredStore(boxEggs: [])
         XCTAssertTrue(s.hasRegisteredSpecies)
         XCTAssertFalse(s.hasBoxedContent)
         let nav = PopoverNavigation()
         XCTAssertEqual(layout(s, nav), .sections(showing: .dex, isPlaceholder: false))
-        nav.collectionSection = .log
-        XCTAssertEqual(layout(s, nav), .sections(showing: .log, isPlaceholder: false))
+        nav.collectionSection = .box
+        XCTAssertEqual(layout(s, nav), .sections(showing: .box, isPlaceholder: false))
     }
 
-    func test_GivenRegisteredSpeciesAndABoxedEgg_WhenAskingWithDexThenLogSelected_ThenTheSelectedSectionNotBox() throws {
+    func test_GivenRegisteredSpeciesAndABoxedEgg_WhenAskingWithDexThenBoxSelected_ThenTheSelectedSectionIsShownNotAPlaceholder() throws {
         let s = try registeredStore(boxEggs: ["boxed"])
         XCTAssertTrue(s.hasRegisteredSpecies)
         XCTAssertTrue(s.hasBoxedContent)
         let nav = PopoverNavigation()
         XCTAssertEqual(layout(s, nav), .sections(showing: .dex, isPlaceholder: false))
-        nav.collectionSection = .log
-        XCTAssertEqual(layout(s, nav), .sections(showing: .log, isPlaceholder: false))
+        nav.collectionSection = .box
+        XCTAssertEqual(layout(s, nav), .sections(showing: .box, isPlaceholder: false))
     }
 
     func test_GivenEveryInputCombination_WhenResolvingPurely_ThenOnlyUnregisteredWithBoxedContentIsSpecial() {
@@ -156,7 +154,7 @@ final class CollectionEmptyBoxScenarioTests: XCTestCase {
     func test_GivenAC2StateWithTheBoxedEggSelected_WhenReleaseIsConfirmed_ThenBoxIsEmptySelectionClearedAndTheTabIsEmptyAgain() throws {
         let s = try eggLeadStore(boxEggs: ["boxed"])
         let nav = PopoverNavigation()
-        nav.pickCollectionSection(.log)
+        nav.pickCollectionSection(.dex)
         let c = BoxController(store: s)
         c.select("boxed")
         c.perform(.release)
@@ -195,18 +193,18 @@ final class CollectionEmptyBoxScenarioTests: XCTestCase {
 
     // Reads the tab drawn in an off-screen window with Vision OCR and polls until the condition holds,
     // like DexRegionFilterScenarioTests. State changes go through `navigation`, never synthetic mouse events.
-    // Anchors (English): box head fill "1/30" (spaces ignored), segment label "Catchlog", empty title.
+    // Anchors (English): box head fill "1/30" (spaces ignored), segment label "Box", empty title.
 
     func test_GivenEggLeadOneBoxedEggNothingRegistered_WhenCollectionTabIsDrawnThenDexPicked_ThenBoxShownThenPlaceholderWithSectionRow() async throws {
         let s = try eggLeadStore(boxEggs: ["boxed"])
         let nav = PopoverNavigation()
         let host = try mount(s, nav)
 
-        try await waitUntil("box section and section row", in: host) { $0.shows("1/30") && $0.shows("Catchlog") }
+        try await waitUntil("box section", in: host) { $0.shows("1/30") }
 
         nav.pickCollectionSection(.dex)
         try await waitUntil("placeholder, section row, no box", in: host) {
-            $0.shows("caughtyet") && $0.shows("Catchlog") && !$0.shows("1/30")
+            $0.shows("caughtyet") && $0.shows("Box") && !$0.shows("1/30")
         }
     }
 
@@ -215,7 +213,7 @@ final class CollectionEmptyBoxScenarioTests: XCTestCase {
         let host = try mount(s, PopoverNavigation())
 
         try await waitUntil("empty screen only", in: host) {
-            $0.shows("caughtyet") && !$0.shows("Catchlog") && !$0.shows("1/30")
+            $0.shows("caughtyet") && !$0.shows("Box") && !$0.shows("1/30")
         }
     }
 
