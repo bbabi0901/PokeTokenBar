@@ -1685,6 +1685,7 @@ struct PokemonDetailView: View {
                     if PokemonForm.hasForms(speciesID: species.id) { formPicker }
                     if displayedSpecies.hasNormal && displayedSpecies.isShiny { appearancePicker }
                     identityHeader
+                    pokedexEntrySection
                     if individuals.count > 1 { individualPicker }
                     if individuals.isEmpty {
                         Text(store.l.dexAppearancePreview).font(.callout).foregroundStyle(.secondary)
@@ -1696,7 +1697,6 @@ struct PokemonDetailView: View {
                             baseStatsSection(details)
                         }
                         speciesSection(details)
-                        pokedexEntrySection
                     } else if store.failedPokemonDetailIDs.contains(species.id) {
                         VStack(spacing: 8) {
                             Text(store.l.pokemonDetailsUnavailable).foregroundStyle(.secondary)
