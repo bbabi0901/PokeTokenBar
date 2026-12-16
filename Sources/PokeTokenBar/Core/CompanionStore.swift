@@ -2039,7 +2039,8 @@ final class CompanionStore {
             failedPokedexEntryIDs.remove(speciesID)
             return
         }
-        guard let pokedexEntryProvider, !loadingPokedexEntryIDs.contains(speciesID) else { return }
+        guard !loadingPokedexEntryIDs.contains(speciesID) else { return }
+        guard let pokedexEntryProvider else { failedPokedexEntryIDs.insert(speciesID); return }   // no provider: Retry, not a spinner
         loadingPokedexEntryIDs.insert(speciesID)
         failedPokedexEntryIDs.remove(speciesID)
         defer { loadingPokedexEntryIDs.remove(speciesID) }
@@ -2052,6 +2053,13 @@ final class CompanionStore {
             failedPokedexEntryIDs.insert(speciesID)
             AppLog.write("pokedex entry fetch failed id=\(speciesID): \(error)")
         }
+    }
+
+    func pokedexEntryState(speciesID: Int) -> PokedexEntryState {
+        if pokedexEntriesByID[speciesID] != nil {
+            return pokedexEntryText(speciesID: speciesID).map(PokedexEntryState.text) ?? .none
+        }
+        return failedPokedexEntryIDs.contains(speciesID) ? .failed : .loading
     }
 
     func pokedexEntryText(speciesID: Int) -> String? {

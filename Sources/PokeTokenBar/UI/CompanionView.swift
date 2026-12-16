@@ -1917,23 +1917,28 @@ struct PokemonDetailView: View {
         .detailCard()
     }
 
+    @ViewBuilder
     private var pokedexEntrySection: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            detailTitle(store.l.pokedexEntryTitle)
-            if let text = store.pokedexEntryText(speciesID: species.id) {
-                Text(text).font(.callout).fixedSize(horizontal: false, vertical: true)
-            } else if store.failedPokedexEntryIDs.contains(species.id) {
-                HStack {
-                    Text(store.l.pokedexEntryUnavailable).foregroundStyle(.secondary)
-                    Spacer()
-                    Button(store.l.retry) { Task { await store.loadPokedexEntry(speciesID: species.id) } }
+        let state = store.pokedexEntryState(speciesID: species.id)
+        if state != .none {
+            VStack(alignment: .leading, spacing: 6) {
+                detailTitle(store.l.pokedexEntryTitle)
+                switch state {
+                case .text(let text):
+                    Text(text).font(.callout).fixedSize(horizontal: false, vertical: true)
+                case .failed:
+                    HStack {
+                        Text(store.l.pokedexEntryUnavailable).foregroundStyle(.secondary)
+                        Spacer()
+                        Button(store.l.retry) { Task { await store.loadPokedexEntry(speciesID: species.id) } }
+                    }
+                    .font(.callout)
+                case .loading, .none:
+                    HStack { ProgressView().controlSize(.small); Spacer() }
                 }
-                .font(.callout)
-            } else {
-                HStack { ProgressView().controlSize(.small); Spacer() }
             }
+            .detailCard()
         }
-        .detailCard()
     }
 
     private func detailTitle(_ text: String) -> some View {
@@ -1954,12 +1959,6 @@ private extension View {
         self.padding(9)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(Color.secondary.opacity(0.07), in: RoundedRectangle(cornerRadius: 9))
-    }
-}
-
-private extension Array where Element == String {
-    func uniqued() -> [String] {
-        reduce(into: []) { result, value in if !result.contains(value) { result.append(value) } }
     }
 }
 

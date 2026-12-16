@@ -12,6 +12,22 @@ private actor CountingEntryProvider: PokeProviding, PokedexEntryProviding {
     func baseSpecies(id: Int) async throws -> BaseSpecies? { nil }
 }
 
+/// Suspends inside the request until `release()`, so a second load can arrive while the first is in flight.
+private actor SuspendingEntryProvider: PokeProviding, PokedexEntryProviding {
+    private(set) var calls = 0
+    private var continuation: CheckedContinuation<Void, Never>?
+    private var released = false
+    func pokedexEntries(speciesID: Int) async throws -> [FlavorText] {
+        calls += 1
+        if !released { await withCheckedContinuation { continuation = $0 } }
+        return [FlavorText(language: "en", text: "late")]
+    }
+    func release() { released = true; continuation?.resume(); continuation = nil }
+    func line(baseSpeciesID: Int) async throws -> EvoLine { throw URLError(.notConnectedToInternet) }
+    func baseSpeciesIndex() async throws -> [BaseSpecies] { [] }
+    func baseSpecies(id: Int) async throws -> BaseSpecies? { nil }
+}
+
 @MainActor
 final class PokedexEntryTests: XCTestCase {
     private func makeStore(_ provider: CountingEntryProvider, dir: URL) -> CompanionStore {
@@ -55,7 +71,7 @@ final class PokedexEntryTests: XCTestCase {
           {"flavor_text":"It can build elec\\u00ad\\ntricity\\fand\\nstore it.","language":{"name":"en","url":"u"},"version":{"name":"gold","url":"v"}}]}
         """
         let dto = try JSONDecoder().decode(SpeciesDTO.self, from: Data(json.utf8))
-        let rows = try XCTUnwrap(dto.flavor_text_entries).map { FlavorText(language: $0.language.name, text: $0.flavor_text) }
+        let rows = PokedexEntryText.rows(from: dto.flavor_text_entries)
         let picked = try XCTUnwrap(PokedexEntryText.pick(rows, language: .en))
         XCTAssertEqual(PokedexEntryText.clean(picked), "It can build electricity and store it.")
     }
@@ -64,4 +80,40 @@ final class PokedexEntryTests: XCTestCase {
         let json = #"{"capture_rate":45,"is_legendary":false,"is_mythical":false,"names":[],"evolution_chain":{"url":"x"}}"#
         XCTAssertNil(try JSONDecoder().decode(SpeciesDTO.self, from: Data(json.utf8)).flavor_text_entries)
     }
+
+    func test_GivenALoadInFlight_WhenTheSameIdIsLoadedAgain_ThenOneProviderCall() async throws {
+        let dir = try tempDir()
+        let provider = SuspendingEntryProvider()
+        let file = dir.appendingPathComponent("save.json")
+        try JSONEncoder().encode(CompanionState()).write(to: file)
+        let store = CompanionStore(provider: provider, fileURL: file, pokedexEntryProvider: provider,
+                                   pokedexEntryDirectory: dir.appendingPathComponent("entries"))
+        let first = Task { await store.loadPokedexEntry(speciesID: 9) }
+        while await provider.calls == 0 { await Task.yield() }   // the first load is now suspended in the provider
+        await store.loadPokedexEntry(speciesID: 9)                // returns at the in-flight guard
+        let during = await provider.calls
+        XCTAssertEqual(during, 1)
+        XCTAssertEqual(store.pokedexEntryState(speciesID: 9), .loading)
+        await provider.release()
+        await first.value
+        let after = await provider.calls
+        XCTAssertEqual(after, 1)
+        XCTAssertNotEqual(store.pokedexEntryState(speciesID: 9), .loading)
+    }
+
+    func test_GivenNoEntryProviderAtAll_WhenLoading_ThenFailedNotAPermanentSpinner() async throws {
+        let dir = try tempDir()
+        let file = dir.appendingPathComponent("save.json")
+        try JSONEncoder().encode(CompanionState()).write(to: file)
+        let store = CompanionStore(provider: StubOnlyProvider(), fileURL: file,
+                                   pokedexEntryDirectory: dir.appendingPathComponent("entries"))
+        await store.loadPokedexEntry(speciesID: 1)
+        XCTAssertEqual(store.pokedexEntryState(speciesID: 1), .failed)
+    }
+}
+
+private struct StubOnlyProvider: PokeProviding {
+    func line(baseSpeciesID: Int) async throws -> EvoLine { throw URLError(.notConnectedToInternet) }
+    func baseSpeciesIndex() async throws -> [BaseSpecies] { [] }
+    func baseSpecies(id: Int) async throws -> BaseSpecies? { nil }
 }

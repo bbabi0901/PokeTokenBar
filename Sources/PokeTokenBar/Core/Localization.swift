@@ -1292,6 +1292,7 @@ struct L {
         default: return stat
         }
     }
+    // Kept for stage 3 (D16, move data removal); no view uses it since the move list was dropped (#40).
     func moveMethod(_ detail: PokemonMoveLearnMethod) -> String {
         switch detail.method {
         case "level-up": return detail.level > 0 ? "Lv. \(detail.level)" : t("시작", "Start", "基本", "Inicio", "Départ", "Inicial", "Start", "Старт")
