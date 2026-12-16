@@ -1028,6 +1028,25 @@ struct CollectionView: View {
         dexSort != .numberAsc
     }
 
+    private var isTypeFilterActive: Bool {
+        navigation.dexType != nil
+    }
+
+    /// Menu items cannot host the async `PokemonNameLabel`, so read the same cache it fills
+    /// (`PokemonNameDisplayStore`); a name not yet received falls back to the English type name.
+    private func typeMenuName(_ type: PokemonType) -> String {
+        let resource = PokemonNameResource(kind: .type, name: type.rawValue)
+        return PokemonNameDisplayStore.shared.names[resource].flatMap { store.language.resolveName($0) }
+            ?? type.rawValue.capitalized
+    }
+
+    private func loadTypeNames() async {
+        for type in PokemonType.allCases {
+            _ = await PokemonNameDisplayStore.shared.load(.init(kind: .type, name: type.rawValue),
+                                                          provider: PokemonNameClient.shared)
+        }
+    }
+
     private func resetFilters() {
         searchText = ""
         shinyOnly = false
@@ -1084,6 +1103,7 @@ struct CollectionView: View {
                             onSelectOwnership: { nav.dexOwnership = $0 },
                             selectedRegion: nav.dexRegion,
                             onToggleRegion: nav.toggleDexRegion,
+                            selectedType: nav.dexType,
                             returnAnchor: dexReturnAnchor,
                             onSelectSpecies: { sp in nav.dexDetailCollectionID = sp.collectionID },
                             onResetFilters: resetFilters,
@@ -1150,6 +1170,44 @@ struct CollectionView: View {
             .buttonStyle(.plain)
             .help(store.l.filterShinyOnly)
             .accessibilityLabel(store.l.filterShinyOnly)
+
+            Menu {
+                Button {
+                    navigation.dexType = nil
+                } label: {
+                    HStack {
+                        Text(store.l.dexAllTypes)
+                        if navigation.dexType == nil { Image(systemName: "checkmark") }
+                    }
+                }
+                ForEach(PokemonType.allCases, id: \.self) { type in
+                    Button {
+                        navigation.dexType = type
+                    } label: {
+                        HStack {
+                            Text(typeMenuName(type))
+                            if navigation.dexType == type { Image(systemName: "checkmark") }
+                        }
+                    }
+                }
+            } label: {
+                Image(systemName: "tag")
+                    .font(.system(size: 13))
+                    .foregroundStyle(isTypeFilterActive ? Color.accentColor : Color.secondary)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 4)
+                    .background(isTypeFilterActive ? Color.accentColor.opacity(0.12) : Color(nsColor: .controlBackgroundColor))
+                    .clipShape(RoundedRectangle(cornerRadius: 6))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 6)
+                            .strokeBorder(isTypeFilterActive ? Color.accentColor.opacity(0.5) : Color.secondary.opacity(0.2), lineWidth: 0.5)
+                    )
+            }
+            .menuStyle(.borderlessButton)
+            .fixedSize()
+            .help(store.l.dexTypeFilter)
+            .accessibilityLabel(store.l.dexTypeFilter)
+            .task { await loadTypeNames() }
 
             Menu {
                 ForEach(CompanionStore.DexSortOption.allCases) { option in
@@ -1309,6 +1367,7 @@ private struct DexGridView: View {
     let onSelectOwnership: (DexOwnership) -> Void
     let selectedRegion: PokedexRegion?
     let onToggleRegion: (PokedexRegion) -> Void
+    let selectedType: PokemonType?
     let onSelectSpecies: (CompanionStore.DexSpecies) -> Void
     let onResetFilters: () -> Void
     var spriteStore: SpriteStore = .shared
@@ -1333,6 +1392,7 @@ private struct DexGridView: View {
          onSelectOwnership: @escaping (DexOwnership) -> Void,
          selectedRegion: PokedexRegion?,
          onToggleRegion: @escaping (PokedexRegion) -> Void,
+         selectedType: PokemonType?,
          returnAnchor: String?,
          onSelectSpecies: @escaping (CompanionStore.DexSpecies) -> Void,
          onResetFilters: @escaping () -> Void,
@@ -1346,6 +1406,7 @@ private struct DexGridView: View {
         self.onSelectOwnership = onSelectOwnership
         self.selectedRegion = selectedRegion
         self.onToggleRegion = onToggleRegion
+        self.selectedType = selectedType
         self.onSelectSpecies = onSelectSpecies
         self.onResetFilters = onResetFilters
         _returnAnchor = State(initialValue: returnAnchor)
@@ -1356,6 +1417,7 @@ private struct DexGridView: View {
         let visible = store.dexCells(
             query: searchText,
             ownership: selectedOwnership,
+            type: selectedType,
             shinyOnly: shinyOnly,
             region: selectedRegion,
             sort: sortOption
@@ -1383,6 +1445,7 @@ private struct DexGridView: View {
         .onChange(of: sortOption) { page = 0; selectedID = nil }
         .onChange(of: selectedOwnership) { page = 0; selectedID = nil }
         .onChange(of: selectedRegion) { page = 0; selectedID = nil }
+        .onChange(of: selectedType) { page = 0; selectedID = nil }
         .task { await store.backfillMissingDexNames() }
     }
 

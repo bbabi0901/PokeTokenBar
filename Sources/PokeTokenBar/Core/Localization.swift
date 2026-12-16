@@ -1226,6 +1226,8 @@ struct L {
     var dexOwnershipAll: String { t("전체", "All", "すべて", "Todos", "Tous", "Todos", "Alle", "Все") }
     var dexOwnershipOwned: String { t("보유", "Owned", "所持", "Obtenidos", "Possédés", "Obtidos", "Im Besitz", "Есть") }
     var dexOwnershipMissing: String { t("미보유", "Not owned", "未所持", "No obtenido", "Non possédé", "Não obtido", "Nicht im Besitz", "Не получен") }
+    var dexAllTypes: String { t("전체 타입", "All types", "すべてのタイプ", "Todos los tipos", "Tous les types", "Todos os tipos", "Alle Typen", "Все типы") }
+    var dexTypeFilter: String { t("타입 필터", "Type filter", "タイプで絞り込み", "Filtro de tipo", "Filtre par type", "Filtro de tipo", "Typfilter", "Фильтр по типу") }
     /// 스프라이트 클릭 → 그 종의 도감 상세. 툴팁·접근성 라벨 공용.
     var dexOpenEntryHint: String { t("도감에서 보기", "View in Pokédex", "図鑑で見る", "Ver en la Pokédex", "Voir dans le Pokédex", "Ver na Pokédex", "Im Pokédex ansehen", "Открыть в Покедексе") }
     /// 도감 칸의 ✨ 를 읽어주는 명사 — 이모지는 스크린리더가 일관되게 읽지 못한다.
