@@ -74,9 +74,23 @@ final class DexRegionFilterScenarioTests: XCTestCase {
         try await waitUntil("header count 2 / 649", in: root) { $0.contains("2/649") }
     }
 
+    /// Owned: #1 (one form), #201 as two Unown forms, #862 (outside 1...649). Counting split forms gives 3 or 4,
+    /// counting cells with #862 gives 3; only "one per species within 1...649" gives 2.
+    func test_GivenOwned1And201TwoFormsAnd862_WhenUnfilteredGridRenders_ThenHeaderReadsTwoOf649NotThreeOrFour() async throws {
+        func owned(_ id: Int, _ name: String, form: PokemonForm? = nil) -> DexEntry {
+            DexEntry(baseID: id, finalID: id, chainOrder: [id], rarity: .common, caughtAt: Date(),
+                     names: [id: ["en": name]], form: form)
+        }
+        let (root, _) = try mount(dex: [owned(1, "Maple"), owned(201, "Unown", form: .b),
+                                     owned(201, "Unown", form: .q), owned(862, "Obstagoon")])
+        try await waitUntil("header 2 / 649 and not 3 or 4", in: root) {
+            $0.contains("2/649") && !$0.contains("3/649") && !$0.contains("4/649")
+        }
+    }
+
     // MARK: Hosting and OCR
 
-    private func mount() throws -> (NSView, PopoverNavigation) {
+    private func mount(dex: [DexEntry]? = nil) throws -> (NSView, PopoverNavigation) {
         let file = FileManager.default.temporaryDirectory.appendingPathComponent("dex-region-\(UUID()).json")
         addTeardownBlock { try? FileManager.default.removeItem(at: file) }
         var state = CompanionState()
@@ -87,6 +101,7 @@ final class DexRegionFilterScenarioTests: XCTestCase {
             DexEntry(baseID: 152, finalID: 152, chainOrder: [152], rarity: .common,
                      caughtAt: Date(), names: [152: ["en": "Willow"]]),
         ]
+        if let dex { state.dex = dex }
         try JSONEncoder().encode(state).write(to: file)
         let store = CompanionStore(provider: OfflineProvider(), fileURL: file)
         // Sprites come from an isolated directory (undecodable files for the pages shown), never the network.
