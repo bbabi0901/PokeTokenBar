@@ -6,7 +6,21 @@ import Vision
 /// direct `VNImageRequestHandler.perform` has no timeout, so a stuck call hangs the whole test run.
 /// Each attempt runs a fresh request on a background queue; a timed-out attempt is cancelled and retried.
 enum TestOCR {
-    enum Failure: Error, Equatable { case timedOut(attempts: Int) }
+    enum Failure: Error, Equatable, CustomStringConvertible, LocalizedError {
+        case timedOut(attempts: Int)
+
+        var description: String {
+            switch self {
+            case .timedOut(let attempts) where attempts > 0:
+                return "Vision OCR did not finish within the timeout after \(attempts) attempt(s). "
+                    + "Vision text recognition is stuck in this process (#29). Rerun the tests."
+            case .timedOut:
+                return "Vision OCR is stuck in this process since an earlier timeout (#29). Rerun the tests."
+            }
+        }
+
+        var errorDescription: String? { description }
+    }
 
     /// Holds a non-Sendable value that only one attempt touches at a time.
     private final class Box<T>: @unchecked Sendable {
