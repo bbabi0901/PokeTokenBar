@@ -1696,7 +1696,7 @@ struct PokemonDetailView: View {
                             baseStatsSection(details)
                         }
                         speciesSection(details)
-                        movesSection(details)
+                        pokedexEntrySection
                     } else if store.failedPokemonDetailIDs.contains(species.id) {
                         VStack(spacing: 8) {
                             Text(store.l.pokemonDetailsUnavailable).foregroundStyle(.secondary)
@@ -1715,7 +1715,9 @@ struct PokemonDetailView: View {
         .task {
             if selectedForm == nil { selectedForm = displayedSpecies.form }
             if selectedInstanceID.isEmpty { selectedInstanceID = individuals.first?.id ?? "" }
+            async let entry: Void = store.loadPokedexEntry(speciesID: species.id)
             await store.loadPokemonDetails(speciesID: species.id)
+            await entry
         }
     }
 
@@ -1861,19 +1863,6 @@ struct PokemonDetailView: View {
                 }
             }
             statsSection(PokemonStatCalculator.stats(details: details, profile: profile, nature: entry.nature))
-            detailTitle(store.l.activeMoves)
-            if profile.moves.isEmpty {
-                Text(store.l.noLevelMoves).font(.callout).foregroundStyle(.secondary)
-            } else {
-                ForEach(profile.moves) { move in
-                    HStack {
-                        PokemonNameLabel(.move, move.name, language: store.language)
-                        Spacer()
-                        Text("Lv. \(move.learnedAtLevel)").foregroundStyle(.secondary)
-                    }
-                    .font(.callout)
-                }
-            }
         }
         .detailCard()
     }
@@ -1928,18 +1917,20 @@ struct PokemonDetailView: View {
         .detailCard()
     }
 
-    private func movesSection(_ details: PokemonDetails) -> some View {
-        LazyVStack(alignment: .leading, spacing: 6) {
-            detailTitle(store.l.completeMoveList(details.moves.count))
-            ForEach(details.moves) { move in
-                HStack(alignment: .firstTextBaseline) {
-                    PokemonNameLabel(.move, move.name, language: store.language)
+    private var pokedexEntrySection: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            detailTitle(store.l.pokedexEntryTitle)
+            if let text = store.pokedexEntryText(speciesID: species.id) {
+                Text(text).font(.callout).fixedSize(horizontal: false, vertical: true)
+            } else if store.failedPokedexEntryIDs.contains(species.id) {
+                HStack {
+                    Text(store.l.pokedexEntryUnavailable).foregroundStyle(.secondary)
                     Spacer()
-                    Text(move.learnMethods.map(store.l.moveMethod).uniqued().joined(separator: " · "))
-                        .foregroundStyle(.secondary).multilineTextAlignment(.trailing)
+                    Button(store.l.retry) { Task { await store.loadPokedexEntry(speciesID: species.id) } }
                 }
                 .font(.callout)
-                Divider()
+            } else {
+                HStack { ProgressView().controlSize(.small); Spacer() }
             }
         }
         .detailCard()

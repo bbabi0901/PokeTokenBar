@@ -54,6 +54,12 @@ final class CompanionStore {
     private(set) var pokemonDetailsByID: [Int: PokemonDetails] = [:]
     private(set) var loadingPokemonDetailIDs: Set<Int> = []
     private(set) var failedPokemonDetailIDs: Set<Int> = []
+    private let pokedexEntryProvider: (any PokedexEntryProviding)?
+    private let pokedexEntryDirectory: URL
+    private var pokedexEntriesByID: [Int: [FlavorText]] = [:]
+    private var loadingPokedexEntryIDs: Set<Int> = []
+    /// Observable: the detail page shows the retry state for these. Failures are never cached or written.
+    private(set) var failedPokedexEntryIDs: Set<Int> = []
     private let defaults: UserDefaults
     /// 세션 내 활성 개체 교체 감지용. await 뒤 이전 개체의 결과가 새 개체를 덮지 않게 한다.
     private var activeGeneration = 0
@@ -82,9 +88,14 @@ final class CompanionStore {
          fileURL: URL? = nil,
          rng: any RandomNumberGenerator = SystemRandomNumberGenerator(),
          dittoDisguiseRollingEnabled: Bool = AppEnv.isBundledApp,
-         defaults: UserDefaults = .standard) {
+         defaults: UserDefaults = .standard,
+         pokedexEntryProvider: (any PokedexEntryProviding)? = nil,
+         pokedexEntryDirectory: URL? = nil) {
         self.provider = provider
         self.detailProvider = detailProvider ?? (provider as? any PokemonDetailProviding)
+        self.pokedexEntryProvider = pokedexEntryProvider ?? (provider as? any PokedexEntryProviding)
+        self.pokedexEntryDirectory = pokedexEntryDirectory
+            ?? AppStatePaths.directory().appendingPathComponent("pokedex-entries-v1", isDirectory: true)
         self.clock = clock
         self.fileURL = fileURL ?? Self.defaultURL()
         self.rng = rng
@@ -2017,6 +2028,36 @@ final class CompanionStore {
             failedPokemonDetailIDs.insert(speciesID)
             AppLog.write("pokemon details fetch failed id=\(speciesID): \(error)")
         }
+    }
+
+    /// Pokédex entry text: memory → `<dir>/<id>.json` → provider. Only a success is written.
+    func loadPokedexEntry(speciesID: Int) async {
+        if pokedexEntriesByID[speciesID] != nil { return }
+        let file = pokedexEntryDirectory.appendingPathComponent("\(speciesID).json")
+        if let disk = (try? Data(contentsOf: file)).flatMap({ try? JSONDecoder().decode([FlavorText].self, from: $0) }) {
+            pokedexEntriesByID[speciesID] = disk
+            failedPokedexEntryIDs.remove(speciesID)
+            return
+        }
+        guard let pokedexEntryProvider, !loadingPokedexEntryIDs.contains(speciesID) else { return }
+        loadingPokedexEntryIDs.insert(speciesID)
+        failedPokedexEntryIDs.remove(speciesID)
+        defer { loadingPokedexEntryIDs.remove(speciesID) }
+        do {
+            let entries = try await pokedexEntryProvider.pokedexEntries(speciesID: speciesID)
+            pokedexEntriesByID[speciesID] = entries
+            try? FileManager.default.createDirectory(at: pokedexEntryDirectory, withIntermediateDirectories: true)
+            if let data = try? JSONEncoder().encode(entries) { try? data.write(to: file, options: .atomic) }
+        } catch {
+            failedPokedexEntryIDs.insert(speciesID)
+            AppLog.write("pokedex entry fetch failed id=\(speciesID): \(error)")
+        }
+    }
+
+    func pokedexEntryText(speciesID: Int) -> String? {
+        pokedexEntriesByID[speciesID]
+            .flatMap { PokedexEntryText.pick($0, language: language) }
+            .map(PokedexEntryText.clean)
     }
 
     /// Startup/background warmup for the only profile needed before a detail page is opened.

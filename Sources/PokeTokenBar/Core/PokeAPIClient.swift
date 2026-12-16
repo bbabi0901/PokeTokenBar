@@ -23,7 +23,7 @@ protocol PokemonDetailProviding: Sendable {
 
 /// PokéAPI 클라이언트 — 종/진화체인을 런타임 fetch + 파싱. 포켓몬 데이터는 레포에 번들하지 않는다.
 /// species 응답은 actor 캐시(다국어 이름 재사용).
-actor PokeAPIClient: PokeProviding, PokemonDetailProviding {
+actor PokeAPIClient: PokeProviding, PokemonDetailProviding, PokedexEntryProviding {
     static let shared = PokeAPIClient()
     private let base = URL(string: "https://pokeapi.co/api/v2")!
     static var langCodes: [String] { AppLanguage.allCases.flatMap(\.apiCodes) }
@@ -79,6 +79,12 @@ actor PokeAPIClient: PokeProviding, PokemonDetailProviding {
             }
             throw error
         }
+    }
+
+    /// Every flavor text row of `pokemon-species/{id}`, in API order (rides the cached species response).
+    func pokedexEntries(speciesID: Int) async throws -> [FlavorText] {
+        try await species(speciesID).flavor_text_entries?
+            .map { FlavorText(language: $0.language.name, text: $0.flavor_text) } ?? []
     }
 
     /// Reduce PokéAPI's cross-generation move history at the trust boundary, before it reaches
@@ -279,7 +285,9 @@ struct SpeciesDTO: Decodable, Sendable {
     let evolution_chain: URLRef
     let evolves_from_species: NamedRef?   // nil = 진화라인 시작점(base)
     let gender_rate: Int?
+    let flavor_text_entries: [FlavorTextDTO]?
 }
+struct FlavorTextDTO: Decodable, Sendable { let flavor_text: String; let language: NamedRef }
 struct NameDTO: Decodable, Sendable { let name: String; let language: NamedRef }
 struct NamedRef: Decodable, Sendable { let name: String; let url: String? }
 struct URLRef: Decodable, Sendable { let url: String }
