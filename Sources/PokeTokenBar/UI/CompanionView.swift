@@ -997,15 +997,28 @@ struct DexBadgeMedal: View {
     }
 }
 
-/// 도감 탭 — 도감과 박스를 하위 세그먼트로 전환한다.
-///  - **도감**: 종 1개 = 1칸. 안농의 28개 글자는 상세 화면에서 모아 본다.
-/// 상위 탭(PopoverTab)은 그대로 4개 — 세그먼트 폭(332/2)이 넉넉해 탭바를 늘릴 필요가 없다.
+/// 박스 탭 — 등록된 종이 없어도 항상 박스 격자를 그린다.
+@MainActor
+struct BoxTabView: View {
+    let store: CompanionStore
+    let navigation: PopoverNavigation
+    var spriteStore: SpriteStore = .shared
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            BoxGridView(store: store, controller: navigation.boxController(for: store), spriteStore: spriteStore)
+            Spacer(minLength: 0)
+        }
+        .frame(height: 520)
+    }
+}
+
+/// 도감 탭 — 종 1개 = 1칸. 안농의 28개 글자는 상세 화면에서 모아 본다. 등록된 종이 없으면 빈 화면.
 @MainActor
 struct CollectionView: View {
     let store: CompanionStore
     let navigation: PopoverNavigation
     var spriteStore: SpriteStore = .shared
-    @State private var boxController: BoxController
     @State private var searchText = ""
     @State private var shinyOnly = false
     @State private var dexSort: CompanionStore.DexSortOption = .numberAsc
@@ -1013,15 +1026,13 @@ struct CollectionView: View {
     /// rebuilds it; this makes it reopen on that species' page instead of page 1. Used once, and set
     /// only when Back lands on the grid: the grid's appearance is what clears it.
     @State private var dexReturnAnchor: String?
-    /// 도감·박스 공통 높이 — 상점·가방과 같은 520. 세그먼트를 전환할 때도, 탭을 넘나들 때도
-    /// 팝오버가 리사이즈되지 않는다.
+    /// 상점·가방과 같은 520. 탭을 넘나들 때 팝오버가 리사이즈되지 않는다.
     private static let contentHeight: CGFloat = 520
 
     init(store: CompanionStore, navigation: PopoverNavigation, spriteStore: SpriteStore = .shared) {
         self.store = store
         self.navigation = navigation
         self.spriteStore = spriteStore
-        _boxController = State(initialValue: BoxController(store: store))
     }
 
     private var isCustomSortActive: Bool {
@@ -1045,18 +1056,10 @@ struct CollectionView: View {
 
     var body: some View {
         let nav = navigation
-        let layout = CollectionLayout.resolve(store: store, navigation: nav)
-        if case .empty = layout {
+        if !store.hasRegisteredSpecies {
             emptyState
-        } else if case .sections(let showing, let isPlaceholder) = layout {
-            sectionsBody(showing: showing, isPlaceholder: isPlaceholder, nav: nav)
-        }
-    }
-
-    @ViewBuilder
-    private func sectionsBody(showing: CollectionSection, isPlaceholder: Bool, nav: PopoverNavigation) -> some View {
-        if let id = nav.dexDetailCollectionID,
-               let species = store.dexSpecies.first(where: { $0.collectionID == id }) {
+        } else if let id = nav.dexDetailCollectionID,
+                  let species = store.dexSpecies.first(where: { $0.collectionID == id }) {
             PokemonDetailView(store: store, species: species) {
                 dexReturnAnchor = id
                 nav.dexDetailCollectionID = nil
@@ -1065,46 +1068,26 @@ struct CollectionView: View {
                 .frame(height: Self.contentHeight)
         } else {
             VStack(alignment: .leading, spacing: 6) {
-                Picker("", selection: Binding(get: { showing }, set: { nav.pickCollectionSection($0) })) {
-                    ForEach(CollectionSection.allCases, id: \.self) { section in
-                        Text(section.title(in: store.l)).tag(section)
-                    }
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-
-                if isPlaceholder {
-                    emptyState
-                    Spacer(minLength: 0)
-                } else {
-                    switch showing {
-                    case .box:
-                        BoxGridView(store: store, controller: boxController, spriteStore: spriteStore)
-                        Spacer(minLength: 0)
-                    case .dex:
-                        filterToolbar
-                        DexGridView(
-                            store: store,
-                            searchText: searchText,
-                            shinyOnly: shinyOnly,
-                            sortOption: dexSort,
-                            selectedOwnership: nav.dexOwnership,
-                            onSelectOwnership: { nav.dexOwnership = $0 },
-                            selectedRegion: nav.dexRegion,
-                            onToggleRegion: nav.toggleDexRegion,
-                            selectedType: nav.dexType,
-                            returnAnchor: dexReturnAnchor,
-                            onSelectSpecies: { sp in nav.dexDetailCollectionID = sp.collectionID },
-                            onResetFilters: resetFilters,
-                            spriteStore: spriteStore
-                        )
-                        // The grid kept its own copy of the anchor; a later rebuild (segment switch) starts on page 1.
-                        .onAppear { dexReturnAnchor = nil }
-                    }
-                }
+                filterToolbar
+                DexGridView(
+                    store: store,
+                    searchText: searchText,
+                    shinyOnly: shinyOnly,
+                    sortOption: dexSort,
+                    selectedOwnership: nav.dexOwnership,
+                    onSelectOwnership: { nav.dexOwnership = $0 },
+                    selectedRegion: nav.dexRegion,
+                    onToggleRegion: nav.toggleDexRegion,
+                    selectedType: nav.dexType,
+                    returnAnchor: dexReturnAnchor,
+                    onSelectSpecies: { sp in nav.dexDetailCollectionID = sp.collectionID },
+                    onResetFilters: resetFilters,
+                    spriteStore: spriteStore
+                )
+                // The grid kept its own copy of the anchor; a later rebuild starts on page 1.
+                .onAppear { dexReturnAnchor = nil }
             }
             .frame(height: Self.contentHeight)
-            // Switching segment drops the open detail page — `PopoverNavigation.collectionSection`.
         }
     }
 

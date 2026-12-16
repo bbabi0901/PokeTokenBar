@@ -38,8 +38,17 @@ final class DexBackNavigationTests: XCTestCase {
         return CompanionStore(provider: OfflineProvider(), fileURL: file)
     }
 
+    private struct TabSwitch: View {
+        let store: CompanionStore
+        let navigation: PopoverNavigation
+        var body: some View {
+            if navigation.tab == .collection { CollectionView(store: store, navigation: navigation) } else { Color.clear }
+        }
+    }
+
     private func host(_ store: CompanionStore, _ navigation: PopoverNavigation) -> NSView {
-        let host = NSHostingView(rootView: CollectionView(store: store, navigation: navigation)
+        // Like PopoverView: the Pokédex view only exists while its tab is selected, so leaving rebuilds it.
+        let host = NSHostingView(rootView: TabSwitch(store: store, navigation: navigation)
             .frame(width: PopoverMetrics.contentWidth, height: 520)
             .background(Color.white)
             .environment(\.colorScheme, .light))
@@ -180,9 +189,9 @@ final class DexBackNavigationTests: XCTestCase {
         try await openPageTwoSpeciesAndGoBack(store, navigation, root)
         try await waitForText("Mon20", in: root)
 
-        navigation.collectionSection = .box
+        navigation.tab = .box
         try await Task.sleep(for: .milliseconds(100))
-        navigation.collectionSection = .dex
+        navigation.tab = .collection
 
         try await waitForText("Mon5", in: root)
     }
