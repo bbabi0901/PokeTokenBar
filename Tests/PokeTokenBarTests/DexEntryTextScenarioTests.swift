@@ -251,16 +251,16 @@ final class DexEntryTextScenarioTests: XCTestCase {
     // MARK: Species JSON mapping (the seam PokeAPIClient.pokedexEntries calls)
 
     func test_GivenARealShapedSpeciesResponse_WhenMappingRows_ThenOrderLanguagesAndRawTextsAreKept() throws {
-        let json = """
+        let json = #"""
         {"id": 1, "name": "bulbasaur", "flavor_text_entries": [
-          {"flavor_text": "A strange seed\u{0C}was\nplanted.", "language": {"name": "en", "url": "https://pokeapi.co/api/v2/language/9/"},
+          {"flavor_text": "A strange seed\fwas\nplanted.", "language": {"name": "en", "url": "https://pokeapi.co/api/v2/language/9/"},
            "version": {"name": "red", "url": "https://pokeapi.co/api/v2/version/1/"}},
-          {"flavor_text": "かな\u{00AD}てすと", "language": {"name": "ja-Hrkt", "url": "https://pokeapi.co/api/v2/language/1/"},
+          {"flavor_text": "かな­てすと", "language": {"name": "ja-Hrkt", "url": "https://pokeapi.co/api/v2/language/1/"},
            "version": {"name": "x", "url": "https://pokeapi.co/api/v2/version/23/"}},
           {"flavor_text": "씨앗", "language": {"name": "ko", "url": "https://pokeapi.co/api/v2/language/3/"},
            "version": {"name": "y", "url": "https://pokeapi.co/api/v2/version/24/"}}
         ]}
-        """
+        """#
         let rows = try PokedexEntryText.rows(fromSpeciesJSON: Data(json.utf8))
         XCTAssertEqual(rows, [flavor("en", "A strange seed\u{0C}was\nplanted."),
                               flavor("ja-Hrkt", "かな\u{00AD}てすと"),
