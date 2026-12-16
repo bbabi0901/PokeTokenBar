@@ -594,6 +594,8 @@ final class CompanionStore {
                   typeTable: [Int: [PokemonType]] = SpeciesTypes.table) -> [DexCell] {
         let all = dexSpecies
         // A number missing from the table never matches a type (species outside 1-649, or an empty table).
+        // ponytail: the table is keyed by number (base form), so a species whose forms differ in type
+        // (Rotom #479, ...) matches only its base-form types; widen with a per-form table.
         func hasType(_ number: Int) -> Bool {
             guard let type else { return true }
             return typeTable[number]?.contains(type) ?? false
