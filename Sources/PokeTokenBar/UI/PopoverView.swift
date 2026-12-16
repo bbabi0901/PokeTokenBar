@@ -44,11 +44,6 @@ final class PopoverNavigation {
         collectionSection = section
         userPickedCollectionSection = true
     }
-    /// Derived: true only for the catch log (the box section is not the log).
-    var showingCollectionLog: Bool {
-        get { collectionSection == .log }
-        set { collectionSection = newValue ? .log : .dex }
-    }
     /// The usage recap takes over the popover like Settings does; closing the popover drops it.
     var showingRecap = false { didSet { if showingRecap { dexDetailCollectionID = nil; dexRegion = nil } } }
     /// The Collection tab's open Pokédex detail page (`DexSpecies.collectionID`); nil = grid or log.
@@ -98,7 +93,7 @@ final class PopoverNavigation {
     }
 
     /// 설정의 대표 포켓몬 행에서 기존 도감으로 이동한다. 별도 선택 화면을 만들지 않고
-    /// 컬렉션 세그먼트를 도감으로 명시해, 직전에 포획 로그를 봤어도 선택 액션이 있는 화면을 연다.
+    /// 컬렉션 세그먼트를 도감으로 명시해, 직전에 박스를 봤어도 선택 액션이 있는 화면을 연다.
     func openRepresentativeDex() {
         showSettings = false
         collectionSection = .dex

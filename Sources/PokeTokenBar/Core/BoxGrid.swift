@@ -3,18 +3,17 @@ import Observation
 
 /// Collection tab sections, in display order.
 enum CollectionSection: CaseIterable {
-    case dex, box, log
+    case dex, box
 
     func title(in l: L) -> String {
         switch self {
         case .dex: l.dexTitle
         case .box: l.boxTitle
-        case .log: l.catchLogTitle
         }
     }
 }
 
-/// What the Collection tab draws. With nothing registered the dex/log have nothing to show, but a box
+/// What the Collection tab draws. With nothing registered the dex has nothing to show, but a box
 /// can still hold eggs or mons moved out of the party, so the section row stays reachable then.
 enum CollectionLayout: Equatable {
     case empty

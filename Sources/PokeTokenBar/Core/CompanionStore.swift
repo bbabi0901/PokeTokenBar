@@ -350,22 +350,7 @@ final class CompanionStore {
         return [activeDexEntry] + graduated
     }
 
-    /// 희귀도별 포획 로그 개수(요약 헤더용) — 개체 수 기준. 도감(종 단위)은 dexSpecies 를 쓴다.
-    func dexCount(_ rarity: Rarity) -> Int { dexEntries.lazy.filter { $0.rarity == rarity }.count }
-
     enum DexSortOption: String, CaseIterable, Identifiable, Sendable {
-        case numberAsc
-        case numberDesc
-        case nameAsc
-        case nameDesc
-        case rarityDesc
-
-        var id: String { rawValue }
-    }
-
-    enum CatchLogSortOption: String, CaseIterable, Identifiable, Sendable {
-        case recentFirst
-        case oldestFirst
         case numberAsc
         case numberDesc
         case nameAsc
@@ -639,106 +624,6 @@ final class CompanionStore {
                 if $0.rarity.sortRank != $1.rarity.sortRank {
                     return $0.rarity.sortRank > $1.rarity.sortRank
                 }
-                return $0.id < $1.id
-            }
-        }
-    }
-
-    /// Filters and sorts DexEntry records for the Catch Log.
-    func filteredDexEntries(
-        query: String = "",
-        rarity: Rarity? = nil,
-        shinyOnly: Bool = false,
-        sort: CatchLogSortOption = .recentFirst
-    ) -> [DexEntry] {
-        var result = dexEntries
-        if let rarity {
-            result = result.filter { $0.rarity == rarity }
-        }
-        if shinyOnly {
-            result = result.filter { $0.isShiny }
-        }
-        if let matcher = DexSearchMatcher(query) {
-            result = result.filter { matcher.matches($0) }
-        }
-        return sortDexEntries(result, by: sort)
-    }
-
-    /// Sorts DexEntry records by the given option.
-    func sortDexEntries(_ entries: [DexEntry], by sort: CatchLogSortOption) -> [DexEntry] {
-        switch sort {
-        case .recentFirst:
-            let active = entries.first(where: { isActiveDexEntry($0) })
-            let graduated = entries.filter { !isActiveDexEntry($0) }.sorted {
-                let d0 = $0.caughtAt ?? .distantPast
-                let d1 = $1.caughtAt ?? .distantPast
-                if d0 != d1 { return d0 > d1 }
-                return $0.id < $1.id
-            }
-            return (active.map { [$0] } ?? []) + graduated
-        case .oldestFirst:
-            let active = entries.first(where: { isActiveDexEntry($0) })
-            let graduated = entries.filter { !isActiveDexEntry($0) }.sorted {
-                let d0 = $0.caughtAt ?? .distantPast
-                let d1 = $1.caughtAt ?? .distantPast
-                if d0 != d1 { return d0 < d1 }
-                return $0.id < $1.id
-            }
-            return graduated + (active.map { [$0] } ?? [])
-        case .numberAsc:
-            return entries.sorted {
-                if $0.finalID != $1.finalID {
-                    return $0.finalID < $1.finalID
-                }
-                let d0 = $0.caughtAt ?? .distantPast
-                let d1 = $1.caughtAt ?? .distantPast
-                if d0 != d1 { return d0 > d1 }
-                return $0.id < $1.id
-            }
-        case .numberDesc:
-            return entries.sorted {
-                if $0.finalID != $1.finalID {
-                    return $0.finalID > $1.finalID
-                }
-                let d0 = $0.caughtAt ?? .distantPast
-                let d1 = $1.caughtAt ?? .distantPast
-                if d0 != d1 { return d0 > d1 }
-                return $0.id < $1.id
-            }
-        case .nameAsc:
-            return entries.sorted {
-                let name1 = dexEntryName($0)
-                let name2 = dexEntryName($1)
-                let cmp = name1.localizedCompare(name2)
-                if cmp != .orderedSame {
-                    return cmp == .orderedAscending
-                }
-                let d0 = $0.caughtAt ?? .distantPast
-                let d1 = $1.caughtAt ?? .distantPast
-                if d0 != d1 { return d0 > d1 }
-                return $0.id < $1.id
-            }
-        case .nameDesc:
-            return entries.sorted {
-                let name1 = dexEntryName($0)
-                let name2 = dexEntryName($1)
-                let cmp = name1.localizedCompare(name2)
-                if cmp != .orderedSame {
-                    return cmp == .orderedDescending
-                }
-                let d0 = $0.caughtAt ?? .distantPast
-                let d1 = $1.caughtAt ?? .distantPast
-                if d0 != d1 { return d0 > d1 }
-                return $0.id < $1.id
-            }
-        case .rarityDesc:
-            return entries.sorted {
-                if $0.rarity.sortRank != $1.rarity.sortRank {
-                    return $0.rarity.sortRank > $1.rarity.sortRank
-                }
-                let d0 = $0.caughtAt ?? .distantPast
-                let d1 = $1.caughtAt ?? .distantPast
-                if d0 != d1 { return d0 > d1 }
                 return $0.id < $1.id
             }
         }
