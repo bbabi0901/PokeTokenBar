@@ -16,7 +16,10 @@ import XCTest
 //     enum PokedexEntryText {
 //         static func pick(_ entries: [FlavorText], language: AppLanguage) -> String?   // raw text of the chosen row
 //         static func clean(_ raw: String) -> String                                    // one readable line
+//         static func rows(fromSpeciesJSON data: Data) throws -> [FlavorText]          // pure map of a pokemon-species
+//                                                                                       // response; PokeAPIClient calls it
 //     }
+//     enum PokedexEntryState: Equatable { case loading, text(String), none, failed }
 //   CompanionStore (Core/CompanionStore.swift)
 //     init(..., pokedexEntryProvider: (any PokedexEntryProviding)? = nil,
 //          pokedexEntryDirectory: URL? = nil)   // nil provider -> `provider as? PokedexEntryProviding`;
@@ -24,11 +27,17 @@ import XCTest
 //     func loadPokedexEntry(speciesID: Int) async        // memory -> disk (<dir>/<id>.json, the entries) -> provider;
 //                                                         // called by the view's .task AND by the retry button
 //     func pokedexEntryText(speciesID: Int) -> String?    // pick(current language) then clean; nil until loaded
+//     func pokedexEntryState(speciesID: Int) -> PokedexEntryState
+//         // before any load .loading; text .text(cleaned); loaded without usable text (provider [] or no usable
+//         // language) .none, not failed, not requested again; provider threw .failed; after a successful retry .text
+//   Picker: language codes are compared normalized with PokemonNameLocalization.languageCode (the API sends
+//   "ja-Hrkt" / "pt-BR", AppLanguage.apiCodes holds "ja-hrkt" / "pt-br").
 //     var failedPokedexEntryIDs: Set<Int>                 // observable; failures are never cached or written to disk
 //   Localization (store.l): pokedexEntryTitle  (en "Dex entry"),
 //                           pokedexEntryUnavailable (en "Dex entry could not be loaded."), 8 languages each.
 //   The view calls `store.loadPokedexEntry` in its .task and shows `pokedexEntryUnavailable` + the existing
 //   `retry` button (which calls `loadPokedexEntry` again) when `failedPokedexEntryIDs` has the species.
+//   State .none draws no Dex entry section at all (no title, no spinner, no failure text).
 
 private func flavor(_ language: String, _ text: String) -> FlavorText { FlavorText(language: language, text: text) }
 
@@ -94,6 +103,30 @@ final class DexEntryTextScenarioTests: XCTestCase {
 
     func test_GivenOnlyJaText_WhenPickingJa_ThenTheJaText() {
         XCTAssertEqual(PokedexEntryText.pick([flavor("ja", "漢字"), flavor("en", "en")], language: .ja), "漢字")
+    }
+
+    // Codes exactly as PokéAPI sends them (mixed case); apiCodes are lowercase.
+    func test_GivenApiCasedJaHrktJaAndEn_WhenPickingJa_ThenTheJaHrktText() {
+        let entries = [flavor("ja-Hrkt", "かな"), flavor("ja", "漢字"), flavor("en", "en")]
+        XCTAssertEqual(PokedexEntryText.pick(entries, language: .ja), "かな")
+    }
+
+    func test_GivenOnlyApiCasedJaHrktAndEn_WhenPickingJa_ThenTheJaHrktTextNotEnglish() {
+        XCTAssertEqual(PokedexEntryText.pick([flavor("ja-Hrkt", "かな"), flavor("en", "en")], language: .ja), "かな")
+    }
+
+    /// apiCodes for pt is ["pt-br", "pt"]: the API's "pt-BR" matches the first code.
+    func test_GivenApiCasedPtBrAndEn_WhenPickingPt_ThenThePtBrText() {
+        XCTAssertEqual(PokedexEntryText.pick([flavor("pt-BR", "texto"), flavor("en", "en")], language: .pt), "texto")
+    }
+
+    func test_GivenApiCasedPtBrAndLaterPt_WhenPickingPt_ThenPtBrWins() {
+        XCTAssertEqual(PokedexEntryText.pick([flavor("pt-BR", "br"), flavor("pt", "pt"), flavor("en", "en")],
+                                             language: .pt), "br")
+    }
+
+    func test_GivenApiCasedPtBrOnlyForKo_WhenPickingKoWithEnglishPresent_ThenEnglishNotPtBr() {
+        XCTAssertEqual(PokedexEntryText.pick([flavor("pt-BR", "br"), flavor("en", "en")], language: .ko), "en")
     }
 
     // MARK: AC2 cleaner
@@ -168,6 +201,80 @@ final class DexEntryTextScenarioTests: XCTestCase {
         XCTAssertEqual(count, 3)
     }
 
+    // MARK: Entry state
+
+    func test_GivenNothingLoadedYet_WhenAskingTheState_ThenLoading() throws {
+        let (store, _) = try makeStore(provider: RecordingEntryProvider(entries: [1: [flavor("en", "x")]]))
+        XCTAssertEqual(store.pokedexEntryState(speciesID: 1), .loading)
+    }
+
+    func test_GivenTextForSpecies1Only_WhenLoadingBoth_ThenTextForOneAndNoneForTwo() async throws {
+        let provider = RecordingEntryProvider(entries: [1: [flavor("en", "Seed\nbulb")]])
+        let (store, _) = try makeStore(provider: provider)
+        await store.loadPokedexEntry(speciesID: 1)
+        await store.loadPokedexEntry(speciesID: 2)
+        XCTAssertEqual(store.pokedexEntryState(speciesID: 1), .text("Seed bulb"))
+        XCTAssertEqual(store.pokedexEntryState(speciesID: 2), .none)
+        XCTAssertFalse(store.failedPokedexEntryIDs.contains(2))
+    }
+
+    func test_GivenRowsOnlyInAnUnusableLanguage_WhenLoadedAndRequestedAgain_ThenNoneAndOneProviderCall() async throws {
+        let provider = RecordingEntryProvider(entries: [3: [flavor("ko", "가"), flavor("de", "de")]])
+        let (store, _) = try makeStore(provider: provider)
+        await store.loadPokedexEntry(speciesID: 3)
+        await store.loadPokedexEntry(speciesID: 3)
+        XCTAssertEqual(store.pokedexEntryState(speciesID: 3), .none)
+        let count = await provider.callCount()
+        XCTAssertEqual(count, 1)
+    }
+
+    func test_GivenAnEmptyResultOnDisk_WhenANewStoreLoadsIt_ThenNoneWithoutAProviderCall() async throws {
+        let provider = RecordingEntryProvider(entries: [:])
+        let (first, dir) = try makeStore(provider: provider)
+        await first.loadPokedexEntry(speciesID: 4)
+        let (second, _) = try makeStore(provider: provider, directory: dir)
+        await second.loadPokedexEntry(speciesID: 4)
+        XCTAssertEqual(second.pokedexEntryState(speciesID: 4), .none)
+        let count = await provider.callCount()
+        XCTAssertEqual(count, 1)
+    }
+
+    func test_GivenTheProviderThrows_WhenLoadedThenRetriedSuccessfully_ThenFailedThenText() async throws {
+        let provider = RecordingEntryProvider(entries: [5: [flavor("en", "Retry works")]], failFirst: 1)
+        let (store, _) = try makeStore(provider: provider)
+        await store.loadPokedexEntry(speciesID: 5)
+        XCTAssertEqual(store.pokedexEntryState(speciesID: 5), .failed)
+        await store.loadPokedexEntry(speciesID: 5)
+        XCTAssertEqual(store.pokedexEntryState(speciesID: 5), .text("Retry works"))
+    }
+
+    // MARK: Species JSON mapping (the seam PokeAPIClient.pokedexEntries calls)
+
+    func test_GivenARealShapedSpeciesResponse_WhenMappingRows_ThenOrderLanguagesAndRawTextsAreKept() throws {
+        let json = """
+        {"id": 1, "name": "bulbasaur", "flavor_text_entries": [
+          {"flavor_text": "A strange seed\u{0C}was\nplanted.", "language": {"name": "en", "url": "https://pokeapi.co/api/v2/language/9/"},
+           "version": {"name": "red", "url": "https://pokeapi.co/api/v2/version/1/"}},
+          {"flavor_text": "かな\u{00AD}てすと", "language": {"name": "ja-Hrkt", "url": "https://pokeapi.co/api/v2/language/1/"},
+           "version": {"name": "x", "url": "https://pokeapi.co/api/v2/version/23/"}},
+          {"flavor_text": "씨앗", "language": {"name": "ko", "url": "https://pokeapi.co/api/v2/language/3/"},
+           "version": {"name": "y", "url": "https://pokeapi.co/api/v2/version/24/"}}
+        ]}
+        """
+        let rows = try PokedexEntryText.rows(fromSpeciesJSON: Data(json.utf8))
+        XCTAssertEqual(rows, [flavor("en", "A strange seed\u{0C}was\nplanted."),
+                              flavor("ja-Hrkt", "かな\u{00AD}てすと"),
+                              flavor("ko", "씨앗")])
+    }
+
+    func test_GivenASpeciesResponseWithoutTheField_WhenMappingRows_ThenEmpty() throws {
+        XCTAssertEqual(try PokedexEntryText.rows(fromSpeciesJSON: Data(#"{"id": 1, "name": "bulbasaur"}"#.utf8)), [])
+    }
+
+    func test_GivenMalformedJSON_WhenMappingRows_ThenItThrows() {
+        XCTAssertThrowsError(try PokedexEntryText.rows(fromSpeciesJSON: Data("{not json".utf8)))
+    }
+
     // MARK: AC4 / AC5 mounted detail
 
     func test_GivenOwned25AndAProviderWithTwoVersions_WhenTheDetailRenders_ThenTheLatestEntryShowsAndNoMoveListSection() async throws {
@@ -177,7 +284,7 @@ final class DexEntryTextScenarioTests: XCTestCase {
         let root = try mountDetail(store)
         // The fake's details carry a move, so a surviving move list would draw its title below the entry.
         try await waitUntil("entry visible, other sections still drawn", in: root) {
-            $0.contains("Pikatesttext") && $0.contains("Actualstats") && $0.contains("Speciesdata")
+            $0.contains("Pikatesttext") && $0.contains("Individual") && $0.contains("Speciesdata")
         }
         let seen = try read(root)
         XCTAssertFalse(seen.containsTop("Completemovelist"), "the move-list section must be gone")
@@ -189,15 +296,33 @@ final class DexEntryTextScenarioTests: XCTestCase {
         let provider = RecordingEntryProvider(entries: [25: [flavor("en", "Pika test text")]], failFirst: 1)
         let (store, _) = try makeStore(provider: provider, ownedSpecies: 25, name: "Pikachu")
         let root = try mountDetail(store)
-        try await waitUntil("failure text with the other sections", in: root) {
-            $0.contains("Dexentrycouldnot") && $0.contains("Actualstats") && $0.contains("Speciesdata")
+        try await waitUntil("failure text and retry button with the other sections", in: root) {
+            $0.contains("Dexentrycouldnot") && $0.contains("Retry") && $0.contains("Individual") && $0.contains("Speciesdata")
         }
-        XCTAssertFalse(try read(root).containsTop("Pikatesttext"))
+        let failed = try read(root)
+        XCTAssertTrue(failed.contains("Retry"), "the retry button is shown in the failure state")
+        XCTAssertFalse(failed.containsTop("Pikatesttext"))
 
         await store.loadPokedexEntry(speciesID: 25)   // what the retry button calls
         try await waitUntil("entry visible, failure gone", in: root) {
-            $0.contains("Pikatesttext") && !$0.containsTop("Dexentrycouldnot")
+            $0.contains("Pikatesttext") && !$0.containsTop("Dexentrycouldnot") && !$0.containsTop("Retry")
         }
+    }
+
+    func test_GivenTheProviderReturnsNoRows_WhenTheDetailRenders_ThenNoDexEntrySectionAtAll() async throws {
+        let provider = RecordingEntryProvider(entries: [:])
+        let (store, _) = try makeStore(provider: provider, ownedSpecies: 25, name: "Pikachu")
+        let root = try mountDetail(store)
+        for _ in 0..<80 where store.pokedexEntryState(speciesID: 25) == .loading {
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        XCTAssertEqual(store.pokedexEntryState(speciesID: 25), .none)
+        try await waitUntil("other sections drawn", in: root) { $0.contains("Individual") && $0.contains("Speciesdata") }
+        let seen = try read(root)
+        XCTAssertFalse(seen.containsTop("Dexentry"), "neither the title nor the failure text is drawn")
+        XCTAssertFalse(seen.containsTop("Retry"))
+        let count = await provider.callCount()
+        XCTAssertEqual(count, 1)
     }
 
     // MARK: AC4 individual screen (source scan: the section lives in the same UI file as the detail)
