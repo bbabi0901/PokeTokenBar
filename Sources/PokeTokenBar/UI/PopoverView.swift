@@ -46,7 +46,7 @@ final class PopoverNavigation {
     }
     /// The usage recap takes over the popover like Settings does; closing the popover drops it.
     var showingRecap = false { didSet { if showingRecap { dexDetailCollectionID = nil; dexRegion = nil } } }
-    /// The Collection tab's open Pokédex detail page (`DexSpecies.collectionID`); nil = grid or log.
+    /// The Collection tab's open Pokédex detail page (`DexSpecies.collectionID`); nil = grid.
     /// It lives here so Home sprites can open it, but it only lasts while the collection content is
     /// on screen: leaving the tab, switching segment, or covering it with Settings/Recap drops it —
     /// the same lifetime it had as `CollectionView`'s own `@State`.
@@ -83,8 +83,8 @@ final class PopoverNavigation {
         expandAdvancedOnOpen = true
     }
 
-    /// Clicking a Pokémon sprite on Home opens that species' Pokédex detail page. The segment is left
-    /// as it was, so Back lands where the Collection tab would normally reopen.
+    /// Clicking a Pokémon sprite on Home opens that species' Pokédex detail page. If the Box segment
+    /// is showing it switches to the Pokédex, since the detail page lives there.
     func openDexEntry(collectionID: String) {
         showSettings = false
         tab = .collection
