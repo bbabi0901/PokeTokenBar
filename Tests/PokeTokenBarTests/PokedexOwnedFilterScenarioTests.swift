@@ -49,7 +49,7 @@ final class PokedexOwnedFilterScenarioTests: XCTestCase {
 
     private func cells(_ store: CompanionStore, query: String = "", ownership: DexOwnership, shinyOnly: Bool = false,
                        region: PokedexRegion? = nil, sort: CompanionStore.DexSortOption = .numberAsc) -> [DexCell] {
-        store.dexCells(query: query, ownership: ownership, shinyOnly: shinyOnly, region: region, sort: sort)
+        store.dexCells(query: query, ownership: ownership, type: nil, shinyOnly: shinyOnly, region: region, sort: sort)
     }
 
     private func numbers(_ cells: [DexCell]) -> [Int] { cells.map(\.number) }
