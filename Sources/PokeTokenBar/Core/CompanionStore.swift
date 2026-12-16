@@ -568,7 +568,12 @@ final class CompanionStore {
         region: PokedexRegion? = nil,
         sort: DexSortOption = .numberAsc
     ) -> [DexSpecies] {
-        var result = dexSpecies
+        filteredDexSpecies(of: dexSpecies, query: query, rarity: rarity, shinyOnly: shinyOnly, region: region, sort: sort)
+    }
+
+    private func filteredDexSpecies(of species: [DexSpecies], query: String, rarity: Rarity?, shinyOnly: Bool,
+                                    region: PokedexRegion?, sort: DexSortOption) -> [DexSpecies] {
+        var result = species
         if let rarity {
             result = result.filter { $0.rarity == rarity }
         }
@@ -589,10 +594,11 @@ final class CompanionStore {
     /// only, so they leave no missing cells; a name query matches owned species only.
     func dexCells(query: String, rarity: Rarity?, shinyOnly: Bool,
                   region: PokedexRegion?, sort: DexSortOption) -> [DexCell] {
-        let owned = filteredDexSpecies(query: query, rarity: rarity, shinyOnly: shinyOnly, region: region, sort: sort)
+        let all = dexSpecies
+        let owned = filteredDexSpecies(of: all, query: query, rarity: rarity, shinyOnly: shinyOnly, region: region, sort: sort)
             .map { DexCell.owned(id: $0.id, collectionID: $0.collectionID, isShiny: $0.isShiny) }
         guard rarity == nil, !shinyOnly else { return owned }
-        let ownedIDs = Set(dexSpecies.map(\.id))
+        let ownedIDs = Set(all.map(\.id))
         let matcher = DexSearchMatcher(query)
         let missing = (region?.dexRange ?? PokedexRegion.nationalRange)
             .filter { !ownedIDs.contains($0) && (matcher?.matches(number: $0) ?? true) }
