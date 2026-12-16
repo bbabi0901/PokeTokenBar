@@ -944,6 +944,7 @@ struct OwnershipTally: View {
         .clipShape(Capsule())
         .overlay(Capsule().strokeBorder(isSelected ? Color.secondary : Color.secondary.opacity(0.35),
                                         lineWidth: isSelected ? 1.5 : 0.5))
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }
 
@@ -976,6 +977,7 @@ struct RegionTally: View {
         .clipShape(Capsule())
         .overlay(Capsule().strokeBorder(isSelected ? accent : accent.opacity(0.35),
                                         lineWidth: isSelected ? 1.5 : 0.5))
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }
 
