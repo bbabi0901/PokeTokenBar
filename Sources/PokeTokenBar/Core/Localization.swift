@@ -1224,7 +1224,7 @@ struct L {
     var rarityRare: String { t("희귀", "Rare", "レア", "Raro", "Rare", "Raro", "Selten", "Редкий") }
     var rarityLegendary: String { t("전설", "Legendary", "伝説", "Legendario", "Légendaire", "Lendário", "Legendär", "Легендарный") }
     var dexOwnershipAll: String { t("전체", "All", "すべて", "Todos", "Tous", "Todos", "Alle", "Все") }
-    var dexOwnershipOwned: String { t("보유", "Owned", "所持", "Obtenidos", "Possédés", "Obtidos", "Besitz", "Есть") }
+    var dexOwnershipOwned: String { t("보유", "Owned", "所持", "Obtenidos", "Possédés", "Obtidos", "Im Besitz", "Есть") }
     var dexOwnershipMissing: String { t("미보유", "Not owned", "未所持", "No obtenido", "Non possédé", "Não obtido", "Nicht im Besitz", "Не получен") }
     /// 스프라이트 클릭 → 그 종의 도감 상세. 툴팁·접근성 라벨 공용.
     var dexOpenEntryHint: String { t("도감에서 보기", "View in Pokédex", "図鑑で見る", "Ver en la Pokédex", "Voir dans le Pokédex", "Ver na Pokédex", "Im Pokédex ansehen", "Открыть в Покедексе") }
