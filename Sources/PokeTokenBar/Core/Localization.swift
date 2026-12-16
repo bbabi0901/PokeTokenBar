@@ -1223,7 +1223,9 @@ struct L {
     var rarityUncommon: String { t("고급", "Uncommon", "アンコモン", "Poco común", "Peu commun", "Incomum", "Ungewöhnlich", "Необычный") }
     var rarityRare: String { t("희귀", "Rare", "レア", "Raro", "Rare", "Raro", "Selten", "Редкий") }
     var rarityLegendary: String { t("전설", "Legendary", "伝説", "Legendario", "Légendaire", "Lendário", "Legendär", "Легендарный") }
-    var dexFilterHint: String { t("탭하면 이 희귀도만 보기 · 다시 탭하면 전체", "Tap to show only this rarity · tap again to clear", "タップでこの希少度のみ表示・再タップで全体", "Toca para ver solo esta rareza · toca de nuevo para ver todo", "Touche pour n'afficher que cette rareté · touche à nouveau pour tout afficher", "Toque para ver só esta raridade · toque de novo para ver tudo", "Tippe, um nur diese Seltenheit zu sehen · tippe erneut für alle", "Нажмите — только эта редкость · ещё раз — сброс") }
+    var dexOwnershipAll: String { t("전체", "All", "すべて", "Todos", "Tous", "Todos", "Alle", "Все") }
+    var dexOwnershipOwned: String { t("보유", "Owned", "所持", "Obtenidos", "Possédés", "Obtidos", "Besitz", "Есть") }
+    var dexOwnershipMissing: String { t("미보유", "Not owned", "未所持", "No obtenido", "Non possédé", "Não obtido", "Nicht im Besitz", "Не получен") }
     /// 스프라이트 클릭 → 그 종의 도감 상세. 툴팁·접근성 라벨 공용.
     var dexOpenEntryHint: String { t("도감에서 보기", "View in Pokédex", "図鑑で見る", "Ver en la Pokédex", "Voir dans le Pokédex", "Ver na Pokédex", "Im Pokédex ansehen", "Открыть в Покедексе") }
     /// 도감 칸의 ✨ 를 읽어주는 명사 — 이모지는 스크린리더가 일관되게 읽지 못한다.

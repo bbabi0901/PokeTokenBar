@@ -956,8 +956,33 @@ struct RarityTally: View {
     }
 }
 
+/// 보유 필터 칩 — "보유 N". 선택 모양은 지역 칩(RegionTally)과 같다.
+@MainActor
+struct OwnershipTally: View {
+    let label: String
+    let count: Int?
+    var isSelected: Bool = false
+    var body: some View {
+        HStack(spacing: 3) {
+            Text(label).font(.system(size: 11, weight: isSelected ? .semibold : .medium))
+            if let count {
+                Text("\(count)").font(.system(size: 11, weight: .bold)).foregroundStyle(.secondary)
+            }
+            if isSelected {
+                Image(systemName: "checkmark").font(.system(size: 9, weight: .bold))
+            }
+        }
+        .foregroundStyle(.primary)
+        .padding(.horizontal, 6).padding(.vertical, 2)
+        .background(Color.secondary.opacity(isSelected ? 0.22 : 0.08))
+        .clipShape(Capsule())
+        .overlay(Capsule().strokeBorder(isSelected ? Color.secondary : Color.secondary.opacity(0.35),
+                                        lineWidth: isSelected ? 1.5 : 0.5))
+    }
+}
+
 /// 세대(지역)별 도감 진행 캡슐 — "관동 87/151". 완성 시 🏅, 이로치 완성 시 ✨ 를 덧붙인다.
-/// 희귀도 캡슐(RarityTally)과 같은 시각 언어를 쓰되 색 대신 완성 상태로 강조한다.
+/// 색 대신 완성 상태로 강조한다.
 @MainActor
 struct RegionTally: View {
     let label: String
@@ -1013,7 +1038,6 @@ struct CollectionView: View {
     let navigation: PopoverNavigation
     var spriteStore: SpriteStore = .shared
     @State private var boxController: BoxController
-    @State private var selectedRarity: Rarity?
     @State private var searchText = ""
     @State private var shinyOnly = false
     @State private var dexSort: CompanionStore.DexSortOption = .numberAsc
@@ -1039,8 +1063,7 @@ struct CollectionView: View {
     private func resetFilters() {
         searchText = ""
         shinyOnly = false
-        selectedRarity = nil
-        navigation.dexRegion = nil
+        navigation.resetDexFilters()
         dexSort = .numberAsc
     }
 
@@ -1089,7 +1112,8 @@ struct CollectionView: View {
                             searchText: searchText,
                             shinyOnly: shinyOnly,
                             sortOption: dexSort,
-                            selectedRarity: $selectedRarity,
+                            selectedOwnership: nav.dexOwnership,
+                            onSelectOwnership: { nav.dexOwnership = $0 },
                             selectedRegion: nav.dexRegion,
                             onToggleRegion: nav.toggleDexRegion,
                             returnAnchor: dexReturnAnchor,
@@ -1313,7 +1337,8 @@ private struct DexGridView: View {
     let searchText: String
     let shinyOnly: Bool
     let sortOption: CompanionStore.DexSortOption
-    @Binding var selectedRarity: Rarity?
+    let selectedOwnership: DexOwnership
+    let onSelectOwnership: (DexOwnership) -> Void
     let selectedRegion: PokedexRegion?
     let onToggleRegion: (PokedexRegion) -> Void
     let onSelectSpecies: (CompanionStore.DexSpecies) -> Void
@@ -1336,7 +1361,8 @@ private struct DexGridView: View {
     /// `returnAnchor` = the species whose detail page was just closed. The grid opens on its page,
     /// set here rather than in `onAppear`, which would flash page 1 for a frame first.
     init(store: CompanionStore, searchText: String, shinyOnly: Bool,
-         sortOption: CompanionStore.DexSortOption, selectedRarity: Binding<Rarity?>,
+         sortOption: CompanionStore.DexSortOption, selectedOwnership: DexOwnership,
+         onSelectOwnership: @escaping (DexOwnership) -> Void,
          selectedRegion: PokedexRegion?,
          onToggleRegion: @escaping (PokedexRegion) -> Void,
          returnAnchor: String?,
@@ -1348,7 +1374,8 @@ private struct DexGridView: View {
         self.searchText = searchText
         self.shinyOnly = shinyOnly
         self.sortOption = sortOption
-        _selectedRarity = selectedRarity
+        self.selectedOwnership = selectedOwnership
+        self.onSelectOwnership = onSelectOwnership
         self.selectedRegion = selectedRegion
         self.onToggleRegion = onToggleRegion
         self.onSelectSpecies = onSelectSpecies
@@ -1360,7 +1387,7 @@ private struct DexGridView: View {
         let all = store.dexSpecies
         let visible = store.dexCells(
             query: searchText,
-            rarity: selectedRarity,
+            ownership: selectedOwnership,
             shinyOnly: shinyOnly,
             region: selectedRegion,
             sort: sortOption
@@ -1386,7 +1413,7 @@ private struct DexGridView: View {
         .onChange(of: searchText) { page = 0; selectedID = nil }
         .onChange(of: shinyOnly) { page = 0; selectedID = nil }
         .onChange(of: sortOption) { page = 0; selectedID = nil }
-        .onChange(of: selectedRarity) { page = 0; selectedID = nil }
+        .onChange(of: selectedOwnership) { page = 0; selectedID = nil }
         .onChange(of: selectedRegion) { page = 0; selectedID = nil }
         .task { await store.backfillMissingDexNames() }
     }
@@ -1424,29 +1451,42 @@ private struct DexGridView: View {
                 earnedMedals
             }
             regionChips
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 4) {
-                    ForEach(rarityDisplayOrder, id: \.self) { r in
-                        let count = all.lazy.filter { $0.rarity == r }.count
-                        Button {
-                            withAnimation(.easeInOut(duration: 0.15)) {
-                                selectedRarity = (selectedRarity == r) ? nil : r
-                                page = 0
-                                selectedID = nil
-                            }
-                        } label: {
-                            RarityTally(label: store.l.rarityLabel(r), count: count,
-                                        color: rarityColor(r), isSelected: selectedRarity == r)
-                        }
-                        .buttonStyle(.plain)
-                        .disabled(count == 0)
-                        .help(store.l.dexFilterHint)
-                    }
-                }
-                .fixedSize(horizontal: true, vertical: false)
-            }
-            .fixedSize(horizontal: false, vertical: true)
+            ownershipChips
         }
+    }
+
+    /// All / Owned N / Not owned M — one at a time; the counts come from the national progress.
+    private var ownershipChips: some View {
+        let progress = store.nationalDexProgress
+        func label(_ o: DexOwnership) -> String {
+            switch o {
+            case .all: return store.l.dexOwnershipAll
+            case .owned: return store.l.dexOwnershipOwned
+            case .missing: return store.l.dexOwnershipMissing
+            }
+        }
+        func count(_ o: DexOwnership) -> Int? {
+            switch o {
+            case .all: return nil
+            case .owned: return progress.owned
+            case .missing: return progress.total - progress.owned
+            }
+        }
+        return HStack(spacing: 4) {
+            ForEach(DexOwnership.allCases, id: \.self) { option in
+                Button {
+                    withAnimation(.easeInOut(duration: 0.15)) {
+                        onSelectOwnership(option)
+                        page = 0
+                        selectedID = nil
+                    }
+                } label: {
+                    OwnershipTally(label: label(option), count: count(option), isSelected: selectedOwnership == option)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .fixedSize(horizontal: true, vertical: false)
     }
 
     /// 세대(지역)별 진행 캡슐 — 탭하면 그 세대 번호 범위만 보여 준다(미보유 칸 포함 — 보유 0인 세대도 선택 가능).
