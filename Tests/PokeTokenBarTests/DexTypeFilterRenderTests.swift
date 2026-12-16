@@ -54,7 +54,7 @@ final class DexTypeFilterRenderTests: XCTestCase {
         }
 
         let owned = [1: "Bulbasaur", 4: "Charmander", 7: "Squirtle", 152: "Chikorita", 155: "Cyndaquil", 158: "Totodile"]
-        for (type, name, language) in [(PokemonType?.none, "toolbar", AppLanguage.en), (.fire, "type-fire", .en), (.electric, "type-long", .ru)] {
+        for (type, name, language) in [(PokemonType?.none, "toolbar", AppLanguage.en), (.fire, "type-fire", .en), (.electric, "type-long", .de)] {
             let nav = PopoverNavigation()
             nav.tab = .collection
             nav.dexType = type

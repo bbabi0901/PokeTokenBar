@@ -1,12 +1,36 @@
-// Types of Pokédex #1-649 (base forms, current generation).
+// Types of Pokédex #1-649 (base forms, current generation), and the type display names.
 //
-// Source: PokéAPI `type/1..18`. For each type, take `pokemon[]` entries whose species number is 1...649
-// and whose `pokemon` is the base form; `slot` gives the order (first, second). Regenerate by collecting
-// those pairs and emitting this table; data only, no logic.
-// Numbers outside 1...649 are not in the table (see `types(of:)`).
+// Source: PokéAPI type/1..18, fetched 2026-12-16. Data only, no logic.
+// table: for each type/N, take the pokemon[] entries whose URL pokemon id is in 1...649 (a base form's
+// id equals its species number; other forms start at 10001, so they are excluded) and order each species'
+// types by slot. Numbers outside 1...649 are not in the table (see types(of:)).
+// typeNames: type/N names[] as language code -> name, keeping only the codes AppLanguage.apiCodes
+// reads (ko, en, ja-hrkt, ja, es, fr, de). PokéAPI has no pt/ru type names, so those UIs fall back to English
+// (as the detail-screen badge does). Regenerate by re-fetching type/1..18 and emitting both tables.
 
 enum SpeciesTypes {
     static func types(of number: Int) -> [PokemonType] { table[number] ?? [] }
+
+    static let typeNames: [PokemonType: [String: String]] = [
+        .normal: ["ko": "노말", "en": "Normal", "ja-hrkt": "ノーマル", "ja": "ノーマル", "es": "Normal", "fr": "Normal", "de": "Normal"],
+        .fire: ["ko": "불꽃", "en": "Fire", "ja-hrkt": "ほのお", "ja": "ほのお", "es": "Fuego", "fr": "Feu", "de": "Feuer"],
+        .water: ["ko": "물", "en": "Water", "ja-hrkt": "みず", "ja": "みず", "es": "Agua", "fr": "Eau", "de": "Wasser"],
+        .electric: ["ko": "전기", "en": "Electric", "ja-hrkt": "でんき", "ja": "でんき", "es": "Eléctrico", "fr": "Électrik", "de": "Elektro"],
+        .grass: ["ko": "풀", "en": "Grass", "ja-hrkt": "くさ", "ja": "くさ", "es": "Planta", "fr": "Plante", "de": "Pflanze"],
+        .ice: ["ko": "얼음", "en": "Ice", "ja-hrkt": "こおり", "ja": "こおり", "es": "Hielo", "fr": "Glace", "de": "Eis"],
+        .fighting: ["ko": "격투", "en": "Fighting", "ja-hrkt": "かくとう", "ja": "かくとう", "es": "Lucha", "fr": "Combat", "de": "Kampf"],
+        .poison: ["ko": "독", "en": "Poison", "ja-hrkt": "どく", "ja": "どく", "es": "Veneno", "fr": "Poison", "de": "Gift"],
+        .ground: ["ko": "땅", "en": "Ground", "ja-hrkt": "じめん", "ja": "じめん", "es": "Tierra", "fr": "Sol", "de": "Boden"],
+        .flying: ["ko": "비행", "en": "Flying", "ja-hrkt": "ひこう", "ja": "ひこう", "es": "Volador", "fr": "Vol", "de": "Flug"],
+        .psychic: ["ko": "에스퍼", "en": "Psychic", "ja-hrkt": "エスパー", "ja": "エスパー", "es": "Psíquico", "fr": "Psy", "de": "Psycho"],
+        .bug: ["ko": "벌레", "en": "Bug", "ja-hrkt": "むし", "ja": "むし", "es": "Bicho", "fr": "Insecte", "de": "Käfer"],
+        .rock: ["ko": "바위", "en": "Rock", "ja-hrkt": "いわ", "ja": "いわ", "es": "Roca", "fr": "Roche", "de": "Gestein"],
+        .ghost: ["ko": "고스트", "en": "Ghost", "ja-hrkt": "ゴースト", "ja": "ゴースト", "es": "Fantasma", "fr": "Spectre", "de": "Geist"],
+        .dragon: ["ko": "드래곤", "en": "Dragon", "ja-hrkt": "ドラゴン", "ja": "ドラゴン", "es": "Dragón", "fr": "Dragon", "de": "Drache"],
+        .dark: ["ko": "악", "en": "Dark", "ja-hrkt": "あく", "ja": "あく", "es": "Siniestro", "fr": "Ténèbres", "de": "Unlicht"],
+        .steel: ["ko": "강철", "en": "Steel", "ja-hrkt": "はがね", "ja": "はがね", "es": "Acero", "fr": "Acier", "de": "Stahl"],
+        .fairy: ["ko": "페어리", "en": "Fairy", "ja-hrkt": "フェアリー", "ja": "フェアリー", "es": "Hada", "fr": "Fée", "de": "Fee"],
+    ]
 
     static let table: [Int: [PokemonType]] = [
         1: [.grass, .poison], 2: [.grass, .poison], 3: [.grass, .poison], 4: [.fire],

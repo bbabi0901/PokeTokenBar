@@ -1032,19 +1032,10 @@ struct CollectionView: View {
         navigation.dexType != nil
     }
 
-    /// Menu items cannot host the async `PokemonNameLabel`, so read the same cache it fills
-    /// (`PokemonNameDisplayStore`); a name not yet received falls back to the English type name.
+    /// Menu items cannot host the async PokemonNameLabel, so read the bundled table with the same
+    /// resolution (preferred codes, then English).
     private func typeMenuName(_ type: PokemonType) -> String {
-        let resource = PokemonNameResource(kind: .type, name: type.rawValue)
-        return PokemonNameDisplayStore.shared.names[resource].flatMap { store.language.resolveName($0) }
-            ?? type.rawValue.capitalized
-    }
-
-    private func loadTypeNames() async {
-        for type in PokemonType.allCases {
-            _ = await PokemonNameDisplayStore.shared.load(.init(kind: .type, name: type.rawValue),
-                                                          provider: PokemonNameClient.shared)
-        }
+        store.language.resolveName(SpeciesTypes.typeNames[type] ?? [:]) ?? type.rawValue.capitalized
     }
 
     private func resetFilters() {
@@ -1216,7 +1207,6 @@ struct CollectionView: View {
             .fixedSize()
             .help(store.l.dexTypeFilter)
             .accessibilityLabel(store.l.dexTypeFilter)
-            .task { await loadTypeNames() }
 
             Menu {
                 ForEach(CompanionStore.DexSortOption.allCases) { option in
