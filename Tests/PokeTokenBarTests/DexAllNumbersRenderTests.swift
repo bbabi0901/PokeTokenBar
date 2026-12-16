@@ -73,13 +73,13 @@ final class DexAllNumbersRenderTests: XCTestCase {
             SpriteLoader.imageCache.setObject(sprite(number), forKey: key)
         }
 
-        func write<V: View>(_ view: V, _ fileName: String, height: CGFloat) async throws {
+        func write<V: View>(_ view: V, _ fileName: String, height: CGFloat, dark: Bool = false) async throws {
             let width = PopoverMetrics.contentWidth
-            let host = NSHostingView(rootView: AnyView(view.frame(width: width).background(Color.white).environment(\.colorScheme, .light)))
+            let host = NSHostingView(rootView: AnyView(view.frame(width: width).background(dark ? Color(white: 0.12) : Color.white).environment(\.colorScheme, dark ? .dark : .light)))
             host.frame = NSRect(x: 0, y: 0, width: width, height: height)
             let window = NSWindow(contentRect: host.frame, styleMask: .borderless, backing: .buffered, defer: false)
             window.isReleasedWhenClosed = false
-            window.appearance = NSAppearance(named: .aqua)
+            window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
             window.contentView = host
             window.setFrameOrigin(NSPoint(x: -10000, y: -10000))
             window.orderFront(nil)
@@ -107,6 +107,7 @@ final class DexAllNumbersRenderTests: XCTestCase {
             return CollectionView(store: try store(owned: owned), navigation: nav, spriteStore: sprites)
         }
         try await write(try view(kanto, region: nil), "\(prefix)-dex-page1.png", height: 520)
+        try await write(try view(kanto, region: nil), "\(prefix)-dex-page1-dark.png", height: 520, dark: true)
         guard prefix == "after" else { return }
         // Hoenn chosen while only Johto species are owned: page 1 is nothing but missing cells.
         try await write(try view(johto, region: .hoenn), "\(prefix)-dex-missing-page.png", height: 520)

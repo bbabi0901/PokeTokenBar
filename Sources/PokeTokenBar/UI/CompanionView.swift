@@ -2052,7 +2052,7 @@ private struct DexMissingCell: View {
                 if let image {
                     let fit = SpriteView.imageSize(for: image, box: Self.thumb)
                     Image(nsImage: image).renderingMode(.template).resizable().interpolation(.none)
-                        .foregroundStyle(.black)
+                        .foregroundStyle(Color.primary)
                         .frame(width: fit.width, height: fit.height)
                 } else {
                     Text("?").font(.system(size: 28, weight: .bold)).foregroundStyle(.tertiary)
