@@ -258,7 +258,9 @@ final class PokedexOwnedFilterScenarioTests: XCTestCase {
         }
 
         navigation.dexOwnership = .missing
-        try await waitUntil("not owned: #2, no Maple", in: root) { $0.shows("#2") && !$0.showsTop("Maple") }
+        try await waitUntil("not owned: #2 and #17 on page 1, no Maple", in: root) {
+            $0.shows("#2") && $0.showsTop("#17") && !$0.shows("Maple")
+        }
 
         navigation.dexOwnership = .all
         try await waitUntil("all: Maple and #2 again", in: root) { $0.shows("Maple") && $0.shows("#2") }
