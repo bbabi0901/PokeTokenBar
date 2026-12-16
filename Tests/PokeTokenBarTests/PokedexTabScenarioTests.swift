@@ -6,7 +6,7 @@ import XCTest
 //
 // Interface these tests assume (see report):
 //   Core/Localization.swift  L.collection: String   // the bottom tab row's name; kept as the accessor, must equal L.dexTitle in all 8 languages
-//   Core/BoxGrid.swift       CollectionSection.allCases == [.dex, .box]   (.log removed)
+//   (the Collection/Box sections are gone since #39; the Box is the top-level PopoverTab.box, see BoxTabScenarioTests)
 //   UI/PopoverView.swift     PopoverNavigation.showingCollectionLog removed; everything else keeps its shape
 
 private let repoRoot = URL(fileURLWithPath: #filePath)
@@ -48,7 +48,6 @@ final class PokedexTabScenarioTests: XCTestCase {
         for lang in AppLanguage.allCases {
             let l = L(lang)
             XCTAssertEqual(l.collection, l.dexTitle, "\(lang)")
-            XCTAssertEqual(l.collection, CollectionSection.dex.title(in: l), "\(lang)")
             XCTAssertNotEqual(l.collection, oldTabNames[lang], "\(lang)")
         }
     }
@@ -83,24 +82,6 @@ final class PokedexTabScenarioTests: XCTestCase {
         XCTAssertTrue(hits.isEmpty, "old tab name left in screen strings:\n" + hits.joined(separator: "\n"))
     }
 
-    // MARK: AC2
-
-    func test_GivenTheCollectionSections_WhenReadingThem_ThenDexThenBoxAndNothingElse() {
-        XCTAssertEqual(CollectionSection.allCases, [.dex, .box])
-        for lang in AppLanguage.allCases {
-            let l = L(lang)
-            XCTAssertEqual(CollectionSection.allCases.map { $0.title(in: l) }, [l.dexTitle, l.boxTitle], "\(lang)")
-        }
-    }
-
-    @MainActor
-    func test_GivenANewNavigationState_WhenReadingTheSection_ThenDexEvenAfterAnotherStateUsedTheBoxSection() {
-        let used = PopoverNavigation()
-        used.pickCollectionSection(.box)
-        XCTAssertEqual(used.collectionSection, .box)
-        XCTAssertEqual(PopoverNavigation().collectionSection, .dex)
-    }
-
     // MARK: AC3
 
     func test_GivenTheUISourcesAndLocalization_WhenLookingForTheCatchLog_ThenNoTraceRemains() throws {
@@ -124,34 +105,6 @@ final class PokedexTabScenarioTests: XCTestCase {
         }
     }
 
-    // MARK: AC4
-
-    @MainActor
-    func test_GivenTheBoxSectionIsShowing_WhenOpeningDexEntry25_ThenDexSectionWithDetail25AndClosingGivesTheDexGrid() {
-        let nav = PopoverNavigation()
-        nav.collectionSection = .box
-        nav.openDexEntry(collectionID: "25")
-        XCTAssertEqual(nav.tab, .collection)
-        XCTAssertEqual(nav.collectionSection, .dex)
-        XCTAssertEqual(nav.dexDetailCollectionID, "25")
-        nav.dexDetailCollectionID = nil
-        XCTAssertEqual(nav.collectionSection, .dex)
-        XCTAssertNil(nav.dexDetailCollectionID)
-    }
-
-    @MainActor
-    func test_GivenTheBoxSectionIsShowing_WhenOpeningTheRepresentativeDexThenAnotherEntry_ThenEachLandsOnTheDexSection() {
-        let nav = PopoverNavigation()
-        nav.collectionSection = .box
-        nav.openRepresentativeDex()
-        XCTAssertEqual(nav.collectionSection, .dex)
-        XCTAssertEqual(nav.tab, .collection)
-        nav.collectionSection = .box
-        nav.openDexEntry(collectionID: "133")
-        XCTAssertEqual(nav.collectionSection, .dex)
-        XCTAssertEqual(nav.dexDetailCollectionID, "133")
-    }
-
-    // AC5 (failure path: unregistered save with a boxed egg, then an empty box) lives in
-    // CollectionEmptyBoxScenarioTests, rewritten for the two sections.
+    // The old AC2 (sections) and AC4 (opening an entry lands on the dex section) are replaced by #39:
+    // BoxTabScenarioTests covers the five tabs and opening a dex entry from the Box tab.
 }

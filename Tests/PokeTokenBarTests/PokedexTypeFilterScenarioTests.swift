@@ -265,13 +265,14 @@ final class PokedexTypeFilterScenarioTests: XCTestCase {
         XCTAssertNil(navigation.dexType)
     }
 
-    func test_GivenTypeFire_WhenSectionSwitchedToBoxAndBackToDex_ThenStillFire() {
+    func test_GivenTypeFire_WhenGoingToTheBoxTabAndBack_ThenNil() {
         let navigation = PopoverNavigation()
         navigation.tab = .collection
         navigation.dexType = .fire
-        navigation.collectionSection = .box
-        navigation.collectionSection = .dex
-        XCTAssertEqual(navigation.dexType, .fire)
+        navigation.tab = .box
+        XCTAssertNil(navigation.dexType)
+        navigation.tab = .collection
+        XCTAssertNil(navigation.dexType)
     }
 
     func test_GivenTypeSteel_WhenDetailOpenedAndClosed_ThenStillSteel() {

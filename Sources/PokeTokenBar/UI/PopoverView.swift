@@ -1,7 +1,19 @@
 import AppKit
 import SwiftUI
 
-enum PopoverTab { case home, shop, bag, collection }
+enum PopoverTab: CaseIterable {
+    case home, shop, bag, collection, box   // collection = the Pokédex tab
+
+    func title(in l: L) -> String {
+        switch self {
+        case .home: l.home
+        case .shop: l.shop
+        case .bag: l.bag
+        case .collection: l.collection
+        case .box: l.boxTitle
+        }
+    }
+}
 
 /// 팝오버 치수의 단일 소스. 자식이 쓸 수 있는 폭을 알아야 할 때 이 값을 쓴다 — 넘치는 자식이
 /// 부모 폭을 부풀리므로 GeometryReader 로 재면 순환한다.
@@ -32,27 +44,30 @@ extension View {
 @MainActor
 @Observable
 final class PopoverNavigation {
-    var showSettings = false { didSet { if showSettings { dexDetailCollectionID = nil; resetDexFilters() } } }
-    var tab: PopoverTab = .home { didSet { if tab != .collection { dexDetailCollectionID = nil; resetDexFilters() } } }
-    /// 일반적인 컬렉션 재진입에는 마지막 세그먼트를 유지하되, 대표 포켓몬 선택 진입점은 도감으로 강제한다.
-    var collectionSection: CollectionSection = .dex {
-        didSet { if collectionSection != oldValue { dexDetailCollectionID = nil } }
+    var showSettings = false { didSet { if showSettings { dexDetailCollectionID = nil; resetDexFilters(); boxCtl = nil } } }
+    var tab: PopoverTab = .home {
+        didSet {
+            if tab != .collection { dexDetailCollectionID = nil; resetDexFilters() }
+            if tab != .box { boxCtl = nil }
+        }
     }
-    /// Set only by a user pick in the section row; lets an unregistered save show Box first until then.
-    private(set) var userPickedCollectionSection = false
-    func pickCollectionSection(_ section: CollectionSection) {
-        collectionSection = section
-        userPickedCollectionSection = true
+    /// The open Box tab's controller (selection / release confirmation). Dropped whenever the box leaves the screen.
+    @ObservationIgnored private var boxCtl: BoxController?
+    func boxController(for store: CompanionStore) -> BoxController {
+        if let boxCtl { return boxCtl }
+        let made = BoxController(store: store)
+        boxCtl = made
+        return made
     }
     /// The usage recap takes over the popover like Settings does; closing the popover drops it.
-    var showingRecap = false { didSet { if showingRecap { dexDetailCollectionID = nil; resetDexFilters() } } }
+    var showingRecap = false { didSet { if showingRecap { dexDetailCollectionID = nil; resetDexFilters(); boxCtl = nil } } }
     /// The Collection tab's open Pokédex detail page (`DexSpecies.collectionID`); nil = grid.
     /// It lives here so Home sprites can open it, but it only lasts while the collection content is
-    /// on screen: leaving the tab, switching segment, or covering it with Settings/Recap drops it —
+    /// on screen: leaving the tab or covering it with Settings/Recap drops it —
     /// the same lifetime it had as `CollectionView`'s own `@State`.
     var dexDetailCollectionID: String?
     /// The Pokédex region filter. Same lifetime as it had as `CollectionView`'s `@State`: it survives
-    /// segment switches and detail pages, and is dropped when the collection content leaves the screen.
+    /// detail pages, and is dropped when the collection content leaves the screen.
     /// It lives here so tests can set it without clicking a chip.
     var dexRegion: PokedexRegion?
     /// The Pokédex owned / not-owned filter. Same lifetime as `dexRegion`.
@@ -80,7 +95,7 @@ final class PopoverNavigation {
 
     func reset() {
         resetDexFilters()
-        userPickedCollectionSection = false
+        boxCtl = nil
         showSettings = false
         expandAdvancedOnOpen = false
         showingRecap = false
@@ -93,20 +108,16 @@ final class PopoverNavigation {
         expandAdvancedOnOpen = true
     }
 
-    /// Clicking a Pokémon sprite on Home opens that species' Pokédex detail page. If the Box segment
-    /// is showing it switches to the Pokédex, since the detail page lives there.
+    /// Clicking the Home sprite (or asking from any tab) opens that species' Pokédex detail page on the Pokédex tab.
     func openDexEntry(collectionID: String) {
         showSettings = false
         tab = .collection
-        if collectionSection == .box { collectionSection = .dex }
         dexDetailCollectionID = collectionID   // last: the didSets above clear it
     }
 
-    /// 설정의 대표 포켓몬 행에서 기존 도감으로 이동한다. 별도 선택 화면을 만들지 않고
-    /// 컬렉션 세그먼트를 도감으로 명시해, 직전에 박스를 봤어도 선택 액션이 있는 화면을 연다.
+    /// 설정의 대표 포켓몬 행에서 도감 탭으로 이동한다(선택 액션이 있는 화면).
     func openRepresentativeDex() {
         showSettings = false
-        collectionSection = .dex
         tab = .collection
     }
 }
@@ -178,16 +189,15 @@ struct PopoverView: View {
         return VStack(alignment: .leading, spacing: 12) {
             updateBanner
             Picker("", selection: $nav.tab) {
-                Text(l.home).tag(PopoverTab.home)
-                Text(l.shop).tag(PopoverTab.shop)
-                Text(l.bag).tag(PopoverTab.bag)
-                Text(l.collection).tag(PopoverTab.collection)
+                ForEach(PopoverTab.allCases, id: \.self) { Text($0.title(in: l)).tag($0) }
             }
             .pickerStyle(.segmented)
             .labelsHidden()
 
             if nav.tab == .collection {
                 CollectionView(store: companion, navigation: nav)
+            } else if nav.tab == .box {
+                BoxTabView(store: companion, navigation: nav)
             } else if nav.tab == .bag {
                 BagView(store: companion, nav: nav)
             } else if nav.tab == .shop {

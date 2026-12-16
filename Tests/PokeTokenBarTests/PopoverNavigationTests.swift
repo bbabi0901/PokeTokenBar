@@ -9,45 +9,40 @@ final class PopoverNavigationTests: XCTestCase {
         let nav = PopoverNavigation()
         XCTAssertFalse(nav.showSettings)
         XCTAssertEqual(nav.tab, .home)
-        XCTAssertEqual(nav.collectionSection, .dex)
     }
 
     func testResetReturnsToHomeFromSettings() {
         let nav = PopoverNavigation()
         nav.showSettings = true
         nav.tab = .collection
-        nav.collectionSection = .box
         nav.reset()
         XCTAssertFalse(nav.showSettings)   // 설정 화면 닫힘
         XCTAssertEqual(nav.tab, .home)     // 탭도 Home 으로
-        XCTAssertEqual(nav.collectionSection, .box, "일반 재진입은 사용자가 보던 컬렉션 세그먼트를 유지")
     }
 
     func testOpenRepresentativeDexLeavesSettingsForCollection() {
         let nav = PopoverNavigation()
         nav.showSettings = true
-        nav.collectionSection = .box
+        nav.tab = .box
 
         nav.openRepresentativeDex()
 
         XCTAssertFalse(nav.showSettings)
         XCTAssertEqual(nav.tab, .collection)
-        XCTAssertEqual(nav.collectionSection, .dex, "박스에서 설정을 열었어도 대표 선택은 도감으로 이동")
     }
 
     /// Clicking a sprite on Home opens that species' Pokédex page, even from Settings and from the
-    /// box section. Back then lands on the dex grid.
+    /// Box tab. Back then lands on the dex grid.
     func testOpenDexEntryShowsDetailInCollection() {
         let nav = PopoverNavigation()
         nav.showSettings = true
-        nav.collectionSection = .box
+        nav.tab = .box
 
         nav.openDexEntry(collectionID: "25")
 
         XCTAssertFalse(nav.showSettings)
         XCTAssertEqual(nav.tab, .collection)
         XCTAssertEqual(nav.dexDetailCollectionID, "25", "set after the tab/settings changes that clear it")
-        XCTAssertEqual(nav.collectionSection, .dex, "opening an entry from the box section lands on the dex section")
     }
 
     /// The detail page used to be `CollectionView` `@State`, dropped whenever the collection
@@ -57,7 +52,7 @@ final class PopoverNavigationTests: XCTestCase {
             ("other tab", { $0.tab = .home }),
             ("settings", { $0.showSettings = true }),
             ("recap", { $0.showingRecap = true }),
-            ("segment switch", { $0.collectionSection = .box }),
+            ("box tab", { $0.tab = .box }),
             ("popover reopen", { $0.reset() }),
         ]
         for (name, trigger) in triggers {
@@ -69,11 +64,10 @@ final class PopoverNavigationTests: XCTestCase {
     }
 
     /// Writes that leave the collection content on screen must keep the page — otherwise the
-    /// didSets would clear it on no-op assignments (a re-tapped tab or segment).
+    /// didSets would clear it on no-op assignments (a re-tapped tab).
     func testDexDetailKeptWhileCollectionContentStaysOnScreen() {
         let keepers: [(String, (PopoverNavigation) -> Void)] = [
             ("same tab", { $0.tab = .collection }),
-            ("same segment", { $0.collectionSection = $0.collectionSection }),
             ("settings closed", { $0.showSettings = false }),
             ("recap closed", { $0.showingRecap = false }),
         ]
