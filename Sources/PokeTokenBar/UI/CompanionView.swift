@@ -1191,9 +1191,18 @@ struct CollectionView: View {
                     }
                 }
             } label: {
-                Image(systemName: "tag")
-                    .font(.system(size: 13))
-                    .foregroundStyle(isTypeFilterActive ? Color.accentColor : Color.secondary)
+                HStack(spacing: 4) {
+                    Image(systemName: "tag")
+                        .font(.system(size: 13))
+                        .foregroundStyle(isTypeFilterActive ? Color.accentColor : Color.secondary)
+                    // Which type is on — the badge fill is drawn in off-screen renders too, unlike the menu-style label background.
+                    if let type = navigation.dexType {
+                        Badge(tint: .type(type), size: 10) {
+                            Text(typeMenuName(type)).lineLimit(1).truncationMode(.tail)
+                        }
+                        .frame(maxWidth: 84)
+                    }
+                }
                     .padding(.horizontal, 6)
                     .padding(.vertical, 4)
                     .background(isTypeFilterActive ? Color.accentColor.opacity(0.12) : Color(nsColor: .controlBackgroundColor))

@@ -9,14 +9,14 @@ private struct TypeFilterRenderProvider: PokeProviding {
 }
 
 // PR images for #37 (illustrations: synthetic sprites and sample species, not assertions).
-// Set PTB_DEX_TYPE_RENDER_DIR to write after-dex-{toolbar,type-fire}.png.
+// Set PTB_DEX_TYPE_RENDER_DIR to write after-dex-{toolbar,type-fire,type-long}.png.
 @MainActor
 final class DexTypeFilterRenderTests: XCTestCase {
-    private func store(owned: [Int: String]) throws -> CompanionStore {
+    private func store(owned: [Int: String], language: AppLanguage = .en) throws -> CompanionStore {
         let file = FileManager.default.temporaryDirectory.appendingPathComponent("dex-type-render-\(UUID()).json")
         addTeardownBlock { try? FileManager.default.removeItem(at: file) }
         var state = CompanionState()
-        state.language = .en
+        state.language = language
         state.dex = owned.sorted { $0.key < $1.key }.map { id, name in
             DexEntry(baseID: id, finalID: id, chainOrder: [id], rarity: .common,
                      caughtAt: Date(timeIntervalSince1970: 1_700_000_000), isShiny: false, names: [id: ["en": name]])
@@ -54,11 +54,11 @@ final class DexTypeFilterRenderTests: XCTestCase {
         }
 
         let owned = [1: "Bulbasaur", 4: "Charmander", 7: "Squirtle", 152: "Chikorita", 155: "Cyndaquil", 158: "Totodile"]
-        for (type, name) in [(PokemonType?.none, "toolbar"), (.fire, "type-fire")] {
+        for (type, name, language) in [(PokemonType?.none, "toolbar", AppLanguage.en), (.fire, "type-fire", .en), (.electric, "type-long", .ru)] {
             let nav = PopoverNavigation()
             nav.tab = .collection
             nav.dexType = type
-            let view = CollectionView(store: try store(owned: owned), navigation: nav, spriteStore: sprites)
+            let view = CollectionView(store: try store(owned: owned, language: language), navigation: nav, spriteStore: sprites)
             let width = PopoverMetrics.contentWidth
             let host = NSHostingView(rootView: AnyView(view.frame(width: width).background(Color.white).environment(\.colorScheme, .light)))
             host.frame = NSRect(x: 0, y: 0, width: width, height: 520)
