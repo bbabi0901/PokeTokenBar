@@ -254,11 +254,11 @@ final class PokedexOwnedFilterScenarioTests: XCTestCase {
 
         navigation.dexOwnership = .owned
         try await waitUntil("owned only: both names, no #2", in: root) {
-            $0.shows("Maple") && $0.shows("Willow") && !$0.shows("#2")
+            $0.shows("Maple") && $0.shows("Willow") && !$0.showsTop("#2") && !$0.shows("#3")
         }
 
         navigation.dexOwnership = .missing
-        try await waitUntil("not owned: #2, no Maple", in: root) { $0.shows("#2") && !$0.shows("Maple") }
+        try await waitUntil("not owned: #2, no Maple", in: root) { $0.shows("#2") && !$0.showsTop("Maple") }
 
         navigation.dexOwnership = .all
         try await waitUntil("all: Maple and #2 again", in: root) { $0.shows("Maple") && $0.shows("#2") }
@@ -310,6 +310,11 @@ final class PokedexOwnedFilterScenarioTests: XCTestCase {
         }
         func shows(_ text: String) -> Bool {
             readings.contains { $0.contains { $0.replacingOccurrences(of: " ", with: "") == text } }
+        }
+        /// Only each observation's first candidate: lower candidates are partial misreads (#152 also reads "#2"),
+        /// so absence checks must not look at them.
+        func showsTop(_ text: String) -> Bool {
+            readings.contains { $0.first?.replacingOccurrences(of: " ", with: "") == text }
         }
     }
 

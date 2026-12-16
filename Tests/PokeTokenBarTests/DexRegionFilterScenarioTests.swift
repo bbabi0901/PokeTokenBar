@@ -45,13 +45,13 @@ final class DexRegionFilterScenarioTests: XCTestCase {
     func test_GivenKantoAndJohtoSpeciesOwned_WhenRegionSetToJohtoThenCleared_ThenFirstPageOfEachRangeThenBackToNumberOne() async throws {
         let (root, navigation) = try mount()
         // Unfiltered page 1 is #1...#16: Maple (#1) is on it, Willow (#152) is ten pages away.
-        try await waitUntil("Maple visible, Willow not on page 1", in: root) { $0.shows("Maple") && !$0.shows("Willow") }
+        try await waitUntil("Maple visible, Willow not on page 1", in: root) { $0.shows("Maple") && !$0.showsTop("Willow") }
 
         navigation.dexRegion = .johto   // first Johto page is #152...#167
-        try await waitUntil("Willow visible, Maple hidden", in: root) { $0.shows("Willow") && !$0.shows("Maple") }
+        try await waitUntil("Willow visible, Maple hidden", in: root) { $0.shows("Willow") && !$0.showsTop("Maple") }
 
         navigation.dexRegion = nil
-        try await waitUntil("Maple visible again, Willow gone", in: root) { $0.shows("Maple") && !$0.shows("Willow") }
+        try await waitUntil("Maple visible again, Willow gone", in: root) { $0.shows("Maple") && !$0.showsTop("Willow") }
     }
 
     func test_GivenNoSpeciesOwnedInHoenn_WhenHoennSelectedThenCleared_ThenHoennGridWithoutNamesThenBackToNumberOne() async throws {
@@ -62,7 +62,7 @@ final class DexRegionFilterScenarioTests: XCTestCase {
         // The missing cell's number "#252" is drawn only for the Hoenn grid (OCR reads it exactly; the pager
         // is clipped out of the frame), so a blank or unread frame cannot satisfy the two absences.
         try await waitUntil("Hoenn grid shown, no owned name", in: root) {
-            $0.shows("#252") && !$0.shows("Maple") && !$0.shows("Willow")
+            $0.shows("#252") && !$0.showsTop("Maple") && !$0.showsTop("Willow")
         }
 
         navigation.dexRegion = nil
@@ -84,7 +84,7 @@ final class DexRegionFilterScenarioTests: XCTestCase {
         let (root, _) = try mount(dex: [owned(1, "Maple"), owned(201, "Unown", form: .b),
                                      owned(201, "Unown", form: .q), owned(862, "Obstagoon")])
         try await waitUntil("header 2 / 649 and not 3 or 4", in: root) {
-            $0.contains("2/649") && !$0.contains("3/649") && !$0.contains("4/649")
+            $0.contains("2/649") && !$0.containsTop("3/649") && !$0.containsTop("4/649")
         }
     }
 
@@ -139,6 +139,13 @@ final class DexRegionFilterScenarioTests: XCTestCase {
         let readings: [[String]]
         func contains(_ text: String) -> Bool {
             readings.contains { $0.contains { $0.replacingOccurrences(of: " ", with: "").contains(text) } }
+        }
+        /// First candidate only, for absence checks (lower candidates are partial misreads).
+        func showsTop(_ text: String) -> Bool {
+            readings.contains { $0.first?.replacingOccurrences(of: " ", with: "") == text }
+        }
+        func containsTop(_ text: String) -> Bool {
+            readings.contains { $0.first?.replacingOccurrences(of: " ", with: "").contains(text) == true }
         }
         func shows(_ text: String) -> Bool {
             readings.contains { $0.contains { $0.replacingOccurrences(of: " ", with: "") == text } }
