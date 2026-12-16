@@ -549,6 +549,9 @@ final class CompanionStore {
             matches(ids: [species.id], names: [species.name] + (species.names.map { Array($0.values) } ?? []))
         }
 
+        /// The number rule alone, for cells of species not owned (their name is never shown or searched).
+        func matches(number: Int) -> Bool { matches(ids: [number], names: []) }
+
         private func matches(ids: [Int], names: [String]) -> Bool {
             if let number, ids.contains(number) { return true }
             // Partial numbers keep working: "25" also finds #125, "#25" finds #25 and #250.
@@ -565,7 +568,12 @@ final class CompanionStore {
         region: PokedexRegion? = nil,
         sort: DexSortOption = .numberAsc
     ) -> [DexSpecies] {
-        var result = dexSpecies
+        filteredDexSpecies(of: dexSpecies, query: query, rarity: rarity, shinyOnly: shinyOnly, region: region, sort: sort)
+    }
+
+    private func filteredDexSpecies(of species: [DexSpecies], query: String, rarity: Rarity?, shinyOnly: Bool,
+                                    region: PokedexRegion?, sort: DexSortOption) -> [DexSpecies] {
+        var result = species
         if let rarity {
             result = result.filter { $0.rarity == rarity }
         }
@@ -579,6 +587,27 @@ final class CompanionStore {
             result = result.filter { matcher.matches($0) }
         }
         return sortDexSpecies(result, by: sort)
+    }
+
+    /// Every cell of the Pokédex grid: owned species (filtered and sorted by `filteredDexSpecies`) plus a
+    /// missing cell for each number of #1–649 not owned. Rarity and shiny filters apply to owned species
+    /// only, so they leave no missing cells; a name query matches owned species only.
+    func dexCells(query: String, rarity: Rarity?, shinyOnly: Bool,
+                  region: PokedexRegion?, sort: DexSortOption) -> [DexCell] {
+        let all = dexSpecies
+        let owned = filteredDexSpecies(of: all, query: query, rarity: rarity, shinyOnly: shinyOnly, region: region, sort: sort)
+            .map { DexCell.owned(id: $0.id, collectionID: $0.collectionID, isShiny: $0.isShiny) }
+        guard rarity == nil, !shinyOnly else { return owned }
+        let ownedIDs = Set(all.map(\.id))
+        let matcher = DexSearchMatcher(query)
+        let missing = (region?.dexRange ?? PokedexRegion.nationalRange)
+            .filter { !ownedIDs.contains($0) && (matcher?.matches(number: $0) ?? true) }
+            .map { DexCell.missing(number: $0) }
+        switch sort {
+        case .numberAsc: return (owned + missing).sorted { $0.number < $1.number }
+        case .numberDesc: return (owned + missing).sorted { $0.number > $1.number }
+        case .nameAsc, .nameDesc, .rarityDesc: return owned + missing
+        }
     }
 
     /// Sorts DexSpecies by the given option.

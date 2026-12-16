@@ -57,7 +57,7 @@ final class GenerationDexScreenshotTests: XCTestCase {
         let content = VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 6) {
                 Text(l.dexTitle).font(.callout.weight(.semibold))
-                Text(l.dexSpeciesTotal(457)).font(.caption).foregroundStyle(.secondary)
+                Text("457").font(.caption).foregroundStyle(.secondary)
                 Spacer(minLength: 4)
                 if showGeneration {
                     HStack(spacing: 3) {

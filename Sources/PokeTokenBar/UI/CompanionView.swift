@@ -985,7 +985,6 @@ struct RegionTally: View {
         .clipShape(Capsule())
         .overlay(Capsule().strokeBorder(isSelected ? accent : accent.opacity(0.35),
                                         lineWidth: isSelected ? 1.5 : 0.5))
-        .opacity(completion.owned == 0 ? 0.5 : 1)
     }
 }
 
@@ -1095,7 +1094,8 @@ struct CollectionView: View {
                             onToggleRegion: nav.toggleDexRegion,
                             returnAnchor: dexReturnAnchor,
                             onSelectSpecies: { sp in nav.dexDetailCollectionID = sp.collectionID },
-                            onResetFilters: resetFilters
+                            onResetFilters: resetFilters,
+                            spriteStore: spriteStore
                         )
                         // The grid kept its own copy of the anchor; a later rebuild (segment switch) starts on page 1.
                         .onAppear { dexReturnAnchor = nil }
@@ -1270,13 +1270,6 @@ struct DexScrollPager {
         min(max(0, current + step), max(0, pageCount - 1))
     }
 
-    /// The page that shows `id` — where Back from a detail page lands. 0 when `id` is nil or
-    /// filtered out, the same page a fresh grid opens on.
-    static func page(containing id: String?, in ids: [String], pageSize: Int) -> Int {
-        guard let id, let index = ids.firstIndex(of: id) else { return 0 }
-        return index / pageSize
-    }
-
     private static func direction(_ deltaY: CGFloat) -> Int {
         deltaY < 0 ? 1 : (deltaY > 0 ? -1 : 0)
     }
@@ -1313,7 +1306,7 @@ private struct ScrollWheelPager: NSViewRepresentable {
     }
 }
 
-/// 도감 — 보유 종만 도감 번호순으로, 한 페이지 16칸(4열×4행) 고정 격자.
+/// 도감 — #1~649 전체 번호(미보유는 실루엣 칸)를 한 페이지 16칸(4열×4행) 고정 격자로.
 @MainActor
 private struct DexGridView: View {
     let store: CompanionStore
@@ -1325,6 +1318,7 @@ private struct DexGridView: View {
     let onToggleRegion: (PokedexRegion) -> Void
     let onSelectSpecies: (CompanionStore.DexSpecies) -> Void
     let onResetFilters: () -> Void
+    var spriteStore: SpriteStore = .shared
 
     /// nil = the page that shows `returnAnchor` (Back from a detail page). Paging or filtering sets it.
     @State private var page: Int?
@@ -1347,7 +1341,9 @@ private struct DexGridView: View {
          onToggleRegion: @escaping (PokedexRegion) -> Void,
          returnAnchor: String?,
          onSelectSpecies: @escaping (CompanionStore.DexSpecies) -> Void,
-         onResetFilters: @escaping () -> Void) {
+         onResetFilters: @escaping () -> Void,
+         spriteStore: SpriteStore = .shared) {
+        self.spriteStore = spriteStore
         self.store = store
         self.searchText = searchText
         self.shinyOnly = shinyOnly
@@ -1362,7 +1358,7 @@ private struct DexGridView: View {
 
     var body: some View {
         let all = store.dexSpecies
-        let visible = store.filteredDexSpecies(
+        let visible = store.dexCells(
             query: searchText,
             rarity: selectedRarity,
             shinyOnly: shinyOnly,
@@ -1370,8 +1366,7 @@ private struct DexGridView: View {
             sort: sortOption
         )
         let pageCount = max(1, (visible.count + Self.pageSize - 1) / Self.pageSize)
-        let current = min(page ?? DexScrollPager.page(containing: returnAnchor, in: visible.map(\.collectionID),
-                                                      pageSize: Self.pageSize),
+        let current = min(page ?? DexCells.page(containing: returnAnchor, in: visible, pageSize: Self.pageSize),
                           pageCount - 1)
         let slice = Array(visible.dropFirst(current * Self.pageSize).prefix(Self.pageSize))
 
@@ -1380,12 +1375,12 @@ private struct DexGridView: View {
             if visible.isEmpty {
                 emptySearchResults
             } else {
-                grid(slice)
+                grid(slice, species: all)
                     .background(ScrollWheelPager { step in
                         let next = DexScrollPager.pageAfterScroll(current: current, pageCount: pageCount, step: step)
                         if next != current { page = next; selectedID = nil }
                     })
-                footer(slice, current: current, pageCount: pageCount)
+                footer(slice, species: all, current: current, pageCount: pageCount)
             }
         }
         .onChange(of: searchText) { page = 0; selectedID = nil }
@@ -1421,7 +1416,10 @@ private struct DexGridView: View {
         VStack(alignment: .leading, spacing: 5) {
             HStack(spacing: 6) {
                 Text(store.l.dexTitle).font(.callout.weight(.semibold))
-                Text(store.l.dexSpeciesTotal(all.count)).font(.caption).foregroundStyle(.secondary)
+                let progress = store.nationalDexProgress
+                Text("\(progress.owned) / \(progress.total)").font(.caption).foregroundStyle(.secondary)
+                    .monospacedDigit()
+                    .accessibilityLabel(store.l.dexNationalProgressLabel(owned: progress.owned, total: progress.total))
                 Spacer(minLength: 4)
                 earnedMedals
             }
@@ -1451,7 +1449,7 @@ private struct DexGridView: View {
         }
     }
 
-    /// 세대(지역)별 진행 캡슐 — 탭하면 그 세대만 필터. 아직 한 마리도 없는 세대는 비활성.
+    /// 세대(지역)별 진행 캡슐 — 탭하면 그 세대 번호 범위만 보여 준다(미보유 칸 포함 — 보유 0인 세대도 선택 가능).
     private var regionChips: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 4) {
@@ -1468,7 +1466,6 @@ private struct DexGridView: View {
                                     isSelected: selectedRegion == completion.region)
                     }
                     .buttonStyle(.plain)
-                    .disabled(completion.owned == 0)
                     .help(store.l.dexRegionProgressLabel(completion.region,
                                                          owned: completion.owned, total: completion.total))
                 }
@@ -1503,24 +1500,31 @@ private struct DexGridView: View {
         }
     }
 
-    private func grid(_ slice: [CompanionStore.DexSpecies]) -> some View {
+    private func grid(_ slice: [DexCell], species: [CompanionStore.DexSpecies]) -> some View {
+        let byCollectionID = Dictionary(uniqueKeysWithValues: species.map { ($0.collectionID, $0) })
         let formCounts = Dictionary(uniqueKeysWithValues: slice.lazy
-            .filter { PokemonForm.hasForms(speciesID: $0.id) }
-            .map { ($0.id, store.state.collectedForms(speciesID: $0.id).count) })
+            .filter { $0.isOwned && PokemonForm.hasForms(speciesID: $0.number) }
+            .map { ($0.number, store.state.collectedForms(speciesID: $0.number).count) })
         return VStack(spacing: Self.spacing) {
             ForEach(0..<Self.rows, id: \.self) { row in
                 HStack(spacing: Self.spacing) {
                     ForEach(0..<Self.columns, id: \.self) { col in
                         let i = row * Self.columns + col
                         if i < slice.count {
-                            let sp = slice[i]
-                            DexSpeciesCell(store: store, species: sp,
-                                           isSelected: selectedID == sp.collectionID,
-                                           formCount: formCounts[sp.id]) {
-                                selectedID = sp.collectionID
-                                onSelectSpecies(sp)
+                            if let sp = slice[i].collectionID.flatMap({ byCollectionID[$0] }) {
+                                DexSpeciesCell(store: store, species: sp,
+                                               isSelected: selectedID == sp.collectionID,
+                                               formCount: formCounts[sp.id], spriteStore: spriteStore) {
+                                    selectedID = sp.collectionID
+                                    onSelectSpecies(sp)
+                                }
+                                .frame(maxWidth: .infinity)
+                            } else {
+                                // Number not owned: a silhouette, nothing to open.
+                                DexMissingCell(store: store, number: slice[i].number, spriteStore: spriteStore)
+                                    .id(slice[i].number)
+                                    .frame(maxWidth: .infinity)
                             }
-                            .frame(maxWidth: .infinity)
                         } else {
                             Color.clear.frame(maxWidth: .infinity)
                         }
@@ -1532,10 +1536,11 @@ private struct DexGridView: View {
         .frame(maxHeight: .infinity)
     }
 
-    private func footer(_ slice: [CompanionStore.DexSpecies],
+    private func footer(_ slice: [DexCell], species: [CompanionStore.DexSpecies],
                         current: Int, pageCount: Int) -> some View {
         HStack(spacing: 8) {
-            if let sel = slice.first(where: { $0.collectionID == selectedID }) {
+            if let selectedID, slice.contains(where: { $0.collectionID == selectedID }),
+               let sel = species.first(where: { $0.collectionID == selectedID }) {
                 // 칸은 번호·스프라이트·이름만 보여주므로 희귀도가 선택으로 얻는 정보다.
                 Text("#\(sel.id) \(sel.name) · \(store.l.rarityLabel(sel.rarity))")
                     .font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
@@ -1924,6 +1929,7 @@ private struct DexSpeciesCell: View {
     let isSelected: Bool
     /// Collected forms, nil for species with a single appearance.
     let formCount: Int?
+    var spriteStore: SpriteStore = .shared
     let onTap: () -> Void
     @State private var isHovered = false
 
@@ -1938,7 +1944,7 @@ private struct DexSpeciesCell: View {
                 // 이로치를 잡은 종은 이로치 스프라이트로 표시한다(상세 화면에서 일반/이로치 모습 전환 가능).
                 // 폼이 있는 종의 아이콘은 기본 폼 일반색으로 유지하고, 폼별 색은 상세 화면에서 보여준다.
                 SpriteView(speciesID: species.id, size: Self.thumb,
-                           shiny: formCount == nil && species.isShiny)
+                           shiny: formCount == nil && species.isShiny, spriteStore: spriteStore)
                     .frame(width: Self.thumb, height: Self.thumb)
                     // Keep the raising badge over the sprite to leave room for the name.
                     .overlay(alignment: .bottom) {
@@ -2020,5 +2026,60 @@ private struct DexSpeciesCell: View {
         if species.isShiny { parts.append(store.l.dexShinyLabel) }
         if species.isRaising { parts.append(store.l.dexRaising) }
         return parts.joined(separator: " · ")
+    }
+}
+
+/// 도감의 미보유 칸 — 그 번호의 정적 스프라이트를 검은 실루엣으로, 못 받았으면 물음표. 번호만 보이고
+/// 누를 수 없다(탭·호버 없음). 격자가 보이는 쪽의 칸만 만들므로 스프라이트도 그 쪽 것만 받는다.
+@MainActor
+private struct DexMissingCell: View {
+    let store: CompanionStore
+    let number: Int
+    let spriteStore: SpriteStore
+    @State private var image: NSImage?
+
+    private static let thumb: CGFloat = 56
+
+    init(store: CompanionStore, number: Int, spriteStore: SpriteStore) {
+        self.store = store
+        self.number = number
+        self.spriteStore = spriteStore
+        _image = State(initialValue: SpriteLoader.cachedImage(speciesID: number, directory: spriteStore.directory))
+    }
+
+    var body: some View {
+        VStack(spacing: 1) {
+            Group {
+                if let image {
+                    let fit = SpriteView.imageSize(for: image, box: Self.thumb)
+                    Image(nsImage: image).renderingMode(.template).resizable().interpolation(.none)
+                        .foregroundStyle(Color.primary)
+                        .frame(width: fit.width, height: fit.height)
+                } else {
+                    Text("?").font(.system(size: 28, weight: .bold)).foregroundStyle(.tertiary)
+                }
+            }
+            .frame(width: Self.thumb, height: Self.thumb)
+            // Same height as an owned cell's name line, so the grid does not reflow.
+            Text(" ").font(.system(size: 12)).lineLimit(2, reservesSpace: true)
+        }
+        .frame(maxWidth: .infinity)
+        .overlay(alignment: .topLeading) {
+            Text("#\(number)")
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 2)
+                .background(.regularMaterial, in: Capsule())
+        }
+        .padding(2)
+        .background(Color.secondary.opacity(0.06))
+        .clipShape(RoundedRectangle(cornerRadius: 8))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(store.l.dexMissingLabel(number))
+        .task {
+            guard image == nil else { return }
+            let loaded = await SpriteLoader.image(speciesID: number, animated: false, store: spriteStore)
+            if !Task.isCancelled { image = loaded }
+        }
     }
 }

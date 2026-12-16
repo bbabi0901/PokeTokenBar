@@ -1191,7 +1191,7 @@ struct L {
 
     // MARK: 도감 요약 헤더
     var dexTitle: String { t("도감", "Pokédex", "図鑑", "Pokédex", "Pokédex", "Pokédex", "Pokédex", "Покедекс") }
-    func dexSpeciesTotal(_ n: Int) -> String { t("\(n)종", "\(n) species", "\(n)種", "\(n) especies", "\(n) espèces", "\(n) espécies", "\(n) Spezies", "Видов: \(n)") }
+    func dexMissingLabel(_ n: Int) -> String { t("#\(n), 미보유", "#\(n), Not owned", "#\(n)、未所持", "#\(n), No obtenido", "#\(n), non possédé", "#\(n), não obtido", "#\(n), nicht im Besitz", "#\(n), не получен") }
     func formsCollected(_ count: Int, of total: Int) -> String {
         t("폼 \(count)/\(total)", "Forms \(count)/\(total)", "フォルム \(count)/\(total)",
           "Formas \(count)/\(total)", "Formes \(count)/\(total)", "Formas \(count)/\(total)",
@@ -1419,6 +1419,11 @@ struct L {
     /// Accessible label for a region filter chip, e.g. "Kanto 87/151".
     func dexRegionProgressLabel(_ region: PokedexRegion, owned: Int, total: Int) -> String {
         "\(regionName(region)) \(owned)/\(total)"
+    }
+
+    /// Accessible label for the header's owned count, e.g. "National Dex 4/649".
+    func dexNationalProgressLabel(owned: Int, total: Int) -> String {
+        "\(dexNationalLabel) \(owned)/\(total)"
     }
 
     var dexNationalLabel: String {

@@ -24,10 +24,13 @@ final class DexColorRenderingTests: XCTestCase {
         return image
     }
 
-    private func withSprites(_ body: () throws -> Void) throws {
+    /// The grid's first page is #1–#16 now that every number has a cell, so the species sits at #6 here.
+    private static let gridSpeciesID = 6
+
+    private func withSprites(directory: URL, _ body: () throws -> Void) throws {
         let keys = [false, true].map {
-            SpriteLoader.cacheDir.appendingPathComponent(
-                SpriteStore.cacheKey(speciesID: 606, animated: false, shiny: $0) + ".png").path as NSString
+            directory.appendingPathComponent(
+                SpriteStore.cacheKey(speciesID: Self.gridSpeciesID, animated: false, shiny: $0) + ".png").path as NSString
         }
         let previous = keys.map { SpriteLoader.imageCache.object(forKey: $0) }
         for (key, color) in zip(keys, [NSColor.red, NSColor.blue]) {
@@ -60,9 +63,9 @@ final class DexColorRenderingTests: XCTestCase {
         var state = CompanionState()
         state.language = .en
         state.dex = [
-            DexEntry(baseID: 606, finalID: 606, chainOrder: [606], rarity: .common,
+            DexEntry(baseID: Self.gridSpeciesID, finalID: Self.gridSpeciesID, chainOrder: [Self.gridSpeciesID], rarity: .common,
                      caughtAt: Date(timeIntervalSince1970: 1_700_000_000),
-                     isShiny: onlyShiny, names: [606: ["en": "Elgyem"]])
+                     isShiny: onlyShiny, names: [Self.gridSpeciesID: ["en": "Elgyem"]])
         ]
         try JSONEncoder().encode(state).write(to: file)
         return (CompanionStore(provider: ColorRenderingProvider(), fileURL: file), file)
@@ -173,12 +176,15 @@ final class DexColorRenderingTests: XCTestCase {
     }
 
     func testPokedexGridRendersShinySpeciesColor() throws {
-        try withSprites {
+        let spriteDir = FileManager.default.temporaryDirectory.appendingPathComponent("dex-grid-colors-\(UUID())")
+        try FileManager.default.createDirectory(at: spriteDir, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: spriteDir) }
+        try withSprites(directory: spriteDir) {
             for shiny in [true, false] {
                 let (store, file) = try fixture(onlyShiny: shiny)
                 defer { try? FileManager.default.removeItem(at: file) }
                 let navigation = PopoverNavigation()
-                let view = CollectionView(store: store, navigation: navigation)
+                let view = CollectionView(store: store, navigation: navigation, spriteStore: SpriteStore(directory: spriteDir))
                     .frame(width: PopoverMetrics.contentWidth, height: 520)
                     .background(Color.white)
                     .environment(\.colorScheme, .light)
