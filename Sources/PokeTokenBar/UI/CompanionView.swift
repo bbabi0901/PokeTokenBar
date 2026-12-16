@@ -1207,6 +1207,7 @@ struct CollectionView: View {
             .fixedSize()
             .help(store.l.dexTypeFilter)
             .accessibilityLabel(store.l.dexTypeFilter)
+            .accessibilityValue(navigation.dexType.map(typeMenuName) ?? store.l.dexAllTypes)
 
             Menu {
                 ForEach(CompanionStore.DexSortOption.allCases) { option in
