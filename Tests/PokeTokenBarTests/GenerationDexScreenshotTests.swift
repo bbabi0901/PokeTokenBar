@@ -52,7 +52,6 @@ final class GenerationDexScreenshotTests: XCTestCase {
             ? Color(red: 41 / 255, green: 41 / 255, blue: 42 / 255)
             : Color(red: 246 / 255, green: 246 / 255, blue: 247 / 255)
 
-        let rarities: [(Rarity, Int)] = [(.common, 210), (.uncommon, 140), (.rare, 78), (.legendary, 29)]
 
         let content = VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 6) {
@@ -76,13 +75,6 @@ final class GenerationDexScreenshotTests: XCTestCase {
                 }
                 .fixedSize(horizontal: true, vertical: false)
             }
-            // Existing rarity filter chips, kept in both states for a fair before/after.
-            HStack(spacing: 4) {
-                ForEach(rarities, id: \.0) { r, count in
-                    RarityTally(label: l.rarityLabel(r), count: count, color: rarityColor(r))
-                }
-            }
-            .fixedSize(horizontal: true, vertical: false)
             if showGeneration {
                 Text(l.dexRegionProgressLabel(selected, owned: 62, total: 107))
                     .font(.system(size: 11)).foregroundStyle(.secondary)

@@ -9,10 +9,6 @@ func rarityColor(_ r: Rarity?) -> Color {
     }
 }
 
-/// 희귀도 캡슐을 늘어놓는 순서(귀한 것부터) — 도감 헤더가 쓴다.
-/// 순수 표시 순서다. 목록 정렬에는 쓰지 않는다.
-let rarityDisplayOrder: [Rarity] = [.legendary, .rare, .uncommon, .common]
-
 /// 아이템 아이콘 — 실제 스프라이트(런타임 로드+캐시) 우선, 로딩 전/미제공/실패 시 이모지 폴백.
 @MainActor
 struct ItemIconView: View {
@@ -923,36 +919,6 @@ struct CompanionHeader: View {
         case .sulk:    return l.statusSulk
         case .levelUp: return store.justEvolvedTo.map { l.statusEvolved($0) } ?? l.statusGrew
         }
-    }
-}
-
-/// 희귀도 1종 캡슐 — 색 점 + 라벨 + 개수. 선택 시 원색 링 + 체크마크로 강조.
-/// (solid 채움 대신 링+체크 — green/orange 위 흰 텍스트 대비 문제 회피 + 라이트/다크 양쪽 가독.
-///  텍스트는 .primary 라 모드 자동 적응, 색 정체성은 점·링·체크로 유지 → 엔트리 배지와 안 어긋남.)
-/// 0이면 흐리게(필터 불가).
-@MainActor
-struct RarityTally: View {
-    let label: String
-    let count: Int
-    let color: Color
-    var isSelected: Bool = false      // 이 희귀도로 필터 활성 → 원색 링 + 체크
-    var body: some View {
-        HStack(spacing: 3) {
-            Circle().fill(color).frame(width: 6, height: 6)
-            Text(label).font(.system(size: 11, weight: isSelected ? .semibold : .medium))
-            Text("\(count)").font(.system(size: 11, weight: .bold))
-            if isSelected {
-                Image(systemName: "checkmark")
-                    .font(.system(size: 9, weight: .bold)).foregroundStyle(color)
-            }
-        }
-        .foregroundStyle(.primary)
-        .padding(.horizontal, 6).padding(.vertical, 2)
-        .background(color.opacity(isSelected ? 0.22 : 0.12))
-        .clipShape(Capsule())
-        .overlay(Capsule().strokeBorder(isSelected ? color : color.opacity(0.35),
-                                        lineWidth: isSelected ? 1.5 : 0.5))
-        .opacity(count == 0 ? 0.4 : 1)
     }
 }
 
