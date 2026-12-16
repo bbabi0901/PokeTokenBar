@@ -177,7 +177,7 @@ final class DexEntryTextScenarioTests: XCTestCase {
         let root = try mountDetail(store)
         // The fake's details carry a move, so a surviving move list would draw its title below the entry.
         try await waitUntil("entry visible, other sections still drawn", in: root) {
-            $0.contains("Pikatesttext") && $0.contains("Basestats")
+            $0.contains("Pikatesttext") && $0.contains("Actualstats") && $0.contains("Speciesdata")
         }
         let seen = try read(root)
         XCTAssertFalse(seen.containsTop("Completemovelist"), "the move-list section must be gone")
@@ -190,7 +190,7 @@ final class DexEntryTextScenarioTests: XCTestCase {
         let (store, _) = try makeStore(provider: provider, ownedSpecies: 25, name: "Pikachu")
         let root = try mountDetail(store)
         try await waitUntil("failure text with the other sections", in: root) {
-            $0.contains("Dexentrycouldnot") && $0.contains("Basestats")
+            $0.contains("Dexentrycouldnot") && $0.contains("Actualstats") && $0.contains("Speciesdata")
         }
         XCTAssertFalse(try read(root).containsTop("Pikatesttext"))
 
