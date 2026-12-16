@@ -8,10 +8,10 @@ private struct TabRenderProvider: PokeProviding {
     func baseSpecies(id: Int) async throws -> BaseSpecies? { nil }
 }
 
-// PR images for #32 (illustrations of sample data, not assertions). Set PTB_POKEDEX_TAB_RENDER_DIR to write PNGs.
+// PR images for #32 / #39 (illustrations of sample data, not assertions). Set PTB_POKEDEX_TAB_RENDER_DIR to write PNGs.
 @MainActor
 final class PokedexTabRenderTests: XCTestCase {
-    private func store() throws -> CompanionStore {
+    private func store(boxedEgg: Bool = false) throws -> CompanionStore {
         let file = FileManager.default.temporaryDirectory.appendingPathComponent("pokedex-tab-render-\(UUID()).json")
         addTeardownBlock { try? FileManager.default.removeItem(at: file) }
         var state = CompanionState()
@@ -22,11 +22,12 @@ final class PokedexTabRenderTests: XCTestCase {
             DexEntry(baseID: 25, finalID: 25, chainOrder: [25], rarity: .common,
                      caughtAt: Date(timeIntervalSince1970: 1_700_000_100), isShiny: true, names: [25: ["en": "Pikachu"]]),
         ]
+        if boxedEgg { state.boxes[0].eggs = [PartySlot(id: "boxed", mon: nil, egg: EggState())] }
         try JSONEncoder().encode(state).write(to: file)
         return CompanionStore(provider: TabRenderProvider(), fileURL: file)
     }
 
-    func test_GivenRenderDirIsSet_WhenRenderingTheTabRowAndSectionRow_ThenPngsAreWritten() async throws {
+    func test_GivenRenderDirIsSet_WhenRenderingTheTabRowDexTabAndBoxTab_ThenPngsAreWritten() async throws {
         guard let dir = ProcessInfo.processInfo.environment["PTB_POKEDEX_TAB_RENDER_DIR"] else {
             throw XCTSkip("set PTB_POKEDEX_TAB_RENDER_DIR to write the PR images")
         }
@@ -68,18 +69,23 @@ final class PokedexTabRenderTests: XCTestCase {
             @State var tab = PopoverTab.collection
             var body: some View {
                 Picker("", selection: $tab) {
-                    Text(l.home).tag(PopoverTab.home)
-                    Text(l.shop).tag(PopoverTab.shop)
-                    Text(l.bag).tag(PopoverTab.bag)
-                    Text(l.collection).tag(PopoverTab.collection)
+                    ForEach(PopoverTab.allCases, id: \.self) { Text($0.title(in: l)).tag($0) }
                 }
-                .pickerStyle(.segmented).labelsHidden().padding(8)
+                .pickerStyle(.segmented).labelsHidden()
             }
         }
         try await write(TabRow(l: l), "\(prefix)-tabbar.png", height: 50)
+        for lang in AppLanguage.allCases {   // five labels must fit 360pt in every language
+            try await write(TabRow(l: L(lang)), "\(prefix)-tabbar-\(lang).png", height: 50)
+        }
 
         let nav = PopoverNavigation()
         nav.tab = .collection
-        try await write(CollectionView(store: try store(), navigation: nav, spriteStore: sprites), "\(prefix)-sections.png", height: 330)
+        try await write(CollectionView(store: try store(), navigation: nav, spriteStore: sprites), "\(prefix)-dex-tab.png", height: 330)
+
+        let boxStore = try store(boxedEgg: true)
+        let boxNav = PopoverNavigation()
+        boxNav.tab = .box
+        try await write(BoxTabView(store: boxStore, navigation: boxNav, spriteStore: sprites), "\(prefix)-box-tab.png", height: 420)
     }
 }
