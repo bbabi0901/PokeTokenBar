@@ -985,7 +985,6 @@ struct RegionTally: View {
         .clipShape(Capsule())
         .overlay(Capsule().strokeBorder(isSelected ? accent : accent.opacity(0.35),
                                         lineWidth: isSelected ? 1.5 : 0.5))
-        .opacity(completion.owned == 0 ? 0.5 : 1)
     }
 }
 
@@ -1449,7 +1448,7 @@ private struct DexGridView: View {
         }
     }
 
-    /// 세대(지역)별 진행 캡슐 — 탭하면 그 세대만 필터. 아직 한 마리도 없는 세대는 비활성.
+    /// 세대(지역)별 진행 캡슐 — 탭하면 그 세대 번호 범위만 보여 준다(미보유 칸 포함 — 보유 0인 세대도 선택 가능).
     private var regionChips: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 4) {
@@ -1466,7 +1465,6 @@ private struct DexGridView: View {
                                     isSelected: selectedRegion == completion.region)
                     }
                     .buttonStyle(.plain)
-                    .disabled(completion.owned == 0)
                     .help(store.l.dexRegionProgressLabel(completion.region,
                                                          owned: completion.owned, total: completion.total))
                 }
