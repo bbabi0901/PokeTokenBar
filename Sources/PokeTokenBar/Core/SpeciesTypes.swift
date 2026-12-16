@@ -198,3 +198,11 @@ enum SpeciesTypes {
         649: [.bug, .steel],
     ]
 }
+
+extension SpeciesTypes {
+    /// Menu items cannot host the async PokemonNameLabel, so read the bundled table with the same
+    /// resolution (preferred codes, then English).
+    static func menuName(of type: PokemonType, language: AppLanguage) -> String {
+        language.resolveName(typeNames[type] ?? [:]) ?? type.rawValue.capitalized
+    }
+}

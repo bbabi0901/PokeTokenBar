@@ -1032,10 +1032,8 @@ struct CollectionView: View {
         navigation.dexType != nil
     }
 
-    /// Menu items cannot host the async PokemonNameLabel, so read the bundled table with the same
-    /// resolution (preferred codes, then English).
     private func typeMenuName(_ type: PokemonType) -> String {
-        store.language.resolveName(SpeciesTypes.typeNames[type] ?? [:]) ?? type.rawValue.capitalized
+        SpeciesTypes.menuName(of: type, language: store.language)
     }
 
     private func resetFilters() {
