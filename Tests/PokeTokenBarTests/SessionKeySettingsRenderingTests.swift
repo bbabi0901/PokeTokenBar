@@ -111,8 +111,8 @@ final class SessionKeySettingsRenderingTests: XCTestCase {
         let request = VNRecognizeTextRequest()
         request.recognitionLevel = .accurate
         request.recognitionLanguages = ["en-US"]
-        try VNImageRequestHandler(cgImage: XCTUnwrap(bitmap.cgImage)).perform([request])
-        guard let observation = request.results?.first(where: {
+        let results = try TestOCR.perform(request, on: XCTUnwrap(bitmap.cgImage))
+        guard let observation = results.first(where: {
             $0.topCandidates(1).first?.string == text
         }) else { return nil }
         let rect = observation.boundingBox

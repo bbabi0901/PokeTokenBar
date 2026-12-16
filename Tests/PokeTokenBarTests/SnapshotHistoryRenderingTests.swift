@@ -266,8 +266,8 @@ final class SnapshotHistoryRenderingTests: XCTestCase {
         let request = VNRecognizeTextRequest()
         request.recognitionLevel = .accurate
         request.recognitionLanguages = ["en-US"]
-        try VNImageRequestHandler(cgImage: image).perform([request])
-        return request.results?.compactMap {
+        let results = try TestOCR.perform(request, on: image)
+        return results.compactMap {
             let candidates = $0.topCandidates(10)
             let box = $0.boundingBox
             // CGImage crops start at the top; Vision boxes start at the bottom of each crop.
@@ -276,7 +276,7 @@ final class SnapshotHistoryRenderingTests: XCTestCase {
                                 width: box.width * crop.width, height: box.height * crop.height)
             return candidates.isEmpty ? nil : Word(candidates: candidates.map(\.string),
                 confidences: candidates.map(\.confidence), bounds: global)
-        } ?? []
+        }
     }
 
     private func words(in view: NSView) async throws -> [Word] {

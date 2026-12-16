@@ -80,12 +80,12 @@ final class DexBackNavigationTests: XCTestCase {
         let request = VNRecognizeTextRequest()
         request.recognitionLevel = .accurate
         request.recognitionLanguages = ["en-US"]
-        try VNImageRequestHandler(cgImage: XCTUnwrap(bitmap.cgImage)).perform([request])
-        return request.results?.compactMap { observation in
+        let results = try TestOCR.perform(request, on: XCTUnwrap(bitmap.cgImage))
+        return results.compactMap { observation in
             let readings = observation.topCandidates(10)
             return readings.isEmpty ? nil : Word(candidates: readings.map(\.string),
                                                  box: observation.boundingBox, readings: readings)
-        } ?? []
+        }
     }
 
     /// Polls: SwiftUI renders a state change a run-loop turn or two later.

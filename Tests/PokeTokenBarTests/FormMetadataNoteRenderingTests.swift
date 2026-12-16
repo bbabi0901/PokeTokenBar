@@ -92,8 +92,8 @@ final class FormMetadataNoteRenderingTests: XCTestCase {
         let request = VNRecognizeTextRequest()
         request.recognitionLevel = .accurate
         request.recognitionLanguages = ["en-US"]
-        try VNImageRequestHandler(cgImage: XCTUnwrap(bitmap.cgImage)).perform([request])
-        return (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }
+        let results = try TestOCR.perform(request, on: XCTUnwrap(bitmap.cgImage))
+        return results.compactMap { $0.topCandidates(1).first?.string }
             .joined(separator: " ").lowercased()
     }
 
