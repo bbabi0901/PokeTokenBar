@@ -1531,3 +1531,19 @@ read_when:
   `TestOCRScenarioTests` fails if any other test file names the Vision handler directly.
   Sweep: ten direct calls were found across nine test files and all moved to the helper. A new test that
   needs a system call which can block should get a timeout the same way, not a bare synchronous call.
+
+## 외부 API 문자열
+
+- **An external API string compared without normalization silently skips rows.** The Pokédex entry
+  picker (#40) compared PokéAPI `language.name` with `AppLanguage.apiCodes` case-sensitively; the
+  API sends `ja-Hrkt` / `pt-BR` while `apiCodes` holds `ja-hrkt` / `pt-br`, so Japanese and
+  Brazilian Portuguese fell through to English. Name resolution already normalized with
+  `PokemonNameLocalization.languageCode`; the new code did not reuse it. The fixtures used the
+  app's own lowercase codes instead of the API's casing, so every test passed through a path the
+  real API never takes. Fix: normalize both sides. Class sweep (every other place keying or
+  comparing PokéAPI language names): `PokemonNameLocalization.collect/resolve` normalize;
+  `AppLanguage.resolveName` goes through `resolve`; `SpeciesTypes.typeNames` is a bundled
+  lowercase table read through `resolveName`; `PokeAPIClient.langCodes` is only a list of app
+  codes. No other raw comparison exists. Guard: scenarios with API-cased codes
+  (`DexEntryTextScenarioTests`, `ja-Hrkt` / `pt-BR`) and the species-JSON mapping test; when a
+  fixture stands in for an external payload, copy the payload's real casing and shape.

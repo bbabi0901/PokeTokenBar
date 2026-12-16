@@ -11,12 +11,15 @@ protocol PokedexEntryProviding: Sendable {
     func pokedexEntries(speciesID: Int) async throws -> [FlavorText]
 }
 
+enum PokedexEntryState: Equatable { case loading, text(String), none, failed }
+
 enum PokedexEntryText {
     /// Raw text of the chosen row: the first of the language's API codes that has any row wins (its last row =
     /// most recent version), else English's last row, else nil.
     static func pick(_ entries: [FlavorText], language: AppLanguage) -> String? {
-        for code in language.apiCodes + ["en"] {
-            if let row = entries.last(where: { $0.language == code }) { return row.text }
+        // PokéAPI sends "ja-Hrkt" / "pt-BR"; apiCodes are lowercase, so compare normalized (as name resolution does).
+        for code in (language.apiCodes + ["en"]).map(PokemonNameLocalization.languageCode) {
+            if let row = entries.last(where: { PokemonNameLocalization.languageCode($0.language) == code }) { return row.text }
         }
         return nil
     }
@@ -27,5 +30,17 @@ enum PokedexEntryText {
         raw.replacingOccurrences(of: "\u{00AD}[\n\u{0C}]?", with: "", options: .regularExpression)
             .split(whereSeparator: { $0.isWhitespace })
             .joined(separator: " ")
+    }
+
+    /// The one mapping from a species response's flavor rows (raw text and raw language kept, API order).
+    /// `PokeAPIClient.pokedexEntries` calls this with the DTO rows it already decoded.
+    static func rows(from dtos: [FlavorTextDTO]?) -> [FlavorText] {
+        (dtos ?? []).map { FlavorText(language: $0.language.name, text: $0.flavor_text) }
+    }
+
+    /// Pure map of a `pokemon-species` response body; malformed JSON throws.
+    static func rows(fromSpeciesJSON data: Data) throws -> [FlavorText] {
+        struct Body: Decodable { let flavor_text_entries: [FlavorTextDTO]? }
+        return rows(from: try JSONDecoder().decode(Body.self, from: data).flavor_text_entries)
     }
 }

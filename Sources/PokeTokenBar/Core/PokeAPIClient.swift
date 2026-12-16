@@ -83,8 +83,7 @@ actor PokeAPIClient: PokeProviding, PokemonDetailProviding, PokedexEntryProvidin
 
     /// Every flavor text row of `pokemon-species/{id}`, in API order (rides the cached species response).
     func pokedexEntries(speciesID: Int) async throws -> [FlavorText] {
-        try await species(speciesID).flavor_text_entries?
-            .map { FlavorText(language: $0.language.name, text: $0.flavor_text) } ?? []
+        PokedexEntryText.rows(from: try await species(speciesID).flavor_text_entries)
     }
 
     /// Reduce PokéAPI's cross-generation move history at the trust boundary, before it reaches
