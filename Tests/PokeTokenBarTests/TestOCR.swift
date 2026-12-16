@@ -1,0 +1,65 @@
+import CoreGraphics
+import Foundation
+import Vision
+
+/// Vision OCR for tests, with a timeout. Vision can block forever inside `TextRecognition` (#29), and a
+/// direct `VNImageRequestHandler.perform` has no timeout, so a stuck call hangs the whole test run.
+/// Each attempt runs a fresh request on a background queue; a timed-out attempt is cancelled and retried.
+enum TestOCR {
+    enum Failure: Error, Equatable { case timedOut(attempts: Int) }
+
+    /// Holds a non-Sendable value that only one attempt touches at a time.
+    private final class Box<T>: @unchecked Sendable {
+        private let lock = NSLock()
+        private var stored: T
+        init(_ value: T) { stored = value }
+        func get() -> T { lock.lock(); defer { lock.unlock() }; return stored }
+        func set(_ value: T) { lock.lock(); stored = value; lock.unlock() }
+    }
+
+    static func perform(_ request: VNRecognizeTextRequest, on image: CGImage,
+                        timeout: TimeInterval = 15, attempts: Int = 3) throws -> [VNRecognizedTextObservation] {
+        let image = Box(image)
+        let template = Box(request)
+        let live = Box<[VNRecognizeTextRequest]>([])
+        return try retrying(timeout, attempts: attempts, onTimeout: { _ in live.get().last?.cancel() }) {
+            let source = template.get()
+            let copy = VNRecognizeTextRequest()
+            copy.recognitionLevel = source.recognitionLevel
+            copy.recognitionLanguages = source.recognitionLanguages
+            copy.usesLanguageCorrection = source.usesLanguageCorrection
+            copy.customWords = source.customWords
+            copy.minimumTextHeight = source.minimumTextHeight
+            copy.automaticallyDetectsLanguage = source.automaticallyDetectsLanguage
+            copy.regionOfInterest = source.regionOfInterest
+            copy.revision = source.revision
+            live.set(live.get() + [copy])
+            try VNImageRequestHandler(cgImage: image.get()).perform([copy])
+            return Box(copy.results ?? [])
+        }.get()
+    }
+
+    static func withTimeout<T: Sendable>(_ timeout: TimeInterval, attempts: Int,
+                                         _ run: @escaping @Sendable () throws -> T) throws -> T {
+        try retrying(timeout, attempts: attempts, onTimeout: { _ in }, run)
+    }
+
+    private static func retrying<T: Sendable>(_ timeout: TimeInterval, attempts: Int,
+                                              onTimeout: (Int) -> Void,
+                                              _ run: @escaping @Sendable () throws -> T) throws -> T {
+        for attempt in 1...max(attempts, 1) {
+            let outcome = Box<Result<T, Error>?>(nil)
+            let done = DispatchSemaphore(value: 0)
+            DispatchQueue.global().async {
+                outcome.set(Result { try run() })
+                done.signal()
+            }
+            if done.wait(timeout: .now() + timeout) == .success, let result = outcome.get() {
+                return try result.get()
+            }
+            print("TestOCR: attempt \(attempt) timed out after \(timeout)s")
+            onTimeout(attempt)
+        }
+        throw Failure.timedOut(attempts: max(attempts, 1))
+    }
+}
