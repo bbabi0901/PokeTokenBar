@@ -56,7 +56,7 @@ final class DexAllNumbersRenderTests: XCTestCase {
         // Every sprite is a file in the injected directory; "unavailable" numbers are undecodable files, so
         // nothing touches the network and those cells show the question-mark placeholder.
         let unavailable: Set<Int> = [10, 14, 154, 160]
-        for number in (1...16).map({ $0 }) + Array(152...167) {
+        for number in (1...16).map({ $0 }) + Array(152...167) + Array(252...267) {
             let file = spriteDir.appendingPathComponent(SpriteStore.cacheKey(speciesID: number, animated: false, shiny: false) + ".png")
             if unavailable.contains(number) {
                 try Data("not a png".utf8).write(to: file)
@@ -106,10 +106,10 @@ final class DexAllNumbersRenderTests: XCTestCase {
             nav.dexRegion = region
             return CollectionView(store: try store(owned: owned), navigation: nav, spriteStore: sprites)
         }
-        try await write(try view(kanto, region: nil), "\(prefix)-dex-page1.png", height: 540)
+        try await write(try view(kanto, region: nil), "\(prefix)-dex-page1.png", height: 520)
         guard prefix == "after" else { return }
-        // Kanto chosen while only Johto species are owned: page 1 is nothing but missing cells.
-        try await write(try view(johto, region: .kanto), "\(prefix)-dex-missing-page.png", height: 540)
-        try await write(try view(kanto.merging(johto) { a, _ in a }, region: .johto), "\(prefix)-dex-johto.png", height: 540)
+        // Hoenn chosen while only Johto species are owned: page 1 is nothing but missing cells.
+        try await write(try view(johto, region: .hoenn), "\(prefix)-dex-missing-page.png", height: 520)
+        try await write(try view(kanto.merging(johto) { a, _ in a }, region: .johto), "\(prefix)-dex-johto.png", height: 520)
     }
 }
