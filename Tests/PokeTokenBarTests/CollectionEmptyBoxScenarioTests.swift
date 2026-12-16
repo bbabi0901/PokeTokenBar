@@ -254,8 +254,8 @@ final class CollectionEmptyBoxScenarioTests: XCTestCase {
         let request = VNRecognizeTextRequest()
         request.recognitionLevel = .accurate
         request.recognitionLanguages = ["en-US"]
-        try VNImageRequestHandler(cgImage: XCTUnwrap(bitmap.cgImage)).perform([request])
-        return Seen(readings: request.results?.map { $0.topCandidates(10).map(\.string) } ?? [])
+        let results = try TestOCR.perform(request, on: XCTUnwrap(bitmap.cgImage))
+        return Seen(readings: results.map { $0.topCandidates(10).map(\.string) })
     }
 
     private func waitUntil(_ what: String, in host: NSView, file: StaticString = #filePath, line: UInt = #line,
