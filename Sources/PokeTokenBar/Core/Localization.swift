@@ -1191,6 +1191,7 @@ struct L {
 
     // MARK: 도감 요약 헤더
     var dexTitle: String { t("도감", "Pokédex", "図鑑", "Pokédex", "Pokédex", "Pokédex", "Pokédex", "Покедекс") }
+    func dexMissingLabel(_ n: Int) -> String { t("#\(n), 미보유", "#\(n), Not owned", "#\(n)、未所持", "#\(n), No obtenido", "#\(n), non possédé", "#\(n), não obtido", "#\(n), nicht im Besitz", "#\(n), нет в коллекции") }
     func dexSpeciesTotal(_ n: Int) -> String { t("\(n)종", "\(n) species", "\(n)種", "\(n) especies", "\(n) espèces", "\(n) espécies", "\(n) Spezies", "Видов: \(n)") }
     func formsCollected(_ count: Int, of total: Int) -> String {
         t("폼 \(count)/\(total)", "Forms \(count)/\(total)", "フォルム \(count)/\(total)",
