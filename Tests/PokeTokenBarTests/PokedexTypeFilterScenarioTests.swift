@@ -312,6 +312,62 @@ final class PokedexTypeFilterScenarioTests: XCTestCase {
         }
     }
 
+    // MARK: AC6 (type menu names)
+    // Interface fixed here: SpeciesTypes.menuName(of: PokemonType, language: AppLanguage) -> String
+    // (what the menu resolves: the bundled table for the app language, English when it has none).
+
+    /// Literal expectations (ko, en, ja, es, fr, de); pt and ru have no bundled names.
+    private static let menuTable: [PokemonType: [AppLanguage: String]] = {
+        let rows: [(PokemonType, [String])] = [
+            (.normal, ["노말", "Normal", "ノーマル", "Normal", "Normal", "Normal"]),
+            (.fire, ["불꽃", "Fire", "ほのお", "Fuego", "Feu", "Feuer"]),
+            (.water, ["물", "Water", "みず", "Agua", "Eau", "Wasser"]),
+            (.electric, ["전기", "Electric", "でんき", "Eléctrico", "Électrik", "Elektro"]),
+            (.grass, ["풀", "Grass", "くさ", "Planta", "Plante", "Pflanze"]),
+            (.ice, ["얼음", "Ice", "こおり", "Hielo", "Glace", "Eis"]),
+            (.fighting, ["격투", "Fighting", "かくとう", "Lucha", "Combat", "Kampf"]),
+            (.poison, ["독", "Poison", "どく", "Veneno", "Poison", "Gift"]),
+            (.ground, ["땅", "Ground", "じめん", "Tierra", "Sol", "Boden"]),
+            (.flying, ["비행", "Flying", "ひこう", "Volador", "Vol", "Flug"]),
+            (.psychic, ["에스퍼", "Psychic", "エスパー", "Psíquico", "Psy", "Psycho"]),
+            (.bug, ["벌레", "Bug", "むし", "Bicho", "Insecte", "Käfer"]),
+            (.rock, ["바위", "Rock", "いわ", "Roca", "Roche", "Gestein"]),
+            (.ghost, ["고스트", "Ghost", "ゴースト", "Fantasma", "Spectre", "Geist"]),
+            (.dragon, ["드래곤", "Dragon", "ドラゴン", "Dragón", "Dragon", "Drache"]),
+            (.dark, ["악", "Dark", "あく", "Siniestro", "Ténèbres", "Unlicht"]),
+            (.steel, ["강철", "Steel", "はがね", "Acero", "Acier", "Stahl"]),
+            (.fairy, ["페어리", "Fairy", "フェアリー", "Hada", "Fée", "Fee"]),
+        ]
+        let langs: [AppLanguage] = [.ko, .en, .ja, .es, .fr, .de]
+        return Dictionary(uniqueKeysWithValues: rows.map { type, names in
+            (type, Dictionary(uniqueKeysWithValues: zip(langs, names).map { ($0, $1) }))
+        })
+    }()
+
+    func test_GivenEighteenTypesAndSixBundledLanguages_WhenNamingMenuItems_ThenEachMatchesTheLiteralTable() {
+        XCTAssertEqual(Self.menuTable.count, 18)
+        for type in PokemonType.allCases {
+            for (language, expected) in Self.menuTable[type] ?? [:] {
+                XCTAssertEqual(SpeciesTypes.menuName(of: type, language: language), expected, "\(type) \(language)")
+            }
+        }
+    }
+
+    func test_GivenKoreanAndJapanese_WhenNamingWaterAndFire_ThenKoreanWaterIsMulAndJapaneseIsKana() {
+        XCTAssertEqual(SpeciesTypes.menuName(of: .water, language: .ko), "물")
+        XCTAssertEqual(SpeciesTypes.menuName(of: .fire, language: .ko), "불꽃")
+        XCTAssertEqual(SpeciesTypes.menuName(of: .water, language: .ja), "みず")
+        XCTAssertEqual(SpeciesTypes.menuName(of: .psychic, language: .ja), "エスパー")
+    }
+
+    func test_GivenPortugueseOrRussianWithoutBundledNames_WhenNamingMenuItems_ThenEnglishLikeTheBadge() {
+        for type in PokemonType.allCases {
+            for language in [AppLanguage.pt, .ru] {
+                XCTAssertEqual(SpeciesTypes.menuName(of: type, language: language), Self.menuTable[type]?[.en], "\(type) \(language)")
+            }
+        }
+    }
+
     // MARK: AC7 (failure path: injected tables)
 
     func test_GivenEmptyTable_WhenFirePicked_ThenNoCells() {
