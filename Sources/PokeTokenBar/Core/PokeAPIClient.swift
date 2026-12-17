@@ -201,27 +201,42 @@ actor PokeAPIClient: PokeProviding, PokemonDetailProviding, PokedexEntryProvidin
         defer { restBuildInFlight = false }
         AppLog.write("base index: building via REST (GraphQL unavailable)…")
         var bases: [BaseSpecies] = []
+        var anyFailed = false   // a thrown request, unlike a nil (evolved species) answer, means the index is incomplete
         let batchSize = 6
         var start = 1
         let maxID = PokedexRegion.nationalRange.upperBound
         while start <= maxID {
             let end = min(start + batchSize - 1, maxID)
-            let found = await withTaskGroup(of: BaseSpecies?.self) { group -> [BaseSpecies] in
-                for id in start...end { group.addTask { try? await self.baseSpecies(id: id) } }
+            let (found, failed) = await withTaskGroup(of: (BaseSpecies?, Bool).self) { group -> ([BaseSpecies], Bool) in
+                for id in start...end {
+                    group.addTask {
+                        do { return (try await self.baseSpecies(id: id), false) } catch { return (nil, true) }
+                    }
+                }
                 var acc: [BaseSpecies] = []
-                for await r in group { if let r { acc.append(r) } }
-                return acc
+                var anyThrew = false
+                for await (r, threw) in group {
+                    if let r { acc.append(r) }
+                    anyThrew = anyThrew || threw
+                }
+                return (acc, anyThrew)
             }
             bases.append(contentsOf: found)
+            anyFailed = anyFailed || failed
             start += batchSize
         }
-        // 대부분 실패(네트워크 불안정)면 빈약한 인덱스를 영속하지 않고 다음 세션 재시도.
+        // 대부분 실패(네트워크 불안정)면 빈약한 인덱스를 세션에도 쓰지 않는다(per-hatch REST 폴백 유지). 하한 150은 세션 사용 하한.
         guard bases.count >= 150 else {
             AppLog.write("base index: REST build incomplete (\(bases.count)) — not cached, will retry next session")
             return
         }
         bases.sort { $0.id < $1.id }
-        baseIndexCache = bases
+        baseIndexCache = bases   // serves this session even when partial
+        // A partial index must not be written: a later client would trust it as the complete range.
+        guard !anyFailed else {
+            AppLog.write("base index: REST build partial (\(bases.count)) — used this session, not persisted")
+            return
+        }
         persistBaseIndex(bases)
         AppLog.write("base index: REST build done — \(bases.count) bases persisted (offline-capable now)")
     }
