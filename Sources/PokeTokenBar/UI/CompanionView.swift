@@ -1685,6 +1685,7 @@ struct PokemonDetailView: View {
                     if PokemonForm.hasForms(speciesID: species.id) { formPicker }
                     if displayedSpecies.hasNormal && displayedSpecies.isShiny { appearancePicker }
                     identityHeader
+                    pokedexEntrySection
                     if individuals.count > 1 { individualPicker }
                     if individuals.isEmpty {
                         Text(store.l.dexAppearancePreview).font(.callout).foregroundStyle(.secondary)
@@ -1696,7 +1697,6 @@ struct PokemonDetailView: View {
                             baseStatsSection(details)
                         }
                         speciesSection(details)
-                        movesSection(details)
                     } else if store.failedPokemonDetailIDs.contains(species.id) {
                         VStack(spacing: 8) {
                             Text(store.l.pokemonDetailsUnavailable).foregroundStyle(.secondary)
@@ -1715,7 +1715,9 @@ struct PokemonDetailView: View {
         .task {
             if selectedForm == nil { selectedForm = displayedSpecies.form }
             if selectedInstanceID.isEmpty { selectedInstanceID = individuals.first?.id ?? "" }
+            async let entry: Void = store.loadPokedexEntry(speciesID: species.id)
             await store.loadPokemonDetails(speciesID: species.id)
+            await entry
         }
     }
 
@@ -1861,19 +1863,6 @@ struct PokemonDetailView: View {
                 }
             }
             statsSection(PokemonStatCalculator.stats(details: details, profile: profile, nature: entry.nature))
-            detailTitle(store.l.activeMoves)
-            if profile.moves.isEmpty {
-                Text(store.l.noLevelMoves).font(.callout).foregroundStyle(.secondary)
-            } else {
-                ForEach(profile.moves) { move in
-                    HStack {
-                        PokemonNameLabel(.move, move.name, language: store.language)
-                        Spacer()
-                        Text("Lv. \(move.learnedAtLevel)").foregroundStyle(.secondary)
-                    }
-                    .font(.callout)
-                }
-            }
         }
         .detailCard()
     }
@@ -1928,21 +1917,28 @@ struct PokemonDetailView: View {
         .detailCard()
     }
 
-    private func movesSection(_ details: PokemonDetails) -> some View {
-        LazyVStack(alignment: .leading, spacing: 6) {
-            detailTitle(store.l.completeMoveList(details.moves.count))
-            ForEach(details.moves) { move in
-                HStack(alignment: .firstTextBaseline) {
-                    PokemonNameLabel(.move, move.name, language: store.language)
-                    Spacer()
-                    Text(move.learnMethods.map(store.l.moveMethod).uniqued().joined(separator: " · "))
-                        .foregroundStyle(.secondary).multilineTextAlignment(.trailing)
+    @ViewBuilder
+    private var pokedexEntrySection: some View {
+        let state = store.pokedexEntryState(speciesID: species.id)
+        if state != .none {
+            VStack(alignment: .leading, spacing: 6) {
+                detailTitle(store.l.pokedexEntryTitle)
+                switch state {
+                case .text(let text):
+                    Text(text).font(.callout).fixedSize(horizontal: false, vertical: true)
+                case .failed:
+                    HStack {
+                        Text(store.l.pokedexEntryUnavailable).foregroundStyle(.secondary)
+                        Spacer()
+                        Button(store.l.retry) { Task { await store.loadPokedexEntry(speciesID: species.id) } }
+                    }
+                    .font(.callout)
+                case .loading, .none:
+                    HStack { ProgressView().controlSize(.small); Spacer() }
                 }
-                .font(.callout)
-                Divider()
             }
+            .detailCard()
         }
-        .detailCard()
     }
 
     private func detailTitle(_ text: String) -> some View {
@@ -1963,12 +1959,6 @@ private extension View {
         self.padding(9)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(Color.secondary.opacity(0.07), in: RoundedRectangle(cornerRadius: 9))
-    }
-}
-
-private extension Array where Element == String {
-    func uniqued() -> [String] {
-        reduce(into: []) { result, value in if !result.contains(value) { result.append(value) } }
     }
 }
 

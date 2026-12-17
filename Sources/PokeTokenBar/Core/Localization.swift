@@ -1264,8 +1264,6 @@ struct L {
     var ability: String { t("특성", "Ability", "特性", "Habilidad", "Talent", "Habilidade", "Fähigkeit", "Способность") }
     var hiddenAbility: String { t("숨겨진 특성", "Hidden Ability", "隠れ特性", "Habilidad oculta", "Talent caché", "Habilidade oculta", "Versteckte Fähigkeit", "Скрытая способность") }
     var hidden: String { t("숨김", "Hidden", "隠れ", "Oculta", "Caché", "Oculta", "Versteckt", "Скрытая") }
-    var activeMoves: String { t("배운 기술", "Known moves", "覚えている技", "Movimientos conocidos", "Capacités connues", "Golpes conhecidos", "Erlernte Attacken", "Изученные приёмы") }
-    var noLevelMoves: String { t("현재 레벨에서 배운 기술이 없어요.", "No level-up moves learned at this level.", "現在のレベルで覚えた技はありません。", "No hay movimientos aprendidos a este nivel.", "Aucune capacité apprise à ce niveau.", "Nenhum golpe aprendido neste nível.", "Auf diesem Level wurden keine Attacken erlernt.", "На этом уровне ещё нет приёмов, изучаемых по уровню.") }
     var actualStats: String { t("실제 능력치", "Actual stats", "実能力値", "Estadísticas reales", "Stats réelles", "Atributos reais", "Tatsächliche Werte", "Фактические характеристики") }
     var baseStats: String { t("기본 능력치", "Base stats", "種族値", "Estadísticas base", "Stats de base", "Atributos base", "Basiswerte", "Базовые характеристики") }
     var speciesData: String { t("종 정보", "Species data", "種情報", "Datos de especie", "Données de l’espèce", "Dados da espécie", "Speziesdaten", "Данные вида") }
@@ -1273,7 +1271,8 @@ struct L {
     var weight: String { t("몸무게", "Weight", "重さ", "Peso", "Poids", "Peso", "Gewicht", "Вес") }
     var baseStatTotal: String { t("합계", "Base total", "合計", "Total base", "Total de base", "Total base", "Basiswertsumme", "Сумма базовых") }
     var possibleAbilities: String { t("가능한 특성", "Possible abilities", "可能な特性", "Habilidades posibles", "Talents possibles", "Habilidades possíveis", "Mögliche Fähigkeiten", "Возможные способности") }
-    func completeMoveList(_ count: Int) -> String { t("전체 기술 목록 \(count)개", "Complete move list · \(count)", "全技リスト・\(count)", "Lista completa · \(count)", "Liste complète · \(count)", "Lista completa · \(count)", "Vollständige Attackenliste · \(count)", "Все приёмы · \(count)") }
+    var pokedexEntryTitle: String { t("도감 설명", "Dex entry", "図鑑説明", "Entrada de la Pokédex", "Entrée du Pokédex", "Entrada da Pokédex", "Pokédex-Eintrag", "Запись в Покедексе") }
+    var pokedexEntryUnavailable: String { t("도감 설명을 불러오지 못했어요.", "Dex entry could not be loaded.", "図鑑説明を読み込めませんでした。", "No se pudo cargar la entrada de la Pokédex.", "Impossible de charger l’entrée du Pokédex.", "Não foi possível carregar a entrada da Pokédex.", "Der Pokédex-Eintrag konnte nicht geladen werden.", "Не удалось загрузить запись Покедекса.") }
     func genderLabel(_ gender: PokemonGender?) -> String {
         switch gender {
         case .male: return t("수컷", "Male", "オス", "Macho", "Mâle", "Macho", "Männlich", "Самец")
@@ -1293,6 +1292,7 @@ struct L {
         default: return stat
         }
     }
+    // Kept for stage 3 (D16, move data removal); no view uses it since the move list was dropped (#40).
     func moveMethod(_ detail: PokemonMoveLearnMethod) -> String {
         switch detail.method {
         case "level-up": return detail.level > 0 ? "Lv. \(detail.level)" : t("시작", "Start", "基本", "Inicio", "Départ", "Inicial", "Start", "Старт")
