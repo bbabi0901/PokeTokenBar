@@ -32,12 +32,6 @@ struct PartyStripAction: Equatable {
     }
 }
 
-/// Cell and action frames in the strip's own coordinate space, reported to tests via `PartyStripView.onLayout`.
-struct PartyStripLayout: Equatable {
-    var cells: [CGRect]
-    var actionArea: CGRect?
-}
-
 enum PartyStrip {
     /// The mon's own saved name for its current species, `#<id>` while none is saved (#9). Eggs have no mon: "".
     @MainActor static func displayName(for slot: PartySlot, language: AppLanguage) -> String {

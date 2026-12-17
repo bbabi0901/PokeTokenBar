@@ -34,6 +34,7 @@ LOGIC_CORE=(
   "Sources/PokeTokenBar/Core/SpeciesTypes.swift"
   "Sources/PokeTokenBar/Core/PokedexEntryText.swift"
   "Sources/PokeTokenBar/Core/PetSubjectPicker.swift"
+  "Sources/PokeTokenBar/Core/HomePartyMenu.swift"
   "Sources/PokeTokenBar/Core/PokemonProfile.swift"
   "Sources/PokeTokenBar/Core/PokemonNameLocalization.swift"
   "Sources/PokeTokenBar/Core/LocalizationErrors.swift"
