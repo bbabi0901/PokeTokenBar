@@ -48,7 +48,7 @@ final class CollectionReadabilityRenderingTests: XCTestCase {
             try JSONEncoder().encode(state).write(to: file)
             let store = CompanionStore(provider: ReadabilityProvider(), fileURL: file)
             try await capture(CollectionView(store: store, navigation: PopoverNavigation()), language: language,
-                              expectedTexts: [.common, .uncommon, .rare, .legendary].map(store.l.rarityLabel),
+                              expectedTexts: [store.l.dexTitle],
                               to: directory.appendingPathComponent("\(language.rawValue)-grid.png"))
             let species = try XCTUnwrap(store.dexSpecies.first)
             await store.loadPokemonDetails(speciesID: species.id)

@@ -122,118 +122,29 @@ final class PremiumEggTests: XCTestCase {
         XCTAssertFalse(FreshEgg.shopTiers.contains(.legendary), "전설 전용 알은 팔지 않는다")
     }
 
-    // MARK: 가격 — 졸업 총량 배율(새 상수 금지)
+    // MARK: 구매 — 상점은 보증 없는 알 하나만 판다(#51)
 
-    func testPricesFollowGraduationTotalRatio() {
-        XCTAssertEqual(FreshEgg.price(guaranteeing: nil), 1_000_000_000)
-        XCTAssertEqual(FreshEgg.price(guaranteeing: .uncommon), 2_500_000_000)
-        XCTAssertEqual(FreshEgg.price(guaranteeing: .rare), 4_000_000_000)
-        XCTAssertEqual(FreshEgg.shopTiers, [nil, .uncommon, .rare])
-    }
-
-    /// 상위 티어가 하위 티어 반복 구매보다 싸야 존재 이유가 있다(희귀+ 1마리당 비용).
-    ///
-    /// 비율을 상수로 적어 두고 단언하면 가격 상수만 지키는 동어반복이 된다 — 실제 풀이 어떻든 통과한다.
-    /// 그래서 **측정한 풀 가중치에서 비율을 계산**해 손익분기와 비교한다. 가중은 `chooseBase` 와 같은 식
-    /// (capture_rate 합).
-    ///
-    /// 미수집 부스트(`chooseBase` 가 이미 수집한 base 의 가중을 절반으로)는 정가 계산에서 뺐다. 그 방향은
-    /// 중립이 아니라 **불리**하다 — 고급 밴드가 먼저 포화되면 그쪽 가중만 깎여 희귀+ 비중이 올라간다:
-    /// 아래 수치는 모두 id ≤ 1025 풀(아래 weight) 기준이다. 고급 밴드 가중을 ×0.70으로 깎으면 희귀+ 비중은
-    /// 0.6201(손익분기 0.625에서 0.0049 모자람 = 아래 단언의 여유 0.005)이고, 평상시 비중은 0.5333이다.
-    /// 뒤집히는 지점은 **×0.6855**이고 그보다
-    /// 낮아지면 손익분기 0.625를 넘는다. 도감을 많이 채운 후반일수록 마진이 준다는 뜻이다.
-    /// 그 너머(고급 밴드 거의 수집 + 희귀 밴드 거의 미수집)는 뒤집히지만 재가격하지 않는다 — 1인 로컬·
-    /// 금전가치 없음이라 후반 코너에서 상위 알이 약간 손해인 것은 수용 범위다.
-    ///
-    /// 출처: PokéAPI GraphQL v1beta2, `evolves_from_species_id IS NULL` · id ≤ 1025 · 메타몽 제외,
-    /// 2026-12-17 측정(base 540종; 2026-08-04의 id ≤ 649 측정은 328종 — 같은 질의로 그 값이 재현됨). 풀이 크게 바뀌면 이 값을 다시 재고 결론을 재확인해야 한다.
-    func testRareEggIsNotDominatedAtMeasuredPoolComposition() {
-        let weight: [Rarity: Double] = [.common: 53_405, .uncommon: 5_870, .rare: 5_338, .legendary: 1_369]
-        // 고급 알 = 고급 이상 풀(전설 포함). 그 안에서 희귀 이상이 나올 확률.
-        let uncommonEggPool = weight[.uncommon]! + weight[.rare]! + weight[.legendary]!
-        let rarePlusShare = (weight[.rare]! + weight[.legendary]!) / uncommonEggPool
-
-        let uncommonPrice = Double(FreshEgg.price(guaranteeing: .uncommon))
-        let rarePrice = Double(FreshEgg.price(guaranteeing: .rare))
-        // 희귀+ 1마리당 비용: 고급 알 반복(확률적) vs 희귀 알 1개(확정).
-        XCTAssertLessThan(rarePrice, uncommonPrice / rarePlusShare,
-                          "희귀 알이 고급 알 반복 구매보다 비싸면 상위 티어가 완전 열등재가 된다")
-        // 손익분기 = 고급가/희귀가. 실측 비율이 이 선을 넘으면 위 부등식이 뒤집힌다.
-        XCTAssertLessThan(rarePlusShare, uncommonPrice / rarePrice,
-                          "실측 희귀+ 비중 \(rarePlusShare) 가 손익분기 \(uncommonPrice / rarePrice) 를 넘었다 — 가격 재조정 필요")
-
-        // 후반 코너의 안전 경계 — 고급 밴드만 미수집 부스트로 30% 깎여도 아직 지배당하지 않는다.
-        // 계수는 flip 지점(×0.6855)이 아니라 **그보다 위**로 잡는다: 정확히 flip 에 걸면 여유가 0.0003 이라
-        // 풀을 다시 잴 때 고급 가중이 0.13%(≈4)만 움직여도 설계와 무관하게 실패한다(오탐). ×0.70 은 여유
-        // 0.005 이라 재측정을 견디면서도 "부스트가 마진을 깎는다"는 성질은 그대로 잡는다.
-        let boostedUncommon = weight[.uncommon]! * 0.70
-        let boostedShare = (weight[.rare]! + weight[.legendary]!)
-            / (boostedUncommon + weight[.rare]! + weight[.legendary]!)
-        XCTAssertLessThan(boostedShare, uncommonPrice / rarePrice,
-                          "고급 밴드가 부분 포화된 구간에서 이미 희귀 알이 열등재가 된다")
-    }
-
-    // MARK: 구매 — 게이트·차감·보증 기록
-
-    func testBuyPremiumEggRecordsGuaranteeOnTheNewEggAndDebitsTierPrice() {
+    func testBuyEggRecordsNoGuaranteeAndStartsFromCleanRollState() {
         let s = activeStore()
-        XCTAssertTrue(s.canBuyEgg(.rare))
-        XCTAssertTrue(s.buyEgg(.rare))
-        XCTAssertEqual(s.state.party[1].egg?.tier, .rare, "보증이 새 알 칸에 기록됨")
-        XCTAssertNil(s.eggGuarantee, "대표가 개체인 동안 대표 알의 보증은 없다")
-        XCTAssertEqual(s.state.spentTokens, FreshEgg.price(guaranteeing: .rare))
-        XCTAssertNotNil(s.state.active, "키우던 개체는 그대로 활성")
+        XCTAssertNil(s.state.pendingHatchID, "활성 포켓몬이 있는 동안엔 pre-roll 이 없다")
+        XCTAssertTrue(s.buyEgg(nil))
+        XCTAssertNil(s.state.party[1].egg?.tier)
+        XCTAssertNil(s.state.party[1].egg?.pendingHatchID)
         XCTAssertEqual(s.state.party[1].egg?.usage, 0, "새 알은 처음부터 인큐베이션")
+        XCTAssertEqual(s.state.spentTokens, FreshEgg.price(guaranteeing: nil))
+        XCTAssertNotNil(s.state.active, "키우던 개체는 그대로 활성")
         XCTAssertTrue(s.state.dex.isEmpty, "방출 기록이 생기지 않는다")
         XCTAssertTrue(s.state.collectedFinals.isEmpty, "최종체 완성으로 세지 않는다")
     }
 
-    /// 알 상태에서도 등급 알을 살 수 있다 — 칸이 하나 더 생기고 대표 알의 보증은 그대로다.
-    func testCanBuyAnyEggWhileIncubating() {
+    /// 알 상태에서도 알을 살 수 있다 — 칸이 하나 더 생기고 대표 알의 보증은 그대로다.
+    func testCanBuyEggWhileIncubating() {
         let s = eggStore(tier: nil, seed: 1, provider: TieredProvider(), used: 5_000_000_000)
         XCTAssertFalse(s.hasActive)
         XCTAssertTrue(s.canBuyEgg(nil))
         XCTAssertTrue(s.buyEgg(nil))
         XCTAssertEqual(s.state.party.count, 2)
         XCTAssertNil(s.state.eggTier)
-    }
-
-    /// 잔액이 그 **티어의** 가격에 미달이면 불가 — 기본 알은 살 수 있어도 희귀 알은 못 산다.
-    func testFundsAreCheckedAgainstTierPrice() {
-        let s = activeStore(used: 3_000_000_000)   // 1B·2.5B 는 되고 4B 는 안 되는 잔액
-        XCTAssertTrue(s.canBuyEgg(nil))
-        XCTAssertTrue(s.canBuyEgg(.uncommon))
-        XCTAssertFalse(s.canBuyEgg(.rare))
-        XCTAssertFalse(s.buyEgg(.rare))
-        XCTAssertNotNil(s.state.active, "실패 시 활성 유지")
-        XCTAssertEqual(s.state.spentTokens, 0)
-    }
-
-    /// 이전 보증으로 미리 뽑아둔 종(pendingHatchID)은 구매 시 버려야 한다 — 안 버리면 보증 없이 뽑은
-    /// 종이 그대로 프리미엄 알에서 부화한다.
-    /// 구매한 알은 깨끗한 롤 상태에서 출발한다 — 보증이 걸리고, 미리 뽑아둔 종은 남아 있지 않다.
-    /// (활성 포켓몬과 pre-roll 은 애초에 공존하지 않는다: 프리패치는 알 상태에서만 돌고 `hatchIfNeeded`
-    /// 가 부화 직전 비운다. 그 불변식이 밖에서 들어온 파일에도 유지되는지는
-    /// `testSanitizedDropsGuaranteeAndItsPreRollWhenActiveExists` 가 지킨다.)
-    func testPurchaseStartsFromCleanRollState() {
-        let s = activeStore()
-        XCTAssertNil(s.state.pendingHatchID, "활성 포켓몬이 있는 동안엔 pre-roll 이 없다")
-        XCTAssertTrue(s.buyEgg(.rare))
-        XCTAssertEqual(s.state.party[1].egg?.tier, .rare)
-        XCTAssertNil(s.state.party[1].egg?.pendingHatchID, "새 보증으로 다시 롤한다")
-        XCTAssertEqual(s.state.party[1].egg?.usage, 0)
-    }
-
-    /// 보증은 재시작을 건너 살아남아야 한다 — 구매 시점엔 종을 못 정하기 때문(롤에 네트워크 필요).
-    func testGuaranteeSurvivesRestart() {
-        let f = url()
-        let s1 = activeStore(at: f)
-        XCTAssertTrue(s1.buyEgg(.uncommon))
-        let s2 = CompanionStore(provider: TieredProvider(), clock: { self.now }, fileURL: f, rng: SeededRNG(seed: 7))
-        XCTAssertEqual(s2.state.party[1].egg?.tier, .uncommon, "재시작 후에도 산 보증 유지")
-        XCTAssertTrue(s2.setRepresentative(slotID: s2.state.party[1].id))
-        XCTAssertEqual(s2.eggGuarantee, .uncommon)
     }
 
     // MARK: ② 가중 선택이 하한 미만을 뽑지 않는다 (대조군 포함)
@@ -355,7 +266,6 @@ final class PremiumEggTests: XCTestCase {
         await s.hatchIfNeeded()
         XCTAssertNotNil(s.state.active)
         XCTAssertNil(s.state.eggTier, "부화로 보증 소비")
-        XCTAssertNil(s.eggGuarantee)
     }
 
     /// 보증은 부화로 소비된 뒤 되살아나면 안 된다 — 산 적 없는 프리미엄이 영구히 붙는다.
@@ -368,7 +278,6 @@ final class PremiumEggTests: XCTestCase {
         s.applyUsage(PokemonBalance.graduationTotal(active.rarity) * 2)   // 단일 형태 → 졸업
         XCTAssertNotNil(s.state.active, "졸업 없음 — 한도에 닿아도 파티에 남는다")
         XCTAssertNil(s.state.eggTier, "한도 도달이 보증을 되살리지 않는다")
-        XCTAssertNil(s.eggGuarantee)
     }
 
     // MARK: 세이브 이전 / 정규화
@@ -429,9 +338,11 @@ final class PremiumEggTests: XCTestCase {
     /// 통째로 사라지고 그 알은 영영 안 깨진다.
     func testCannotBuyTierThatIsNotSold() {
         let s = activeStore()
-        XCTAssertFalse(FreshEgg.shopTiers.contains(.legendary))
-        XCTAssertFalse(s.canBuyEgg(.legendary))
-        XCTAssertFalse(s.buyEgg(.legendary))
+        XCTAssertEqual(FreshEgg.shopTiers, [nil])
+        for tier in [Rarity.uncommon, .rare, .legendary] {
+            XCTAssertFalse(s.canBuyEgg(tier))
+            XCTAssertFalse(s.buyEgg(tier))
+        }
         XCTAssertEqual(s.state.spentTokens, 0, "차감 없음")
         XCTAssertNotNil(s.state.active, "폐기 없음")
         XCTAssertFalse(s.canBuyEgg(.common), "기본 알은 tier nil 로만 판다")

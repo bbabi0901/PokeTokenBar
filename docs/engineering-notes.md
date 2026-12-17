@@ -11,3 +11,12 @@ guards live in `docs/reference/defect-log.md`.
   observed (here: read `미` as `이`) and keep every other comparison exact. Before accepting a
   tolerance, run the production mutation the assertion exists for (wrong label, missing row) and see
   it fail. Details: the OCR entries at the end of `docs/reference/defect-log.md`.
+
+- **Absence checks for words in inflected languages: left word boundary only (#51).** The rarity-word
+  check matched Latin-script words with `(?<!\p{L})word(?!\p{L})` to keep es "raro" out of
+  "encontraron". The right boundary also threw away every inflected form (de "Legendäres", "seltene";
+  fr "rares"; es "raros", "comunes"; pt "lendários"), so a removed German quip could come back and the
+  scenario stayed green — the third rework round on one helper. For "this word must not appear", match
+  a stem with a left boundary only, and list a second stem where the stem itself changes (es "rara",
+  "comunes"; pt "comuns"). False positives then fail loudly instead of passing silently. Prove it by
+  injecting one inflected form per language into the checked strings and seeing each slot fail.

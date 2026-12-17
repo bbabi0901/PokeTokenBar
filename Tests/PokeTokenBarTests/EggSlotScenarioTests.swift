@@ -110,18 +110,18 @@ final class EggSlotScenarioTests: XCTestCase {
         XCTAssertEqual(boxFilled(s), 0)
     }
 
-    func test_GivenRepresentativeIsAnEggWithProgress_WhenBuyingUncommonEgg_ThenPartyHasTwoEggsAndFirstStaysRepresentative() throws {
-        let price = FreshEgg.price(guaranteeing: .uncommon)
+    func test_GivenRepresentativeIsAnEggWithProgress_WhenBuyingTheEgg_ThenPartyHasTwoEggsAndFirstStaysRepresentative() throws {
+        let price = FreshEgg.price(guaranteeing: nil)
         let f = try open(v2State(party: [eggSlot("egg-first", usage: 3_000_000, pending: 25)], rep: "egg-first",
                                  balance: price + 777))
         let s = f.store
-        XCTAssertTrue(s.canBuyEgg(.uncommon))
-        XCTAssertTrue(s.buyEgg(.uncommon))
+        XCTAssertTrue(s.canBuyEgg(nil))
+        XCTAssertTrue(s.buyEgg(nil))
         XCTAssertEqual(s.state.party.count, 2)
         XCTAssertEqual(s.state.party[0].id, "egg-first")
         XCTAssertEqual(s.state.representativeID, "egg-first")
         XCTAssertEqual(s.state.party[0].egg?.usage, 3_000_000)
-        XCTAssertEqual(s.state.party[1].egg?.tier, .uncommon)
+        XCTAssertNil(s.state.party[1].egg?.tier)
         XCTAssertTrue(s.state.dex.filter(\.isReleased).isEmpty)
         XCTAssertEqual(s.availableTokens, 777)
     }
@@ -180,12 +180,12 @@ final class EggSlotScenarioTests: XCTestCase {
 
     // MARK: AC6
 
-    func test_GivenRepresentativeEggWithProgressAndPrayersAndNoGuarantee_WhenBuyingRareGuaranteedEgg_ThenOldEggKeepsItsStateAndNewEggStartsFreshWithRareGuarantee() throws {
-        let price = FreshEgg.price(guaranteeing: .rare)
+    func test_GivenRepresentativeEggWithProgressAndPrayersAndNoGuarantee_WhenBuyingTheEgg_ThenOldEggKeepsItsStateAndNewEggStartsFreshWithNoGuarantee() throws {
+        let price = FreshEgg.price(guaranteeing: nil)
         let f = try open(v2State(party: [eggSlot("egg-old", usage: 3_000_000, prayers: 4)], rep: "egg-old",
                                  balance: price))
         let s = f.store
-        XCTAssertTrue(s.buyEgg(.rare))
+        XCTAssertTrue(s.buyEgg(nil))
         XCTAssertEqual(s.state.party.count, 2)
         let old = try XCTUnwrap(s.state.party[0].egg)
         XCTAssertEqual(old.usage, 3_000_000)
@@ -194,7 +194,7 @@ final class EggSlotScenarioTests: XCTestCase {
         let new = try XCTUnwrap(s.state.party[1].egg)
         XCTAssertEqual(new.usage, 0)
         XCTAssertEqual(new.prayers?.count ?? 0, 0)
-        XCTAssertEqual(new.tier, .rare)
+        XCTAssertNil(new.tier)
         XCTAssertEqual(s.state.representativeID, "egg-old")
     }
 

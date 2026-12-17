@@ -1231,10 +1231,6 @@ struct L {
     var dexPagePrev: String { t("이전 페이지", "Previous page", "前のページ", "Página anterior", "Page précédente", "Página anterior", "Vorherige Seite", "Предыдущая страница") }
     var dexPageNext: String { t("다음 페이지", "Next page", "次のページ", "Página siguiente", "Page suivante", "Próxima página", "Nächste Seite", "Следующая страница") }
     var dexRaising: String { t("키우는 중", "Raising", "育成中", "Criando", "En élevage", "Treinando", "In Aufzucht", "Растёт") }
-    var rarityCommon: String { t("일반", "Common", "ノーマル", "Común", "Commun", "Comum", "Gewöhnlich", "Обычный") }
-    var rarityUncommon: String { t("고급", "Uncommon", "アンコモン", "Poco común", "Peu commun", "Incomum", "Ungewöhnlich", "Необычный") }
-    var rarityRare: String { t("희귀", "Rare", "レア", "Raro", "Rare", "Raro", "Selten", "Редкий") }
-    var rarityLegendary: String { t("전설", "Legendary", "伝説", "Legendario", "Légendaire", "Lendário", "Legendär", "Легендарный") }
     var dexOwnershipAll: String { t("전체", "All", "すべて", "Todos", "Tous", "Todos", "Alle", "Все") }
     var dexOwnershipOwned: String { t("보유", "Owned", "所持", "Obtenidos", "Possédés", "Obtidos", "Im Besitz", "Есть") }
     var dexOwnershipMissing: String { t("미보유", "Not owned", "未所持", "No obtenido", "Non possédé", "Não obtido", "Nicht im Besitz", "Не получен") }
@@ -1250,7 +1246,6 @@ struct L {
     var sortDexNumberDesc: String { t("도감 번호 (높은 순)", "Number (High to Low)", "図鑑番号（降順）", "Nº de Pokédex (desc.)", "N° de Pokédex (décroissant)", "Nº da Pokédex (decrescente)", "Nummer (absteigend)", "Номер (по убыванию)") }
     var sortNameAsc: String { t("이름 (가나다·A-Z)", "Name (A–Z)", "名前（五十音・A-Z）", "Nombre (A–Z)", "Nom (A–Z)", "Nome (A–Z)", "Name (A–Z)", "Имя (A–Z)") }
     var sortNameDesc: String { t("이름 (역순)", "Name (Z–A)", "名前（逆順）", "Nombre (Z–A)", "Nom (Z–A)", "Nome (Z–A)", "Name (Z–A)", "Имя (Z–A)") }
-    var sortRarity: String { t("희귀도 순", "Rarity (High to Low)", "希少度順", "Rareza (mayor a menor)", "Rareté (décroissante)", "Raridade (maior a menor)", "Seltenheit (absteigend)", "Редкость (по убыванию)") }
     var filterShinyOnly: String { t("이로치만", "Shiny only", "色違いのみ", "Solo variocolor", "Chromatique uniquement", "Apenas Shiny", "Nur schillernde", "Только шайни") }
     var noSearchResults: String { t("검색 결과가 없어요", "No Pokémon found", "見つかりませんでした", "No se encontraron Pokémon", "Aucun Pokémon trouvé", "Nenhum Pokémon encontrado", "Keine Pokémon gefunden", "Покемоны не найдены") }
     var clearFilters: String { t("필터 초기화", "Reset filters", "フィルターを解除", "Restablecer filtros", "Réinitialiser les filtres", "Redefinir filtros", "Filter zurücksetzen", "Сбросить фильтры") }
@@ -1260,7 +1255,6 @@ struct L {
         case .numberDesc: return sortDexNumberDesc
         case .nameAsc: return sortNameAsc
         case .nameDesc: return sortNameDesc
-        case .rarityDesc: return sortRarity
         }
     }
     var dexNormalLabel: String { t("일반", "Normal", "通常", "Normal", "Normal", "Normal", "Normal", "Обычный") }
@@ -1314,14 +1308,6 @@ struct L {
         case "form-change": return t("폼 체인지", "Form change", "フォルムチェンジ", "Cambio de forma", "Changement de forme", "Mudança de forma", "Formwechsel", "Смена формы")
         case "tutor": return t("가르침", "Tutor", "教え", "Tutor", "Maître", "Tutor", "Tutor", "Наставник")
         default: return detail.method.replacingOccurrences(of: "-", with: " ")
-        }
-    }
-    func rarityLabel(_ r: Rarity) -> String {
-        switch r {
-        case .common:    return rarityCommon
-        case .uncommon:  return rarityUncommon
-        case .rare:      return rarityRare
-        case .legendary: return rarityLegendary
         }
     }
 
@@ -1379,25 +1365,16 @@ struct L {
         case 7: return t("이쯤 되면 알도 같이 빌어줌", "at this point the egg is praying with you", "ここまで来るとタマゴも一緒に祈ってる", "a estas alturas el huevo reza contigo", "à ce stade, l'œuf prie avec toi", "a essa altura o ovo reza junto", "mittlerweile betet das Ei mit", "теперь яйцо молится вместе с вами")
         case 8: return t("하늘: \"접수했습니다. 검토 후 답변드릴게요\"", "heaven: \"received, we'll get back to you\"", "天国「受け付けました。確認後ご連絡します」", "el cielo: «recibido, le responderemos»", "le ciel : « bien reçu, nous revenons vers vous »", "o céu: \"recebido, retornaremos o contato\"", "Himmel: „Eingegangen, wir melden uns bei Ihnen“", "небеса: «заявка принята, мы с вами свяжемся»")
         case 9: return t("알이 방금 \"그만…\"이라고 한 것 같음", "the egg just whispered \"please stop\"", "タマゴが今「やめて…」ってささやいた気がする", "creo que el huevo acaba de susurrar «para…»", "l'œuf vient de murmurer « arrête… »", "o ovo acabou de sussurrar \"para…\"", "das Ei hat gerade „hör auf…“ geflüstert", "яйцо только что прошептало «хватит…»")
-        default: return t("전설 나오면 이건 실력임", "if a legendary hatches, that's pure skill", "伝説が出たらそれは実力", "si sale un legendario, es pura habilidad", "si un légendaire éclot, c'est du talent pur", "se sair um lendário, é pura habilidade", "schlüpft ein Legendäres, ist das reine Skill", "вылупится легендарный — это чистый скилл")
+        default: return t("이쯤 되면 운이 아니라 끈기임", "at this point it's not luck, it's patience", "ここまで来ると運じゃなく根気", "a estas alturas ya no es suerte, es paciencia", "à ce stade, ce n'est plus de la chance, c'est de la patience", "a essa altura não é sorte, é paciência", "mittlerweile ist es keine Glückssache mehr, sondern Geduld", "теперь это уже не удача, а терпение")
         }
     }
 
     /// Hatch notification body once the egg was prayed over; the joke follows the outcome.
-    func notifPrayerHatchBody(_ name: String, prayers n: Int, shiny: Bool, rarity: Rarity) -> String {
-        if shiny && rarity == .legendary {
-            return t("기도 \(n)번… 하늘이 진심이었다. 이로치 \(name)!", "\(n) prayers… heaven went all in. Shiny \(name)!", "お祈り\(n)回… 天も本気だった。色違いの\(name)！", "¡\(n) oraciones… el cielo fue con todo. \(name) variocolor!", "\(n) prières… le ciel a tout donné. \(name) chromatique !", "\(n) orações… o céu foi com tudo. \(name) shiny!", "\(n) Gebete… der Himmel hat alles gegeben. Schillerndes \(name)!", "\(n) молитв… небеса постарались на все сто. Шайни \(name)!")
-        }
-        if rarity == .legendary {
-            return t("기도 \(n)번… 통했다?! \(KoreanParticle.subject.attach(to: name)) 나왔어요!", "\(n) prayers… it worked?! \(name) hatched!", "お祈り\(n)回… 通じた？！\(name) が生まれました！", "\(n) oraciones… ¿funcionó?! ¡Salió \(name)!", "\(n) prières… ça a marché ?! \(name) est sorti !", "\(n) orações… funcionou?! Saiu \(name)!", "\(n) Gebete… hat es gewirkt?! \(name) ist geschlüpft!", "\(n) молитв… сработало?! Вылупился \(name)!")
-        }
+    func notifPrayerHatchBody(_ name: String, prayers n: Int, shiny: Bool) -> String {
         if shiny {
             return t("기도 \(n)번에 이로치까지?! \(KoreanParticle.subject.attach(to: name)) 나왔어요!", "\(n) prayers AND it's shiny?! \(name) hatched!", "お祈り\(n)回で色違いまで？！\(name) が生まれました！", "¿\(n) oraciones Y encima variocolor?! ¡Salió \(name)!", "\(n) prières ET en plus chromatique ?! \(name) est sorti !", "\(n) orações E ainda shiny?! Saiu \(name)!", "\(n) Gebete UND dann noch schillernd?! \(name) ist geschlüpft!", "\(n) молитв И ещё шайни?! Вылупился \(name)!")
         }
-        if rarity == .common {
-            return t("기도 \(n)번 끝에 \(KoreanParticle.subject.attach(to: name)) 나왔어요. 하늘도 오늘 바빴나 봐요.", "\(n) prayers later: \(name). Heaven must be swamped today.", "お祈り\(n)回の末、\(name) が生まれました。天国も今日は忙しかったみたい。", "Tras \(n) oraciones: \(name). El cielo debe de andar saturado hoy.", "Après \(n) prières : \(name). Le ciel doit être débordé aujourd'hui.", "Após \(n) orações: \(name). O céu deve estar lotado hoje.", "Nach \(n) Gebeten: \(name). Der Himmel hat heute wohl viel zu tun.", "После \(n) молитв: \(name). У небес сегодня, видимо, много дел.")
-        }
-        return t("기도 \(n)번 끝에 \(KoreanParticle.subject.attach(to: name)) 나왔어요. 반은 통한 걸로 칩시다.", "\(n) prayers later: \(name). Let's call it half a miracle.", "お祈り\(n)回の末、\(name) が生まれました。半分は通じたってことにしよう。", "Tras \(n) oraciones: \(name). Digamos que fue medio milagro.", "Après \(n) prières : \(name). Disons que c'est un demi-miracle.", "Após \(n) orações: \(name). Vamos chamar de meio milagre.", "Nach \(n) Gebeten: \(name). Nennen wir es ein halbes Wunder.", "После \(n) молитв: \(name). Считаем это половиной чуда.")
+        return t("기도 \(n)번 끝에 \(KoreanParticle.subject.attach(to: name)) 나왔어요. 하늘도 오늘 바빴나 봐요.", "\(n) prayers later: \(name). Heaven must be swamped today.", "お祈り\(n)回の末、\(name) が生まれました。天国も今日は忙しかったみたい。", "Tras \(n) oraciones: \(name). El cielo debe de andar saturado hoy.", "Après \(n) prières : \(name). Le ciel doit être débordé aujourd'hui.", "Após \(n) orações: \(name). O céu deve estar lotado hoje.", "Nach \(n) Gebeten: \(name). Der Himmel hat heute wohl viel zu tun.", "После \(n) молитв: \(name). У небес сегодня, видимо, много дел.")
     }
     var eggImminent: String { t("곧 부화해요!", "About to hatch!", "もうすぐ孵化！", "¡Está a punto de eclosionar!", "Sur le point d'éclore !", "Está quase chocando!", "Schlüpft gleich!", "Вот-вот вылупится!") }
     /// 첫 실행(아직 토큰 적립 0) 안내 — "왜 아무 일도 안 일어나지"를 방지.
@@ -1861,37 +1838,19 @@ struct L {
     var shopPriceLabel: String { t("가격", "Price", "価格", "Precio", "Prix", "Preço", "Preis", "Цена") }
     var ownedAlready: String { t("보유 중", "Owned", "所持済み", "En posesión", "Possédé", "Já tem", "Im Beutel", "Уже есть") }
     var shinyCharmEffectHint: String { t("이로치 확률 ↑ · 적용 중", "Shiny rate ↑ · active", "色違い率↑ · 適用中", "Prob. variocolor ↑ · activo", "Taux chromatique ↑ · actif", "Chance shiny ↑ · ativo", "Schillerchance ↑ · aktiv", "Шанс шайни ↑ · активен") }
-    // 알 (리롤) — tier = 보증 등급 하한(nil = 보증 없는 기본 알).
-    // 이름은 `rarityLabel(r) + " 알"` 식 조합으로 만들지 않는다: 한국어·영어는 맞아떨어져도 일본어에서
-    // 조사가 어긋난다(レアのタマゴ vs 자연스러운 レアなタマゴ). 세 언어를 명시 트리플로 적는다.
+    // 알 — 상점은 한 종류만 판다(등급은 내부 확률에만 쓴다, D37). tier 인자는 호출 시그니처 유지용.
     func eggName(_ tier: Rarity?) -> String {
-        switch tier {
-        case nil, .common?: return t("포켓몬 알", "Pokémon Egg", "ポケモンのタマゴ", "Huevo Pokémon", "Œuf Pokémon", "Ovo Pokémon", "Pokémon-Ei", "Яйцо покемона")
-        case .uncommon?:  return t("고급 알", "Uncommon Egg", "アンコモンのタマゴ", "Huevo poco común", "Œuf peu commun", "Ovo incomum", "Ungewöhnliches Ei", "Необычное яйцо")
-        case .rare?:      return t("희귀 알", "Rare Egg", "レアのタマゴ", "Huevo raro", "Œuf rare", "Ovo raro", "Seltenes Ei", "Редкое яйцо")
-        case .legendary?: return t("전설 알", "Legendary Egg", "でんせつのタマゴ", "Huevo legendario", "Œuf légendaire", "Ovo lendário", "Legendäres Ei", "Легендарное яйцо")   // 미판매(FreshEgg.shopTiers)
-        }
+        t("포켓몬 알", "Pokémon Egg", "ポケモンのタマゴ", "Huevo Pokémon", "Œuf Pokémon", "Ovo Pokémon", "Pokémon-Ei", "Яйцо покемона")
     }
     func eggDescription(_ tier: Rarity?) -> String {
-        guard let tier, tier != .common else {
-            return t("새 알을 한 칸 더해요. 파티가 가득이면 박스에 들어가요.",
-                     "Adds a new egg. If your party is full it goes to a box.",
-                     "新しいタマゴを1つ追加します。パーティが満員ならボックスに入ります。",
-                     "Añade un huevo nuevo. Si tu equipo está lleno, va a una caja.",
-                     "Ajoute un nouvel œuf. Si ton équipe est pleine, il va dans une boîte.",
-                     "Adiciona um ovo novo. Se a equipe estiver cheia, ele vai para uma caixa.",
-                     "Fügt ein neues Ei hinzu. Ist dein Team voll, kommt es in eine Box.",
-                     "Добавляет новое яйцо. Если команда заполнена, оно попадёт в бокс.")
-        }
-        let r = rarityLabel(tier)
-        return t("\(r) 이상이 확정으로 나오는 알을 한 칸 더해요. 파티가 가득이면 박스에 들어가요.",
-                 "Adds an egg guaranteed to hatch \(r) or better. If your party is full it goes to a box.",
-                 "\(r) 以上が確定で孵るタマゴを1つ追加します。パーティが満員ならボックスに入ります。",
-                 "Añade un huevo garantizado de \(r) o superior. Si tu equipo está lleno, va a una caja.",
-                 "Ajoute un œuf garanti \(r) ou mieux. Si ton équipe est pleine, il va dans une boîte.",
-                 "Adiciona um ovo que garante \(r) ou melhor. Se a equipe estiver cheia, ele vai para uma caixa.",
-                 "Fügt ein Ei hinzu, aus dem garantiert ein Pokémon der Seltenheitsstufe \(r) oder höher schlüpft. Ist dein Team voll, kommt es in eine Box.",
-                 "Добавляет яйцо с гарантией: \(r) или выше. Если команда заполнена, оно попадёт в бокс.")
+        t("새 알을 한 칸 더해요. 파티가 가득이면 박스에 들어가요.",
+          "Adds a new egg. If your party is full it goes to a box.",
+          "新しいタマゴを1つ追加します。パーティが満員ならボックスに入ります。",
+          "Añade un huevo nuevo. Si tu equipo está lleno, va a una caja.",
+          "Ajoute un nouvel œuf. Si ton équipe est pleine, il va dans une boîte.",
+          "Adiciona um ovo novo. Se a equipe estiver cheia, ele vai para uma caixa.",
+          "Fügt ein neues Ei hinzu. Ist dein Team voll, kommt es in eine Box.",
+          "Добавляет новое яйцо. Если команда заполнена, оно попадёт в бокс.")
     }
     /// 알을 살 자리가 없을 때(파티 6칸 + 모든 박스 가득) — 구매 버튼 옆 한 줄.
     var eggShopNoRoomHint: String {
@@ -1944,11 +1903,6 @@ struct L {
           "Soltar \(name)? Isso não pode ser desfeito.",
           "\(name) freilassen? Das lässt sich nicht rückgängig machen.",
           "Отпустить \(name)? Это нельзя отменить.")
-    }
-    /// 인큐베이션 중 표시하는 보증 배지 — 어떤 알을 품고 있는지 한 줄로.
-    func eggGuaranteeHint(_ tier: Rarity) -> String {
-        let r = rarityLabel(tier)
-        return t("\(r) 이상 확정", "\(r) or better", "\(r) 以上確定", "\(r) o superior garantizado", "\(r) ou mieux garanti", "\(r) ou melhor garantido", "Garantiert \(r) oder besser", "\(r) или выше")
     }
 
     // MARK: 사탕 획득 알림 ("왜 받는지" = 토큰 한도를 다 채운 수고에 대한 보상)

@@ -387,15 +387,15 @@ final class HomePartyStripScenarioTests: XCTestCase {
     }
 
     func test_GivenShinyRepresentativeIndividual_WhenBuyingAnEggAndConfirmingOnce_ThenItIsBoughtWithoutAnExtraWarningStep() throws {
-        let price = FreshEgg.price(guaranteeing: .rare)
+        let price = FreshEgg.price(guaranteeing: nil)
         let s = try open(v2State(party: [slot("ivy", ivysaur(shiny: true))], rep: "ivy", balance: price))
-        let card = EggCardController(store: s, tier: .rare)
+        let card = EggCardController(store: s, tier: nil)
         card.buy()
         XCTAssertEqual(card.stage, .confirm)
         XCTAssertTrue(card.confirm())
         XCTAssertEqual(card.stage, .idle)
         XCTAssertEqual(s.state.party.count, 2)
-        XCTAssertEqual(s.state.party[1].egg?.tier, .rare)
+        XCTAssertNil(s.state.party[1].egg?.tier)
         XCTAssertEqual(s.state.representativeID, "ivy")
         XCTAssertEqual(s.currentSpeciesID, 2)
     }
@@ -442,10 +442,12 @@ final class HomePartyStripScenarioTests: XCTestCase {
         XCTAssertEqual(card.stage, .idle, "an unbuyable egg never reaches the confirm step")
     }
 
-    func test_GivenWalletCoversBasicEggButNotRareEgg_WhenReadingEachTier_ThenBasicIsBuyableAndRareIsNotEnoughTokens() throws {
-        let s = try open(v2State(party: [slot("ivy", ivysaur())], rep: "ivy", balance: FreshEgg.price(guaranteeing: nil)))
-        XCTAssertEqual(EggPurchase.status(tier: nil, store: s), .buyable)
-        XCTAssertEqual(EggPurchase.status(tier: .rare, store: s), .notEnoughTokens)
+    func test_GivenWalletExactlyCoversTheEggAndAnotherOneShort_WhenReadingTheStatus_ThenBuyableAndNotEnoughTokens() throws {
+        let price = FreshEgg.price(guaranteeing: nil)
+        let covers = try open(v2State(party: [slot("ivy", ivysaur())], rep: "ivy", balance: price))
+        XCTAssertEqual(EggPurchase.status(tier: nil, store: covers), .buyable)
+        let short = try open(v2State(party: [slot("ivy", ivysaur())], rep: "ivy", balance: price - 1))
+        XCTAssertEqual(EggPurchase.status(tier: nil, store: short), .notEnoughTokens)
     }
 
     func test_GivenPartyOfSixAndFullBoxAndPlentyOfTokens_WhenReadingTheStatus_ThenNoRoom() throws {

@@ -211,12 +211,10 @@ final class ShopTests: XCTestCase {
         XCTAssertEqual(s.purchasableItems.last, .shinyCharm, "구매 완료 보유형은 최하단")
     }
 
-    // MARK: shopEntries (판매 아이템 + 알 3종을 하나의 가격 오름차순 목록으로 병합)
+    // MARK: shopEntries (판매 아이템 + 알 1종을 하나의 가격 오름차순 목록으로 병합)
 
-    /// 활성 포켓몬이 있으면 알 3종이 각자의 가격 위치에 끼워져 전체가 가격 오름차순.
+    /// 활성 포켓몬이 있으면 알 1종이 각자의 가격 위치에 끼워져 전체가 가격 오름차순.
     /// (회귀: 알이 ForEach 밖에서 무조건 맨 아래로 append 돼 3B 부적보다 아래에 놓이던 표시.)
-    /// 등급 알을 인접 그룹으로 묶지 **않는** 것이 의도다 — 그러면 4B 희귀 알이 3B 부적 위로 올라가
-    /// 위 회귀를 부분적으로 되살린다. 티어 관계는 카드의 등급 배지로 읽힌다.
     func testShopEntriesInterleavesFreshEggByPrice() {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("shop-entries-\(UUID().uuidString).json")
         let mon = "{\"baseID\":10,\"pathIDs\":[10],\"stageIndex\":0,\"usedAtStage\":200000000,"
@@ -230,14 +228,12 @@ final class ShopTests: XCTestCase {
                        [.item(.mint),        // 100M
                         .item(.rareCandy),   // 500M
                         .egg(nil),           // 1B
-                        .egg(.uncommon),     // 2.5B
-                        .item(.shinyCharm),  // 3B
-                        .egg(.rare)])        // 4B
+                        .item(.shinyCharm)]) // 3B
         let prices = s.shopEntries.map(\.price)
         XCTAssertEqual(prices, prices.sorted(), "가격 상수가 바뀌어도 오름차순 불변식 유지")
     }
 
-    /// 대표가 알이어도 알 3종은 목록에 남고 살 수 있다 — 알 구매는 칸을 더할 뿐 대표를 바꾸지 않는다.
+    /// 대표가 알이어도 알 1종은 목록에 남고 살 수 있다 — 알 구매는 칸을 더할 뿐 대표를 바꾸지 않는다.
     func testShopEntriesKeepsEggsVisibleAndBuyableWhenRepresentativeIsAnEgg() {
         let s = store(used: 5_000_000_000)   // active 없음, 잔액은 전 티어 가격 이상
         XCTAssertFalse(s.hasActive)
@@ -245,9 +241,7 @@ final class ShopTests: XCTestCase {
                        [.item(.mint),        // 100M
                         .item(.rareCandy),   // 500M
                         .egg(nil),           // 1B
-                        .egg(.uncommon),     // 2.5B
-                        .item(.shinyCharm),  // 3B
-                        .egg(.rare)])        // 4B
+                        .item(.shinyCharm)]) // 3B
         for tier in FreshEgg.shopTiers {
             XCTAssertTrue(s.shopEntries.contains(.egg(tier)))
             XCTAssertTrue(s.canBuyEgg(tier), "\(tier?.rawValue ?? "기본") 알은 대표가 알이어도 살 수 있다")

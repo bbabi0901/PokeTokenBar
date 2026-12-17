@@ -14,7 +14,7 @@ struct ShopView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 10) {
                 walletHeader(l)
-                // shopEntries = 판매 아이템 + 알 3종(보증 없음·고급 이상·희귀 이상)을 가격 오름차순으로
+                // shopEntries = 판매 아이템 + 알 1종(보증 없음)을 가격 오름차순으로
                 // 병합한 단일 목록. 알은 항상 포함되고(즉시 액션이라 ItemKind 가 아님), 살 수 없을 때는
                 // EggCard 가 사유를 보여주고 구매 버튼만 비활성으로 둔다.
                 ForEach(store.shopEntries, id: \.self) { entry in
@@ -184,13 +184,7 @@ struct EggCard: View {
                 SpriteView(speciesID: nil, size: 26, spriteStore: spriteStore)
                     .frame(width: 30, height: 30)
                 VStack(alignment: .leading, spacing: 2) {
-                    HStack(spacing: 6) {
-                        Text(l.eggName(tier)).font(.callout.weight(.semibold))
-                        if let tier {
-                            // 도감 칩과 같은 라벨·색 — 상점의 등급 표기가 도감과 한 말로 맞물리게.
-                            Badge(l.rarityLabel(tier).uppercased(), tint: .rarity(tier))
-                        }
-                    }
+                    Text(l.eggName(tier)).font(.callout.weight(.semibold))
                     Text(l.eggDescription(tier))
                         .font(.caption).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
