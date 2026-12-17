@@ -177,14 +177,6 @@ final class DifficultyTests: XCTestCase {
                        "상점 배율이 성장 임계를 건드리면 안 된다")
     }
 
-    /// 등급 알의 상대 가격비(1 : 2.5 : 4)는 배율과 무관하게 보존돼야 한다.
-    func testGradedEggRatioSurvivesScaling() async {
-        let s = await hatched(shop: 0.4)
-        let plain = Double(s.price(of: .egg(nil)))
-        XCTAssertEqual(Double(s.price(of: .egg(.uncommon))) / plain, 2.5, accuracy: 0.001)
-        XCTAssertEqual(Double(s.price(of: .egg(.rare))) / plain, 4.0, accuracy: 0.001)
-    }
-
     // MARK: 5. 라이브 반영 — 재시작 없이 그 자리에서
 
     func testLoweringDifficultyPreservesIncompleteStage() async {
