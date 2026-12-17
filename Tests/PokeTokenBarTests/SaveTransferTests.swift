@@ -145,7 +145,6 @@ final class SaveTransferTests: XCTestCase {
 
         XCTAssertTrue(envelope.state.active?.hasGrowthBoost == true)
         XCTAssertEqual(envelope.state.active?.usedAtStage, 12_000_000)
-        XCTAssertEqual(envelope.state.active?.phaseThreshold, 62_500_000)
     }
 
     /// [핵심] 봉투가 없으면 `CompanionState` 의 관대 디코딩이 아무 JSON 이나 빈 상태로 흡수해

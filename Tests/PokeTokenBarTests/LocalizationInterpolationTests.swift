@@ -94,8 +94,8 @@ final class LocalizationInterpolationTests: XCTestCase {
             expect(lang, "stage", l.stage(4242, 1717), "4242", "1717")
             expect(lang, "eggToHatch", l.eggToHatch(a), a)
             expect(lang, "eggFirstRunHint", l.eggFirstRunHint(a), a)
-            expect(lang, "toNextEvolution", l.toNextEvolution(a), a)
-            expect(lang, "toGrowthLimit", l.toGrowthLimit(a), a)
+            expect(lang, "toLevelEvolution", l.toLevelEvolution(4242, a), a, "4242")
+            expect(lang, "toMaxLevel", l.toMaxLevel(a), a)
             expect(lang, "growthBoost", l.growthBoost(4242), "4242")
             expect(lang, "statusEvolved", l.statusEvolved(a), a)
 

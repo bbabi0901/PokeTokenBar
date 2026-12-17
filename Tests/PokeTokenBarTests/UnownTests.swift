@@ -331,7 +331,7 @@ final class UnownTests: XCTestCase {
             XCTAssertEqual(profile.seed, profileSeed)
             XCTAssertEqual(reload(at: url).state.active?.form, form)
 
-            s.applyUsage(PokemonBalance.graduationTotal(.common))
+            s.applyUsage(s.tokensToMaxLevel)
             XCTAssertEqual(s.state.party.count, 1)   // 한도에 닿아도 파티에 남는다
             XCTAssertEqual(s.state.active?.form, form)
             XCTAssertEqual(s.state.active?.isShiny, shiny)
@@ -445,8 +445,9 @@ final class UnownTests: XCTestCase {
             await s.hatch(baseID: 201)
             XCTAssertFalse(try XCTUnwrap(s.state.active).hasGrowthBoost)
             let firstForm = try XCTUnwrap(s.currentForm)
-            let unboostedThreshold = s.threshold
-            s.applyUsage(s.tokensToNext)
+            let group = SpeciesGrowth.group(of: 201)
+            XCTAssertEqual(s.tokensToMaxLevel, 95 * PokemonBalance.tokensPerLevel(group: group, difficulty: difficulty))
+            s.applyUsage(s.tokensToMaxLevel)
             XCTAssertNotNil(s.state.active)
             XCTAssertEqual(s.state.collectedFinals, ["201:201"])
             var nextEgg = s.state
@@ -462,9 +463,10 @@ final class UnownTests: XCTestCase {
             XCTAssertEqual(repeated.currentForm, nextEgg.pendingForm)
             XCTAssertNotEqual(repeated.currentForm, firstForm)
             XCTAssertTrue(try XCTUnwrap(repeated.state.active).hasGrowthBoost)
-            XCTAssertEqual(repeated.threshold, unboostedThreshold / PokemonBalance.repeatGrowthMultiplier)
+            XCTAssertEqual(repeated.tokensToMaxLevel, 95 * PokemonBalance.tokensPerLevel(
+                group: group, difficulty: difficulty, growthMultiplier: PokemonBalance.repeatGrowthMultiplier))
             XCTAssertEqual(repeated.state.boxMons.first?.form, firstForm)
-            repeated.applyUsage(repeated.tokensToNext)
+            repeated.applyUsage(repeated.tokensToMaxLevel)
             XCTAssertEqual(repeated.state.ownedMons.count, 2)
             XCTAssertTrue(repeated.state.ownedMons.allSatisfy { $0.profile?.level == 100 })
         }
@@ -573,7 +575,7 @@ final class UnownTests: XCTestCase {
         await s.hatchIfNeeded()
         XCTAssertEqual(s.currentSpeciesID, 201)
         XCTAssertEqual(s.currentForm, .question)
-        XCTAssertEqual(s.state.active?.usedAtStage, 123)
+        XCTAssertEqual(s.state.active?.profile?.experienceTokens, 123, "the egg's overflow is the hatchling's first experience")
         XCTAssertNil(s.state.pendingHatchID)
         XCTAssertNil(s.state.pendingForm)
     }

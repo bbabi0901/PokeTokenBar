@@ -79,7 +79,7 @@ final class PetEventLineTests: XCTestCase {
         let hatchSeq = store.latestEvent?.seq
 
         current = now.addingTimeInterval(120)
-        store.applyUsage(PokemonBalance.phaseThreshold(rarity: .common, totalForms: 3, stageIndex: 0))
+        store.applyUsage(store.tokensToNextStage)
         XCTAssertEqual(store.latestEvent?.text, "Bulb evolved into Ivy!")
         XCTAssertEqual(store.latestEvent?.at, current)
         XCTAssertNotEqual(store.latestEvent?.seq, hatchSeq, "a new event gets a new id")
@@ -88,9 +88,7 @@ final class PetEventLineTests: XCTestCase {
     func testReachingTheLimitRecordsNoGraduationEvent() async {
         let store = store(clock: { self.now })
         await store.hatch(baseID: 1)
-        for stage in 0..<3 {
-            store.applyUsage(PokemonBalance.phaseThreshold(rarity: .common, totalForms: 3, stageIndex: stage))
-        }
+        for _ in 0..<3 { store.applyUsage(store.tokensToNextStage) }
         XCTAssertEqual(store.latestEvent?.text, "Ivy evolved into Venu!", "the last event stays the evolution")
     }
 
@@ -142,7 +140,7 @@ final class PetEventLineTests: XCTestCase {
     func testRevealEventReplacesTheHatchLineAndNeverShowsAnEvolution() async throws {
         let store = dittoStore(seed: Self.shinyDisguisedDittoSeed)
         await store.hatch(baseID: 1)
-        store.applyUsage(130_000_000)   // past the first evolution threshold: the disguise breaks instead of evolving
+        store.applyUsage(store.tokensToNextStage)   // Lv.16, the first evolution level: the disguise breaks instead of evolving
         let deadline = Date().addingTimeInterval(2)
         while store.state.active?.dittoRevealed != true, Date() < deadline {
             try? await Task.sleep(nanoseconds: 5_000_000)

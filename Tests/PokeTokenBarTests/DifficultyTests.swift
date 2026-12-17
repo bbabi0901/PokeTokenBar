@@ -6,6 +6,9 @@ import XCTest
 @MainActor
 final class DifficultyTests: XCTestCase {
 
+    /// Tokens Bulbasaur (medium slow) needs for Lv.16 from the hatch level at difficulty 1.0, no repeat boost.
+    private let toEvolve = 11 * ExperienceGroup.mediumSlow.tokensPerLevel
+
     private func line() -> EvoLine {
         var names: [Int: [String: String]] = [:]
         for id in [1, 2, 3] { names[id] = ["en": "P\(id)"] }
@@ -38,37 +41,36 @@ final class DifficultyTests: XCTestCase {
 
     func testRepeatBoostComposesWithDifficultyAndLiveChanges() async {
         let s = await hatched(growth: 0.5)
-        s.applyUsage(PokemonBalance.graduationTotal(.common) / 2)   // 한도 도달 — 파티에 남는다
+        s.applyUsage(s.tokensToMaxLevel)   // Lv.100 — 파티에 남는다
         XCTAssertNotNil(s.state.active)
         XCTAssertTrue(s.state.collectedFinals.contains("1:3"))
         await s.hatch(baseID: 1)   // 같은 라인을 다시 부화 — 반복 성장 부스트
         XCTAssertEqual(s.state.active?.hasGrowthBoost, true)
-        let base = PokemonBalance.phaseThreshold(rarity: .common, totalForms: 3, stageIndex: 0)
-        XCTAssertEqual(s.threshold, base / 4)
-        s.applyUsage(base / 4 - 1)
+        let perLevel = ExperienceGroup.mediumSlow.tokensPerLevel / 4   // 난이도 0.5 × 반복 보정 2
+        XCTAssertEqual(s.tokensToNextStage, 11 * perLevel)
+        s.applyUsage(11 * perLevel - 1)
         XCTAssertEqual(s.state.active?.stageIndex, 0)
-        XCTAssertEqual(s.tokensToNext, 1)
+        XCTAssertEqual(s.tokensToNextStage, 1)
         s.applyUsage(1)
         XCTAssertEqual(s.state.active?.stageIndex, 1)
-        XCTAssertEqual(s.state.active?.usedAtStage, 0)
-        let stageOne = s.threshold
-        s.applyUsage(stageOne / 2)
-        s.setGrowthDifficulty(0.25)
+        XCTAssertEqual(s.state.active?.profile?.experienceTokens, 11 * perLevel)
+        s.applyUsage(8 * perLevel)
+        XCTAssertEqual(s.activeLevel, 24)
+        s.setGrowthDifficulty(0.25)   // 쉬워지면 레벨만 오르고, 설정을 바꾼다고 진화하지는 않는다
         XCTAssertEqual(s.state.active?.stageIndex, 1)
-        XCTAssertEqual(s.progress, 0.5, accuracy: 0.000001)
-        s.applyUsage(s.tokensToNext)
+        XCTAssertEqual(s.activeLevel, 43, "19 levels x 4.875M of experience at 4.875M per level")
+        s.applyUsage(1)   // 다음 사용량에서 이미 넘은 Lv.32 진화를 한다
         XCTAssertEqual(s.state.active?.stageIndex, 2)
-        s.applyUsage(s.tokensToNext)
         XCTAssertEqual(s.state.active?.currentID, 3)
-        XCTAssertEqual(s.tokensToNext, 0, "최종체 한도")
+        s.applyUsage(s.tokensToMaxLevel)
+        XCTAssertEqual(s.tokensToMaxLevel, 0, "Lv.100")
         XCTAssertTrue(s.state.collectedFinals.contains("1:3"))
     }
 
     // MARK: 1. 진화 — 같은 토큰, 다른 결과 (표시가 아니라 상태 전이)
 
     func testSameTokensEvolveOnlyWhenDifficultyLowered() async {
-        let baseThreshold = PokemonBalance.phaseThreshold(rarity: .common, totalForms: 3, stageIndex: 0)
-        let half = baseThreshold / 2
+        let half = toEvolve / 2
 
         let normal = await hatched(growth: 1.0)
         normal.applyUsage(half)
@@ -82,7 +84,7 @@ final class DifficultyTests: XCTestCase {
     }
 
     func testHarderDifficultyBlocksEvolutionThatWouldOtherwiseHappen() async {
-        let baseThreshold = PokemonBalance.phaseThreshold(rarity: .common, totalForms: 3, stageIndex: 0)
+        let baseThreshold = toEvolve
 
         let normal = await hatched(growth: 1.0)
         normal.applyUsage(baseThreshold)
@@ -93,17 +95,16 @@ final class DifficultyTests: XCTestCase {
         XCTAssertEqual(hard.state.active?.stageIndex, 0, "2.0x: 같은 양으론 진화 못 한다")
     }
 
-    /// 표시값(tokensToNext/progress)이 상태 전이와 같은 임계를 쓰는가 — 둘이 어긋나면
+    /// 표시값(tokensToNextStage/progress)이 상태 전이와 같은 임계를 쓰는가 — 둘이 어긋나면
     /// "다음 단계까지" 문구만 바뀌고 실제 진화는 안 바뀌는 표면적 구현이 된다.
     func testDisplayedTokensToNextMatchesTheThresholdThatActuallyEvolves() async {
         let s = await hatched(growth: 0.5)
-        let shown = s.tokensToNext
-        XCTAssertEqual(shown, PokemonBalance.phaseThreshold(rarity: .common, totalForms: 3, stageIndex: 0) / 2,
-                       "표시값이 배율을 반영")
+        let shown = s.tokensToNextStage
+        XCTAssertEqual(shown, toEvolve / 2, "표시값이 배율을 반영")
         // 표시된 양보다 1 적게 주면 진화 안 하고, 딱 맞추면 진화한다 → 표시 = 실제 임계.
         s.applyUsage(shown - 1)
         XCTAssertEqual(s.state.active?.stageIndex, 0)
-        XCTAssertEqual(s.tokensToNext, 1, "남은 양도 배율 기준으로 줄어든다")
+        XCTAssertEqual(s.tokensToNextStage, 1, "남은 양도 배율 기준으로 줄어든다")
         s.applyUsage(1)
         XCTAssertEqual(s.state.active?.stageIndex, 1, "표시된 양을 채우면 실제로 진화한다")
     }
@@ -164,7 +165,7 @@ final class DifficultyTests: XCTestCase {
         XCTAssertEqual(s.state.spentTokens, FreshEgg.price / 2)
     }
 
-    // MARK: 4. 두 슬라이더는 서로 독립인가 (등급 알 가격이 graduationTotal 비율에서 파생되므로 중요)
+    // MARK: 4. 두 슬라이더는 서로 독립인가 (성장 배율은 레벨 비용을, 상점 배율은 가격을 건드린다)
 
     func testGrowthSliderDoesNotMoveShopPricesAndViceVersa() async {
         let growthOnly = await hatched(growth: 0.1, shop: 1.0)
@@ -172,25 +173,21 @@ final class DifficultyTests: XCTestCase {
         XCTAssertEqual(growthOnly.price(of: .egg(.rare)), FreshEgg.price(guaranteeing: .rare))
 
         let shopOnly = await hatched(growth: 1.0, shop: 0.1)
-        XCTAssertEqual(shopOnly.tokensToNext,
-                       PokemonBalance.phaseThreshold(rarity: .common, totalForms: 3, stageIndex: 0),
-                       "상점 배율이 성장 임계를 건드리면 안 된다")
+        XCTAssertEqual(shopOnly.tokensToNextStage, toEvolve, "상점 배율이 성장 임계를 건드리면 안 된다")
     }
 
     // MARK: 5. 라이브 반영 — 재시작 없이 그 자리에서
 
     func testLoweringDifficultyPreservesIncompleteStage() async {
         let s = await hatched(growth: 1.0)
-        let baseThreshold = PokemonBalance.phaseThreshold(rarity: .common, totalForms: 3, stageIndex: 0)
-        s.applyUsage(baseThreshold - 1)
+        s.applyUsage(toEvolve - 1)
         XCTAssertEqual(s.state.active?.stageIndex, 0, "아직 진화 전")
+        XCTAssertEqual(s.activeLevel, 15)
 
         s.setGrowthDifficulty(0.5)
-        XCTAssertEqual(s.state.active?.stageIndex, 0)
-        XCTAssertEqual(s.tokensToNext, 1)
-        s.applyUsage(0)
-        XCTAssertEqual(s.state.active?.stageIndex, 0)
-        s.applyUsage(1)
+        XCTAssertEqual(s.state.active?.stageIndex, 0, "설정을 바꾼다고 진화하지 않는다")
+        XCTAssertEqual(s.activeLevel, 26, "받은 경험치는 그대로, 쉬워진 난이도에서는 레벨이 더 높다")
+        s.applyUsage(1)   // 다음 사용량에서 이미 넘은 진화 레벨을 처리한다
         XCTAssertEqual(s.state.active?.stageIndex, 1)
     }
 
@@ -228,7 +225,7 @@ final class DifficultyTests: XCTestCase {
     func testZeroInDefaultsCannotProduceZeroThreshold() async {
         let s = await hatched(growth: 0)
         XCTAssertEqual(s.growthDifficulty, PokemonBalance.difficultyRange.lowerBound, accuracy: 1e-9)
-        XCTAssertGreaterThan(s.tokensToNext, 0)
+        XCTAssertGreaterThan(s.tokensToNextStage, 0)
         XCTAssertGreaterThan(s.eggTokensToHatch, 0)
     }
 
@@ -236,14 +233,10 @@ final class DifficultyTests: XCTestCase {
     func testNothingCollapsesToZeroAtMinimumDifficulty() async {
         let lo = PokemonBalance.difficultyRange.lowerBound
         XCTAssertGreaterThan(PokemonBalance.scaled(PokemonBalance.eggHatchThreshold, by: lo), 0)
-        for rarity in [Rarity.common, .uncommon, .rare, .legendary] {
-            for k in 1...3 {
-                for i in 0..<k {
-                    let t = PokemonBalance.scaled(
-                        PokemonBalance.phaseThreshold(rarity: rarity, totalForms: k, stageIndex: i), by: lo)
-                    XCTAssertGreaterThan(t, 0, "rarity=\(rarity) k=\(k) i=\(i)")
-                }
-            }
+        for group in ExperienceGroup.allCases {
+            let t = PokemonBalance.tokensPerLevel(group: group, difficulty: lo,
+                                                  growthMultiplier: PokemonBalance.repeatGrowthMultiplier)
+            XCTAssertGreaterThan(t, 0, "\(group)")
         }
         let s = await hatched(shop: lo)
         for entry in s.shopEntries { XCTAssertGreaterThan(s.price(of: entry), 0, "\(entry)") }
