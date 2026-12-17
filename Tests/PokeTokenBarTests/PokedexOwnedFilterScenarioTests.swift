@@ -91,9 +91,9 @@ final class PokedexOwnedFilterScenarioTests: XCTestCase {
 
     // MARK: AC3
 
-    func test_GivenOwned1And25And152_WhenOwnershipMissing_Then646MissingCellsFrom2Without25And152() {
+    func test_GivenOwned1And25And152_WhenOwnershipMissing_Then1022MissingCellsFrom2Without25And152() {
         let result = cells(makeStore(baseDex()), ownership: .missing)
-        XCTAssertEqual(result.count, 646)
+        XCTAssertEqual(result.count, 1022)
         XCTAssertTrue(result.allSatisfy { !$0.isOwned })
         XCTAssertEqual(result.first, .missing(number: 2))
         XCTAssertEqual(numbers(result), (1...1025).filter { ![1, 25, 152].contains($0) })
@@ -138,13 +138,13 @@ final class PokedexOwnedFilterScenarioTests: XCTestCase {
         let p = makeStore([entry(1, "Maple"), entry(201, "Unown", form: .b),
                            entry(201, "Unown", form: .q), entry(1026, "Obstagoon")]).nationalDexProgress
         XCTAssertEqual(p.owned, 2)
-        XCTAssertEqual(p.total - p.owned, 647)
+        XCTAssertEqual(p.total - p.owned, 1023)
     }
 
     func test_GivenThreePlainOwned_WhenReadingProgress_ThenOwned3AndMissing1022() {
         let p = makeStore(baseDex()).nationalDexProgress
         XCTAssertEqual(p.owned, 3)
-        XCTAssertEqual(p.total - p.owned, 646)
+        XCTAssertEqual(p.total - p.owned, 1022)
     }
 
     // MARK: AC6 (lifetime on PopoverNavigation)
@@ -239,12 +239,12 @@ final class PokedexOwnedFilterScenarioTests: XCTestCase {
 
     // MARK: Rendered collection (the view uses the verdicts)
 
-    /// Chip text is an assumption until the view exists: English chips read "Owned 2" / "Not owned 647".
+    /// Chip text is an assumption until the view exists: English chips read "Owned 2" / "Not owned 1,023".
     func test_GivenOwned1And201TwoFormsAnd1026_WhenRenderedWithoutFilter_ThenChipsReadOwned2AndNotOwned1023() async throws {
         let (root, _) = try mount(dex: [entry(1, "Maple"), entry(201, "Unown", form: .b),
                                         entry(201, "Unown", form: .q), entry(1026, "Obstagoon")])
-        try await waitUntil("Owned 2 and 647 chips, no 3/4/646", in: root) {
-            $0.contains("Owned2") && $0.contains("647")
+        try await waitUntil("Owned 2 and 1,023 chips, no 3/4/646", in: root) {
+            $0.contains("Owned2") && ($0.contains("1,023") || $0.contains("1023"))
                 && !$0.contains("Owned3") && !$0.contains("Owned4") && !$0.contains("646")
         }
     }

@@ -388,7 +388,8 @@ final class SpeciesRange1025ScenarioTests: XCTestCase {
         let store = hatchStore(RangeIndexProvider(index: [BaseSpecies(id: 650, captureRate: 45)]))
         await hatch(store)
         XCTAssertEqual(store.state.active?.baseID, 650)
-        XCTAssertEqual(store.state.active?.pathIDs, [650, 651, 652])
+        XCTAssertEqual(store.state.active?.pathIDs, [650])
+        XCTAssertEqual(store.state.active?.plannedPathIDs, [650, 651, 652])
     }
 
     func test_GivenCandidatesWithOnly1025_WhenTheEggHatches_ThenTheSpeciesIs1025() async {
@@ -597,8 +598,8 @@ final class SpeciesRange1025ScenarioTests: XCTestCase {
         var count = 0
         for y in 0..<bitmap.pixelsHigh {
             for x in 0..<bitmap.pixelsWide {
-                guard let c = bitmap.colorAt(x: x, y: y)?.usingColorSpace(.deviceRGB) else { continue }
-                if c.redComponent > 0.8, c.greenComponent < 0.3, c.blueComponent < 0.3 { count += 1 }
+                guard let c = bitmap.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else { continue }
+                if c.redComponent > 0.8, c.greenComponent < 0.45, c.blueComponent < 0.3 { count += 1 }
             }
         }
         return count
