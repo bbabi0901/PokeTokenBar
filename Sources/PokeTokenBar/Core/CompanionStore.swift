@@ -44,18 +44,6 @@ final class CompanionStore {
     /// 연출 재생 후 UI 가 호출(1회성 보장).
     func consumeCelebration() { celebration = nil }
 
-    /// 사탕 사용 시 "+XP" 순간 표시 — 진화 없이 부분 진행일 때도 피드백. seq 증가로 CompanionHeader 감지.
-    private(set) var candyFeedbackSeq = 0
-    private(set) var candyFeedbackAmount = 0
-    /// "+XP" 표시 1회성 보장 — CompanionHeader 가 재생 후 호출한다. 소비하지 않으면 다른 탭에 갔다
-    /// 홈으로 재진입할 때(CompanionHeader 재마운트) @State 가 초기화돼 같은 값이 다시 떠오른다(회귀).
-    func consumeCandyFeedback() { candyFeedbackAmount = 0 }
-
-    /// 민트 사용 시 "성격이 X로" 순간 표시 — 사탕 피드백과 동일 1회성 패턴(seq + consume).
-    private(set) var mintFeedbackSeq = 0
-    private(set) var mintFeedbackNature: PokemonNature?
-    func consumeMintFeedback() { mintFeedbackNature = nil }
-
     private let provider: any PokeProviding
     private var dexNameRequests: [Int: Task<EvoLine, Error>] = [:]
     private let detailProvider: (any PokemonDetailProviding)?
@@ -89,7 +77,6 @@ final class CompanionStore {
     // 바뀌며 SaveTransfer 의 관대 디코딩·검증까지 새 수치 필드를 떠안는다.
 
     /// 성장 배율 — 알 부화 임계 + 진화/졸업 임계에 곱한다. 낮을수록 빨리 자란다.
-    /// 사탕 XP(RareCandy.xp)는 스케일하지 않는다 — 함께 곱하면 서로 상쇄돼 사탕만 난이도를 안 탄다.
     private(set) var growthDifficulty: Double
     /// 상점 배율 — 아이템·알 가격에 곱한다. 낮을수록 싸다.
     private(set) var shopDifficulty: Double
@@ -121,6 +108,7 @@ final class CompanionStore {
         shopDifficulty = PokemonBalance.clampDifficulty(
             defaults.object(forKey: "shopDifficulty") as? Double ?? PokemonBalance.defaultDifficulty)
         load()
+        refundLegacyItemsIfNeeded()
         migrateExperienceIfNeeded()
         if previousGrowth != growthDifficulty {
             rescaleBankedGrowth(from: previousGrowth, to: growthDifficulty)
@@ -263,7 +251,11 @@ final class CompanionStore {
 
     /// 알을 포함한 상점 한 줄의 실제 가격.
     func price(of entry: ShopEntry) -> Int {
-        PokemonBalance.scaled(entry.price, by: shopDifficulty)
+        switch entry {
+        case .item(let kind): return price(of: kind) ?? 0
+        case .egg(let tier): return PokemonBalance.scaled(FreshEgg.price(guaranteeing: tier), by: shopDifficulty)
+        case .extraBox: return extraBoxPrice ?? 0
+        }
     }
     /// 앱 전체 UI 문자열 — language 변경 시 자동 재렌더.
     var l: L { L(language) }
@@ -1049,9 +1041,8 @@ final class CompanionStore {
         state.collectedFinals.insert("\(a.baseID):\(a.currentID)")
     }
 
-    // MARK: 인벤토리 / 이상한 사탕
+    // MARK: 인벤토리
 
-    var rareCandyCount: Int { itemCount(.rareCandy) }
     func itemCount(_ kind: ItemKind) -> Int { state.inventory[kind.rawValue] ?? 0 }
     /// 이로치 부적 보유 여부 — 보유형이라 개수>0 = 소유(부화 shiny 분모를 낮춘다).
     var ownsShinyCharm: Bool { itemCount(.shinyCharm) > 0 }
@@ -1064,180 +1055,64 @@ final class CompanionStore {
         }
     }
 
-    /// 이상한 사탕 사용 가능 — 활성 포켓몬 + 라인 로딩 완료 + 재고>0.
-    /// 라인 미로딩(재시작 직후·오프라인)이면 비활성 — 사탕이 진화 없이 적립만 되는 것 방지.
-    var canUseRareCandy: Bool { maxRareCandyUseCount > 0 }
-
-    /// Candy XP goes where tokens go: experience toward Lv.100, so the count that can still do something is
-    /// the experience missing to Lv.100. A disguised Ditto past its reveal level waits for the reveal first.
-    private var rareCandyRemainingXP: Int {
-        guard let mon = state.active, currentLine != nil else { return 0 }
-        if dittoRevealDue(mon) { return 0 }   // The accepted batch is already saved. Wait for the reveal before accepting another.
-        return tokens(toLevel: PokemonBalance.maxLevel, of: mon)
-    }
-
-    var maxRareCandyUseCount: Int {
-        let remaining = rareCandyRemainingXP
-        let needed = remaining / RareCandy.xp + (remaining % RareCandy.xp == 0 ? 0 : 1)
-        return min(rareCandyCount, needed)
-    }
-
-    struct RareCandyUsePlan {
-        let count: Int
-        var xp: Int { count * RareCandy.xp }
-        let evolves: Bool
-        let graduates: Bool
-        let carryoverXP: Int
-        let discardedXP: Int
-    }
-
-    /// What `count` candies would do: `graduates` = reaches Lv.100 (the XP beyond it is discarded), `evolves` = passes the
-    /// next level evolution, `carryoverXP` = experience inside the level it would end on.
-    func planRareCandyUse(count requested: Int) -> RareCandyUsePlan? {
-        let count = min(max(0, requested), maxRareCandyUseCount)
-        guard count > 0, let mon = state.active else { return nil }
-        let toMax = tokens(toLevel: PokemonBalance.maxLevel, of: mon)
-        let xp = count * RareCandy.xp
-        let newExperience = experience(of: mon) + xp
-        let newLevel = max(level(of: mon), PokemonBalance.level(
-            cumulative: newExperience, group: group(of: mon), difficulty: growthDifficulty,
-            growthMultiplier: growthMultiplier(of: mon)))
-        let evolves = nextLevelEvolutionLevel(of: mon).map { $0 <= newLevel } ?? false
-        if xp >= toMax {
-            return RareCandyUsePlan(count: count, evolves: evolves, graduates: true, carryoverXP: 0, discardedXP: xp - toMax)
-        }
-        return RareCandyUsePlan(count: count, evolves: evolves, graduates: false,
-                               carryoverXP: evolves ? max(0, newExperience - experienceAtStart(of: newLevel, for: mon)) : 0,
-                               discardedXP: 0)
-    }
-
-    /// 사탕 사용 결과 — UI 피드백 분기용.
-    enum CandyUseResult: Equatable { case evolved, graduated, progressed, unavailable }
-
-    /// Spend only the candies needed by the current growth plan, preserving unused inventory.
-    /// 사탕 XP 는 경험치에만 반영 — usedSinceInstall/오늘 토큰(실사용 통계)엔 안 잡힌다.
-    @discardableResult
-    func useRareCandy(count: Int = 1) -> CandyUseResult {
-        guard let preview = planRareCandyUse(count: count) else { return .unavailable }
-        var consumed = preview.count
-        if let mon = state.active, mon.dittoDisguise != nil && !mon.dittoRevealed {
-            // Keep the picker indistinguishable from the apparent Pokémon, but preserve whole
-            // candies beyond the surprise reveal. Only the last consumed candy's XP carries over.
-            let remaining = tokens(toLevel: dittoRevealLevel(of: mon), of: mon)
-            let needed = remaining / RareCandy.xp + (remaining % RareCandy.xp == 0 ? 0 : 1)
-            consumed = min(consumed, needed)
-        }
-        let xp = consumed * RareCandy.xp
-        state.inventory[ItemKind.rareCandy.rawValue] = rareCandyCount - consumed
-        let beforeStage = state.active?.stageIndex ?? 0
-        // 진화 안 될 때(부분 진행)도 즉시 "+XP" 피드백 — CompanionHeader 가 연출과 별개로 표시.
-        candyFeedbackAmount = xp
-        candyFeedbackSeq += 1
-        applyUsage(xp)   // Saves inventory and growth together, with existing evolution effects.
-        if preview.graduates { return .graduated }   // reached the final form's growth limit (no graduation any more)
-        if state.active!.stageIndex > beforeStage { return .evolved }
-        return .progressed
-    }
-
-    // MARK: 민트 (성격 랜덤 재설정)
-
-    /// 민트 사용 가능 — 활성 포켓몬 + 재고>0. 성격은 MonState 에만 있어 진화 라인 로딩과 무관하다
-    /// (사탕과 달리 currentLine 조건 없음 — 재시작 직후·오프라인에도 사용 가능).
-    var canUseMint: Bool { hasActive && itemCount(.mint) > 0 }
-
-    /// 민트 1개 사용 — 현재 포켓몬 성격을 '현재와 다른' 무작위 성격으로 교체(반드시 바뀐다). 성장·shiny·
-    /// 종·usedAtStage·통계 전부 무관(순수 코스메틱). 사용 불가면 nil(무소모). 바뀐 성격을 반환(피드백용).
-    @discardableResult
-    func useMint() -> PokemonNature? {
-        guard canUseMint, state.active != nil else { return nil }
-        let cur = state.active!.nature
-        let pool = PokemonNature.allCases.filter { $0 != cur }   // cur=nil(구버전 개체)이면 25종 전체
-        let new = pool[Int(rng.next() % UInt64(pool.count))]
-        state.active!.nature = new
-        state.inventory[ItemKind.mint.rawValue] = itemCount(.mint) - 1
-        mintFeedbackNature = new
-        mintFeedbackSeq += 1
-        save()
-        return new
-    }
-
     // MARK: 상점 (재화 = 사용한 토큰)
 
-    /// 상점에서 쓸 수 있는 토큰(재화) = 실사용 누적 − 상점 지출 누적. 성장 미터(usedSinceInstall)는
+    /// 상점에서 쓸 수 있는 토큰(재화) = 실사용 누적 − 상점 지출 누적 + 환불로 받은 토큰(#61). 성장 미터(usedSinceInstall)는
     /// 여기선 읽기만 — 구매는 spentTokens 만 올려 잔액을 깎는다(진화 진행·오늘/주/월 통계 무영향).
-    var availableTokens: Int { max(0, state.usedSinceInstall - state.spentTokens) }
+    var availableTokens: Int { max(0, state.usedSinceInstall - state.spentTokens + state.refundedTokens) }
 
-    /// 상점 판매 아이템 — shopPrice 있는 것만. 가격 저렴한 순, 단 구매 완료한 보유형은 맨 아래로.
-    var purchasableItems: [ItemKind] {
-        ItemKind.allCases
-            .filter { $0.shopPrice != nil }
-            .sorted { a, b in
-                // 구매 완료한 보유형(이로치 부적 등)은 맨 아래로 — 재구매 불가라 위에 있을 이유가 없다.
-                let aDone = a.isPassive && itemCount(a) > 0
-                let bDone = b.isPassive && itemCount(b) > 0
-                if aDone != bDone { return !aDone }
-                return (a.shopPrice ?? 0) < (b.shopPrice ?? 0)   // 나머지는 가격 저렴한 순
-            }
-    }
-
-    /// 상점 표시 순서 — 판매 아이템 + 알 3종을 하나의 가격 오름차순 목록으로 병합.
-    /// 정렬 규칙은 purchasableItems 와 동일: 구매 완료한 보유형은 맨 아래, 나머지는 가격 저렴한 순.
-    /// 알은 즉시 액션이라 '보유' 개념이 없어 가격 순서에만 참여한다.
+    /// 상점 표시 순서 — 알 · 이로치 부적(미보유 시) · 추가 박스(10개 미만일 때)를 가격 오름차순으로(같으면 이 순서).
+    /// 부적은 1회 구매라 사면 목록에서 빠지고(가방에 "적용 중"으로 남는다), 박스는 10개가 되면 빠진다.
     ///
     /// 알은 대표가 알이어도(활성 포켓몬 없음) 목록에 남고 살 수도 있다 — 구매는 새 칸을 더할 뿐 아무것도
     /// 대체하지 않는다. 막는 건 `canBuyEgg` 의 빈 칸·지갑·판매 티어 검사뿐이고, 못 사는 알은 EggCard 가
     /// 비활성 버튼 + 사유 한 줄로 보여준다. 목록에서 통째로 빼면 "상점에 알이 원래 없다"로 읽힌다.
-    ///
-    /// 등급 알끼리 붙여 '티어 사다리'로 묶어 보이게 하는 안도 검토했으나 채택하지 않았다 — 지금의 순수
-    /// 가격 오름차순은 "알이 무조건 맨 아래로 append 돼 더 비싼 부적보다 아래에 놓이던" 표시 회귀를
-    /// 고치며 들어온 규칙이라(ShopTests 참조), 그룹 배치는 그 회귀를 부분적으로 되살린다. 티어 관계는
-    /// 카드의 등급 배지로 읽히게 한다.
     var shopEntries: [ShopEntry] {
-        var entries: [ShopEntry] = purchasableItems.map { ShopEntry.item($0) }
-        entries += FreshEgg.shopTiers.map { ShopEntry.egg($0) }
-        return entries.sorted { a, b in
-            let aDone = isPurchasedPassive(a)
-            let bDone = isPurchasedPassive(b)
-            if aDone != bDone { return !aDone }
-            return price(of: a) < price(of: b)
-        }
+        var entries: [ShopEntry] = FreshEgg.shopTiers.map { ShopEntry.egg($0) }
+        if !ownsShinyCharm { entries.append(.item(.shinyCharm)) }
+        if extraBoxPrice != nil { entries.append(.extraBox) }
+        return entries.enumerated()
+            .sorted { (price(of: $0.element), $0.offset) < (price(of: $1.element), $1.offset) }
+            .map(\.element)
     }
 
-    /// 구매 완료한 보유형(이로치 부적 등)인지 — shopEntries 정렬에서 맨 아래로 보낼 판정.
-    private func isPurchasedPassive(_ entry: ShopEntry) -> Bool {
-        guard case .item(let kind) = entry else { return false }   // 알은 즉시 액션 — 보유 개념 없음
-        return kind.isPassive && itemCount(kind) > 0
-    }
-
-    /// 구매 가능 — 잔액이 그 아이템 가격 이상(상점 미판매면 false). 활성/알 무관(재고는 미리 쌓아둘 수 있음).
+    /// 구매 가능 — 아직 없고(1회 구매) 잔액이 가격 이상.
     func canBuy(_ kind: ItemKind) -> Bool {
-        guard let price = price(of: kind) else { return false }
-        if kind.isPassive && itemCount(kind) > 0 { return false }   // 보유형은 1회만(재구매 불가)
+        guard let price = price(of: kind), itemCount(kind) == 0 else { return false }
         return availableTokens >= price
     }
 
-    /// 한 번에 살 수 있는 최대 개수 — 잔액 ÷ 가격. 보유형은 1회 구매라 최대 1, 이미 보유했거나
-    /// 미판매·잔액 부족이면 0.
-    func maxBuyCount(_ kind: ItemKind) -> Int {
-        guard canBuy(kind), let price = price(of: kind), price > 0 else { return 0 }
-        return kind.isPassive ? 1 : availableTokens / price
-    }
-
-    /// 아이템 count 개 구매 — 지갑에서 price × count 차감, 인벤토리 +count. usedSinceInstall(성장·통계)·
-    /// 진화 진행엔 무영향(지출 원장만 증가). 잔액 부족/미판매/범위 밖 개수면 부분 구매 없이 no-op(false).
+    /// 아이템 구매 — 지갑에서 가격 차감, 인벤토리 +1. usedSinceInstall(성장·통계)·진화 진행엔 무영향(지출 원장만 증가).
+    /// 잔액 부족/이미 보유면 no-op(false).
     @discardableResult
-    func buy(_ kind: ItemKind, count: Int = 1) -> Bool {
-        guard count >= 1, count <= maxBuyCount(kind), let price = price(of: kind) else { return false }
-        state.spentTokens += price * count
-        state.inventory[kind.rawValue, default: 0] += count
+    func buy(_ kind: ItemKind) -> Bool {
+        guard canBuy(kind), let price = price(of: kind) else { return false }
+        state.spentTokens += price
+        state.inventory[kind.rawValue, default: 0] += 1
         save()
         return true
     }
 
-    // 사탕 전용 래퍼 — 기존 호출부/테스트 호환.
-    var canBuyRareCandy: Bool { canBuy(.rareCandy) }
+    // MARK: 추가 박스 (첫 박스는 무료 — 산 수 = 박스 수 − 1)
+
+    /// 다음 추가 박스의 실제 가격(기본가 × 상점 난이도). 박스가 최대(10개)면 nil.
+    var extraBoxPrice: Int? {
+        guard state.boxes.count < ExtraBox.maxBoxes else { return nil }
+        return PokemonBalance.scaled(ExtraBox.price(forPurchased: state.boxes.count - 1), by: shopDifficulty)
+    }
+
+    var canBuyExtraBox: Bool { extraBoxPrice.map { availableTokens >= $0 } ?? false }
+
+    /// 빈 박스 하나를 더하고 가격을 지출 원장에 올린다. 실패하면 아무것도 바뀌지 않는다.
     @discardableResult
-    func buyRareCandy() -> Bool { buy(.rareCandy) }
+    func buyExtraBox() -> Bool {
+        guard canBuyExtraBox, let price = extraBoxPrice else { return false }
+        state.boxes.append(Box())
+        state.spentTokens += price
+        AppLog.write("extra box purchased: boxes=\(state.boxes.count)")
+        save()
+        return true
+    }
 
     // MARK: 알 (리롤 — 현재 포켓몬 폐기, 도감·확률 무영향)
 
@@ -1277,7 +1152,18 @@ final class CompanionStore {
     func moveToBox(slotID: String) -> Bool { commit(state.moveToBox(slotID: slotID)) }
 
     @discardableResult
-    func release(slotID: String) -> Bool { commit(state.release(slotID: slotID, at: clock())) }
+    func release(slotID: String) -> Bool {
+        let before = state.releasedMonCount
+        guard state.release(slotID: slotID, at: clock()) else { return false }
+        // Every fifth released individual (eggs do not count) adds a free egg. The release freed a cell, so there is room.
+        if state.releasedMonCount != before, state.releasedMonCount % FreshEgg.releasesPerFreeEgg == 0,
+           state.addEgg(EggState()) {
+            AppLog.write("free egg: \(state.releasedMonCount) released")
+            notifyCompanionEvent(l.notifFreeEggTitle, l.notifFreeEggBody)
+        }
+        save()
+        return true
+    }
 
     private func commit(_ changed: Bool) -> Bool {
         if changed { save() }
@@ -1300,9 +1186,6 @@ final class CompanionStore {
         eventUntil = nil
         celebration = nil
         isHatchRetryDelayed = false
-        // One-shot +XP / nature feedback belongs to the old representative (same reason as `applySave`).
-        candyFeedbackAmount = 0
-        mintFeedbackNature = nil
         displayState = state.active != nil ? .idle : .egg
         save()
         if state.active != nil { Task { await loadCurrentLine() } }
@@ -1352,14 +1235,15 @@ final class CompanionStore {
         return delta >= minAdvance
     }
 
-    /// 지급 판정(순수·엣지 트리거) — 한도 창이 100% 를 새로 넘어선 순간에만 지급.
+    /// 100% 도달 판정(순수·엣지 트리거) — 한도 창이 100% 를 새로 넘어선 순간에만 결과에 담는다. #61 부터 보상은 없고
+    /// 감지만 남아 있다(D24 특수 진화가 다시 쓴다).
     /// - 100% 미만 → 맵에서 제거(재무장).
     /// - 같은 key 라도 epoch(`resets_at`)가 바뀌면 새 창으로 보고 재무장 — 슬립·종료로 &lt;100% 샘플을
     ///   못 본 채 다시 100%만 관측해도 지급 누락이 없다(#326). key 자체엔 epoch 를 넣지 않는다
     ///   (알림 dedup 과 같은 이유로 매 fetch 새 키 폭탄 방지).
     /// - epoch 없는 창(Codex)은 100% 미만 관측으로만 재무장한다.
-    /// - 이미 지급한 창(tier≥1)은 재지급 안 함. session=1개·weekly=weeklyGrant.
-    /// - 부수효과(인벤토리·알림)와 분리해 xctest 가능. (evaluateLimitAlerts 자매)
+    /// - 이미 감지한 창(tier≥1)은 다시 담지 않는다.
+    /// - 부수효과와 분리해 xctest 가능. (evaluateLimitAlerts 자매)
     static func evaluateCandyGrants(
         windows: [CandyWindow],
         grantTier: inout [String: Int],
@@ -1390,22 +1274,19 @@ final class CompanionStore {
             if let epoch = w.epoch {
                 windowEpoch[w.key] = epoch
             }
-            let count = w.kind == .weekly ? RareCandy.weeklyGrant : 1
-            grants.append(CandyGrant(windowKey: w.key, windowName: w.name, count: count))
+            grants.append(CandyGrant(windowKey: w.key, windowName: w.name))
         }
         return grants
     }
 
-    /// 한도 창 상태로부터 사탕 지급(엣지·영속). AppDelegate 가 매 refresh 완료 시(한도 로드 후) 호출.
-    /// - 첫 실행: 현재 100% 창을 지급 없이 tier 시드만 → 이후 "새로 넘어서는" 순간부터 지급(소급 차단).
-    /// - limitsReady=false(한도 미로딩)면 시드/지급 모두 대기(다음 refresh 에 재시도).
+    /// 한도 창 상태의 100% 도달 감지(엣지·영속). AppDelegate 가 매 refresh 완료 시(한도 로드 후) 호출한다.
+    /// #61 부터 사탕을 주지 않는다 — 감지 상태(`candyGrantTier`·`candyWindowEpoch`·`candyFeatureSeeded`)만 갱신한다.
+    /// - 첫 실행: 현재 100% 창의 tier 만 시드(이후 "새로 넘어서는" 순간부터 감지).
+    /// - limitsReady=false(한도 미로딩)면 시드/감지 모두 대기(다음 refresh 에 재시도).
     func grantCandies(from windows: [CandyWindow], limitsReady: Bool) {
         guard limitsReady else { return }
         if !state.candyFeatureSeeded {
             // 한계(수용): 첫 refresh 에 한 프로바이더 한도만 로드되면 그 프로바이더 창만 시드된다.
-            // 이후 다른 프로바이더가 이미 100%인 채 로드되면 소급 지급될 수 있으나, 1회·소수 캔디라
-            // 1인 로컬에서 무시(YAGNI). refresh() 는 전 프로바이더 fetch 를 await 후 onRefresh 하므로
-            // 정상 경로(둘 다 성공)에선 원자적 시드다.
             for w in windows where w.utilization >= 100 {
                 state.candyGrantTier[w.key] = 1
                 if let epoch = w.epoch { state.candyWindowEpoch[w.key] = epoch }
@@ -1418,25 +1299,11 @@ final class CompanionStore {
         let beforeEpoch = state.candyWindowEpoch
         var grantTier = state.candyGrantTier
         var windowEpoch = state.candyWindowEpoch
-        let grants = Self.evaluateCandyGrants(
-            windows: windows,
-            grantTier: &grantTier,
-            windowEpoch: &windowEpoch)
+        _ = Self.evaluateCandyGrants(windows: windows, grantTier: &grantTier, windowEpoch: &windowEpoch)
         state.candyGrantTier = grantTier
         state.candyWindowEpoch = windowEpoch
-        for g in grants {
-            state.inventory[ItemKind.rareCandy.rawValue, default: 0] += g.count
-            // 지급 자체는 알림 여부와 무관(상태 변경). 알림은 "왜 받는지"(그 창 한도를 다 채운 수고) 명시.
-            notifyCompanionEvent(l.notifCandyTitle(item: l.itemName(.rareCandy), count: g.count),
-                                 l.notifCandyBody(window: g.windowName), showsOnPet: false)
-        }
-        // 지급이 없어도 재무장(util dip / epoch 교체)은 영속해야 한다 —
-        // 안 하면 재시작 시 stale tier=1 로 다음 100% 도달이 "이미 지급"으로 오판돼 지급 누락(회귀).
-        if !grants.isEmpty
-            || state.candyGrantTier != beforeTier
-            || state.candyWindowEpoch != beforeEpoch {
-            save()
-        }
+        // 재무장(util dip / epoch 교체)도 영속해야 한다 — 안 하면 재시작 시 stale tier=1 로 다음 100% 도달을 놓친다.
+        if state.candyGrantTier != beforeTier || state.candyWindowEpoch != beforeEpoch { save() }
     }
 
     /// companion 이벤트 시스템 알림(.app + 토글 ON 일 때만). 한도 알림과 독립.
@@ -1950,11 +1817,8 @@ final class CompanionStore {
         eventUntil = nil
         celebration = nil
         isHatchRetryDelayed = false
-        // 이전 개체 기준의 1회성 피드백(사탕 +XP·민트 성격)도 비운다 — 안 비우면 불러온 직후 남의
-        // 개체에 대한 "+XP" 가 새 개체 위에 떠오른다.
-        candyFeedbackAmount = 0
-        mintFeedbackNature = nil
         displayState = state.active != nil ? .idle : .egg
+        refundLegacyItemsIfNeeded(backUp: false)
         migrateExperienceIfNeeded(backUp: false)
         migratePokemonProfilesIfNeeded()
         seedDexCompletionsIfNeeded()
@@ -2253,6 +2117,32 @@ final class CompanionStore {
         }
         save()
         AppLog.write("experience migration complete — previous state kept as \(backup.lastPathComponent)")
+    }
+
+    /// One-time migration (#61, D39): mints and rare candies left in the bag are paid back at today's shop prices
+    /// (x shop difficulty) into the spendable balance (`refundedTokens`) and removed from the inventory. The original file is copied next to the save first
+    /// and never overwritten; nothing to refund (no keys, or only zero counts) means no copy. An imported save skips
+    /// the copy (`backupStateBeforeImport` kept what it replaces).
+    private func refundLegacyItemsIfNeeded(backUp: Bool = true) {
+        let keys = [LegacyItemRefund.mintKey, LegacyItemRefund.rareCandyKey]
+        guard keys.contains(where: { state.inventory[$0] != nil }) else { return }
+        func owed(_ key: String, price: Int) -> Int {
+            let count = min(max(0, state.inventory[key] ?? 0), LegacyItemRefund.maxCount)
+            return PokemonBalance.scaled(price, by: shopDifficulty) * count
+        }
+        let refund = owed(LegacyItemRefund.mintKey, price: LegacyItemRefund.mintPrice)
+            + owed(LegacyItemRefund.rareCandyKey, price: LegacyItemRefund.rareCandyPrice)
+        if refund > 0, backUp {
+            let backup = fileURL.deletingLastPathComponent()
+                .appendingPathComponent("companion-state.pre-shop-cleanup-v1.json")
+            if FileManager.default.fileExists(atPath: fileURL.path), !FileManager.default.fileExists(atPath: backup.path) {
+                try? FileManager.default.copyItem(at: fileURL, to: backup)
+            }
+        }
+        keys.forEach { state.inventory[$0] = nil }
+        state.refundedTokens = min(SaveTransfer.maxTokenValue, state.refundedTokens + refund)
+        save()
+        AppLog.write("shop cleanup refund: \(refund) tokens for removed mints and rare candies")
     }
 
     // MARK: 영속

@@ -148,16 +148,16 @@ final class DifficultyTests: XCTestCase {
     // MARK: 3. 상점 — 결제 금액과 구매 가능 판정이 바뀌는가
 
     func testShopGateAndChargedAmountFollowDifficulty() async {
-        let halfPrice = RareCandy.price / 2
+        let halfPrice = ShinyCharm.price / 2
 
         let normal = await hatched(shop: 1.0, used: halfPrice)
-        XCTAssertFalse(normal.canBuy(.rareCandy), "1.0x: 절반 잔액으론 못 산다")
+        XCTAssertFalse(normal.canBuy(.shinyCharm), "1.0x: 절반 잔액으론 못 산다")
 
         let cheap = await hatched(shop: 0.5, used: halfPrice)
-        XCTAssertTrue(cheap.canBuy(.rareCandy), "0.5x: 같은 잔액으로 살 수 있다")
-        XCTAssertTrue(cheap.buy(.rareCandy))
+        XCTAssertTrue(cheap.canBuy(.shinyCharm), "0.5x: 같은 잔액으로 살 수 있다")
+        XCTAssertTrue(cheap.buy(.shinyCharm))
         XCTAssertEqual(cheap.state.spentTokens, halfPrice, "실제 차감액도 배율 적용")
-        XCTAssertEqual(cheap.itemCount(.rareCandy), 1, "물건이 실제로 들어왔는가")
+        XCTAssertEqual(cheap.itemCount(.shinyCharm), 1, "물건이 실제로 들어왔는가")
     }
 
     func testEggPriceScalesAndIsActuallyCharged() async {
@@ -171,7 +171,7 @@ final class DifficultyTests: XCTestCase {
 
     func testGrowthSliderDoesNotMoveShopPricesAndViceVersa() async {
         let growthOnly = await hatched(growth: 0.1, shop: 1.0)
-        XCTAssertEqual(growthOnly.price(of: .item(.rareCandy)), RareCandy.price, "성장 배율이 가격을 건드리면 안 된다")
+        XCTAssertEqual(growthOnly.price(of: .item(.shinyCharm)), ShinyCharm.price, "성장 배율이 가격을 건드리면 안 된다")
         XCTAssertEqual(growthOnly.price(of: .egg(.rare)), FreshEgg.price(guaranteeing: .rare))
 
         let shopOnly = await hatched(growth: 1.0, shop: 0.1)
@@ -195,9 +195,9 @@ final class DifficultyTests: XCTestCase {
 
     func testShopPriceChangesLiveWithoutRestart() async {
         let s = await hatched(shop: 1.0)
-        XCTAssertEqual(s.price(of: .item(.rareCandy)), RareCandy.price)
+        XCTAssertEqual(s.price(of: .item(.shinyCharm)), ShinyCharm.price)
         s.setShopDifficulty(0.5)
-        XCTAssertEqual(s.price(of: .item(.rareCandy)), RareCandy.price / 2)
+        XCTAssertEqual(s.price(of: .item(.shinyCharm)), ShinyCharm.price / 2)
     }
 
     func testDifficultyPersistsToDefaults() async {

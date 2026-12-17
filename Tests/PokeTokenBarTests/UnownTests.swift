@@ -91,14 +91,16 @@ final class UnownTests: XCTestCase {
 
     private func store(_ state: CompanionState = CompanionState(), seed: UInt64 = 7,
                        at url: URL? = nil,
-                       provider: any PokeProviding = UnownTestProvider()) throws -> CompanionStore {
+                       provider: any PokeProviding = UnownTestProvider(),
+                       rng: (any RandomNumberGenerator)? = nil) throws -> CompanionStore {
         let destination = try url ?? stateURL()
         try JSONEncoder().encode(state).write(to: destination)
-        return reload(at: destination, seed: seed, provider: provider)
+        return reload(at: destination, seed: seed, provider: provider, rng: rng)
     }
 
     private func reload(at url: URL, seed: UInt64 = 7,
-                        provider: any PokeProviding = UnownTestProvider()) -> CompanionStore {
+                        provider: any PokeProviding = UnownTestProvider(),
+                        rng: (any RandomNumberGenerator)? = nil) -> CompanionStore {
         let date = now
         let suite = "unown-tests-\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite)!
@@ -106,7 +108,7 @@ final class UnownTests: XCTestCase {
         defaults.set(1.0, forKey: "shopDifficulty")
         addTeardownBlock { UserDefaults.standard.removePersistentDomain(forName: suite) }
         return CompanionStore(provider: provider, clock: { date },
-                              fileURL: url, rng: SeededRNG(seed: seed),
+                              fileURL: url, rng: rng ?? SeededRNG(seed: seed),
                               dittoDisguiseRollingEnabled: false, defaults: defaults)
     }
 
@@ -231,7 +233,7 @@ final class UnownTests: XCTestCase {
             original.active = mon(.z, shiny: true)
             original.dex = [entry(.question, shiny: true)]
             original.usedSinceInstall = 123_456_789
-            original.inventory = ["rareCandy": 3]
+            original.inventory = ["shinyCharm": 1]
             let data = try JSONEncoder().encode(original)
             var json = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
             var party = try XCTUnwrap(json["party"] as? [[String: Any]])
@@ -349,24 +351,21 @@ final class UnownTests: XCTestCase {
         }
     }
 
-    /// 다른 종에는 추가 폼 롤이 없어야 이후 민트 등 기존 난수 결과도 바뀌지 않는다.
+    /// 다른 종에는 추가 폼 롤이 없어야 이후 난수 결과도 바뀌지 않는다(부화는 shiny·성격·프로필 시드 3번만 뽑는다).
     func testNonUnownHatchDoesNotConsumeAnExtraRandomDraw() async throws {
-        var original = CompanionState()
-        original.inventory = ["mint": 1]
-        let s = try store(original, seed: 17)
+        let counting = CountingRNG(seed: 17)
+        let s = try store(seed: 17, rng: counting)
         var rng = SeededRNG(seed: 17)
         let shiny = rng.next() % PokemonOdds.shinyDenominator == 0
         let nature = PokemonNature.allCases[Int(rng.next() % UInt64(PokemonNature.allCases.count))]
         let profileSeed = rng.next()
-        let mintPool = PokemonNature.allCases.filter { $0 != nature }
-        let nextNature = mintPool[Int(rng.next() % UInt64(mintPool.count))]
 
         await s.hatch(baseID: 25)
         XCTAssertNil(s.currentForm)
         XCTAssertEqual(s.currentIsShiny, shiny)
         XCTAssertEqual(s.currentNature, nature)
         XCTAssertEqual(s.state.active?.profile?.seed, profileSeed)
-        XCTAssertEqual(s.useMint(), nextNature)
+        XCTAssertEqual(counting.callCount, 3, "no extra draw for a species without forms")
     }
 
     func testDexDeduplicatesPerLetterAndScopesShinyAndRaisingFlags() throws {

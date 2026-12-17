@@ -1,7 +1,7 @@
 import XCTest
 @testable import PokeTokenBar
 
-// MARK: 상점 (재화 = usedSinceInstall − spentTokens, 이상한 사탕 구매)
+// MARK: 상점 (재화 = usedSinceInstall − spentTokens, 이로치 부적 구매)
 
 /// 라인 로딩이 필요 없는 상점 테스트용 provider(항상 throw — 지갑/구매는 라인과 무관).
 private struct ShopNoProvider: PokeProviding {
@@ -16,10 +16,10 @@ final class ShopTests: XCTestCase {
 
     /// usedSinceInstall/spentTokens 를 직접 지정한 상태 파일을 만들어 로드 — 지갑 잔액을 결정적으로
     /// 세팅(update() 의 delta 적립 경로를 우회). testCannotUseWhileLineUnloaded 와 동일한 JSON 시드 패턴.
-    private func store(used: Int, spent: Int = 0, rareCandy: Int = 0,
+    private func store(used: Int, spent: Int = 0, charm: Int = 0,
                        file: String = #filePath) -> CompanionStore {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("shop-\(UUID().uuidString).json")
-        let inv = rareCandy > 0 ? ",\"inventory\":{\"rareCandy\":\(rareCandy)}" : ""
+        let inv = charm > 0 ? ",\"inventory\":{\"shinyCharm\":\(charm)}" : ""
         let json = "{\"installBaselineSet\":true,\"usedSinceInstall\":\(used),\"spentTokens\":\(spent),"
             + "\"lastDate\":\"d\",\"dex\":[],\"collectedFinals\":[]\(inv)}"
         try? json.data(using: .utf8)!.write(to: url)
@@ -60,162 +60,63 @@ final class ShopTests: XCTestCase {
     // MARK: 구매 가능 판정 (경계)
 
     func testCanBuyAtExactPrice() {
-        XCTAssertTrue(store(used: RareCandy.price).canBuyRareCandy)
+        XCTAssertTrue(store(used: ShinyCharm.price).canBuy(.shinyCharm))
     }
 
     func testCannotBuyOneBelowPrice() {
-        XCTAssertFalse(store(used: RareCandy.price - 1).canBuyRareCandy)
+        XCTAssertFalse(store(used: ShinyCharm.price - 1).canBuy(.shinyCharm))
     }
 
     // MARK: 구매 (차감 + 적립 + 영속)
 
     func testBuyDebitsWalletAndCreditsInventory() {
-        let s = store(used: 1_000_000_000)
-        XCTAssertTrue(s.buyRareCandy())
-        XCTAssertEqual(s.rareCandyCount, 1)
-        XCTAssertEqual(s.state.spentTokens, RareCandy.price)
-        XCTAssertEqual(s.availableTokens, 1_000_000_000 - RareCandy.price)
-        XCTAssertEqual(s.state.usedSinceInstall, 1_000_000_000, "성장 미터(usedSinceInstall)는 불변")
+        let s = store(used: 15_000_000_000)
+        XCTAssertTrue(s.buy(.shinyCharm))
+        XCTAssertEqual(s.itemCount(.shinyCharm), 1)
+        XCTAssertEqual(s.state.spentTokens, ShinyCharm.price)
+        XCTAssertEqual(s.availableTokens, 15_000_000_000 - ShinyCharm.price)
+        XCTAssertEqual(s.state.usedSinceInstall, 15_000_000_000, "성장 미터(usedSinceInstall)는 불변")
+        XCTAssertEqual(s.ownedItems.first?.kind, .shinyCharm)
     }
 
     /// 잔액 부족이면 no-op — 인벤토리·지출 원장 불변, false 반환.
     func testBuyInsufficientIsNoOp() {
-        let s = store(used: 400_000_000)
-        XCTAssertFalse(s.buyRareCandy())
-        XCTAssertEqual(s.rareCandyCount, 0)
+        let s = store(used: 4_000_000_000)
+        XCTAssertFalse(s.buy(.shinyCharm))
+        XCTAssertEqual(s.itemCount(.shinyCharm), 0)
         XCTAssertEqual(s.state.spentTokens, 0)
     }
 
-    /// 여러 번 구매하면 잔액이 바닥날 때까지만 성공(가드가 매번 재평가).
-    func testMultipleBuysUntilBroke() {
-        let s = store(used: 1_200_000_000)          // 2개까지 가능(1B), 3번째 실패(잔액 200M)
-        XCTAssertTrue(s.buyRareCandy())
-        XCTAssertTrue(s.buyRareCandy())
-        XCTAssertFalse(s.buyRareCandy())
-        XCTAssertEqual(s.rareCandyCount, 2)
-        XCTAssertEqual(s.state.spentTokens, 2 * RareCandy.price)
-        XCTAssertEqual(s.availableTokens, 200_000_000)
-    }
-
-    /// 구매는 이미 가진 사탕에 합산된다(무료 지급분과 같은 인벤토리).
-    func testBuyAddsToExistingStock() {
-        let s = store(used: 1_000_000_000, rareCandy: 3)
-        XCTAssertTrue(s.buyRareCandy())
-        XCTAssertEqual(s.rareCandyCount, 4)
-        XCTAssertEqual(s.ownedItems.first?.kind, .rareCandy)
-        XCTAssertEqual(s.ownedItems.first?.count, 4)
+    /// 보유형은 1회 구매 — 잔액이 두 개 값이어도 두 번째는 거부되고 지출·개수가 그대로다.
+    func testSecondPurchaseOfTheCharmIsRejected() {
+        let s = store(used: 3 * ShinyCharm.price)
+        XCTAssertTrue(s.buy(.shinyCharm))
+        XCTAssertFalse(s.canBuy(.shinyCharm))
+        XCTAssertFalse(s.buy(.shinyCharm))
+        XCTAssertEqual(s.itemCount(.shinyCharm), 1)
+        XCTAssertEqual(s.state.spentTokens, ShinyCharm.price)
     }
 
     /// [영속] 재시작(같은 파일 재로드) 후 지출·재고가 유지된다.
     func testBuyPersistsAcrossRestart() {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("shop-persist-\(UUID().uuidString).json")
-        let json = "{\"installBaselineSet\":true,\"usedSinceInstall\":1000000000,\"spentTokens\":0,"
+        let json = "{\"installBaselineSet\":true,\"usedSinceInstall\":15000000000,\"spentTokens\":0,"
             + "\"lastDate\":\"d\",\"dex\":[],\"collectedFinals\":[]}"
         try? json.data(using: .utf8)!.write(to: url)
         let s1 = CompanionStore(provider: ShopNoProvider(), clock: { self.now }, fileURL: url, rng: SeededRNG(seed: 1))
-        XCTAssertTrue(s1.buyRareCandy())
+        XCTAssertTrue(s1.buy(.shinyCharm))
 
         let s2 = CompanionStore(provider: ShopNoProvider(), clock: { self.now }, fileURL: url, rng: SeededRNG(seed: 1))
-        XCTAssertEqual(s2.rareCandyCount, 1, "재고 영속")
-        XCTAssertEqual(s2.state.spentTokens, RareCandy.price, "지출 영속")
-        XCTAssertEqual(s2.availableTokens, 1_000_000_000 - RareCandy.price)
+        XCTAssertEqual(s2.itemCount(.shinyCharm), 1, "재고 영속")
+        XCTAssertEqual(s2.state.spentTokens, ShinyCharm.price, "지출 영속")
+        XCTAssertEqual(s2.availableTokens, 15_000_000_000 - ShinyCharm.price)
     }
 
-    // MARK: 수량 구매 (buy(_:count:) / maxBuyCount)
+    // MARK: shopEntries (알 · 부적 · 추가 박스를 하나의 가격 오름차순 목록으로)
 
-    /// 최대 수량 = 잔액 ÷ 가격(내림). 가격 미만이면 0.
-    func testMaxBuyCountIsFloorOfWalletOverPrice() {
-        XCTAssertEqual(store(used: 1_200_000_000).maxBuyCount(.rareCandy), 2)
-        XCTAssertEqual(store(used: 1_200_000_000).maxBuyCount(.mint), 12)
-        XCTAssertEqual(store(used: RareCandy.price - 1).maxBuyCount(.rareCandy), 0)
-    }
-
-    /// 보유형은 잔액이 여러 개 값이어도 최대 1, 보유 후엔 0(재구매 불가).
-    func testMaxBuyCountCapsPassiveAtOne() {
-        let s = store(used: 10 * ShinyCharm.price)
-        XCTAssertEqual(s.maxBuyCount(.shinyCharm), 1)
-        XCTAssertFalse(s.buy(.shinyCharm, count: 2), "보유형 2개 구매는 거부")
-        XCTAssertEqual(s.state.spentTokens, 0)
-        XCTAssertTrue(s.buy(.shinyCharm))
-        XCTAssertEqual(s.maxBuyCount(.shinyCharm), 0)
-    }
-
-    /// N개 구매 = 지갑 price×N 차감, 인벤토리 +N(기존 재고에 합산), 성장 미터 불변.
-    func testBuyCountDebitsTotalAndCreditsInventory() {
-        let s = store(used: 2_000_000_000, rareCandy: 1)
-        XCTAssertTrue(s.buy(.rareCandy, count: 3))
-        XCTAssertEqual(s.rareCandyCount, 4)
-        XCTAssertEqual(s.state.spentTokens, 3 * RareCandy.price)
-        XCTAssertEqual(s.availableTokens, 2_000_000_000 - 3 * RareCandy.price)
-        XCTAssertEqual(s.state.usedSinceInstall, 2_000_000_000, "성장 미터(usedSinceInstall)는 불변")
-    }
-
-    /// 잔액을 정확히 소진하는 최대 수량까지는 성공.
-    func testBuyExactlyMaxCountEmptiesWallet() {
-        let s = store(used: 3 * RareCandy.price)
-        XCTAssertTrue(s.buy(.rareCandy, count: s.maxBuyCount(.rareCandy)))
-        XCTAssertEqual(s.rareCandyCount, 3)
-        XCTAssertEqual(s.availableTokens, 0)
-    }
-
-    /// 잔액을 넘는 수량은 부분 구매 없이 전부 거부 — 살 수 있는 만큼만 사고 끝나면 안 된다.
-    func testBuyCountAboveAffordableIsNoOp() {
-        let s = store(used: 1_200_000_000)   // 2개까지 가능
-        XCTAssertFalse(s.buy(.rareCandy, count: 3))
-        XCTAssertEqual(s.rareCandyCount, 0)
-        XCTAssertEqual(s.state.spentTokens, 0)
-    }
-
-    /// 0·음수 수량은 no-op(음수 차감으로 잔액이 늘어나는 경로 차단).
-    func testBuyNonPositiveCountIsNoOp() {
-        let s = store(used: 1_000_000_000)
-        XCTAssertFalse(s.buy(.rareCandy, count: 0))
-        XCTAssertFalse(s.buy(.rareCandy, count: -1))
-        XCTAssertEqual(s.rareCandyCount, 0)
-        XCTAssertEqual(s.state.spentTokens, 0)
-    }
-
-    /// [영속] 수량 구매도 재시작 후 지출·재고가 유지된다.
-    func testBuyCountPersistsAcrossRestart() {
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("shop-bulk-\(UUID().uuidString).json")
-        let json = "{\"installBaselineSet\":true,\"usedSinceInstall\":1000000000,\"spentTokens\":0,"
-            + "\"lastDate\":\"d\",\"dex\":[],\"collectedFinals\":[]}"
-        try? json.data(using: .utf8)!.write(to: url)
-        let s1 = CompanionStore(provider: ShopNoProvider(), clock: { self.now }, fileURL: url, rng: SeededRNG(seed: 1))
-        XCTAssertTrue(s1.buy(.mint, count: 4))
-
-        let s2 = CompanionStore(provider: ShopNoProvider(), clock: { self.now }, fileURL: url, rng: SeededRNG(seed: 1))
-        XCTAssertEqual(s2.itemCount(.mint), 4, "재고 영속")
-        XCTAssertEqual(s2.state.spentTokens, 4 * Mint.price, "지출 영속")
-    }
-
-    // MARK: 정렬 (가격 저렴한 순 + 구매 완료 보유형 맨 아래)
-
-    /// 상점 목록은 가격 오름차순(민트 100M < 사탕 500M < 이로치 부적 3B).
-    func testItemsSortedByPriceAscending() {
-        let items = store(used: 0).purchasableItems
-        XCTAssertEqual(items, [.mint, .rareCandy, .shinyCharm])
-        let prices = items.compactMap(\.shopPrice)
-        XCTAssertEqual(prices, prices.sorted(), "shopPrice 오름차순 — 가격 상수가 바뀌어도 정렬 불변식 유지")
-    }
-
-    /// 구매 완료한 보유형(이로치 부적)은 맨 아래로. 재구매 불가라 상단에 둘 이유 없음.
-    /// (현재 부적이 최고가라 가격순 결과와 일치하지만, 향후 저가 보유형이 생겨도 규칙이 유지되도록 게이트.)
-    func testOwnedPassiveSinksToBottom() {
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("shop-sort-\(UUID().uuidString).json")
-        let json = "{\"installBaselineSet\":true,\"usedSinceInstall\":0,\"spentTokens\":0,"
-            + "\"lastDate\":\"d\",\"dex\":[],\"collectedFinals\":[],\"inventory\":{\"shinyCharm\":1}}"
-        try? json.data(using: .utf8)!.write(to: url)
-        let s = CompanionStore(provider: ShopNoProvider(), clock: { self.now }, fileURL: url, rng: SeededRNG(seed: 1))
-        XCTAssertTrue(s.itemCount(.shinyCharm) > 0)
-        XCTAssertEqual(s.purchasableItems.last, .shinyCharm, "구매 완료 보유형은 최하단")
-    }
-
-    // MARK: shopEntries (판매 아이템 + 알 1종을 하나의 가격 오름차순 목록으로 병합)
-
-    /// 활성 포켓몬이 있으면 알 1종이 각자의 가격 위치에 끼워져 전체가 가격 오름차순.
-    /// (회귀: 알이 ForEach 밖에서 무조건 맨 아래로 append 돼 3B 부적보다 아래에 놓이던 표시.)
-    func testShopEntriesInterleavesFreshEggByPrice() {
+    /// 활성 포켓몬이 있어도 같다: 알(1B) < 추가 박스(2B) < 이로치 부적(10B). 가격 상수가 바뀌어도 오름차순 불변식은 유지.
+    /// (회귀: 알이 ForEach 밖에서 무조건 맨 아래로 append 돼 더 비싼 부적보다 아래에 놓이던 표시.)
+    func testShopEntriesAreSortedByPrice() {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("shop-entries-\(UUID().uuidString).json")
         let mon = "{\"baseID\":10,\"pathIDs\":[10],\"stageIndex\":0,\"usedAtStage\":200000000,"
             + "\"rarity\":\"common\",\"totalForms\":3,\"isShiny\":false}"
@@ -224,24 +125,16 @@ final class ShopTests: XCTestCase {
         try? json.data(using: .utf8)!.write(to: url)
         let s = CompanionStore(provider: ShopNoProvider(), clock: { self.now }, fileURL: url, rng: SeededRNG(seed: 1))
         XCTAssertTrue(s.hasActive)
-        XCTAssertEqual(s.shopEntries,
-                       [.item(.mint),        // 100M
-                        .item(.rareCandy),   // 500M
-                        .egg(nil),           // 1B
-                        .item(.shinyCharm)]) // 3B
-        let prices = s.shopEntries.map(\.price)
+        XCTAssertEqual(s.shopEntries, [.egg(nil), .extraBox, .item(.shinyCharm)])
+        let prices = s.shopEntries.map { s.price(of: $0) }
         XCTAssertEqual(prices, prices.sorted(), "가격 상수가 바뀌어도 오름차순 불변식 유지")
     }
 
     /// 대표가 알이어도 알 1종은 목록에 남고 살 수 있다 — 알 구매는 칸을 더할 뿐 대표를 바꾸지 않는다.
     func testShopEntriesKeepsEggsVisibleAndBuyableWhenRepresentativeIsAnEgg() {
-        let s = store(used: 5_000_000_000)   // active 없음, 잔액은 전 티어 가격 이상
+        let s = store(used: 5_000_000_000)   // active 없음, 잔액은 알 가격 이상
         XCTAssertFalse(s.hasActive)
-        XCTAssertEqual(s.shopEntries,
-                       [.item(.mint),        // 100M
-                        .item(.rareCandy),   // 500M
-                        .egg(nil),           // 1B
-                        .item(.shinyCharm)]) // 3B
+        XCTAssertEqual(s.shopEntries, [.egg(nil), .extraBox, .item(.shinyCharm)])
         for tier in FreshEgg.shopTiers {
             XCTAssertTrue(s.shopEntries.contains(.egg(tier)))
             XCTAssertTrue(s.canBuyEgg(tier), "\(tier?.rawValue ?? "기본") 알은 대표가 알이어도 살 수 있다")
@@ -249,5 +142,17 @@ final class ShopTests: XCTestCase {
         XCTAssertTrue(s.buyEgg(nil))
         XCTAssertEqual(s.availableTokens, 5_000_000_000 - FreshEgg.price)
         XCTAssertEqual(s.state.party.count, 2)
+    }
+
+    /// 박스가 늘면 추가 박스의 가격이 올라 목록 안의 자리도 따라 움직인다(10B 에서는 부적과 값이 같고, 값이 같으면 부적이 앞).
+    func testExtraBoxMovesDownTheListAsItsPriceRises() {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("shop-box-order-\(UUID().uuidString).json")
+        let boxes = Array(repeating: "{\"mons\":[],\"eggs\":[]}", count: 7).joined(separator: ",")   // 6 extra boxes bought
+        let json = "{\"saveVersion\":2,\"installBaselineSet\":true,\"usedSinceInstall\":0,\"spentTokens\":0,"
+            + "\"lastDate\":\"d\",\"boxes\":[\(boxes)],\"dex\":[],\"collectedFinals\":[]}"
+        try? json.data(using: .utf8)!.write(to: url)
+        let s = CompanionStore(provider: ShopNoProvider(), clock: { self.now }, fileURL: url, rng: SeededRNG(seed: 1))
+        XCTAssertEqual(s.extraBoxPrice, 10_000_000_000)
+        XCTAssertEqual(s.shopEntries, [.egg(nil), .item(.shinyCharm), .extraBox])
     }
 }

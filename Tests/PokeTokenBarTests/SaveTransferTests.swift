@@ -87,7 +87,7 @@ final class SaveTransferTests: XCTestCase {
         s.spentTokens = 3_500_000_000
         s.claimedTodayTokensByProvider = ["test": 56_800_000]
         s.lastDate = today
-        s.inventory = ["rareCandy": 2]
+        s.inventory = ["shinyCharm": 1]
         s.collectedFinals = ["1-3"]
         s.dex = [DexEntry(baseID: 1, finalID: 3, chainOrder: [1, 2, 3], rarity: .common, caughtAt: transferNow)]
         return s
@@ -299,6 +299,21 @@ final class SaveTransferTests: XCTestCase {
 
     // MARK: 진행 보존 · 가드레일
 
+    /// #61: an older export may still hold mints and rare candies; importing it pays them back like opening an old save.
+    func testImportOfASaveWithMintsAndCandiesRefundsThemOnce() throws {
+        var imported = oldMacState(today: "2026-08-03")
+        imported.usedSinceInstall = 0
+        imported.spentTokens = 0
+        imported.inventory = ["mint": 3, "rareCandy": 2, "shinyCharm": 1]
+        let url = tempURL("import-refund")
+        let s = store(at: url)
+        let data = try SaveTransfer.encode(state: imported, appVersion: "2.5.0", deviceName: "Old Mac", now: transferNow)
+        try s.applySave(try SaveTransfer.decode(data), todayTokensByProvider: ["test": 1], todayDate: "2026-08-03",
+                        hasUsageData: true)
+        XCTAssertEqual(s.availableTokens, 3 * 100_000_000 + 2 * 500_000_000)
+        XCTAssertEqual(s.state.inventory, ["shinyCharm": 1])
+    }
+
     func testImportKeepsProgressAndCandyGrantLedger() throws {
         let today = "2026-08-03"
         var imported = oldMacState(today: today)
@@ -315,7 +330,7 @@ final class SaveTransferTests: XCTestCase {
         XCTAssertEqual(s.state.usedSinceInstall, 8_000_000_000)
         XCTAssertEqual(s.state.spentTokens, 3_500_000_000)
         XCTAssertEqual(s.state.dex.count, 1)
-        XCTAssertEqual(s.state.inventory["rareCandy"], 2)
+        XCTAssertEqual(s.state.inventory["shinyCharm"], 1)
         XCTAssertEqual(s.state.candyGrantTier["five_hour|2026-08-03T00:00:00Z"], 100,
                        "사탕 지급 원장 보존 — 버리면 같은 창에서 재지급된다")
         XCTAssertTrue(s.state.candyFeatureSeeded)
@@ -552,7 +567,8 @@ final class SaveTransferTests: XCTestCase {
         // 알 상태(등급 보증·예정 종·기도)는 알 칸(`party`/`boxes`)에 붙어 있어 알과 함께 이동한다 = 진행.
         // notifiedDexCompletions·dexCompletionsSeeded = 진행 — 완성 알림 기록은 도감(dex)에서 파생되므로
         // 도감과 함께 따라가야 한다(옮긴 기기에서 같은 완성분에 중복 알림을 울리지 않는다).
-        let progress: Set<String> = ["usedSinceInstall", "spentTokens", "saveVersion", "party", "boxes", "representativeID",
+        // refundedTokens·releasedMonCount(#61) = 진행 — 환불받은 토큰과 무료 알 카운터는 지갑·소유물처럼 세이브와 함께 간다.
+        let progress: Set<String> = ["usedSinceInstall", "spentTokens", "refundedTokens", "releasedMonCount", "saveVersion", "party", "boxes", "representativeID",
                                      "dex",
                                      "collectedFinals", "inventory",
                                      "notifiedDexCompletions", "dexCompletionsSeeded"]

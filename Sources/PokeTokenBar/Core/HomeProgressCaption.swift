@@ -23,26 +23,3 @@ enum HomeProgressCaption: Equatable {
         }
     }
 }
-
-/// Notes under the bag's Rare Candy stepper. Only the discarded-XP note is a warning (an irreversible loss).
-enum CandyPreview {
-    struct Line: Equatable {
-        let text: String
-        let isWarning: Bool
-    }
-
-    static func lines(for plan: CompanionStore.RareCandyUsePlan, l: L) -> [Line] {
-        var lines: [Line] = []
-        if plan.graduates { lines.append(Line(text: l.candyReachesLimit, isWarning: false)) }
-        if plan.discardedXP > 0 {
-            lines.append(Line(text: l.candyDiscardedXP(TokenFormatter.compact(plan.discardedXP)), isWarning: true))
-        } else if plan.evolves && !plan.graduates {
-            lines.append(Line(text: l.candyCarryoverXP(TokenFormatter.compact(plan.carryoverXP)), isWarning: false))
-        }
-        return lines
-    }
-
-    static func notes(for plan: CompanionStore.RareCandyUsePlan, l: L) -> [String] {
-        lines(for: plan, l: l).map(\.text)
-    }
-}

@@ -38,7 +38,7 @@ final class DexNameMigrationTests: XCTestCase {
         state.dex = entries
         state.language = .ko
         state.usedSinceInstall = 1234567
-        state.inventory = ["rareCandy": 3]
+        state.inventory = ["shinyCharm": 3]
         var json = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(state)) as? [String: Any])
         if legacy {
             json["dex"] = try XCTUnwrap(json["dex"] as? [[String: Any]]).map { row in
@@ -67,7 +67,7 @@ final class DexNameMigrationTests: XCTestCase {
         XCTAssertEqual(store.state.dex[0].isShiny, old.isShiny)
         XCTAssertEqual(store.state.dex[0].nature, old.nature)
         XCTAssertEqual(store.state.usedSinceInstall, 1234567)
-        XCTAssertEqual(store.state.inventory["rareCandy"], 3)
+        XCTAssertEqual(store.state.inventory["shinyCharm"], 3)
         XCTAssertTrue(store.state.dex.allSatisfy { !$0.needsNamesRefresh })
         XCTAssertEqual(store.dexStoredChainNames(store.state.dex[0])?[1], "이상해씨")
         XCTAssertEqual(PokemonNameLocalization.resolve(store.state.dex[0].names![2]!, preferredCodes: ["it"]), "Ivysaur")

@@ -439,13 +439,6 @@ struct CompanionHeader: View {
     @State private var dittoBurst = false   // 메타몽 리빌 🎭 버스트
     @State private var seenSeq = -1     // 재생 완료한 celebrationSeq (팝오버 재오픈 시 1회 재생 보장)
     @State private var eggWiggle = false
-    // 사탕 "+XP" 순간 표시 (진화 없이 부분 진행일 때도 피드백)
-    @State private var seenCandySeq = -1
-    @State private var candyXPShown = false
-    @State private var candyXPAmount = 0     // 표시 순간 캡처(consume 후에도 텍스트 유지)
-    // 민트 사용 시 "반짝" 스파클 (성격 변경 피드백 — 텍스트 없이 짧은 이펙트)
-    @State private var seenMintSeq = -1
-    @State private var mintSparkle = false
 
     /// Hover tooltip for the growth bars: "X / Y · Z%". Used is clamped to total (egg usage can
     /// overshoot while a hatch retry is pending) and the percent floors, so 100% means done.
@@ -485,26 +478,6 @@ struct CompanionHeader: View {
                             .offset(y: -12)
                     }
                 }
-                .overlay(alignment: .top) {
-                    if candyXPShown {
-                        Text("+\(TokenFormatter.compact(candyXPAmount)) XP")
-                            .font(.caption.weight(.bold)).foregroundStyle(.orange)
-                            .padding(.horizontal, 6).padding(.vertical, 2)
-                            .background(.regularMaterial, in: Capsule())
-                            .transition(.move(edge: .bottom).combined(with: .opacity))
-                            .offset(y: -16)
-                    }
-                }
-                .overlay {
-                    if mintSparkle {
-                        ZStack {
-                            Text("✨").font(.system(size: 22)).offset(x: -11, y: -9)
-                            Text("✨").font(.system(size: 15)).offset(x: 13, y: 5)
-                            Text("✨").font(.system(size: 12)).offset(x: 1, y: 13)
-                        }
-                        .transition(.scale.combined(with: .opacity))
-                    }
-                }
                 // Outermost, so the celebration overlays and animations above stay intact.
                 // An egg has no species (nil) and therefore no link.
                 .modifier(DexEntryLink(
@@ -516,13 +489,9 @@ struct CompanionHeader: View {
         }
         .onAppear {
             playCelebrationIfNeeded()
-            showCandyXPIfNeeded()
-            showMintIfNeeded()
             syncEggWiggle()
         }
         .onChange(of: store.celebrationSeq) { playCelebrationIfNeeded() }
-        .onChange(of: store.candyFeedbackSeq) { showCandyXPIfNeeded() }
-        .onChange(of: store.mintFeedbackSeq) { showMintIfNeeded() }
         .onChange(of: eggImminent) { syncEggWiggle() }
         .task(id: store.currentForm) { await store.loadActiveFormNames() }   // The title names the form.
     }
@@ -553,32 +522,6 @@ struct CompanionHeader: View {
                 try? await Task.sleep(nanoseconds: 2_600_000_000)
                 withAnimation(.easeOut(duration: 0.5)) { dittoBurst = false; shinyBurst = false }
             }
-        }
-    }
-
-    /// 사탕 사용 "+XP" 1회 표시. store 를 consume 해 1회성 보장 — 다른 탭 갔다 홈 재진입해
-    /// CompanionHeader 가 재마운트(@State 초기화)돼도 다시 뜨지 않는다(회귀 수정).
-    private func showCandyXPIfNeeded() {
-        guard store.candyFeedbackAmount > 0, store.candyFeedbackSeq != seenCandySeq else { return }
-        seenCandySeq = store.candyFeedbackSeq
-        candyXPAmount = store.candyFeedbackAmount
-        store.consumeCandyFeedback()
-        withAnimation(.spring(response: 0.4, dampingFraction: 0.6)) { candyXPShown = true }
-        Task { @MainActor in
-            try? await Task.sleep(nanoseconds: 1_300_000_000)
-            withAnimation(.easeOut(duration: 0.4)) { candyXPShown = false }
-        }
-    }
-
-    /// 민트 사용 "반짝" 스파클 1회 재생 — 사탕과 동일 1회성 계약(consume 로 재마운트 재생 방지). 텍스트 없음.
-    private func showMintIfNeeded() {
-        guard store.mintFeedbackNature != nil, store.mintFeedbackSeq != seenMintSeq else { return }
-        seenMintSeq = store.mintFeedbackSeq
-        store.consumeMintFeedback()
-        withAnimation(.spring(response: 0.35, dampingFraction: 0.5)) { mintSparkle = true }
-        Task { @MainActor in
-            try? await Task.sleep(nanoseconds: 900_000_000)
-            withAnimation(.easeOut(duration: 0.4)) { mintSparkle = false }
         }
     }
 

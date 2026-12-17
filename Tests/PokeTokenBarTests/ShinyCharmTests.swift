@@ -68,32 +68,30 @@ final class ShinyCharmTests: XCTestCase {
         }
     }
 
-    func testConstantsAndPassiveFlag() {
-        XCTAssertEqual(ShinyCharm.price, 3_000_000_000)
+    func testConstants() {
+        XCTAssertEqual(ShinyCharm.price, 10_000_000_000)
         XCTAssertEqual(ShinyCharm.shinyDenominator, 48)
-        XCTAssertTrue(ItemKind.shinyCharm.isPassive)
-        XCTAssertFalse(ItemKind.rareCandy.isPassive)
-        XCTAssertFalse(ItemKind.mint.isPassive)
         XCTAssertEqual(ItemKind.shinyCharm.spriteName, "shiny-charm")
     }
 
     // MARK: 구매 / 보유 (보유형 = 1회 구매)
 
     func testBuyDeductsAndOwns() {
-        let s = store(used: 5_000_000_000, spent: 0, charm: false)
+        let s = store(used: 15_000_000_000, spent: 0, charm: false)
         XCTAssertFalse(s.ownsShinyCharm)
-        XCTAssertTrue(s.purchasableItems.contains(.shinyCharm), "상점에 노출")
+        XCTAssertTrue(s.shopEntries.contains(.item(.shinyCharm)), "상점에 노출")
         XCTAssertTrue(s.canBuy(.shinyCharm))
         XCTAssertTrue(s.buy(.shinyCharm))
         XCTAssertTrue(s.ownsShinyCharm)
         XCTAssertEqual(s.itemCount(.shinyCharm), 1)
-        XCTAssertEqual(s.state.spentTokens, ShinyCharm.price, "지갑에서 3B 차감")
-        XCTAssertEqual(s.availableTokens, 5_000_000_000 - ShinyCharm.price)
+        XCTAssertEqual(s.state.spentTokens, ShinyCharm.price, "지갑에서 10B 차감")
+        XCTAssertEqual(s.availableTokens, 5_000_000_000)
+        XCTAssertFalse(s.shopEntries.contains(.item(.shinyCharm)), "산 부적은 상점에서 빠진다")
     }
 
     /// 보유형은 재구매 불가 — canBuy false, buy no-op, 지출/개수 불변.
     func testBuyOnceNoRepurchase() {
-        let s = store(used: 10_000_000_000, charm: true)
+        let s = store(used: 20_000_000_000, charm: true)
         XCTAssertTrue(s.ownsShinyCharm)
         XCTAssertFalse(s.canBuy(.shinyCharm), "보유형은 재구매 불가")
         let spentBefore = s.state.spentTokens
@@ -103,7 +101,7 @@ final class ShinyCharmTests: XCTestCase {
     }
 
     func testCanBuyNeedsEnoughTokens() {
-        let s = store(used: 2_000_000_000)   // 3B 미만
+        let s = store(used: 9_000_000_000)   // 10B 미만
         XCTAssertFalse(s.canBuy(.shinyCharm))
         XCTAssertFalse(s.buy(.shinyCharm))
         XCTAssertFalse(s.ownsShinyCharm)

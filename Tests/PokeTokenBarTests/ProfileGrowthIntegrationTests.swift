@@ -152,13 +152,11 @@ final class ProfileGrowthIntegrationTests: XCTestCase {
         XCTAssertEqual(destination.state.active?.profile?.level, 100)
     }
 
-    func testRareCandyFinalizesTheLimitProfile() async throws {
-        var seed = CompanionState()
-        seed.inventory[ItemKind.rareCandy.rawValue] = 4
-        let (s, _, _) = try fixture(seed, difficulty: 0.1)
+    func testReachingTheLimitFinalizesTheLimitProfile() async throws {
+        let (s, _, _) = try fixture(CompanionState(), difficulty: 0.1)
         await s.hatch(baseID: 1)
         await s.loadPokemonDetails(speciesID: 3)
-        _ = s.useRareCandy(count: 4)   // 400M against 370.5M to Lv.100 at 3.9M a level
+        s.applyUsage(400_000_000)   // 400M against 370.5M to Lv.100 at 3.9M a level
         XCTAssertNotNil(s.state.active, "stays in the party at the limit")
         XCTAssertEqual(s.state.active?.profile?.level, 100)
         XCTAssertEqual(s.state.active?.profile?.moves.map(\.name), ["final-3"])

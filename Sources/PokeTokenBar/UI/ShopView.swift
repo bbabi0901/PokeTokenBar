@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// 상점 — 사용한 토큰(재화 = usedSinceInstall − spentTokens)으로 아이템 구매(이상한 사탕·민트).
+/// 상점 — 사용한 토큰(재화 = usedSinceInstall − spentTokens)으로 알·이로치 부적·추가 박스를 산다.
 /// 인라인 확인(버튼 morph) — .sheet/.alert 금지(BagView 주석과 동일: transient 팝오버가 닫힐 때
 /// 고아 시트가 이후 클릭을 먹통내는 결함 회피).
 @MainActor
@@ -14,8 +14,8 @@ struct ShopView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 10) {
                 walletHeader(l)
-                // shopEntries = 판매 아이템 + 알 1종(보증 없음)을 가격 오름차순으로
-                // 병합한 단일 목록. 알은 항상 포함되고(즉시 액션이라 ItemKind 가 아님), 살 수 없을 때는
+                // shopEntries = 알 · 이로치 부적(미보유) · 추가 박스(10개 미만)를 가격 오름차순으로 병합한 단일 목록.
+                // 알은 항상 포함되고(즉시 액션이라 ItemKind 가 아님), 살 수 없을 때는
                 // EggCard 가 사유를 보여주고 구매 버튼만 비활성으로 둔다.
                 ForEach(store.shopEntries, id: \.self) { entry in
                     switch entry {
@@ -23,6 +23,8 @@ struct ShopView: View {
                         ShopItemCard(store: store, kind: kind)
                     case .egg(let tier):
                         EggCard(store: store, nav: nav, tier: tier)
+                    case .extraBox:
+                        ExtraBoxCard(store: store)
                     }
                 }
             }
@@ -47,22 +49,13 @@ struct ShopView: View {
     }
 }
 
-/// 상점 아이템 1장 — 아이콘·이름·설명(사탕 XP / 민트 "성격 랜덤 변경")·보유수 + 가격/구매(인라인 확인).
-/// kind 별 store.canBuy(kind)/buy(kind:count:) 로 일반화 — 판매 목록은 store.purchasableItems.
-/// 소모품은 수량 Stepper(가방의 사탕 일괄 사용과 같은 패턴)로 잔액 한도까지 한 번에 산다.
+/// 상점 아이템 1장 — 아이콘·이름·설명 + 가격/구매(인라인 확인). 지금 파는 아이템은 이로치 부적(1회 구매)뿐이라
+/// 수량 선택이 없고, 사면 목록에서 빠진다(`shopEntries`).
 @MainActor
 private struct ShopItemCard: View {
     let store: CompanionStore
     let kind: ItemKind
     @State private var confirming = false
-    @State private var quantity = 1
-
-    private var price: Int { store.price(of: kind) ?? 0 }
-    private var maxQuantity: Int { max(1, store.maxBuyCount(kind)) }
-    /// 잔액이 줄어 한도가 내려가도 선택값이 한도를 넘지 않게 클램프.
-    private var selectedQuantity: Int { min(quantity, maxQuantity) }
-    /// 보유형은 1회 구매라 수량 선택이 없다. 2개 이상 살 수 있을 때만 Stepper 노출.
-    private var showsQuantity: Bool { !kind.isPassive && store.maxBuyCount(kind) > 1 }
 
     var body: some View {
         let l = store.l
@@ -70,84 +63,86 @@ private struct ShopItemCard: View {
             HStack(alignment: .top, spacing: 10) {
                 ItemIconView(kind: kind, size: 30)
                 VStack(alignment: .leading, spacing: 2) {
-                    HStack(spacing: 6) {
-                        Text(l.itemName(kind)).font(.callout.weight(.semibold))
-                        let owned = store.itemCount(kind)
-                        if owned > 0 && !kind.isPassive {
-                            Text(l.ownedCount(owned)).font(.caption2.weight(.bold))
-                                .foregroundStyle(.secondary).monospacedDigit()
-                        }
-                        Spacer(minLength: 4)
-                        if showsQuantity {
-                            Stepper(value: $quantity, in: 1...maxQuantity) {
-                                Text("×\(selectedQuantity)").font(.callout.weight(.semibold)).monospacedDigit()
-                            }
-                            .fixedSize()
-                            .accessibilityLabel(l.itemName(kind))
-                            .accessibilityValue("\(selectedQuantity)")
-                        }
-                    }
+                    Text(l.itemName(kind)).font(.callout.weight(.semibold))
                     Text(l.itemDescription(kind))
                         .font(.caption).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                // 바깥 Spacer 없음 — 이름 줄의 Spacer 가 남는 폭을 전부 받아 Stepper 를 카드 오른쪽 끝에
-                // 붙인다(가방 ItemCard 와 같은 구조). 둘 다 두면 남는 폭을 나눠 가져 Stepper 가 가운데에 뜬다.
+                Spacer(minLength: 0)
             }
-            buyControls(l)
+            PurchaseRow(l: l, price: store.price(of: kind) ?? 0, canBuy: store.canBuy(kind),
+                        confirmText: l.buyConfirm(l.itemName(kind)), confirming: $confirming) { _ = store.buy(kind) }
         }
         .padding(10)
         .background(Color.secondary.opacity(0.06))
         .clipShape(RoundedRectangle(cornerRadius: 10))
-        .onChange(of: store.maxBuyCount(kind)) { _, _ in
-            quantity = selectedQuantity
-        }
     }
+}
 
-    /// 수량이 붙은 표시 이름("이상한 사탕 ×3"). 1개면 기존 문구 그대로.
-    private func quantityName(_ l: L) -> String {
-        selectedQuantity > 1 ? "\(l.itemName(kind)) ×\(selectedQuantity)" : l.itemName(kind)
-    }
+/// 추가 박스 카드 — 보유 박스 수와 다음 박스 가격. 구매 = 빈 박스 하나 추가(인라인 확인 한 번).
+/// 10개가 되면 `shopEntries` 에서 빠지므로 이 카드는 항상 살 수 있는 다음 박스가 있다(잔액이 모자랄 수는 있다).
+@MainActor
+struct ExtraBoxCard: View {
+    let store: CompanionStore
+    @State private var confirming = false
 
-    @ViewBuilder
-    private func buyControls(_ l: L) -> some View {
-        if kind.isPassive && store.itemCount(kind) > 0 {
-            // 보유형(이로치 부적 등) — 1회 구매라 소유 후엔 "보유 중" 표시(재구매 버튼 없음).
-            HStack(spacing: 5) {
-                Image(systemName: "checkmark.seal.fill").font(.caption2).foregroundStyle(.green)
-                Text(l.ownedAlready).font(.caption2.weight(.semibold)).foregroundStyle(.green)
-                Spacer()
+    var body: some View {
+        let l = store.l
+        let boxes = store.state.boxes.count
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .top, spacing: 10) {
+                Image(systemName: "shippingbox.fill").font(.system(size: 22)).foregroundStyle(.secondary)
+                    .frame(width: 30, height: 30)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(l.extraBoxName).font(.callout.weight(.semibold))
+                    Text(l.extraBoxDescription(boxes))
+                        .font(.caption).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 0)
             }
-        } else if confirming {
+            PurchaseRow(l: l, price: store.extraBoxPrice ?? 0, canBuy: store.canBuyExtraBox,
+                        confirmText: l.extraBoxBuyConfirm(boxes), confirming: $confirming) { _ = store.buyExtraBox() }
+        }
+        .padding(10)
+        .background(Color.secondary.opacity(0.06))
+        .clipShape(RoundedRectangle(cornerRadius: 10))
+    }
+}
+
+/// 카드 아래 한 줄 — 가격과 [구매] → 인라인 확인(.sheet/.alert 금지: 팝오버가 닫힐 때 고아 시트가 클릭을 먹통내는 결함 회피).
+@MainActor
+private struct PurchaseRow: View {
+    let l: L
+    let price: Int
+    let canBuy: Bool
+    let confirmText: String
+    @Binding var confirming: Bool
+    let action: () -> Void
+
+    var body: some View {
+        if confirming {
             HStack(spacing: 8) {
-                Text(l.buyConfirm(quantityName(l)))
-                    .font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                Text(confirmText).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
                 Spacer()
-                Button(selectedQuantity > 1 ? "\(l.buy) ×\(selectedQuantity)" : l.buy) { buyNow() }
+                Button(l.buy) { confirming = false; action() }
                     .buttonStyle(.borderedProminent).controlSize(.small)
                 Button(l.cancel) { confirming = false }
                     .buttonStyle(.borderless).controlSize(.small)
             }
         } else {
             HStack {
-                // 가격은 선택 수량의 합계 — 확인 전에 총 지출을 보여준다.
-                Text("\(l.shopPriceLabel) \(TokenFormatter.compact(price * selectedQuantity))")
+                Text("\(l.shopPriceLabel) \(TokenFormatter.compact(price))")
                     .font(.caption2).foregroundStyle(.tertiary).monospacedDigit()
                 Spacer()
-                if store.canBuy(kind) {
+                if canBuy {
                     Button(l.buy) { confirming = true }
                         .buttonStyle(.bordered).controlSize(.small)
                 } else {
-                    Text(l.notEnoughTokens)
-                        .font(.caption2).foregroundStyle(.tertiary)
+                    Text(l.notEnoughTokens).font(.caption2).foregroundStyle(.tertiary)
                 }
             }
         }
-    }
-
-    private func buyNow() {
-        confirming = false
-        if store.buy(kind, count: selectedQuantity) { quantity = 1 }
     }
 }
 
