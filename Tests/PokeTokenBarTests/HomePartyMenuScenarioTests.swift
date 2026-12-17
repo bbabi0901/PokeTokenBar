@@ -388,15 +388,41 @@ final class HomePartyMenuScenarioTests: XCTestCase {
         return host
     }
 
-    private func read(_ host: NSView) throws -> Seen {
+    private func capture(_ host: NSView) throws -> CGImage {
         host.layoutSubtreeIfNeeded()
         let bitmap = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
         host.cacheDisplay(in: host.bounds, to: bitmap)
+        return try XCTUnwrap(bitmap.cgImage)
+    }
+
+    private func recognize(_ image: CGImage) throws -> [[String]] {
         let request = VNRecognizeTextRequest()
         request.recognitionLevel = .accurate
         request.recognitionLanguages = ["en-US"]
-        let results = try TestOCR.perform(request, on: XCTUnwrap(bitmap.cgImage))
-        return Seen(readings: results.map { $0.topCandidates(10).map(\.string) })
+        return try TestOCR.perform(request, on: image).map { $0.topCandidates(10).map(\.string) }
+    }
+
+    /// The same picture mirrored left to right. CI captured this layout mirrored once (every glyph reversed: POISON read
+    /// "NOSiOd", Lv.60 "09'17", Ivysaur "JnesAAl"), while the run before it read the same Home upright. Nothing in the
+    /// production layout mirrors, a local run never shows it, and a half-turn is not it (Vision reads rotated text fine; the
+    /// left-right mirror of the same capture reproduces the garbage). Reading both ways keeps the check on the words.
+    private func mirroredLeftToRight(_ image: CGImage) throws -> CGImage {
+        let context = try XCTUnwrap(CGContext(data: nil, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: 0,
+                                              space: CGColorSpaceCreateDeviceRGB(),
+                                              bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        context.translateBy(x: CGFloat(image.width), y: 0)
+        context.scaleBy(x: -1, y: 1)
+        context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        return try XCTUnwrap(context.makeImage())
+    }
+
+    private func read(_ host: NSView, needing groups: [[String]]) throws -> Seen {
+        let image = try capture(host)
+        var seen = Seen(readings: try recognize(image))
+        if !groups.allSatisfy({ seen.containsAny($0) }) {
+            seen = Seen(readings: seen.readings + (try recognize(mirroredLeftToRight(image))))
+        }
+        return seen
     }
 
     /// Polls up to 8s until every group of needles has a hit somewhere in the drawn text; returns the last reading.
@@ -404,7 +430,7 @@ final class HomePartyMenuScenarioTests: XCTestCase {
         let deadline = ContinuousClock.now + .seconds(8)
         var last = Seen(readings: [])
         while ContinuousClock.now < deadline {
-            last = try read(host)
+            last = try read(host, needing: groups)
             if groups.allSatisfy({ last.containsAny($0) }) { return last }
             try await Task.sleep(for: .milliseconds(100))
         }

@@ -107,13 +107,40 @@ private let exlCast: [EXLCastMember] = [
     EXLCastMember(id: "g", level: 61, group: .slow, fraction: 0.1, currentID: 130),
 ]
 /// A save written after this change at `difficulty`: each member's experience is its level start plus its fraction.
-private func exlCastSave(difficulty d: Double) -> String {
+/// `eggUsage` adds a party egg (id "egg") holding that many incubation tokens, stated at difficulty `d`.
+private func exlCastSave(difficulty d: Double, eggUsage: Int? = nil) -> String {
     let exp = Dictionary(uniqueKeysWithValues: exlCast.map { ($0.id, exlAt($0.level, $0.group, $0.fraction, d)) })
+    let egg = eggUsage.map { [#"{"id":"egg","egg":{"usage":\#($0)}}"#] } ?? []
     return exlSave(
         party: [exlMon("v", base: 1, path: [1, 2, 3], planned: [1, 2, 3], level: 50, exp: exp["v"]!),
-                exlMon("i", base: 1, path: [1, 2], planned: [1, 2, 3], level: 31, exp: exp["i"]!)],
+                exlMon("i", base: 1, path: [1, 2], planned: [1, 2, 3], level: 31, exp: exp["i"]!)] + egg,
         rep: "v",
         box: [exlMonBody("g", base: 129, path: [129, 130], planned: [129, 130], level: 61, exp: exp["g"]!)])
+}
+
+/// Two individuals of different groups for the rebase-rounding scenarios (R14): a Venusaur Lv.50 (medium slow, 39M per
+/// level at 1.0) and a boxed Gyarados Lv.61 (slow, 46M). `used` is how far into its level each one is, in tokens at 1.0.
+private let exlRebaseCast: [(id: String, level: Int, group: ExperienceGroup)] = [("v", 50, .mediumSlow), ("g", 61, .slow)]
+private func exlRebaseSave(used: [String: Int]) -> String {
+    func exp(_ id: String) -> Int {
+        let m = exlRebaseCast.first { $0.id == id }!
+        return levelStart(m.level, m.group, 1) + used[id]!
+    }
+    return exlSave(party: [exlMon("v", base: 1, path: [1, 2, 3], planned: [1, 2, 3], level: 50, exp: exp("v"))], rep: "v",
+                   box: [exlMonBody("g", base: 129, path: [129, 130], planned: [129, 130], level: 61, exp: exp("g"))])
+}
+
+/// An envelope exported by a device at `exporter` difficulty (cast and egg stated at that difficulty), then edited by hand:
+/// `growthDifficulty` replaced by `edited` (nil = the field removed, as an older build wrote it).
+private func exlEnvelope(exporter: Double, eggUsage: Int, edited: Double?) throws -> SaveEnvelope {
+    let state = try JSONDecoder().decode(CompanionState.self, from: Data(exlCastSave(difficulty: exporter, eggUsage: eggUsage).utf8))
+    let data = try SaveTransfer.encode(state: state, appVersion: "1.0", deviceName: "source-mac", now: exlEpoch, growthDifficulty: exporter)
+    return try SaveTransfer.decode(try exlEditedEnvelopeData(data, difficulty: edited))
+}
+private func exlEditedEnvelopeData(_ data: Data, difficulty: Double?) throws -> Data {
+    var object = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+    object["growthDifficulty"] = difficulty.map { NSNumber(value: $0) }
+    return try JSONSerialization.data(withJSONObject: object)
 }
 
 @MainActor
@@ -635,6 +662,124 @@ final class ExperienceLevelScenarioTests: XCTestCase {
         let store = try makeStore(json: json, difficulty: difficulty).store
         await settle(store)
         return store
+    }
+
+    // MARK: Review rework 2 (#59 PR #60) — an imported difficulty is untrusted input
+
+    private let eggUsage = 400_000   // incomplete at every exporter difficulty in the range (threshold 500k at 0.1)
+
+    private func eggCredits(_ s: CompanionStore) -> Int? { s.state.party.first { $0.id == "egg" }?.egg?.usage }
+
+    /// A device at 1.0 with its own individual, then `envelope` applied. Returns what the import left.
+    private func importing(_ envelope: SaveEnvelope, deviceDifficulty: Double = 1) async throws -> CompanionStore {
+        let device = try await opened([exlMon("local", base: 19, path: [19], planned: [19, 20], level: 10, exp: 5 * 37 * exlM)],
+                                      rep: "local", difficulty: deviceDifficulty)
+        try device.applySave(envelope, todayTokensByProvider: ["t": 0], todayDate: "d1", hasUsageData: true)
+        return device
+    }
+
+    private func assertSameImport(_ a: CompanionStore, _ b: CompanionStore, _ note: String,
+                                  file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertEqual(a.growthDifficulty, b.growthDifficulty, note, file: file, line: line)
+        XCTAssertEqual(eggCredits(a), eggCredits(b), "egg progress \(note)", file: file, line: line)
+        for m in exlCast {
+            XCTAssertEqual(individual(a, m.id)?.profile?.experienceTokens, individual(b, m.id)?.profile?.experienceTokens,
+                           "\(m.id) experience \(note)", file: file, line: line)
+            XCTAssertEqual(individual(a, m.id).map(a.level(of:)), individual(b, m.id).map(b.level(of:)),
+                           "\(m.id) level \(note)", file: file, line: line)
+        }
+    }
+
+    /// The reference import: the same save exported honestly at `bound`. An edited value must land exactly here.
+    private func assertClampedImport(_ value: Double, to bound: Double, expectedEgg: Int,
+                                     file: StaticString = #filePath, line: UInt = #line) async throws {
+        let edited = try await importing(exlEnvelope(exporter: bound, eggUsage: eggUsage, edited: value))
+        let reference = try await importing(exlEnvelope(exporter: bound, eggUsage: eggUsage, edited: bound))
+        assertSameImport(edited, reference, "growthDifficulty \(value) = \(bound)", file: file, line: line)
+        try assertCastProgress(edited, difficulty: 1, "after importing \(value)", file: file, line: line)
+        XCTAssertEqual(Double(eggCredits(edited) ?? -1), Double(expectedEgg), accuracy: 1, "egg progress of \(value)", file: file, line: line)
+    }
+
+    func test_GivenAnExportedSaveWithAnEggAndIndividualsEditedToGrowthDifficulty1e300_WhenImported_ThenItDoesNotCrashAndEqualsTheUpperBound() async throws {
+        // 400k of a 10M egg (2.0) is 4% of the egg: 200k of the importer's 5M.
+        try await assertClampedImport(1e300, to: 2, expectedEgg: 200_000)
+    }
+
+    func test_GivenAnExportedSaveEditedToNegativeGrowthDifficulty_WhenImported_ThenEggAndIndividualsEqualTheLowerBound() async throws {
+        // 400k of a 500k egg (0.1) is 80%: 4M of the importer's 5M, not an inflated, completed egg.
+        try await assertClampedImport(-5, to: 0.1, expectedEgg: 4_000_000)
+    }
+
+    func test_GivenAnExportedSaveEditedToZeroGrowthDifficulty_WhenImported_ThenEggAndIndividualsEqualTheLowerBound() async throws {
+        try await assertClampedImport(0, to: 0.1, expectedEgg: 4_000_000)
+    }
+
+    func test_GivenASnapshotFileEditedToAHugeOrNonPositiveGrowthDifficulty_WhenRestored_ThenItEqualsTheClampedBound() async throws {
+        for (value, bound, egg) in [(1e300, 2.0, 200_000), (-5, 0.1, 4_000_000), (0, 0.1, 4_000_000)] {
+            let device = try await opened([exlMon("local", base: 19, path: [19], planned: [19, 20], level: 10, exp: 5 * 37 * exlM)],
+                                          rep: "local")
+            let snapshot = try device.createManualSnapshot()
+            let honest = try SaveTransfer.encode(
+                state: JSONDecoder().decode(CompanionState.self, from: Data(exlCastSave(difficulty: bound, eggUsage: eggUsage).utf8)),
+                appVersion: "1.0", deviceName: "source-mac", now: exlEpoch, growthDifficulty: bound)
+            try exlEditedEnvelopeData(honest, difficulty: value).write(to: snapshot.fileURL)
+            try device.restoreSnapshot(snapshot, todayTokensByProvider: ["t": 0], todayDate: "d1", hasUsageData: true)
+            try assertCastProgress(device, difficulty: 1, "after restoring \(value)")
+            XCTAssertEqual(Double(eggCredits(device) ?? -1), Double(egg), accuracy: 1, "egg progress after restoring \(value)")
+        }
+    }
+
+    // MARK: A save from before the field existed is the importer's own difficulty
+
+    func test_GivenAnOldEnvelopeWithoutGrowthDifficulty_WhenImportedOnADeviceAtHalfDifficulty_ThenEggProgressAndLevelsAreUnchanged() async throws {
+        let envelope = try exlEnvelope(exporter: 0.5, eggUsage: eggUsage, edited: nil)
+        XCTAssertNil(envelope.growthDifficulty, "the fixture is an old envelope")
+        let device = try await importing(envelope, deviceDifficulty: 0.5)
+        try assertCastProgress(device, difficulty: 0.5, "an old envelope is taken as this device's difficulty")
+        XCTAssertEqual(eggCredits(device), eggUsage)
+    }
+
+    // MARK: Rebase rounding — the last token of a level and fractions that do not divide
+
+    private func rebased(_ json: String, to d: Double) async throws -> CompanionStore {
+        let s = try await opened(from: json)
+        s.setGrowthDifficulty(d)
+        XCTAssertEqual(s.growthDifficulty, d, accuracy: 1e-9)
+        return s
+    }
+
+    func test_GivenIndividualsOneTokenShortOfTheNextLevel_WhenTheDifficultyChanges_ThenTheyStayInTheirLevelWithTheBarNotFull() async throws {
+        let json = exlRebaseSave(used: ["v": perLevel(.mediumSlow) - 1, "g": perLevel(.slow) - 1])
+        for d in [0.5, 0.1, 0.77, 2.0] {
+            let s = try await rebased(json, to: d)
+            for m in exlRebaseCast {
+                let mon = try XCTUnwrap(individual(s, m.id))
+                let exp = try XCTUnwrap(mon.profile?.experienceTokens)
+                let next = levelStart(m.level + 1, m.group, d)
+                XCTAssertEqual(s.level(of: mon), m.level, "\(m.id) level at \(d)")
+                XCTAssertLessThan(s.growthProgress(of: mon), 1, "\(m.id) bar at \(d)")
+                XCTAssertGreaterThanOrEqual(exp, levelStart(m.level, m.group, d), "\(m.id) not below its level at \(d)")
+                XCTAssertLessThan(exp, next, "\(m.id) experience must stay below the next level's start at \(d)")
+                XCTAssertGreaterThanOrEqual(exp, next - 2, "\(m.id) keeps its last token (within the integer loss) at \(d)")
+            }
+        }
+    }
+
+    func test_GivenAFractionOfALevelThatDoesNotDivide_WhenTheDifficultyChanges_ThenItIsKeptWithinOneToken() async throws {
+        let used = ["v": 13_000_001, "g": 15_333_333]   // about a third of 39M and of 46M, each not a multiple of anything
+        let json = exlRebaseSave(used: used)
+        for d in [0.5, 0.1, 0.77, 2.0] {
+            let s = try await rebased(json, to: d)
+            for m in exlRebaseCast {
+                let mon = try XCTUnwrap(individual(s, m.id))
+                let expected = Double(levelStart(m.level, m.group, d))
+                    + Double(used[m.id]!) / Double(perLevel(m.group)) * Double(perLevel(m.group, d))
+                XCTAssertEqual(s.level(of: mon), m.level, "\(m.id) level at \(d)")
+                XCTAssertEqual(Double(mon.profile?.experienceTokens ?? -1), expected, accuracy: 1, "\(m.id) experience at \(d)")
+                XCTAssertEqual(s.growthProgress(of: mon), Double(used[m.id]!) / Double(perLevel(m.group)), accuracy: 1e-6,
+                               "\(m.id) bar at \(d)")
+            }
+        }
     }
 
     // MARK: AC1 — level evolutions of species that are level-only in the main games
