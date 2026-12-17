@@ -461,6 +461,18 @@ struct L {
           "Heute: \(tokens) Tokens (Limit \(percent))",
           "Токенов сегодня: \(tokens) (лимит \(percent))")
     }
+    var floatingPetDisplayModeLabel: String {
+        t("보여 줄 포켓몬", "Pet shows", "表示するポケモン", "Pokémon mostrado", "Pokémon affiché",
+          "Pokémon exibido", "Angezeigtes Pokémon", "Показывать покемона")
+    }
+    var floatingPetDisplayModeRepresentative: String {
+        t("대표 고정", "Representative", "代表を固定", "Representante fijo", "Représentant fixe",
+          "Representante fixo", "Stets der Vertreter", "Всегда главный")
+    }
+    var floatingPetDisplayModeRandom: String {
+        t("파티에서 랜덤", "Random from party", "パーティからランダム", "Aleatorio del equipo", "Au hasard dans l’équipe",
+          "Aleatório da equipe", "Zufällig aus dem Team", "Случайный из команды")
+    }
     var floatingPetAgentActivityLabel: String {
         t("에이전트 활동에 반응", "React to agent activity", "エージェントの動きに反応", "Reaccionar a la actividad del agente",
           "Réagir à l’activité de l’agent", "Reagir à atividade do agente", "Auf Agent-Aktivität reagieren", "Реагировать на работу агента")

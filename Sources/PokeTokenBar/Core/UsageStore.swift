@@ -183,6 +183,10 @@ final class UsageStore {
     var alwaysFacesBack: Bool {
         didSet { defaults.set(alwaysFacesBack, forKey: "alwaysFacesBack") }
     }
+    /// Which party member the floating pet shows (#41). The menu bar always shows the representative.
+    var floatingPetDisplayMode: PetDisplayMode {
+        didSet { defaults.set(floatingPetDisplayMode.rawValue, forKey: "floatingPetDisplayMode") }
+    }
     /// 플로팅 펫 스프라이트 한 변 크기(pt).
     var floatingPetSize: Double {
         didSet { defaults.set(floatingPetSize, forKey: "floatingPetSize") }
@@ -967,6 +971,7 @@ final class UsageStore {
         statusChecksEnabled = d.object(forKey: "statusChecksEnabled") as? Bool ?? true
         floatingPetEnabled = d.object(forKey: "floatingPetEnabled") as? Bool ?? false
         alwaysFacesBack = d.object(forKey: "alwaysFacesBack") as? Bool ?? false
+        floatingPetDisplayMode = PetDisplayMode(rawValue: d.string(forKey: "floatingPetDisplayMode") ?? "") ?? .representative
         floatingPetSize = d.object(forKey: "floatingPetSize") as? Double ?? 96
         floatingPetBubbleAlerts = d.object(forKey: "floatingPetBubbleAlerts") as? Bool ?? true
         floatingPetAgentActivity = d.object(forKey: "floatingPetAgentActivity") as? Bool ?? true
