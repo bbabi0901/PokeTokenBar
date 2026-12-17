@@ -1772,6 +1772,7 @@ final class CompanionStore {
         fireCelebration(.dittoReveal(shiny: shiny))
         displayState = .levelUp
         eventUntil = clock().addingTimeInterval(5)
+        showRepresentativeOnPet()
         notifyCompanionEvent(shiny ? l.notifShinyDittoRevealTitle : l.notifDittoRevealTitle,
                              shiny ? l.notifShinyDittoRevealBody(disguiseName) : l.notifDittoRevealBody(disguiseName))
         save()
