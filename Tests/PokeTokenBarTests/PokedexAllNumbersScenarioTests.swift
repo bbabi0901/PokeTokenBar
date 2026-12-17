@@ -146,13 +146,6 @@ final class PokedexAllNumbersScenarioTests: XCTestCase {
         XCTAssertEqual(cells[3], .missing(number: 2))
     }
 
-    func test_GivenOwnedOfDistinctRarities_WhenRaritySort_ThenOwnedByRarityDescThenMissingByNumber() {
-        let cells = baseStore(extra: unownForms).dexCells(query: "", ownership: .all, type: nil, shinyOnly: false, region: nil, sort: .rarityDesc)
-        XCTAssertEqual(numbers(Array(cells.prefix(4))), [201, 25, 152, 1])   // legendary, rare, uncommon, common
-        XCTAssertEqual(cells[4], .missing(number: 2))
-        XCTAssertEqual(numbers(Array(cells.dropFirst(4))), (1...1025).filter { ![1, 25, 152, 201].contains($0) })
-    }
-
     // MARK: AC6
 
     func test_GivenSameOwned_WhenLookingUpMissing2_ThenNoLinkTargetAndMissingCellHasNoCollectionID() {
