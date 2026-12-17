@@ -69,22 +69,22 @@ final class DexRegionFilterScenarioTests: XCTestCase {
         try await waitUntil("Maple visible again", in: root) { $0.shows("Maple") && !$0.shows("#252") }
     }
 
-    func test_GivenTwoSpeciesOwned_WhenUnfilteredGridRenders_ThenHeaderReadsTwoOf649() async throws {
+    func test_GivenTwoSpeciesOwned_WhenUnfilteredGridRenders_ThenHeaderReadsTwoOf1025() async throws {
         let (root, _) = try mount()
-        try await waitUntil("header count 2 / 649", in: root) { $0.contains("2/649") }
+        try await waitUntil("header count 2 / 1025", in: root) { $0.contains("2/1025") }
     }
 
-    /// Owned: #1 (one form), #201 as two Unown forms, #862 (outside 1...649). Counting split forms gives 3 or 4,
-    /// counting cells with #862 gives 3; only "one per species within 1...649" gives 2.
-    func test_GivenOwned1And201TwoFormsAnd862_WhenUnfilteredGridRenders_ThenHeaderReadsTwoOf649NotThreeOrFour() async throws {
+    /// Owned: #1 (one form), #201 as two Unown forms, #1026 (outside 1...1025). Counting split forms gives 3 or 4,
+    /// counting cells with #1026 gives 3; only "one per species within 1...1025" gives 2.
+    func test_GivenOwned1And201TwoFormsAnd1026_WhenUnfilteredGridRenders_ThenHeaderReadsTwoOf1025NotThreeOrFour() async throws {
         func owned(_ id: Int, _ name: String, form: PokemonForm? = nil) -> DexEntry {
             DexEntry(baseID: id, finalID: id, chainOrder: [id], rarity: .common, caughtAt: Date(),
                      names: [id: ["en": name]], form: form)
         }
         let (root, _) = try mount(dex: [owned(1, "Maple"), owned(201, "Unown", form: .b),
-                                     owned(201, "Unown", form: .q), owned(862, "Obstagoon")])
-        try await waitUntil("header 2 / 649 and not 3 or 4", in: root) {
-            $0.contains("2/649") && !$0.containsTop("3/649") && !$0.containsTop("4/649")
+                                     owned(201, "Unown", form: .q), owned(1026, "Obstagoon")])
+        try await waitUntil("header 2 / 1025 and not 3 or 4", in: root) {
+            $0.contains("2/1025") && !$0.containsTop("3/1025") && !$0.containsTop("4/1025")
         }
     }
 

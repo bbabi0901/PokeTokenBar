@@ -159,8 +159,8 @@ final class BoxTabScenarioTests: XCTestCase {
         let nav = PopoverNavigation()
         nav.tab = .collection
         let host = try mount(CollectionView(store: try registeredStore(), navigation: nav, spriteStore: try isolatedSprites()))
-        try await waitUntil("dex header 2 / 649 and no Box segment", in: host) {
-            $0.contains("2/649") && !$0.showsTop("Box")
+        try await waitUntil("dex header 2 / 1025 and no Box segment", in: host) {
+            $0.contains("2/1025") && !$0.showsTop("Box")
         }
     }
 

@@ -56,30 +56,30 @@ final class PokedexOwnedFilterScenarioTests: XCTestCase {
 
     // MARK: AC1
 
-    func test_GivenOwned1And25ShinyAnd152_WhenOwnershipAll_Then649CellsAsBefore() {
+    func test_GivenOwned1And25ShinyAnd152_WhenOwnershipAll_Then1025CellsAsBefore() {
         let result = cells(makeStore(baseDex()), ownership: .all)
-        XCTAssertEqual(numbers(result), Array(1...649))
+        XCTAssertEqual(numbers(result), Array(1...1025))
         XCTAssertEqual(result.filter(\.isOwned).map(\.number), [1, 25, 152])
     }
 
-    func test_GivenSameOwnedPlusOutOfRange862_WhenOwnershipAll_Then650CellsWith862Last() {
-        let result = cells(makeStore(baseDex() + [entry(862, "Obstagoon")]), ownership: .all)
-        XCTAssertEqual(result.count, 650)
-        XCTAssertEqual(result.last, .owned(id: 862, collectionID: "862", isShiny: false))
+    func test_GivenSameOwnedPlusOutOfRange1026_WhenOwnershipAll_Then1026CellsWith1026Last() {
+        let result = cells(makeStore(baseDex() + [entry(1026, "Obstagoon")]), ownership: .all)
+        XCTAssertEqual(result.count, 1026)
+        XCTAssertEqual(result.last, .owned(id: 1026, collectionID: "1026", isShiny: false))
     }
 
     // MARK: AC2
 
-    func test_GivenSameOwnedPlus862_WhenOwnershipOwned_ThenOnlyOwnedCellsInNumberOrderIncluding862() {
-        let result = cells(makeStore(baseDex() + [entry(862, "Obstagoon")]), ownership: .owned)
+    func test_GivenSameOwnedPlus1026_WhenOwnershipOwned_ThenOnlyOwnedCellsInNumberOrderIncluding1026() {
+        let result = cells(makeStore(baseDex() + [entry(1026, "Obstagoon")]), ownership: .owned)
         XCTAssertEqual(result, [.owned(id: 1, collectionID: "1", isShiny: false),
                                 .owned(id: 25, collectionID: "25", isShiny: true),
                                 .owned(id: 152, collectionID: "152", isShiny: false),
-                                .owned(id: 862, collectionID: "862", isShiny: false)])
+                                .owned(id: 1026, collectionID: "1026", isShiny: false)])
     }
 
-    func test_GivenSameOwnedPlus862_WhenOwnershipOwnedAndJohto_ThenOnly152() {
-        let result = cells(makeStore(baseDex() + [entry(862, "Obstagoon")]), ownership: .owned, region: .johto)
+    func test_GivenSameOwnedPlus1026_WhenOwnershipOwnedAndJohto_ThenOnly152() {
+        let result = cells(makeStore(baseDex() + [entry(1026, "Obstagoon")]), ownership: .owned, region: .johto)
         XCTAssertEqual(result, [.owned(id: 152, collectionID: "152", isShiny: false)])
     }
 
@@ -96,7 +96,7 @@ final class PokedexOwnedFilterScenarioTests: XCTestCase {
         XCTAssertEqual(result.count, 646)
         XCTAssertTrue(result.allSatisfy { !$0.isOwned })
         XCTAssertEqual(result.first, .missing(number: 2))
-        XCTAssertEqual(numbers(result), (1...649).filter { ![1, 25, 152].contains($0) })
+        XCTAssertEqual(numbers(result), (1...1025).filter { ![1, 25, 152].contains($0) })
     }
 
     func test_GivenSameOwned_WhenOwnershipMissingAndKanto_Then149CellsWithout1And25() {
@@ -120,28 +120,28 @@ final class PokedexOwnedFilterScenarioTests: XCTestCase {
         XCTAssertTrue(cells(makeStore(baseDex()), query: "pika", ownership: .missing).isEmpty)
     }
 
-    func test_GivenSameOwned_WhenMissingAndSearchHash649_ThenOnlyMissing649() {
-        XCTAssertEqual(cells(makeStore(baseDex()), query: "#649", ownership: .missing), [.missing(number: 649)])
+    func test_GivenSameOwned_WhenMissingAndSearchHash1025_ThenOnlyMissing1025() {
+        XCTAssertEqual(cells(makeStore(baseDex()), query: "#1025", ownership: .missing), [.missing(number: 1025)])
     }
 
     /// "#2" is a substring rule (#2, #12, #20...#29, #200...), so the result is every missing number whose "#n" contains it.
     func test_GivenSameOwned_WhenMissingAndSearchHash2_ThenMissing2IsInAndOwned25And152AreOut() {
         let result = cells(makeStore(baseDex()), query: "#2", ownership: .missing)
-        XCTAssertEqual(numbers(result), (1...649).filter { "#\($0)".contains("#2") && ![25].contains($0) })
+        XCTAssertEqual(numbers(result), (1...1025).filter { "#\($0)".contains("#2") && ![25].contains($0) })
         XCTAssertTrue(result.contains(.missing(number: 2)))
         XCTAssertTrue(result.allSatisfy { !$0.isOwned })
     }
 
     // MARK: AC5 (counts come from nationalDexProgress)
 
-    func test_GivenOwned1And201TwoFormsAnd862_WhenReadingProgress_ThenOwned2AndMissing647() {
+    func test_GivenOwned1And201TwoFormsAnd1026_WhenReadingProgress_ThenOwned2AndMissing1023() {
         let p = makeStore([entry(1, "Maple"), entry(201, "Unown", form: .b),
-                           entry(201, "Unown", form: .q), entry(862, "Obstagoon")]).nationalDexProgress
+                           entry(201, "Unown", form: .q), entry(1026, "Obstagoon")]).nationalDexProgress
         XCTAssertEqual(p.owned, 2)
         XCTAssertEqual(p.total - p.owned, 647)
     }
 
-    func test_GivenThreePlainOwned_WhenReadingProgress_ThenOwned3AndMissing646() {
+    func test_GivenThreePlainOwned_WhenReadingProgress_ThenOwned3AndMissing1022() {
         let p = makeStore(baseDex()).nationalDexProgress
         XCTAssertEqual(p.owned, 3)
         XCTAssertEqual(p.total - p.owned, 646)
@@ -225,12 +225,12 @@ final class PokedexOwnedFilterScenarioTests: XCTestCase {
 
     // MARK: AC8 (failure path)
 
-    func test_GivenAll649Owned_WhenOwnershipMissing_ThenNoCellsAndChipCountZero() {
-        let store = makeStore((1...649).map { entry($0, "Mon\($0)") })
+    func test_GivenAll1025Owned_WhenOwnershipMissing_ThenNoCellsAndChipCountZero() {
+        let store = makeStore((1...1025).map { entry($0, "Mon\($0)") })
         XCTAssertTrue(cells(store, ownership: .missing).isEmpty)
         let p = store.nationalDexProgress
         XCTAssertEqual(p.total - p.owned, 0)
-        XCTAssertEqual(cells(store, ownership: .owned).count, 649)
+        XCTAssertEqual(cells(store, ownership: .owned).count, 1025)
     }
 
     func test_GivenNothingOwned_WhenOwnershipOwned_ThenNoCells() {
@@ -240,9 +240,9 @@ final class PokedexOwnedFilterScenarioTests: XCTestCase {
     // MARK: Rendered collection (the view uses the verdicts)
 
     /// Chip text is an assumption until the view exists: English chips read "Owned 2" / "Not owned 647".
-    func test_GivenOwned1And201TwoFormsAnd862_WhenRenderedWithoutFilter_ThenChipsReadOwned2AndNotOwned647() async throws {
+    func test_GivenOwned1And201TwoFormsAnd1026_WhenRenderedWithoutFilter_ThenChipsReadOwned2AndNotOwned1023() async throws {
         let (root, _) = try mount(dex: [entry(1, "Maple"), entry(201, "Unown", form: .b),
-                                        entry(201, "Unown", form: .q), entry(862, "Obstagoon")])
+                                        entry(201, "Unown", form: .q), entry(1026, "Obstagoon")])
         try await waitUntil("Owned 2 and 647 chips, no 3/4/646", in: root) {
             $0.contains("Owned2") && $0.contains("647")
                 && !$0.contains("Owned3") && !$0.contains("Owned4") && !$0.contains("646")
