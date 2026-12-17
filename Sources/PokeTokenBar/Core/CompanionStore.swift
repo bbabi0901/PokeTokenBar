@@ -247,6 +247,13 @@ final class CompanionStore {
         if representativeSubject != next { representativeSubject = next }
     }
 
+    /// A representative evolution/hatch bubble must sit over the representative: switch now, counted as a pick.
+    private func showRepresentativeOnPet() {
+        guard petDisplayMode == .randomParty, let id = state.representativeID else { return }
+        petShown = .init(slotID: id, switchedAt: clock())
+        refreshPetSubject()
+    }
+
     /// Re-evaluate who the floating pet shows (mode, party changes, and the period via the injected clock).
     func refreshPetSubject() {
         let repID = state.representativeID ?? ""   // normalizeParty keeps it non-nil
@@ -949,6 +956,7 @@ final class CompanionStore {
                 // 짧은 levelUp 창 — 진화 순간 "…(으)로 진화했어요" 문구 노출(hatch/graduate 와 동일 패턴).
                 // 이게 없으면 computeState 가 .levelUp 을 안 내 statusEvolved 가 도달 불가(dead code)였다.
                 eventUntil = clock().addingTimeInterval(4)
+                showRepresentativeOnPet()
                 notifyCompanionEvent(l.notifEvolveTitle, l.notifEvolveBody(from: oldName, to: newName))
             }
         }
@@ -1708,6 +1716,7 @@ final class CompanionStore {
         } else {
             hatchBody = showShiny ? l.notifShinyHatchBody(name, odds: shinyOdds) : l.notifHatchBody(name)
         }
+        showRepresentativeOnPet()
         notifyCompanionEvent(showShiny ? l.notifShinyHatchTitle : l.notifHatchTitle, hatchBody)
         justEvolvedTo = nil        // 새 부화는 "성장" 문구(진화 아님) — 직전 진화명이 남아 표시되지 않게
         displayState = .levelUp
