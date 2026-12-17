@@ -269,11 +269,11 @@ final class SaveV2ScenarioTests: XCTestCase {
     // MARK: AC8
 
     func test_GivenRepresentativeAtFinalFormGrowthLimit_WhenMoreTokensArrive_ThenItStaysInPartyNoGraduationNoEggAndBalanceGrows() async throws {
-        // v1 raising Venusaur-line final stage just below its 375M limit, balance 0.
-        let venusaur = monJSON(id: "inst-venusaur", base: 1, path: [1, 2, 3], planned: [1, 2, 3], stage: 2,
-                               used: 374_000_000)
-        let f = try open(v1State(active: venusaur, extra:
-            #""usedSinceInstall":100000000,"spentTokens":100000000,"lastDate":"d1","claimedTodayTokensByProvider":{"test":0}"#))
+        // v2 save: Venusaur at Lv.99, 2M tokens short of Lv.100 (mediumSlow, 39M per level), balance 0.
+        let toMax = PokemonBalance.cumulativeAtStart(of: 100, group: SpeciesGrowth.group(of: 1), difficulty: 1, growthMultiplier: 1)
+        let profile = #"{"instanceID":"inst-venusaur","seed":42,"ivs":{"hp":1,"attack":2,"defense":3,"specialAttack":4,"specialDefense":5,"speed":6},"abilityIsHidden":false,"level":99,"growthTokens":0,"experienceTokens":\#(toMax - 2_000_000),"moves":[]}"#
+        let venusaur = #"{"baseID":1,"pathIDs":[1,2,3],"plannedPathIDs":[1,2,3],"stageIndex":2,"usedAtStage":0,"rarity":"common","totalForms":3,"isShiny":false,"nature":"modest","profile":\#(profile)}"#
+        let f = try open(#"{"saveVersion":2,"installBaselineSet":true,"usedSinceInstall":100000000,"spentTokens":100000000,"lastDate":"d1","claimedTodayTokensByProvider":{"test":0},"party":[{"id":"inst-venusaur","mon":\#(venusaur)}],"boxes":[{"mons":[],"eggs":[]}],"representativeID":"inst-venusaur","dex":[]}"#)
         let s = f.store
         func push(_ total: Int) {
             s.update(todayTokensByProvider: ["test": total], todayDate: "d1", monthTotal: 0,
@@ -285,11 +285,12 @@ final class SaveV2ScenarioTests: XCTestCase {
         let repID = s.state.representativeID
         XCTAssertEqual(repID, "inst-venusaur")
 
-        push(2_000_000)   // reaches the limit (376M >= 375M); v1 would have graduated here
+        push(2_000_000)   // reaches Lv.100; v1 would have graduated here
+        XCTAssertEqual(s.state.active?.profile?.level, 100)
         XCTAssertEqual(s.availableTokens, 2_000_000)
         XCTAssertEqual(s.state.party.count, 1)
         XCTAssertFalse(s.isEgg)
-        XCTAssertTrue(s.state.collectedFinals.contains("1:3"), "recorded when the limit is reached")
+        XCTAssertTrue(s.state.collectedFinals.contains("1:3"), "recorded when Lv.100 is reached on the final form")
 
         push(7_000_000)   // 5M more arrive at the limit
         XCTAssertEqual(s.state.party.count, 1)

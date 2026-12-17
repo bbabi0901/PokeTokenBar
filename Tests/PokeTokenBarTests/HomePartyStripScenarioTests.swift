@@ -496,12 +496,13 @@ final class HomePartyStripScenarioTests: XCTestCase {
         let s = try open(v2State(party: [slot("venu", venusaur())], rep: "venu"))
         await loadLine(s)
         XCTAssertTrue(s.isFinalStage)
-        s.applyUsage(s.threshold - 5_000_000)
-        XCTAssertEqual(HomeProgressCaption.make(store: s), .toGrowthLimit(5_000_000))
+        // #59: the fixture is a Lv.20 medium-slow Venusaur; Lv.100 starts 80 levels x 39M above its level start.
+        s.applyUsage(80 * 39_000_000 - 5_000_000)
+        XCTAssertEqual(HomeProgressCaption.make(store: s), .toMaxLevel(5_000_000))
         for lang in AppLanguage.allCases {
             let l = L(lang)
-            let text = try XCTUnwrap(HomeProgressCaption.toGrowthLimit(5_000_000).text(l))
-            XCTAssertEqual(text, l.toGrowthLimit(TokenFormatter.compact(5_000_000)))
+            let text = try XCTUnwrap(HomeProgressCaption.toMaxLevel(5_000_000).text(l))
+            XCTAssertEqual(text, l.toMaxLevel(TokenFormatter.compact(5_000_000)))
             XCTAssertTrue(text.contains(TokenFormatter.compact(5_000_000)), "\(lang)")
             assertNoGraduation(text, "\(lang)")
         }
@@ -510,15 +511,14 @@ final class HomePartyStripScenarioTests: XCTestCase {
     func test_GivenFinalFormAnotherAmountShortOfItsLimit_WhenBuildingTheHomeCaption_ThenItCarriesThatAmountNotTheFirstOne() async throws {
         let s = try open(v2State(party: [slot("venu", venusaur())], rep: "venu"))
         await loadLine(s)
-        s.applyUsage(s.threshold - 1_234_567)
-        XCTAssertEqual(HomeProgressCaption.make(store: s), .toGrowthLimit(1_234_567))
+        s.applyUsage(80 * 39_000_000 - 1_234_567)
+        XCTAssertEqual(HomeProgressCaption.make(store: s), .toMaxLevel(1_234_567))
     }
 
     func test_GivenFinalFormAtItsGrowthLimit_WhenBuildingTheHomeCaption_ThenItIsFullyGrownWithoutGraduationWording() async throws {
         let s = try open(v2State(party: [slot("venu", venusaur())], rep: "venu"))
         await loadLine(s)
-        s.applyUsage(s.threshold + 1_000)
-        XCTAssertEqual(s.tokensToNext, 0)
+        s.applyUsage(80 * 39_000_000 + 1_000)
         XCTAssertEqual(HomeProgressCaption.make(store: s), .fullyGrown)
         for lang in AppLanguage.allCases {
             let l = L(lang)
@@ -532,9 +532,11 @@ final class HomePartyStripScenarioTests: XCTestCase {
         let s = try open(v2State(party: [slot("ivy", ivysaur(used: 1_200_000)), eggSlot("egg")], rep: "ivy"))
         await loadLine(s)
         XCTAssertFalse(s.isFinalStage)
-        XCTAssertEqual(HomeProgressCaption.make(store: s), .toNextEvolution(s.threshold - 1_200_000))
+        // #59: the fixture is a Lv.20 medium-slow Ivysaur; its next level evolution is Lv.32, 12 levels x 39M away.
+        XCTAssertEqual(HomeProgressCaption.make(store: s), .toNextEvolution(level: 32, tokens: 12 * 39_000_000))
         let l = L(.en)
-        XCTAssertEqual(HomeProgressCaption.toNextEvolution(42_000).text(l), l.toNextEvolution(TokenFormatter.compact(42_000)))
+        XCTAssertEqual(HomeProgressCaption.toNextEvolution(level: 32, tokens: 42_000).text(l),
+                       l.toLevelEvolution(32, TokenFormatter.compact(42_000)))
         XCTAssertTrue(s.setRepresentative(slotID: "egg"))
         XCTAssertEqual(HomeProgressCaption.make(store: s), .egg)
         XCTAssertNil(HomeProgressCaption.egg.text(l))

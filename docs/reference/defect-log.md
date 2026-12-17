@@ -1579,3 +1579,40 @@ read_when:
   codes. No other raw comparison exists. Guard: scenarios with API-cased codes
   (`DexEntryTextScenarioTests`, `ja-Hrkt` / `pt-BR`) and the species-JSON mapping test; when a
   fixture stands in for an external payload, copy the payload's real casing and shape.
+
+## 성장·난이도
+
+- **A difficulty change re-prices tokens; it must not move progress.** #59 stored an individual's experience
+  as raw tokens and, on a difficulty change, only raised the level to what those tokens bought at the new
+  difficulty. An easier setting gave free levels (even evolutions at the next usage), a harder one froze
+  the bar near zero: the fraction inside the level, which the old model kept, was lost (a regression
+  against that model). Why tests missed it: they asserted "the level never drops", which the buggy rule
+  also satisfied, never "the progress inside the level is kept", and every cast member sat at a fraction
+  that hid the difference. The same class hid in the places that carry tokens across difficulties: an
+  export imported on a device at another difficulty, and a snapshot restored after a change (both read
+  the old tokens at the new price; the envelope had no difficulty). Fix: `PokemonProfile.rebaseExperience`
+  keeps level and fraction (integer math), every cell goes through `rescaleBankedGrowth` (individuals and
+  eggs, party and box), and the envelope records the exporter's `growthDifficulty` (optional; none = the
+  importer's) so `applySave` rebases, snapshots included. Sweep: eggs already kept their fraction
+  (`rescaled`); `rebuiltProfile`, the rare candy plan and `receiveExperience` read the current difficulty
+  for tokens just received, which is correct. Guard: the difficulty scenarios in
+  `ExperienceLevelScenarioTests` (three individuals at different levels, groups and fractions, up, down,
+  round trip, import) and `DifficultySaveTests`. Any new place that stores tokens priced at a difficulty
+  must rebase when the difficulty it was priced at can differ from the current one.
+- **An imported field added after the sanitizer is easy to miss.** The envelope's `growthDifficulty` (added
+  for the rebase above) was read raw by `applySave`: 1e300 crashed `rescaled`'s `Int(...)`, and -5 / 0
+  inflated egg usage to 2e12. `SaveTransfer.sanitized` only covered `state`. Fix: `decode` clamps the field
+  with `PokemonBalance.clampDifficulty` (import and snapshot restore share that decode). Sweep: no other
+  imported/UserDefaults Double reaches an Int conversion or division (the store's own difficulty keys are
+  already clamped in `init`). Guard: the import-clamp scenarios in `ExperienceLevelScenarioTests`. Any new
+  envelope field must be normalized in `decode` in the same change.
+- **Low-density OCR reads upright text upside down.** `HomePartyMenuScenarioTests` (#59) failed on CI with every
+  line reversed (`Lv.60` → `09'17`, `Ivysaur` → `JnesAAl`, `evolution` → `noitulove`). The capture was not
+  flipped: it came from `bitmapImageRepForCachingDisplay`, i.e. the runner's 1x backing scale, and Vision's
+  text-orientation guess flips at that density (locally a 1x downsample of the same Home reads `evolution` as
+  `шопп ола`; at 2x every line, and a 180°-rotated copy, read correctly). A left-right mirror fallback (b3b1f8d)
+  only produced a second, vertically flipped garbage reading. Fix: capture at a fixed 2x (as
+  `ZeroUsageHomeRenderingTests` already does) and write the last capture to
+  `$PTB_SNAPSHOT_SCREENSHOT_DIR/diagnostics/HomePartyMenu/` on a timeout, with its pixel size in the message.
+  Sweep: 11 other OCR test files still capture at the runner's scale and pass on CI; move them to fixed 2x
+  when one flakes. New OCR captures should use explicit 2x density.

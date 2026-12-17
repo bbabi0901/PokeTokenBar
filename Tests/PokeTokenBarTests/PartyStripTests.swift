@@ -82,8 +82,8 @@ final class PartyStripTests: XCTestCase {
 
     func test_GivenEveryCaption_WhenReadingText_ThenOnlyEggHasNone() {
         let l = L(.en)
-        XCTAssertNotNil(HomeProgressCaption.toNextEvolution(1).text(l))
-        XCTAssertNotNil(HomeProgressCaption.toGrowthLimit(1).text(l))
+        XCTAssertNotNil(HomeProgressCaption.toNextEvolution(level: 16, tokens: 1).text(l))
+        XCTAssertNotNil(HomeProgressCaption.toMaxLevel(1).text(l))
         XCTAssertNotNil(HomeProgressCaption.fullyGrown.text(l))
         XCTAssertNil(HomeProgressCaption.egg.text(l))
     }

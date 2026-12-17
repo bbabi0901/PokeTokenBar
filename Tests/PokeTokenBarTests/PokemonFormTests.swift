@@ -249,7 +249,7 @@ final class PokemonFormTests: XCTestCase {
         state.eggUsage = PokemonBalance.eggHatchThreshold
         let s = try store(state)
         await s.hatchIfNeeded()
-        s.applyUsage(PokemonBalance.phaseThreshold(rarity: .common, totalForms: 2, stageIndex: 0))
+        s.applyUsage(s.tokensToNextStage)
         XCTAssertEqual(s.state.active?.currentID, 423)
         XCTAssertEqual(s.justEvolvedTo,
                        PokemonForm.displayName("Gastrodon", speciesID: 423, form: east, language: .en))
@@ -271,8 +271,12 @@ final class PokemonFormTests: XCTestCase {
     func testRevealedDittoDropsTheDisguiseForm() async throws {
         let json = """
         {"installBaselineSet":true,"usedSinceInstall":1000000000,"lastDate":"d1","dex":[],"collectedFinals":[],
-         "active":{"baseID":412,"pathIDs":[412],"stageIndex":0,"usedAtStage":900000000,"rarity":"common",
-                   "totalForms":2,"form":"sandy","dittoDisguise":412,"dittoRevealed":false}}
+         "active":{"baseID":412,"pathIDs":[412],"stageIndex":0,"usedAtStage":0,"rarity":"common",
+                   "totalForms":2,"form":"sandy","dittoDisguise":412,"dittoRevealed":false,
+                   "profile":{"instanceID":"form-ditto","seed":42,"ivs":{"hp":1,"attack":2,"defense":3,"specialAttack":4,
+                              "specialDefense":5,"speed":6},"abilityIsHidden":false,"level":20,
+                              "experienceTokens":\(15 * SpeciesGrowth.group(of: 412).tokensPerLevel),
+                              "evolutionCheckedLevel":19,"moves":[]}}}
         """
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("form-ditto-\(UUID().uuidString).json")
         try Data(json.utf8).write(to: url)

@@ -1194,8 +1194,16 @@ struct L {
           "⏳ Das Schlüpfen verzögert sich — neuer Versuch bei der nächsten Aktualisierung",
           "⏳ Вылупление задерживается — повторим при следующем обновлении")
     }
-    func toNextEvolution(_ amount: String) -> String { t("다음 진화까지 \(amount)", "\(amount) to next evolution", "次の進化まで \(amount)", "\(amount) para la siguiente evolución", "\(amount) avant la prochaine évolution", "\(amount) para a próxima evolução", "\(amount) bis zur nächsten Entwicklung", "Ещё \(amount) до следующей эволюции") }
-    func toGrowthLimit(_ amount: String) -> String { t("성장 한도까지 \(amount)", "\(amount) to growth limit", "成長の限界まで \(amount)", "\(amount) para el límite de crecimiento", "\(amount) avant la limite de croissance", "\(amount) para o limite de crescimento", "\(amount) bis zum Wachstumslimit", "Ещё \(amount) до предела роста") }
+    func toLevelEvolution(_ level: Int, _ amount: String) -> String {
+        t("Lv.\(level) 진화까지 \(amount)", "\(amount) to Lv.\(level) evolution", "Lv.\(level) 進化まで \(amount)",
+          "\(amount) para evolucionar en el nivel \(level)", "\(amount) avant l'évolution au niv. \(level)",
+          "\(amount) para evoluir no nível \(level)", "\(amount) bis zur Entwicklung auf Lv. \(level)",
+          "\(amount) до эволюции на ур. \(level)")
+    }
+    func toMaxLevel(_ amount: String) -> String {
+        t("Lv.100까지 \(amount)", "\(amount) to Lv.100", "Lv.100まで \(amount)", "\(amount) para el nivel 100",
+          "\(amount) avant le niv. 100", "\(amount) para o nível 100", "\(amount) bis Lv. 100", "\(amount) до ур. 100")
+    }
     var fullyGrown: String { t("다 컸어요", "Fully grown", "成長しきりました", "Totalmente crecido", "Pleinement développé", "Totalmente crescido", "Ausgewachsen", "Полностью вырос") }
     func growthBoost(_ multiplier: Int) -> String { t("\(multiplier)× 성장", "\(multiplier)× growth", "成長 \(multiplier)倍", "Crecimiento ×\(multiplier)", "Croissance ×\(multiplier)", "Crescimento ×\(multiplier)", "\(multiplier)× Wachstum", "Рост ×\(multiplier)") }
     var dexEmptyTitle: String { t("아직 잡은 포켓몬이 없어요!", "No Pokémon caught yet!", "まだ捕まえたポケモンがいません！", "¡Todavía no has capturado ningún Pokémon!", "Aucun Pokémon capturé pour l'instant !", "Você ainda não capturou nenhum Pokémon!", "Du hast noch kein Pokémon gefangen!", "Пока ни одного покемона!") }

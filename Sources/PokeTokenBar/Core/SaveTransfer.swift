@@ -19,6 +19,8 @@ struct SaveEnvelope: Codable, Sendable {
     var exportedAt: Date
     var sourceDevice: String
     var state: CompanionState
+    /// The exporter's growth difficulty: experience and egg credits are tokens at that difficulty. Nil in older exports.
+    var growthDifficulty: Double?
 }
 
 /// 봉투의 앞부분만 읽는 최소 구조 — 본문(`state`)이 상위 스키마라 못 읽히더라도 "새 버전 세이브"임을
@@ -97,13 +99,15 @@ enum SaveTransfer {
     private static func dayStamp(_ date: Date) -> String { stamp(date, "yyyy-MM-dd") }
     private static func secondStamp(_ date: Date) -> String { stamp(date, "yyyy-MM-dd-HHmmss") }
 
-    static func encode(state: CompanionState, appVersion: String, deviceName: String, now: Date) throws -> Data {
+    static func encode(state: CompanionState, appVersion: String, deviceName: String, now: Date,
+                       growthDifficulty: Double? = nil) throws -> Data {
         let envelope = SaveEnvelope(format: SaveEnvelope.formatID,
                                     schema: SaveEnvelope.schemaVersion,
                                     appVersion: appVersion,
                                     exportedAt: now,
                                     sourceDevice: deviceName,
-                                    state: state)
+                                    state: state,
+                                    growthDifficulty: growthDifficulty)
         let encoder = JSONEncoder()
         // 사람이 열어봤을 때 읽히도록(무엇이 옮겨가는지 확인 가능) — 4KB 라 크기는 무의미.
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
@@ -129,6 +133,8 @@ enum SaveTransfer {
             throw SaveTransferError.notASaveFile   // 같은 스키마인데 못 읽힘 = 손상
         }
         envelope.state = sanitized(envelope.state)
+        // Same trust boundary: a Double that reaches Int(...) or a division (rescaleBankedGrowth) must be in range.
+        envelope.growthDifficulty = envelope.growthDifficulty.map(PokemonBalance.clampDifficulty)
         return envelope
     }
 
@@ -178,7 +184,7 @@ enum SaveTransfer {
         }
         func sanitizeMon(_ active: inout MonState) {
             active.usedAtStage = clampToken(active.usedAtStage)
-            // totalForms 는 `kk * (kk + 1)` 형태로 쓰여(PokemonBalance.phaseThreshold) 큰 값이 그 자체로 트랩이다.
+            // totalForms 는 곱셈 인자로 쓰일 수 있어 큰 값이 그 자체로 트랩이다.
             active.totalForms = min(max(1, active.totalForms), 12)
             active.stageIndex = min(max(0, active.stageIndex), max(0, active.pathIDs.count - 1))
             let currentID = active.currentID

@@ -369,21 +369,23 @@ final class RareCandyStoreTests: XCTestCase {
     func testBatchCarriesXPThroughMultipleEvolutions() async throws {
         let s = store(rcLinear3)
         await s.hatch(baseID: 1)
-        s.applyUsage(100_000_000)
-        giveCandies(s, 10)
+        s.applyUsage(100_000_000)   // Lv.7
+        giveCandies(s, 12)
         let before = s.state.usedSinceInstall
-        let preview = try XCTUnwrap(s.planRareCandyUse(count: 3))
-        XCTAssertEqual(s.maxRareCandyUseCount, 7)
-        XCTAssertEqual(preview.count, 3)
+        let preview = try XCTUnwrap(s.planRareCandyUse(count: 10))
+        XCTAssertEqual(s.maxRareCandyUseCount, 12)
+        XCTAssertEqual(preview.count, 10)
         XCTAssertTrue(preview.evolves)
         XCTAssertFalse(preview.graduates)
-        XCTAssertEqual(preview.carryoverXP, 25_000_000)
+        XCTAssertEqual(preview.carryoverXP, 8_000_000, "1.1B at 39M a level is 8M into Lv.33")
         XCTAssertEqual(preview.discardedXP, 0)
-        XCTAssertEqual(s.useRareCandy(count: 3), .evolved)
-        XCTAssertEqual(s.state.active?.stageIndex, 2)
-        XCTAssertEqual(s.state.active?.usedAtStage, preview.carryoverXP)
-        XCTAssertEqual(s.rareCandyCount, 7)
-        XCTAssertEqual(s.candyFeedbackAmount, 300_000_000)
+        XCTAssertEqual(s.useRareCandy(count: 10), .evolved)
+        XCTAssertEqual(s.state.active?.stageIndex, 2, "Lv.16 and Lv.32 both passed")
+        XCTAssertEqual(s.activeLevel, 33)
+        XCTAssertEqual(s.state.active?.profile?.experienceTokens, 1_100_000_000)
+        XCTAssertEqual(s.state.active.map { s.levelProgressTokens(of: $0).used }, preview.carryoverXP)
+        XCTAssertEqual(s.rareCandyCount, 2)
+        XCTAssertEqual(s.candyFeedbackAmount, 1_000_000_000)
         XCTAssertEqual(s.state.usedSinceInstall, before)
     }
 
@@ -391,7 +393,7 @@ final class RareCandyStoreTests: XCTestCase {
         for remaining in [250_000_000, 300_000_000] {
             let s = store(rcNoEvo)
             await s.hatch(baseID: 20)
-            s.applyUsage(750_000_000 - remaining)
+            s.applyUsage(PokemonBalance.cumulativeAtStart(of: 100, group: SpeciesGrowth.group(of: 20)) - remaining)
             giveCandies(s, 5)
             XCTAssertEqual(s.maxRareCandyUseCount, 3)
             let preview = try XCTUnwrap(s.planRareCandyUse(count: 5))
@@ -421,7 +423,7 @@ final class RareCandyStoreTests: XCTestCase {
         XCTAssertEqual(preview.count, 1)
         XCTAssertFalse(preview.evolves)
         XCTAssertEqual(s.useRareCandy(count: Int.max), .progressed)
-        XCTAssertEqual(s.state.active?.usedAtStage, RareCandy.xp)
+        XCTAssertEqual(s.state.active?.profile?.experienceTokens, RareCandy.xp)
         XCTAssertEqual(s.rareCandyCount, 0)
     }
 
@@ -440,7 +442,7 @@ final class RareCandyStoreTests: XCTestCase {
                     s.applyUsage(10_000_000_000)
                     await s.hatch(baseID: 1)
                 }
-                s.applyUsage(s.threshold - 1)
+                s.applyUsage(s.tokensToNextStage - 1)
                 giveCandies(s, 20)
                 let preview = try XCTUnwrap(s.planRareCandyUse(count: 1))
                 let result = s.useRareCandy()
@@ -449,11 +451,13 @@ final class RareCandyStoreTests: XCTestCase {
                     XCTAssertNotNil(s.state.active, "no graduation: stays at the limit")
                 } else {
                     XCTAssertEqual(result, .evolved)
-                    XCTAssertEqual(s.state.active?.usedAtStage, preview.carryoverXP)
+                    XCTAssertEqual(s.state.active.map { s.levelProgressTokens(of: $0).used }, preview.carryoverXP)
                     let finalPreview = try XCTUnwrap(s.planRareCandyUse(count: 20))
-                    XCTAssertTrue(finalPreview.graduates)
+                    // 20 candies are 2B: Lv.100 comes within them except at the hardest, unboosted setting (7.4B).
+                    XCTAssertEqual(finalPreview.graduates, 20 * RareCandy.xp >= s.tokensToMaxLevel)
                     let stock = s.rareCandyCount
-                    XCTAssertEqual(s.useRareCandy(count: 20), .graduated)
+                    let finalResult = s.useRareCandy(count: 20)
+                    XCTAssertEqual(finalResult == .graduated, finalPreview.graduates)
                     XCTAssertEqual(s.rareCandyCount, stock - finalPreview.count)
                 }
                 let reloaded = CompanionStore(provider: StubProvider(value: rcLinear3), fileURL: url,
@@ -465,7 +469,7 @@ final class RareCandyStoreTests: XCTestCase {
         }
     }
 
-    /// 사탕 XP(100M) < 최소 임계(125M) → 진화 못 시키는 케이스는 부분 진행(.progressed), 통계 불변.
+    /// 사탕 XP(100M)로 진화 레벨(Lv.16)에 못 닿는 케이스는 부분 진행(.progressed), 통계 불변.
     func testUseProgressesWithoutEvolution() async {
         let s = store(rcLinear3)
         await s.hatch(baseID: 1)
@@ -474,17 +478,17 @@ final class RareCandyStoreTests: XCTestCase {
         let before = s.state.usedSinceInstall
         let result = s.useRareCandy()
         XCTAssertEqual(result, .progressed)
-        XCTAssertEqual(s.state.active?.usedAtStage, RareCandy.xp)
+        XCTAssertEqual(s.state.active?.profile?.experienceTokens, RareCandy.xp)
         XCTAssertEqual(s.state.active?.stageIndex, 0)
         XCTAssertEqual(s.rareCandyCount, 0, "재고 1 소모")
         XCTAssertEqual(s.state.usedSinceInstall, before, "사탕 XP 는 실사용 통계에 안 잡힘")
     }
 
-    /// 잔여가 사탕XP 이하인 단계에서 사용 → 정확히 1단계 진화.
+    /// 잔여가 사탕XP 이하인 진화 레벨 앞에서 사용 → 정확히 1단계 진화.
     func testUseEvolvesWhenCrossingThreshold() async {
         let s = store(rcLinear3)
         await s.hatch(baseID: 1)
-        s.applyUsage(50_000_000)   // stage0(125M) 잔여 75M ≤ 100M
+        s.applyUsage(400_000_000)   // Lv.15: Lv.16 까지 29M ≤ 100M
         giveCandies(s, 1)
         let result = s.useRareCandy()
         XCTAssertEqual(result, .evolved)
@@ -492,41 +496,36 @@ final class RareCandyStoreTests: XCTestCase {
         XCTAssertEqual(s.state.active?.stageIndex, 1)
     }
 
-    /// [불변식] 사탕 1개 = 최대 1단계 — 임계 직전(124M)에서 써도 2단계 연쇄 안 됨.
+    /// 기본 난이도에서 사탕 1개(2.5레벨) = 최대 1단계 — Lv.16 직전에서 써도 Lv.32 까지 연쇄 안 된다.
     func testSingleCandyAdvancesAtMostOneStage() async {
         let s = store(rcLinear3)
         await s.hatch(baseID: 1)
-        s.applyUsage(124_000_000)   // stage0 임계 직전
+        s.applyUsage(s.tokensToNextStage - 1)   // Lv.16 직전
         giveCandies(s, 1)
-        _ = s.useRareCandy()        // +100M → 224M: stage0(125M) 1회만, stage1(250M) 미달
+        _ = s.useRareCandy()        // +100M → Lv.18: Lv.16 1회만, Lv.32 미달
         XCTAssertEqual(s.state.active?.stageIndex, 1, "최대 1단계")
     }
 
     func testSingleCandyAdvancesAtMostOneBoostedStage() async {
         let s = store(rcLinear3)
         await s.hatch(baseID: 1)
-        for stage in 0..<3 {
-            s.applyUsage(PokemonBalance.phaseThreshold(
-                rarity: .common, totalForms: 3, stageIndex: stage))
-        }
+        for _ in 0..<3 { s.applyUsage(s.tokensToNextStage) }
         await s.hatch(baseID: 1)
         XCTAssertTrue(s.state.active?.hasGrowthBoost == true)
 
-        let firstThreshold = s.threshold
-        s.applyUsage(firstThreshold - 1)
+        s.applyUsage(s.tokensToNextStage - 1)   // Lv.15 at 19.5M a level
         giveCandies(s, 1)
 
         XCTAssertEqual(s.useRareCandy(), .evolved)
         XCTAssertEqual(s.state.active?.stageIndex, 1)
-        XCTAssertEqual(s.state.active?.usedAtStage, RareCandy.xp - 1)
-        XCTAssertLessThan(s.state.active?.usedAtStage ?? Int.max, s.threshold)
+        XCTAssertEqual(s.activeLevel, 21, "100M is 5.1 boosted levels: Lv.16 passed, Lv.32 not")
     }
 
     /// 최종단계에서 잔여가 사탕XP 이하면 성장 한도 도달(.graduated) — 개체는 파티에 남고 새 알은 없다.
     func testUseReachesTheLimitAtFinalStage() async {
         let s = store(rcNoEvo)
         await s.hatch(baseID: 20)
-        s.applyUsage(700_000_000)   // 졸업 총량 750M 잔여 50M ≤ 100M
+        s.applyUsage(s.tokensToMaxLevel - 50_000_000)   // Lv.100 까지 50M ≤ 100M
         giveCandies(s, 1)
         let result = s.useRareCandy()
         XCTAssertEqual(result, .graduated)
@@ -541,7 +540,7 @@ final class RareCandyStoreTests: XCTestCase {
     func testCandyGraduationFiresSpriteIdentityObservation() async {
         let s = store(rcNoEvo)
         await s.hatch(baseID: 20)
-        s.applyUsage(700_000_000)   // 졸업 총량 750M 잔여 50M ≤ 100M
+        s.applyUsage(s.tokensToMaxLevel - 50_000_000)   // Lv.100 까지 50M ≤ 100M
         giveCandies(s, 1)
         let fired = expectation(description: "sprite identity observation fired")
         withObservationTracking {
@@ -608,17 +607,18 @@ final class RareCandyStoreTests: XCTestCase {
         XCTAssertEqual(s.ownedItems.first?.count, 3)
     }
 
-    /// 데모 시나리오(구구 3형태, usedAtStage 100M, 사탕 3): 진화 → 부분성장 → 진화, 그 뒤 재고 0.
+    /// 데모 시나리오(이상해씨 3형태, 340M = Lv.13, 사탕 8): 진화 → 부분성장 6번 → 진화, 그 뒤 재고 0.
     func testSequentialCandyUseMatchesDemo() async {
         let s = store(rcLinear3)
         await s.hatch(baseID: 1)
-        s.applyUsage(100_000_000)                      // stage0(125M) 도달 전
-        giveCandies(s, 3)
-        XCTAssertEqual(s.useRareCandy(), .evolved)     // 200M ≥125M → stage1, 이월 75M
+        s.applyUsage(340_000_000)                      // Lv.13, Lv.16(429M) 도달 전
+        giveCandies(s, 8)
+        XCTAssertEqual(s.useRareCandy(), .evolved)     // 440M → Lv.16: 이상해풀
         XCTAssertEqual(s.state.active?.stageIndex, 1)
-        XCTAssertEqual(s.useRareCandy(), .progressed)  // 175M <250M → 부분성장
+        for _ in 0..<6 { XCTAssertEqual(s.useRareCandy(), .progressed) }   // 1.04B → Lv.31, Lv.32(1.053B) 미달
         XCTAssertEqual(s.state.active?.stageIndex, 1)
-        XCTAssertEqual(s.useRareCandy(), .evolved)     // 275M ≥250M → stage2
+        XCTAssertEqual(s.activeLevel, 31)
+        XCTAssertEqual(s.useRareCandy(), .evolved)     // 1.14B → Lv.33: 이상해꽃
         XCTAssertEqual(s.state.active?.stageIndex, 2)
         XCTAssertEqual(s.rareCandyCount, 0)
     }

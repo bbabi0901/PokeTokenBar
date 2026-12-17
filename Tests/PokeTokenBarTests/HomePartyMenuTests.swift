@@ -4,8 +4,8 @@ import XCTest
 /// Unit tests for the branches of `HomePartyMenu` the scenario file does not reach (#52).
 @MainActor
 final class HomePartyMenuTests: XCTestCase {
-    private func mon(_ id: String, shiny: Bool = false, used: Int = 1_200_000) -> String {
-        let slot = #"{"baseID":1,"pathIDs":[1,2],"plannedPathIDs":[1,2,3],"stageIndex":1,"usedAtStage":\#(used),"rarity":"common","totalForms":3,"isShiny":\#(shiny),"nature":"modest","profile":{"instanceID":"\#(id)","seed":42,"ivs":{"hp":1,"attack":2,"defense":3,"specialAttack":4,"specialDefense":5,"speed":6},"abilityIsHidden":false,"level":60,"growthTokens":0,"moves":[]}}"#
+    private func mon(_ id: String, shiny: Bool = false, experience: Int = 1_200_000) -> String {
+        let slot = #"{"baseID":1,"pathIDs":[1,2],"plannedPathIDs":[1,2,3],"stageIndex":1,"usedAtStage":0,"rarity":"common","totalForms":3,"isShiny":\#(shiny),"nature":"modest","profile":{"instanceID":"\#(id)","seed":42,"ivs":{"hp":1,"attack":2,"defense":3,"specialAttack":4,"specialDefense":5,"speed":6},"abilityIsHidden":false,"level":60,"experienceTokens":\#(experience),"moves":[]}}"#
         return #"{"id":"\#(id)","mon":\#(slot)}"#
     }
 
@@ -40,8 +40,8 @@ final class HomePartyMenuTests: XCTestCase {
         XCTAssertEqual(rows[1].speciesID, 2)
     }
 
-    func test_GivenAMemberPastItsThreshold_WhenAskingItsGrowthProgress_ThenItClampsToOne() throws {
-        let s = try open(party: [mon("a"), mon("b", used: 999_999_999_999)], rep: "a")
+    func test_GivenAMemberWhoseExperienceIsPastItsLevel_WhenAskingItsGrowthProgress_ThenItClampsToOne() throws {
+        let s = try open(party: [mon("a"), mon("b", experience: 999_999_999_999)], rep: "a")
         let over = try XCTUnwrap(s.state.party.last?.mon)
         XCTAssertEqual(s.growthProgress(of: over), 1)
         XCTAssertEqual(s.progress, s.growthProgress(of: try XCTUnwrap(s.state.active)))

@@ -273,9 +273,9 @@ final class PremiumEggTests: XCTestCase {
     func testGuaranteeDoesNotSurviveIntoTheNextEgg() async {
         let s = eggStore(tier: .rare, seed: 1, provider: TieredProvider())
         await s.hatchIfNeeded()
-        guard let active = s.state.active else { return XCTFail("부화 실패") }
+        guard s.state.active != nil else { return XCTFail("부화 실패") }
         XCTAssertNil(s.state.eggTier, "부화 시점에 보증 소비")
-        s.applyUsage(PokemonBalance.graduationTotal(active.rarity) * 2)   // 단일 형태 → 졸업
+        s.applyUsage(s.tokensToMaxLevel)   // 단일 형태 → Lv.100
         XCTAssertNotNil(s.state.active, "졸업 없음 — 한도에 닿아도 파티에 남는다")
         XCTAssertNil(s.state.eggTier, "한도 도달이 보증을 되살리지 않는다")
     }

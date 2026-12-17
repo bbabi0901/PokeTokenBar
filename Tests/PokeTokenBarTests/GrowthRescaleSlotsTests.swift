@@ -1,18 +1,23 @@
 import XCTest
 @testable import PokeTokenBar
 
-// Internal unit tests (issue #7 rework): a growth-difficulty change or the launch-time range migration
-// reprices banked progress of EVERY cell that carries progress — party individuals and eggs, boxed
-// individuals and eggs — not just the representative.
+// Internal unit tests (issue #7 rework, levels since #59): a growth-difficulty change or the launch-time range migration
+// reaches EVERY cell that carries progress — party individuals and eggs, boxed individuals and eggs — not just the
+// representative. An egg keeps its earned fraction; an individual keeps its level and the fraction of it already earned
+// (its experience is re-priced, nobody gains or loses a level).
 @MainActor
 final class GrowthRescaleSlotsTests: XCTestCase {
     private let eggBase = PokemonBalance.eggHatchThreshold
 
-    private func mon(stage: Int = 0, fraction: Double, growth: Double) -> MonState {
-        var m = MonState(baseID: 1, pathIDs: Array([1, 2, 3].prefix(stage + 1)), plannedPathIDs: [1, 2, 3],
-                         stageIndex: stage, usedAtStage: 0, rarity: .common, totalForms: 3)
-        m.usedAtStage = Int(Double(m.phaseThreshold) * growth * fraction)
-        return m
+    /// A Bulbasaur-line individual at `level`, `fraction` of the way through it at difficulty `growth`.
+    private func mon(stage: Int = 0, level: Int, fraction: Double, growth: Double) -> MonState {
+        let perLevel = PokemonBalance.tokensPerLevel(group: .mediumSlow, difficulty: growth)
+        var profile = PokemonProfile.generate(seed: UInt64(level), instanceID: "cell-\(level)")
+        profile.level = level
+        profile.experienceTokens = (level - 5) * perLevel + Int(Double(perLevel) * fraction)
+        profile.evolutionCheckedLevel = level
+        return MonState(baseID: 1, pathIDs: Array([1, 2, 3].prefix(stage + 1)), plannedPathIDs: [1, 2, 3],
+                        stageIndex: stage, usedAtStage: 0, rarity: .common, totalForms: 3, profile: profile)
     }
 
     private func egg(fraction: Double, growth: Double) -> EggState {
@@ -27,12 +32,12 @@ final class GrowthRescaleSlotsTests: XCTestCase {
         var s = CompanionState()
         s.installBaselineSet = true
         s.lastDate = "d1"
-        s.party = [PartySlot(id: "p-rep", mon: mon(fraction: 0.6, growth: growth)),
-                   PartySlot(id: "p-mon", mon: mon(stage: 1, fraction: 0.25, growth: growth)),
+        s.party = [PartySlot(id: "p-rep", mon: mon(level: 20, fraction: 0.6, growth: growth)),
+                   PartySlot(id: "p-mon", mon: mon(stage: 1, level: 33, fraction: 0.25, growth: growth)),
                    PartySlot(id: "p-egg1", mon: nil, egg: egg(fraction: 0.5, growth: growth)),
                    PartySlot(id: "p-egg2", mon: nil, egg: egg(fraction: 0.9, growth: growth))]
         s.representativeID = "p-rep"
-        s.boxes = [Box(mons: [mon(stage: 2, fraction: 0.75, growth: growth), mon(fraction: 0.1, growth: growth)],
+        s.boxes = [Box(mons: [mon(stage: 2, level: 50, fraction: 0.75, growth: growth), mon(level: 8, fraction: 0.1, growth: growth)],
                        eggs: [PartySlot(id: "b-egg", mon: nil, egg: egg(fraction: 0.4, growth: growth))])]
         return s
     }
@@ -52,24 +57,27 @@ final class GrowthRescaleSlotsTests: XCTestCase {
                               defaults: defaults)
     }
 
-    private func fraction(_ m: MonState, growth: Double) -> Double {
-        Double(m.usedAtStage) / Double(PokemonBalance.scaled(m.phaseThreshold, by: growth))
-    }
-
     private func fraction(_ e: EggState, growth: Double) -> Double {
         Double(e.usage) / Double(PokemonBalance.scaled(eggBase, by: growth))
     }
 
-    private func assertEveryCellKeepsItsFraction(_ s: CompanionStore, growth: Double,
+    private let startLevels = [20, 33, 50, 8]   // party rep, party member, boxed, second boxed
+    private let startFractions = [0.6, 0.25, 0.75, 0.1]
+
+    private func assertEveryCellKeepsItsFraction(_ s: CompanionStore, seen: [Double],
                                                  file: StaticString = #filePath, line: UInt = #line) throws {
         let p = s.state.party, b = s.state.boxes[0]
+        let growth = try XCTUnwrap(seen.last)
         let acc = 0.0001
-        XCTAssertEqual(fraction(try XCTUnwrap(p[0].mon), growth: growth), 0.6, accuracy: acc, "representative", file: file, line: line)
-        XCTAssertEqual(fraction(try XCTUnwrap(p[1].mon), growth: growth), 0.25, accuracy: acc, "party individual", file: file, line: line)
+        let cells = [try XCTUnwrap(p[0].mon), try XCTUnwrap(p[1].mon), b.mons[0], b.mons[1]]
+        for (cell, name) in zip(cells.indices, ["representative", "party individual", "boxed individual", "second boxed individual"]) {
+            let m = cells[cell]
+            XCTAssertEqual(m.profile?.level, startLevels[cell], "\(name): level kept", file: file, line: line)
+            XCTAssertEqual(s.growthProgress(of: m), startFractions[cell], accuracy: acc, "\(name): fraction kept", file: file, line: line)
+            XCTAssertEqual(m.usedAtStage, 0, "\(name): the legacy usage counter is not touched", file: file, line: line)
+        }
         XCTAssertEqual(fraction(try XCTUnwrap(p[2].egg), growth: growth), 0.5, accuracy: acc, "party egg", file: file, line: line)
         XCTAssertEqual(fraction(try XCTUnwrap(p[3].egg), growth: growth), 0.9, accuracy: acc, "second party egg", file: file, line: line)
-        XCTAssertEqual(fraction(b.mons[0], growth: growth), 0.75, accuracy: acc, "boxed individual", file: file, line: line)
-        XCTAssertEqual(fraction(b.mons[1], growth: growth), 0.1, accuracy: acc, "second boxed individual", file: file, line: line)
         XCTAssertEqual(fraction(try XCTUnwrap(b.eggs[0].egg), growth: growth), 0.4, accuracy: acc, "boxed egg", file: file, line: line)
     }
 
@@ -88,15 +96,16 @@ final class GrowthRescaleSlotsTests: XCTestCase {
     func test_everyCellKeepsItsFractionWhenDifficultyDropsThenRises() throws {
         let s = try makeStore(state(growth: 1), storedGrowth: 1)
         s.setGrowthDifficulty(0.1)
-        try assertEveryCellKeepsItsFraction(s, growth: 0.1)
+        try assertEveryCellKeepsItsFraction(s, seen: [1, 0.1])
         s.setGrowthDifficulty(2.0)
-        try assertEveryCellKeepsItsFraction(s, growth: 2.0)
+        try assertEveryCellKeepsItsFraction(s, seen: [1, 0.1, 2.0])
     }
 
     func test_nothingIsCutWhenDifficultyRisesFromALowSetting() throws {
         let s = try makeStore(state(growth: 0.1), storedGrowth: 0.1)
         s.setGrowthDifficulty(1.5)
-        try assertEveryCellKeepsItsFraction(s, growth: 1.5)
+        try assertEveryCellKeepsItsFraction(s, seen: [0.1, 1.5])
+        XCTAssertEqual(s.state.party[0].mon?.profile?.level, 20, "nothing is cut when it gets harder")
     }
 
     func test_anIncompleteEggStaysIncompleteInEveryCellAfterRounding() throws {
@@ -111,15 +120,14 @@ final class GrowthRescaleSlotsTests: XCTestCase {
         XCTAssertLessThan(try XCTUnwrap(s.state.boxes[0].eggs[0].egg).usage, below)
     }
 
-    func test_aCompletedEggAndStageStayCompletedInTheirCells() throws {
+    func test_aCompletedEggAndALv100StayCompletedInTheirCells() throws {
         var st = state(growth: 1)
         st.party[2].egg?.usage = eggBase * 2                         // already past its threshold
-        st.boxes[0].mons[0].usedAtStage = st.boxes[0].mons[0].phaseThreshold
+        st.boxes[0].mons[0].profile?.level = 100
         let s = try makeStore(st, storedGrowth: 1)
         s.setGrowthDifficulty(0.1)
         XCTAssertEqual(s.state.party[2].egg?.usage, PokemonBalance.scaled(eggBase, by: 0.1) * 2)
-        let boxed = s.state.boxes[0].mons[0]
-        XCTAssertEqual(boxed.usedAtStage, PokemonBalance.scaled(boxed.phaseThreshold, by: 0.1))
+        XCTAssertEqual(s.state.boxes[0].mons[0].profile?.level, 100, "a fully grown individual stays fully grown")
     }
 
     // Launch-time path: UserDefaults holds a value from the pre-narrowing range, the save holds progress
@@ -128,7 +136,7 @@ final class GrowthRescaleSlotsTests: XCTestCase {
         for (stored, clamped) in [(20.0, 2.0), (0.01, 0.1)] {
             let s = try makeStore(state(growth: stored), storedGrowth: stored)
             XCTAssertEqual(s.growthDifficulty, clamped)
-            try assertEveryCellKeepsItsFraction(s, growth: clamped)
+            try assertEveryCellKeepsItsFraction(s, seen: [clamped])
         }
     }
 
@@ -136,8 +144,8 @@ final class GrowthRescaleSlotsTests: XCTestCase {
         let st = state(growth: 0.5)
         let s = try makeStore(st, storedGrowth: 0.5)
         XCTAssertEqual(s.state.party[2].egg?.usage, st.party[2].egg?.usage)
-        XCTAssertEqual(s.state.party[1].mon?.usedAtStage, st.party[1].mon?.usedAtStage)
-        XCTAssertEqual(s.state.boxes[0].mons[0].usedAtStage, st.boxes[0].mons[0].usedAtStage)
+        XCTAssertEqual(s.state.party[1].mon?.profile, st.party[1].mon?.profile)
+        XCTAssertEqual(s.state.boxes[0].mons[0].profile, st.boxes[0].mons[0].profile)
         XCTAssertEqual(s.state.boxes[0].eggs[0].egg?.usage, st.boxes[0].eggs[0].egg?.usage)
     }
 }

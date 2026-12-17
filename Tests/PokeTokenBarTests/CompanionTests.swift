@@ -5,48 +5,23 @@ import Observation
 // MARK: 경제
 
 final class PokemonBalanceTests: XCTestCase {
-    func testGraduationTotalIsConstantPerRarityRegardlessOfStages() {
-        for rarity in [Rarity.common, .uncommon, .rare, .legendary] {
-            let T = PokemonBalance.graduationTotal(rarity)
-            for k in 1...3 {
-                let sum = (0..<k).reduce(0) { $0 + PokemonBalance.phaseThreshold(rarity: rarity, totalForms: k, stageIndex: $1) }
-                // 반올림 오차 허용
-                XCTAssertLessThanOrEqual(abs(sum - T), 2, "rarity=\(rarity) k=\(k) sum=\(sum) T=\(T)")
-            }
+    // #59: the rarity-based growth cost is gone; what a level costs comes from the group, difficulty and repeat boost.
+    func testRepeatGrowthHalvesEveryGroupsTokensPerLevel() {
+        for group in ExperienceGroup.allCases {
+            let standard = PokemonBalance.tokensPerLevel(group: group)
+            let boosted = PokemonBalance.tokensPerLevel(group: group, growthMultiplier: PokemonBalance.repeatGrowthMultiplier)
+            XCTAssertEqual(standard, group.tokensPerLevel, "\(group)")
+            XCTAssertEqual(boosted, standard / 2, "\(group)")
         }
+        XCTAssertEqual(PokemonBalance.tokensPerLevel(group: .mediumSlow, growthMultiplier: 2), 19_500_000)
     }
-    func testRepeatGrowthHalvesEveryPhaseThreshold() {
-        for rarity in [Rarity.common, .uncommon, .rare, .legendary] {
-            for forms in 1...3 {
-                for stage in 0..<forms {
-                    let standard = PokemonBalance.phaseThreshold(
-                        rarity: rarity, totalForms: forms, stageIndex: stage)
-                    let boosted = PokemonBalance.phaseThreshold(
-                        rarity: rarity, totalForms: forms, stageIndex: stage,
-                        growthMultiplier: PokemonBalance.repeatGrowthMultiplier)
-                    XCTAssertEqual(boosted, Int((Double(standard) / 2).rounded()))
-                }
-            }
-        }
-        XCTAssertEqual(
-            PokemonBalance.phaseThreshold(
-                rarity: .common, totalForms: 3, stageIndex: 0,
-                growthMultiplier: PokemonBalance.repeatGrowthMultiplier),
-            62_500_000)
-    }
-    func testHigherStageCostsMore() {
-        for k in 2...3 {
-            for i in 0..<(k - 1) {
-                XCTAssertLessThan(
-                    PokemonBalance.phaseThreshold(rarity: .common, totalForms: k, stageIndex: i),
-                    PokemonBalance.phaseThreshold(rarity: .common, totalForms: k, stageIndex: i + 1))
-            }
-        }
-    }
-    func testRarerCostsMore() {
-        XCTAssertLessThan(PokemonBalance.graduationTotal(.common), PokemonBalance.graduationTotal(.uncommon))
-        XCTAssertLessThan(PokemonBalance.graduationTotal(.uncommon), PokemonBalance.graduationTotal(.rare))
-        XCTAssertLessThan(PokemonBalance.graduationTotal(.rare), PokemonBalance.graduationTotal(.legendary))
+    func testTokensPerLevelClampsDifficultyAndNeverReachesZero() {
+        XCTAssertEqual(PokemonBalance.tokensPerLevel(group: .fast, difficulty: 0),
+                       PokemonBalance.tokensPerLevel(group: .fast, difficulty: PokemonBalance.difficultyRange.lowerBound),
+                       "a stored 0 is clamped, not a zero cost")
+        XCTAssertEqual(PokemonBalance.tokensPerLevel(group: .fast, difficulty: .nan), ExperienceGroup.fast.tokensPerLevel)
+        XCTAssertEqual(PokemonBalance.tokensPerLevel(group: .erratic, difficulty: 100), 2 * ExperienceGroup.erratic.tokensPerLevel)
+        XCTAssertGreaterThanOrEqual(PokemonBalance.tokensPerLevel(group: .fast, difficulty: 0.1, growthMultiplier: 1_000_000_000), 1)
     }
     func testRarityDerivation() {
         XCTAssertEqual(Rarity.from(captureRate: 255, isLegendary: false, isMythical: false), .common)
@@ -618,7 +593,7 @@ final class CompanionStoreTests: XCTestCase {
         let s = store(linear3)
         s.setLanguage(.ko)
         await s.hatch(baseID: 1)
-        s.applyUsage(PokemonBalance.phaseThreshold(rarity: .common, totalForms: 3, stageIndex: 0))
+        s.applyUsage(s.tokensToNextStage)
         XCTAssertEqual(s.state.active?.stageIndex, 1, "2단계까지 진화")
 
         let sp = s.dexSpecies
@@ -884,13 +859,13 @@ final class CompanionStoreTests: XCTestCase {
         XCTAssertEqual(s.dexEntries[0].chainOrder, [1])
         XCTAssertEqual(s.dexEntries[0].finalID, 1)
 
-        s.applyUsage(PokemonBalance.phaseThreshold(rarity: .common, totalForms: 3, stageIndex: 0))
+        s.applyUsage(s.tokensToNextStage)
         XCTAssertEqual(s.dexEntries.count, 1)
         XCTAssertEqual(s.dexEntries[0].chainOrder, [1, 2], "진화한 현재 경로가 도감에 반영돼야 함")
         XCTAssertEqual(s.dexEntries[0].finalID, 2)
 
-        s.applyUsage(PokemonBalance.phaseThreshold(rarity: .common, totalForms: 3, stageIndex: 1))
-        s.applyUsage(PokemonBalance.phaseThreshold(rarity: .common, totalForms: 3, stageIndex: 2))
+        s.applyUsage(s.tokensToNextStage)
+        s.applyUsage(s.tokensToNextStage)
         XCTAssertNotNil(s.state.active, "한도에 닿아도 파티에 남는다")
         XCTAssertTrue(s.state.dex.isEmpty, "영구 등록 기록은 늘지 않는다")
         XCTAssertEqual(s.dexEntries.count, 1, "화면용 active 가 중복되면 안 됨")
@@ -944,7 +919,7 @@ final class CompanionStoreTests: XCTestCase {
         base(s)
         use(s, PokemonBalance.eggHatchThreshold + 500_000)   // 임계 초과 0.5M
         await s.hatchIfNeeded()
-        XCTAssertEqual(s.state.active?.usedAtStage, 500_000)   // 초과분 이월
+        XCTAssertEqual(s.state.active?.profile?.experienceTokens, 500_000)   // 초과분 이월
     }
 
     /// GraphQL base 인덱스 엔드포인트가 죽어도 REST 폴백으로 부화한다 (2026-07 실장애 회귀 방지).
@@ -974,12 +949,12 @@ final class CompanionStoreTests: XCTestCase {
         await s.hatch(baseID: 1)
         XCTAssertEqual(s.currentSpeciesID, 1)
         XCTAssertEqual(s.state.active?.totalForms, 3)
-        s.applyUsage(PokemonBalance.phaseThreshold(rarity: .common, totalForms: 3, stageIndex: 0)) // →2
+        s.applyUsage(s.tokensToNextStage) // →2
         XCTAssertEqual(s.currentSpeciesID, 2)
-        s.applyUsage(PokemonBalance.phaseThreshold(rarity: .common, totalForms: 3, stageIndex: 1)) // →3 (final)
+        s.applyUsage(s.tokensToNextStage) // →3 (final)
         XCTAssertEqual(s.currentSpeciesID, 3)
         XCTAssertTrue(s.isFinalStage)
-        s.applyUsage(PokemonBalance.phaseThreshold(rarity: .common, totalForms: 3, stageIndex: 2)) // 한도 도달
+        s.applyUsage(s.tokensToNextStage) // Lv.100 도달
         XCTAssertNotNil(s.state.active, "졸업 없음 — 파티에 남는다")
         XCTAssertEqual(s.dexEntries.count, 1)
         XCTAssertEqual(s.dexEntries[0].chainOrder, [1, 2, 3])   // 라인 전체 보존
@@ -987,11 +962,12 @@ final class CompanionStoreTests: XCTestCase {
         XCTAssertTrue(s.state.collectedFinals.contains("1:3"))
     }
 
-    func testNoEvolutionGraduatesAtSingleThreshold() async {
+    func testNoEvolutionLineStaysInPartyAtLv100() async {
         let s = store(noEvo)
         await s.hatch(baseID: 20)
         XCTAssertTrue(s.isFinalStage)
-        s.applyUsage(PokemonBalance.graduationTotal(.common))   // 무진화: 단일 임계 = T
+        s.applyUsage(s.tokensToMaxLevel)   // 무진화: Lv.100 까지 레벨만 오른다
+        XCTAssertEqual(s.activeLevel, 100)
         XCTAssertEqual(s.dexEntries.count, 1)
         XCTAssertEqual(s.dexEntries[0].chainOrder, [20])
     }
@@ -1003,39 +979,34 @@ final class CompanionStoreTests: XCTestCase {
     }
 
     func testBranchingPrefersUncollectedFinals() async {
-        let s = store(branch3)
-        let evo = PokemonBalance.phaseThreshold(rarity: .common, totalForms: 2, stageIndex: 0)
-        let grad = PokemonBalance.phaseThreshold(rarity: .common, totalForms: 2, stageIndex: 1)
+        let s = store(wurmpleLine)   // 265 -> {266 -> 267, 268 -> 269}: both branches evolve by level
         var finals: [Int] = []
-        for _ in 0..<3 {
-            await s.hatch(baseID: 10)
-            s.applyUsage(evo)    // 분기 진화
-            s.applyUsage(grad)   // 졸업
+        for _ in 0..<2 {
+            await s.hatch(baseID: 265)
+            s.applyUsage(s.tokensToMaxLevel)   // evolve along the planned branch, then Lv.100 collects its final
             finals.append(s.dexEntries.last!.finalID)
         }
-        XCTAssertEqual(Set(finals).count, 3)   // 같은 base 재부화 시 매번 다른 분기
-        XCTAssertEqual(Set(finals), [11, 12, 13])
+        XCTAssertEqual(Set(finals).count, 2)   // 같은 base 재부화 시 매번 다른 분기
+        XCTAssertEqual(Set(finals), [267, 269])
     }
 
     func testRepeatGrowthIsDecidedFromTheCollectedBaseNotThePlannedFinal() async throws {
-        let s = store(branch3)
-        let evolution = PokemonBalance.phaseThreshold(rarity: .common, totalForms: 2, stageIndex: 0)
-        let graduation = PokemonBalance.phaseThreshold(rarity: .common, totalForms: 2, stageIndex: 1)
+        let s = store(wurmpleLine)
+        let group = SpeciesGrowth.group(of: 265)
 
-        await s.hatch(baseID: 10)
+        await s.hatch(baseID: 265)
         XCTAssertNil(s.growthMultiplier)
         let firstFinal = try XCTUnwrap(s.state.active?.plannedPathIDs.last)
-        s.applyUsage(evolution)
-        s.applyUsage(graduation)
+        XCTAssertEqual(s.tokensToNextStage, 2 * group.tokensPerLevel, "Wurmple evolves at Lv.7: two levels from the hatch level")
+        s.applyUsage(s.tokensToMaxLevel)
 
-        await s.hatch(baseID: 10)
+        await s.hatch(baseID: 265)
         let repeatMon = try XCTUnwrap(s.state.active)
         let repeatFinal = try XCTUnwrap(repeatMon.plannedPathIDs.last)
         XCTAssertNotEqual(repeatFinal, firstFinal)
         XCTAssertTrue(repeatMon.hasGrowthBoost)
         XCTAssertEqual(s.growthMultiplier, PokemonBalance.repeatGrowthMultiplier)
-        XCTAssertEqual(s.threshold, evolution / PokemonBalance.repeatGrowthMultiplier)
-        XCTAssertEqual(s.tokensToNext, evolution / PokemonBalance.repeatGrowthMultiplier)
+        XCTAssertEqual(s.tokensToNextStage, 2 * group.tokensPerLevel / PokemonBalance.repeatGrowthMultiplier)
     }
 
     func testHatchPreselectsWurmpleRouteAndEvolutionDoesNotConsumeRNG() async {
@@ -1054,7 +1025,7 @@ final class CompanionStoreTests: XCTestCase {
         guard plan.count > 1 else { return }
 
         let callsAfterHatch = rng.callCount
-        s.applyUsage(PokemonBalance.phaseThreshold(rarity: hatched.rarity, totalForms: hatched.totalForms, stageIndex: 0))
+        s.applyUsage(s.tokensToNextStage)
 
         XCTAssertEqual(rng.callCount, callsAfterHatch, "evolution must consume the stored plan without rolling RNG")
         XCTAssertEqual(s.state.active?.pathIDs, Array(plan.prefix(2)))
@@ -1065,7 +1036,7 @@ final class CompanionStoreTests: XCTestCase {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("poke-persist-\(UUID().uuidString).json")
         let s1 = CompanionStore(provider: StubProvider(value: linear3), clock: { fixedNow }, fileURL: url, rng: SeededRNG(seed: 1))
         await s1.hatch(baseID: 1)
-        s1.applyUsage(PokemonBalance.phaseThreshold(rarity: .common, totalForms: 3, stageIndex: 0))
+        s1.applyUsage(s1.tokensToNextStage)
         s1.setLanguage(.ja)
         let s2 = CompanionStore(provider: StubProvider(value: linear3), clock: { fixedNow }, fileURL: url, rng: SeededRNG(seed: 1))
         XCTAssertEqual(s2.state.active?.currentID, 2)
@@ -1079,22 +1050,18 @@ final class CompanionStoreTests: XCTestCase {
         let s1 = CompanionStore(provider: StubProvider(value: linear3), clock: { fixedNow },
                                 fileURL: url, rng: SeededRNG(seed: 1))
         await s1.hatch(baseID: 1)
-        for stage in 0..<3 {
-            s1.applyUsage(PokemonBalance.phaseThreshold(
-                rarity: .common, totalForms: 3, stageIndex: stage))
-        }
+        for _ in 0..<3 { s1.applyUsage(s1.tokensToNextStage) }   // Lv.16, Lv.32, Lv.100
         await s1.hatch(baseID: 1)
         XCTAssertTrue(s1.state.active?.hasGrowthBoost == true)
 
         let s2 = CompanionStore(provider: StubProvider(value: linear3), clock: { fixedNow },
                                 fileURL: url, rng: SeededRNG(seed: 1))
         XCTAssertTrue(s2.state.active?.hasGrowthBoost == true)
-        XCTAssertEqual(s2.tokensToNext, 62_500_000)
+        XCTAssertEqual(s2.tokensToNextStage, 11 * 19_500_000, "Bulbasaur: 11 levels to Lv.16 at 39M / 2")
 
         let legacy = #"{"baseID":1,"pathIDs":[1],"stageIndex":0,"usedAtStage":0,"rarity":"common","totalForms":3}"#
         let decoded = try JSONDecoder().decode(MonState.self, from: Data(legacy.utf8))
         XCTAssertFalse(decoded.hasGrowthBoost)
-        XCTAssertEqual(decoded.phaseThreshold, 125_000_000)
     }
 
     func testReloadPreservesCompleteShortPlannedRouteLength() async {
@@ -1117,7 +1084,7 @@ final class CompanionStoreTests: XCTestCase {
         XCTAssertEqual(s2.state.active?.plannedPathIDs, [1, 2])
         XCTAssertEqual(s2.state.active?.totalForms, 2)
         let callsAfterLoad = rng.callCount
-        s2.applyUsage(PokemonBalance.phaseThreshold(rarity: .common, totalForms: 2, stageIndex: 0))
+        s2.applyUsage(s2.tokensToNextStage)
         XCTAssertEqual(s2.currentSpeciesID, 2, "persisted route must beat the post-restart RNG branch")
         XCTAssertEqual(rng.callCount, callsAfterLoad, "load and evolution must not reroll the persisted route")
     }
@@ -1224,17 +1191,17 @@ final class CompanionStoreTests: XCTestCase {
 
         s.applyUsage(42)
         let changedNature = try XCTUnwrap(s.useMint())
-        XCTAssertEqual(s.state.active?.usedAtStage, 42)
+        XCTAssertEqual(s.state.active?.profile?.experienceTokens, 42)
         XCTAssertEqual(s.state.active?.nature, changedNature)
 
         await provider.resume()
         let loaded = await waitUntil { s.currentLine != nil }
         XCTAssertTrue(loaded)
 
-        XCTAssertEqual(s.state.active?.usedAtStage, 42)
+        XCTAssertEqual(s.state.active?.profile?.experienceTokens, 42)
         XCTAssertEqual(s.state.active?.nature, changedNature)
         let persisted = try JSONDecoder().decode(CompanionState.self, from: Data(contentsOf: url))
-        XCTAssertEqual(persisted.active?.usedAtStage, 42)
+        XCTAssertEqual(persisted.active?.profile?.experienceTokens, 42)
         XCTAssertEqual(persisted.active?.nature, changedNature)
     }
 
@@ -1249,20 +1216,19 @@ final class CompanionStoreTests: XCTestCase {
     /// [문서화] 비대칭 깊이 분기에서도 부화 시 선택한 경로 길이를 totalForms 로 고정한다.
     /// 크래시·무한루프 없이 최종체에서 졸업하고 실제 경로가 보존됨을 잠근다.
     func testAsymmetricBranchReachesTheLimitSafely() async {
-        let line = makeLine(base: 1, tree: node(1, [node(2), node(3, [node(4)])]))   // depth=3, 분기 {2, 3→4}
+        let line = makeLine(base: 265, tree: node(265, [node(266), node(268, [node(269)])]))   // depth=3, 분기 {266, 268→269}
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("poke-asym-\(UUID().uuidString).json")
         let s = CompanionStore(provider: StubProvider(value: line), clock: { fixedNow }, fileURL: url, rng: SeededRNG(seed: 7))
-        await s.hatch(baseID: 1)
+        await s.hatch(baseID: 265)
         XCTAssertEqual(s.state.active?.totalForms, s.state.active?.plannedPathIDs.count,
                        "totalForms = 선택된 계획 경로 길이")
         for _ in 0..<4 {   // 모든 분기에서 최종체 한도까지 충분한 횟수
-            let stage = s.state.active!.stageIndex
-            s.applyUsage(PokemonBalance.phaseThreshold(rarity: .common, totalForms: s.state.active!.totalForms, stageIndex: stage))
+            s.applyUsage(s.tokensToNextStage)
         }
         XCTAssertNotNil(s.state.active, "어느 분기든 최종체 한도에서 멈춘다(크래시·무한루프 없음)")
         XCTAssertEqual(s.dexEntries.count, 1)
         let chain = s.dexEntries[0].chainOrder
-        XCTAssertTrue(chain == [1, 2] || chain == [1, 3, 4], "실제 진화 경로 보존: \(chain)")
+        XCTAssertTrue(chain == [265, 266] || chain == [265, 268, 269], "실제 진화 경로 보존: \(chain)")
     }
 }
 
@@ -1438,7 +1404,7 @@ final class CompanionIdentityTests: XCTestCase {
         let shiny = s.state.active!.isShiny
         let nature = s.state.active!.nature
         XCTAssertNotNil(nature)
-        s.applyUsage(PokemonBalance.graduationTotal(.common))
+        s.applyUsage(s.tokensToMaxLevel)
         XCTAssertEqual(s.state.active?.isShiny, shiny)   // 파티에 남는다
         XCTAssertEqual(s.state.active?.nature, nature)
         XCTAssertEqual(s.state.active?.profile?.level, 100)
@@ -1502,8 +1468,7 @@ final class CompanionIdentityTests: XCTestCase {
         s.consumeCelebration()
         XCTAssertNil(s.celebration)
         // 1단계 임계 도달 → 진화 연출
-        let thr = PokemonBalance.phaseThreshold(rarity: .common, totalForms: 3, stageIndex: 0)
-        s.applyUsage(thr)
+        s.applyUsage(s.tokensToNextStage)
         XCTAssertEqual(s.celebrationSeq, 2)
         XCTAssertEqual(s.celebration, .evolve)
     }
@@ -1523,16 +1488,17 @@ final class CompanionIdentityTests: XCTestCase {
                                 fileURL: url, rng: SeededRNG(seed: 5))
         XCTAssertNotNil(s2.state.active)
         XCTAssertNil(s2.currentLine)
-        // 라인 없는 상태에서 stage0 임계(125M) 초과 델타 → 유실 없이 적립, 진화는 보류
-        s2.applyUsage(300_000_000)
-        XCTAssertEqual(s2.state.active?.usedAtStage, 300_000_000, "라인 미로딩 중 델타가 유실되면 안 된다")
+        // 라인 없는 상태에서 Lv.16(429M) 을 넘는 델타 → 유실 없이 적립, 진화는 보류
+        s2.applyUsage(500_000_000)
+        XCTAssertEqual(s2.state.active?.profile?.experienceTokens, 500_000_000, "라인 미로딩 중 델타가 유실되면 안 된다")
+        XCTAssertEqual(s2.activeLevel, 17)
         XCTAssertEqual(s2.state.active?.stageIndex, 0)
         // update → loadCurrentLine 완료 시 적립분으로 진화 판정(드레인)
         s2.update(todayTokensByProvider: ["test": 0], todayDate: "d1", monthTotal: 0, burnTier: .idle, limitWarning: false, hasUsageData: true)
         for _ in 0..<50 where s2.currentLine == nil { await Task.yield() }
         XCTAssertNotNil(s2.currentLine)
         XCTAssertEqual(s2.state.active?.stageIndex, 1, "라인 로드 후 적립분으로 진화해야 한다")
-        XCTAssertEqual(s2.state.active?.usedAtStage, 300_000_000 - 125_000_000)   // 초과분 이월
+        XCTAssertEqual(s2.state.active?.profile?.experienceTokens, 500_000_000, "진화해도 받은 경험치는 그대로")
     }
 
     /// [회귀] 구버전 상태가 GIF 미지원 후대 진화형까지 진행했어도, 라인 재로딩 시 마지막 지원 형태로
@@ -1571,8 +1537,8 @@ final class CompanionIdentityTests: XCTestCase {
 
         let s = store(linear3, seed: seed)
         s.update(todayTokensByProvider: ["test": 0], todayDate: "d1", monthTotal: 0, burnTier: .idle, limitWarning: false, hasUsageData: true)
-        // 알 임계(5M) + stage0 임계(125M) 초과 → 부화 즉시 1회 진화하는 이월
-        s.update(todayTokensByProvider: ["test": 135_000_000], todayDate: "d1", monthTotal: 0, burnTier: .idle, limitWarning: false, hasUsageData: true)
+        // 알 임계(5M) + Lv.16(429M) 초과 → 부화 즉시 1회 진화하는 이월
+        s.update(todayTokensByProvider: ["test": 440_000_000], todayDate: "d1", monthTotal: 0, burnTier: .idle, limitWarning: false, hasUsageData: true)
         await s.hatchIfNeeded()
         XCTAssertEqual(s.state.active?.isShiny, true)
         XCTAssertEqual(s.state.active?.stageIndex, 1, "이월로 1회 진화했어야 함")

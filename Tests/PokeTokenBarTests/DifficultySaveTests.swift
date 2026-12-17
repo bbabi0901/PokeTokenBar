@@ -15,11 +15,16 @@ final class DifficultySaveTests: XCTestCase {
         if egg {
             state.eggUsage = Int(Double(PokemonBalance.eggHatchThreshold) * difficulty * fraction)
         } else {
-            var mon = MonState(baseID: 1, pathIDs: [1], plannedPathIDs: [1, 2, 3],
-                               stageIndex: 0, usedAtStage: 0, rarity: .common, totalForms: 3,
-                               hasGrowthBoost: boost)
-            mon.usedAtStage = Int(Double(mon.phaseThreshold) * difficulty * fraction)
-            state.active = mon
+            // A Lv.15 Bulbasaur whose experience sits `fraction` of the way through the level at this difficulty.
+            let perLevel = PokemonBalance.tokensPerLevel(group: SpeciesGrowth.group(of: 1), difficulty: difficulty,
+                                                         growthMultiplier: boost ? PokemonBalance.repeatGrowthMultiplier : 1)
+            var profile = PokemonProfile.generate(seed: 1, instanceID: "diff-save")
+            profile.level = 15
+            profile.experienceTokens = 10 * perLevel + Int(Double(perLevel) * fraction)
+            profile.evolutionCheckedLevel = 15
+            state.active = MonState(baseID: 1, pathIDs: [1], plannedPathIDs: [1, 2, 3],
+                                    stageIndex: 0, usedAtStage: 0, rarity: .common, totalForms: 3,
+                                    profile: profile, hasGrowthBoost: boost)
         }
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("difficulty-save-\(UUID()).json")
         try JSONEncoder().encode(state).write(to: url)
@@ -49,8 +54,36 @@ final class DifficultySaveTests: XCTestCase {
         draft.save(to: s)
         XCTAssertEqual(s.growthDifficulty, 0.1)
         XCTAssertEqual(s.shopDifficulty, 0.5)
-        XCTAssertEqual(s.progress, 0.5, accuracy: 0.000001)
+        XCTAssertEqual(s.activeLevel, 15, "the level stays; the half level earned stays a half level")
+        XCTAssertEqual(s.state.active?.profile?.experienceTokens, 10 * 3_900_000 + 1_950_000, "re-priced at 3.9M per level")
         XCTAssertFalse(draft.differs(from: s))
+    }
+
+    func testAnExportWithoutDifficultyIsImportedAsIsAndOneWithDifficultyIsRebased() throws {
+        let (s, _, _) = try fixture(difficulty: 1)
+        let experience = s.state.active?.profile?.experienceTokens
+        let old = try SaveTransfer.decode(SaveTransfer.encode(state: s.state, appVersion: "1", deviceName: "old", now: Date()))
+        XCTAssertNil(old.growthDifficulty, "older exports carry no difficulty")
+        try s.applySave(old, todayTokensByProvider: [:], todayDate: "2026-09-11", hasUsageData: false)
+        XCTAssertEqual(s.state.active?.profile?.experienceTokens, experience, "no field = the importer's difficulty, nothing rebased")
+        // The same individual as exported from a device at 2.0: Lv.15, half a level of 78M.
+        var theirs = s.state
+        theirs.active?.profile?.experienceTokens = 10 * 78_000_000 + 39_000_000
+        let exported = try SaveTransfer.decode(SaveTransfer.encode(state: theirs, appVersion: "1", deviceName: "new", now: Date(),
+                                                                   growthDifficulty: 2))
+        try s.applySave(exported, todayTokensByProvider: [:], todayDate: "2026-09-11", hasUsageData: false)
+        XCTAssertEqual(s.state.active?.profile?.experienceTokens, experience, "exported at 2.0, imported at 1.0: same level, same half")
+        XCTAssertEqual(s.progress, 0.5, accuracy: 0.000001)
+    }
+
+    func testRestoringASnapshotTakenAtAnotherDifficultyKeepsLevelAndFraction() throws {
+        let (s, _, _) = try fixture(difficulty: 1)
+        let snapshot = try s.createManualSnapshot()
+        s.setGrowthDifficulty(2)
+        try s.restoreSnapshot(snapshot)
+        XCTAssertEqual(s.activeLevel, 15)
+        XCTAssertEqual(s.state.active?.profile?.experienceTokens, 10 * 78_000_000 + 39_000_000, "snapshot taken at 1.0, restored at 2.0")
+        XCTAssertEqual(s.progress, 0.5, accuracy: 0.000001)
     }
 
     func testSavedDifficultyPreservesEggAndActiveProgressAndActualUsage() async throws {
@@ -59,12 +92,21 @@ final class DifficultySaveTests: XCTestCase {
                 let (s, _, _) = try fixture(egg: egg, boost: boost)
                 let ledger = s.state.claimedTodayTokensByProvider
                 let wallet = s.availableTokens
-                let profile = s.state.active?.profile
+                let level = s.activeLevel
                 for difficulty in [0.1, 2.0, 0.5, 1.0] {
                     s.setGrowthDifficulty(difficulty)
-                    XCTAssertEqual(egg ? s.eggProgress : s.progress, 0.5, accuracy: 0.000001)
-                    XCTAssertEqual(s.state.active?.stageIndex, egg ? nil : 0)
-                    XCTAssertEqual(s.state.active?.profile, profile)
+                    if egg {
+                        XCTAssertEqual(s.eggProgress, 0.5, accuracy: 0.000001)
+                    } else {
+                        // Level and the half level earned stay; the experience is re-priced at the new tokens per level.
+                        let perLevel = PokemonBalance.tokensPerLevel(group: SpeciesGrowth.group(of: 1), difficulty: difficulty,
+                                                                     growthMultiplier: boost ? PokemonBalance.repeatGrowthMultiplier : 1)
+                        XCTAssertEqual(s.state.active?.profile?.experienceTokens, 10 * perLevel + perLevel / 2,
+                                       "difficulty \(difficulty) boost \(boost)")
+                        XCTAssertEqual(s.activeLevel, level, "difficulty \(difficulty) boost \(boost)")
+                        XCTAssertEqual(s.progress, 0.5, accuracy: 0.000001)
+                    }
+                    XCTAssertEqual(s.state.active?.stageIndex, egg ? nil : 0, "no evolution from a Settings change")
                     XCTAssertEqual(s.state.usedSinceInstall, 900_000_000)
                     XCTAssertEqual(s.state.spentTokens, 123_000_000)
                     XCTAssertEqual(s.availableTokens, wallet)
@@ -86,11 +128,10 @@ final class DifficultySaveTests: XCTestCase {
                 XCTAssertEqual(s.shopDifficulty, 2)
                 XCTAssertEqual(defaults.double(forKey: "shopDifficulty"), 2)
                 XCTAssertEqual(egg ? s.eggProgress : s.progress, 0.5, accuracy: 0.000001)
-                let activeCredits = s.state.active?.usedAtStage
                 let eggCredits = s.state.eggUsage
                 let profile = s.state.active?.profile
+                XCTAssertEqual(s.activeLevel, egg ? nil : 15, "the migration neither raises nor lowers the level")
                 let again = CompanionStore(provider: DifficultySaveProvider(), fileURL: url, defaults: defaults)
-                XCTAssertEqual(again.state.active?.usedAtStage, activeCredits)
                 XCTAssertEqual(again.state.eggUsage, eggCredits)
                 XCTAssertEqual(again.state.active?.profile, profile)
                 XCTAssertEqual(again.state.usedSinceInstall, 900_000_000)

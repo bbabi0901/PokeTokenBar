@@ -60,13 +60,20 @@ private struct HPMProvider: PokeProviding, PokemonDetailProviding {
 
 // Distinct level / usage / rarity / stage shape per individual, so a shared or swapped value is caught (R14).
 private func hpmMon(_ id: String, base: Int, path: [Int], planned: [Int], rarity: String, used: Int, level: Int,
-                    shiny: Bool = false) -> String {
-    let slot = #"{"baseID":\#(base),"pathIDs":\#(path),"plannedPathIDs":\#(planned),"stageIndex":\#(path.count - 1),"usedAtStage":\#(used),"rarity":"\#(rarity)","totalForms":\#(planned.count),"isShiny":\#(shiny),"nature":"modest","profile":{"instanceID":"\#(id)","seed":42,"ivs":{"hp":1,"attack":2,"defense":3,"specialAttack":4,"specialDefense":5,"speed":6},"abilityIsHidden":false,"level":\#(level),"growthTokens":0,"moves":[]}}"#
+                    shiny: Bool = false, exp: Int? = nil) -> String {
+    let expField = exp.map { #""experienceTokens":\#($0),"# } ?? ""   // #59: raw tokens received (nil = a pre-levels save)
+    let slot = #"{"baseID":\#(base),"pathIDs":\#(path),"plannedPathIDs":\#(planned),"stageIndex":\#(path.count - 1),"usedAtStage":\#(used),"rarity":"\#(rarity)","totalForms":\#(planned.count),"isShiny":\#(shiny),"nature":"modest","profile":{"instanceID":"\#(id)","seed":42,"ivs":{"hp":1,"attack":2,"defense":3,"specialAttack":4,"specialDefense":5,"speed":6},"abilityIsHidden":false,"level":\#(level),"growthTokens":0,\#(expField)"moves":[]}}"#
     return #"{"id":"\#(id)","mon":\#(slot)}"#
 }
-private func hpmIvy() -> String { hpmMon("ivy", base: 1, path: [1, 2], planned: [1, 2, 3], rarity: "common", used: 1_200_000, level: 60) }
-private func hpmRat(_ id: String = "rat") -> String { hpmMon(id, base: 19, path: [19, 20], planned: [19, 20], rarity: "common", used: 9_000_000, level: 100) }
-private func hpmPid(_ id: String = "pid") -> String { hpmMon(id, base: 16, path: [16], planned: [16, 17, 18], rarity: "uncommon", used: 3_000_000, level: 35) }
+// #59: experience is in raw tokens, so each fixture's partial level progress is stated at the difficulty its tests use.
+// Defaults are for difficulty 0.5 (medium slow 19.5M, medium fast 18.5M per level): Ivysaur 5M and Pidgey 9M into a level.
+private func hpmIvy(exp: Int = 55 * 19_500_000 + 5_000_000) -> String {
+    hpmMon("ivy", base: 1, path: [1, 2], planned: [1, 2, 3], rarity: "common", used: 1_200_000, level: 60, exp: exp)
+}
+private func hpmRat(_ id: String = "rat") -> String { hpmMon(id, base: 19, path: [19, 20], planned: [19, 20], rarity: "common", used: 9_000_000, level: 100,
+                                                          exp: 95 * 18_500_000 + 2_000_000) }
+private func hpmPid(_ id: String = "pid") -> String { hpmMon(id, base: 16, path: [16], planned: [16, 17, 18], rarity: "uncommon", used: 3_000_000, level: 35,
+                                                          exp: 30 * 19_500_000 + 9_000_000) }
 private func hpmEgg(_ id: String, usage: Int) -> String { #"{"id":"\#(id)","egg":{"usage":\#(usage)}}"# }
 
 @MainActor
@@ -144,9 +151,11 @@ final class HomePartyMenuScenarioTests: XCTestCase {
         XCTAssertEqual(rows.prefix(2).map(\.name), ["Pidgey", "Raticate"])
         XCTAssertEqual(rows.prefix(2).map(\.level), [35, 100])
         let lead = HomePartyMenu.lead(store: s)
-        let bars = [rows[0].progress, rows[1].progress, lead.progress]
-        XCTAssertEqual(Set(bars).count, 3, "three different growth states must give three different bars: \(bars)")
-        for bar in bars { XCTAssertTrue(bar > 0 && bar < 1, "\(bar)") }
+        // #59: Raticate is Lv.100 (receives no more experience), so only the two growing members are compared.
+        let bars = [rows[0].progress, lead.progress]
+        XCTAssertEqual(Set(bars).count, 2, "different growth states must give different bars: \(bars)")
+        XCTAssertEqual(rows[0].progress, 9.0 / 19.5, accuracy: 1e-9)
+        XCTAssertEqual(lead.progress, 5.0 / 19.5, accuracy: 1e-9)
     }
 
     func test_GivenTypesLoadedPerSpecies_WhenBuildingTheMenu_ThenLeadShowsItsTypesAndEachRowStripeFollowsItsOwnFirstType() async throws {
@@ -257,7 +266,7 @@ final class HomePartyMenuScenarioTests: XCTestCase {
     }
 
     func test_GivenTheLeadSlotSelected_WhenPerformingAnAction_ThenNothingChanges() async throws {
-        let s = try open(party: [hpmIvy(), hpmRat()], rep: "ivy")
+        let s = try open(party: [hpmIvy(), hpmRat()], rep: "ivy", difficulty: 0.5)
         await settle(s)
         let c = PartyStripController(store: s)
         c.select("ivy")
@@ -287,7 +296,7 @@ final class HomePartyMenuScenarioTests: XCTestCase {
     }
 
     func test_GivenTheLeadIvysaur_WhenBuildingTheLeadCard_ThenItsBarAndLevelAreTheStoresOwnHomeValues() async throws {
-        let s = try open(party: [hpmIvy(), hpmRat()], rep: "ivy", difficulty: 2)
+        let s = try open(party: [hpmIvy(exp: 55 * 78_000_000 + 30_000_000), hpmRat()], rep: "ivy", difficulty: 2)
         await settle(s)
         let lead = HomePartyMenu.lead(store: s)
         XCTAssertEqual(lead.progress, s.progress, accuracy: 1e-9)
@@ -379,41 +388,76 @@ final class HomePartyMenuScenarioTests: XCTestCase {
         return host
     }
 
-    private func read(_ host: NSView) throws -> Seen {
+    /// Captures at a fixed 2x, whatever the runner's backing scale. CI drew this Home at its 1x backing scale and Vision
+    /// then read every line upside down ("Lv.60" as "09'17", "Ivysaur" as "JnesAAl"): at low pixel density its text
+    /// orientation guess flips (a local 1x downsample already reads "evolution" as "шопп ола"; 2x reads it upright).
+    /// Same explicit density as ZeroUsageHomeRenderingTests (defect log, "OCR output is an interpretation of rendered pixels").
+    private func capture(_ host: NSView) throws -> NSBitmapImageRep {
         host.layoutSubtreeIfNeeded()
-        let bitmap = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
-        host.cacheDisplay(in: host.bounds, to: bitmap)
+        let bounds = host.bounds
+        let bitmap = try XCTUnwrap(NSBitmapImageRep(
+            bitmapDataPlanes: nil, pixelsWide: Int((bounds.width * 2).rounded(.up)), pixelsHigh: Int((bounds.height * 2).rounded(.up)),
+            bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+            colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
+        bitmap.size = bounds.size
+        host.cacheDisplay(in: bounds, to: bitmap)
+        return bitmap
+    }
+
+    private func read(_ host: NSView) throws -> (Seen, NSBitmapImageRep) {
+        let bitmap = try capture(host)
         let request = VNRecognizeTextRequest()
         request.recognitionLevel = .accurate
         request.recognitionLanguages = ["en-US"]
         let results = try TestOCR.perform(request, on: XCTUnwrap(bitmap.cgImage))
-        return Seen(readings: results.map { $0.topCandidates(10).map(\.string) })
+        return (Seen(readings: results.map { $0.topCandidates(10).map(\.string) }), bitmap)
+    }
+
+    /// On a timeout the last capture goes into CI's native-render artifact (`PTB_SNAPSHOT_SCREENSHOT_DIR`), so a failure
+    /// can be checked against the pixels. Returns where it was written.
+    private func saveForDiagnosis(_ bitmap: NSBitmapImageRep) -> String {
+        guard let root = ProcessInfo.processInfo.environment["PTB_SNAPSHOT_SCREENSHOT_DIR"] else { return "not saved" }
+        let dir = URL(fileURLWithPath: root, isDirectory: true).appendingPathComponent("diagnostics/HomePartyMenu", isDirectory: true)
+        let file = dir.appendingPathComponent(name.filter { $0.isLetter || $0.isNumber } + ".png")
+        do {
+            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            try XCTUnwrap(bitmap.representation(using: .png, properties: [:])).write(to: file)
+            return file.path
+        } catch { return "not saved: \(error)" }
     }
 
     /// Polls up to 8s until every group of needles has a hit somewhere in the drawn text; returns the last reading.
     private func waitForAll(_ groups: [[String]], in host: NSView, file: StaticString = #filePath, line: UInt = #line) async throws -> Seen {
         let deadline = ContinuousClock.now + .seconds(8)
         var last = Seen(readings: [])
+        var bitmap: NSBitmapImageRep?
         while ContinuousClock.now < deadline {
-            last = try read(host)
+            (last, bitmap) = try read(host)
             if groups.allSatisfy({ last.containsAny($0) }) { return last }
             try await Task.sleep(for: .milliseconds(100))
         }
         let missing = groups.filter { !last.containsAny($0) }
-        XCTFail("timed out waiting for \(missing); last OCR: \(last.top)", file: file, line: line)
+        let capture = bitmap.map { "\($0.pixelsWide)x\($0.pixelsHigh) px, \(saveForDiagnosis($0))" } ?? "none"
+        XCTFail("timed out waiting for \(missing); last OCR: \(last.top); capture: \(capture)", file: file, line: line)
         return last
     }
 
     func test_GivenPartyIvysaurLv60RepRattataLv100AndAnEgg_WhenTheHomeRenders_ThenNamesAndLevelsOfTheLeadAndTheListAreDrawn() async throws {
-        let s = try open(party: [hpmIvy(), hpmRat(), hpmEgg("egg", usage: 1_250_000)], rep: "ivy", types: [2: ["grass", "poison"], 20: ["normal"]])
+        // The fixture's experience is stated at difficulty 0.5 (see hpmIvy), so the Home is opened at 0.5: Ivysaur is 5M
+        // into Lv.60 and its caption is the 14.5M left to Lv.61 (migrated-past-32 rule), not the 1.11B a 1.0 store computed.
+        let s = try open(party: [hpmIvy(), hpmRat(), hpmEgg("egg", usage: 1_250_000)], rep: "ivy", difficulty: 0.5,
+                         types: [2: ["grass", "poison"], 20: ["normal"]])
         await settle(s, speciesIDs: [2, 20])
+        XCTAssertEqual(HomeProgressCaption.make(store: s), .toNextEvolution(level: 61, tokens: 14_500_000))
         let host = mountHome(s)
-        _ = try await waitForAll([["ivysaur", "ivysaui", "ivysaur"], ["raticate", "raticaté", "raticata"],
-                                  ["lv.60", "lv60", "lv.6o"], ["lv.100", "lv100", "lv.1oo"]], in: host)
+        // OCR does not always read every word (CI read Ivysaur, LV.60, Lv.100 and Egg but not "Raticate", #48 class), so
+        // the list is anchored on any of what its rows really draw: the name, the level or the egg row.
+        _ = try await waitForAll([["ivysaur", "ivysaui"], ["lv.60", "lv60", "lv.6o"],
+                                  ["raticate", "raticaté", "raticata", "lv.100", "lv100", "lv.1oo", "egg"]], in: host)
     }
 
     func test_GivenARowSelected_WhenTheHomeRenders_ThenTheSameThreeActionsAreShown() async throws {
-        let s = try open(party: [hpmIvy(), hpmRat()], rep: "ivy")
+        let s = try open(party: [hpmIvy(), hpmRat()], rep: "ivy", difficulty: 0.5)
         await settle(s)
         let c = PartyStripController(store: s)
         c.select("rat")
@@ -433,7 +477,7 @@ final class HomePartyMenuScenarioTests: XCTestCase {
     }
 
     func test_GivenALeadWithUnknownTypes_WhenTheHomeRenders_ThenItsNameAndLevelAreStillDrawn() async throws {
-        let s = try open(party: [hpmIvy()], rep: "ivy", types: [2: ["shadow"]])
+        let s = try open(party: [hpmIvy()], rep: "ivy", difficulty: 0.5, types: [2: ["shadow"]])
         await settle(s, speciesIDs: [2])
         let host = mountHome(s)
         _ = try await waitForAll([["ivysaur", "ivysaui"], ["lv.60", "lv60", "lv.6o"]], in: host)

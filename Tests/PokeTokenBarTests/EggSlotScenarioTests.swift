@@ -221,9 +221,10 @@ final class EggSlotScenarioTests: XCTestCase {
         XCTAssertFalse(s.isEgg)
         push(s, 0)   // kicks the evolution line load
         _ = await waitUntil { s.currentLine != nil }
+        let before = try XCTUnwrap(s.state.party[0].mon?.profile?.experienceTokens, "the opened save carries experience")
         push(s, 300_000)
-        XCTAssertEqual(s.state.party[0].mon?.usedAtStage, 1_500_000)
-        XCTAssertEqual(s.state.party[1].egg?.usage, 500_000)
+        XCTAssertEqual(s.state.party[0].mon?.profile?.experienceTokens, before + 300_000)
+        XCTAssertEqual(s.state.party[1].egg?.usage, 500_000, "the egg is not the representative and takes nothing")
     }
 
     // MARK: AC8

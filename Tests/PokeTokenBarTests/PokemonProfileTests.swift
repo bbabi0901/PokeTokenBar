@@ -124,11 +124,39 @@ final class PokemonProfileLogicTests: XCTestCase {
         }
     }
 
-    func testGrowthMapsHatchToFiveAndGraduationToHundred() {
+    func testExperienceMapsHatchToFiveAndTheLevelCapToHundred() {
         var profile = PokemonProfile.generate(seed: 1, instanceID: "growth")
         XCTAssertEqual(profile.level, 5)
-        profile.applyGrowth(PokemonBalance.graduationTotal(.common), rarity: .common)
+        XCTAssertEqual(profile.experienceTokens, 0, "a hatch starts with no experience, not as a pre-levels save")
+        profile.receiveExperience(95 * 39_000_000 - 1, group: .mediumSlow, difficulty: 1, growthMultiplier: 1)
+        XCTAssertEqual(profile.level, 99)
+        profile.receiveExperience(1, group: .mediumSlow, difficulty: 1, growthMultiplier: 1)
         XCTAssertEqual(profile.level, 100)
+        let experience = profile.experienceTokens
+        profile.receiveExperience(1_000_000_000, group: .mediumSlow, difficulty: 1, growthMultiplier: 1)
+        XCTAssertEqual(profile.experienceTokens, experience, "Lv.100 takes no more experience")
+    }
+
+    func testALevelAlreadyEarnedIsNeverLowered() {
+        var profile = PokemonProfile.generate(seed: 1, instanceID: "keeps")
+        profile.receiveExperience(10 * 39_000_000, group: .mediumSlow, difficulty: 1, growthMultiplier: 1)
+        XCTAssertEqual(profile.level, 15)
+        profile.receiveExperience(1, group: .mediumSlow, difficulty: 2, growthMultiplier: 1)   // harder: 10 levels would be Lv.10
+        XCTAssertEqual(profile.level, 15)
+    }
+
+    func testRebaseKeepsTheLevelAndTheFractionInsideIt() {
+        var profile = PokemonProfile.generate(seed: 1, instanceID: "rebase")
+        profile.receiveExperience(10 * 39_000_000 + 15_600_000, group: .mediumSlow, difficulty: 1, growthMultiplier: 1)   // Lv.15, 40%
+        for (old, new, expected) in [(1.0, 2.0, 10 * 78_000_000 + 31_200_000), (2.0, 0.5, 10 * 19_500_000 + 7_800_000)] {
+            profile.rebaseExperience(group: .mediumSlow, growthMultiplier: 1, from: old, to: new)
+            XCTAssertEqual(profile.level, 15)
+            XCTAssertEqual(profile.experienceTokens, expected)
+        }
+        var unmigrated = PokemonProfile.generate(seed: 2, instanceID: "nil")
+        unmigrated.experienceTokens = nil
+        unmigrated.rebaseExperience(group: .mediumSlow, growthMultiplier: 1, from: 1, to: 2)
+        XCTAssertNil(unmigrated.experienceTokens)
     }
 
     func testGenderlessAndMaleBranchesAreResolved() {
@@ -195,8 +223,8 @@ final class PokemonProfileLogicTests: XCTestCase {
         profile.enrich(with: profileDetails)
         let ivs = profile.ivs
 
-        profile.applyGrowth(125_000_000, rarity: .common)
-        profile.rebaseForSpeciesIdentity(from: .common, to: .rare)
+        profile.receiveExperience(500_000_000, group: .mediumSlow, difficulty: 1, growthMultiplier: 1)
+        profile.rebaseForSpeciesIdentity()
 
         XCTAssertEqual(profile.instanceID, "ditto")
         XCTAssertEqual(profile.ivs, ivs)
@@ -205,8 +233,8 @@ final class PokemonProfileLogicTests: XCTestCase {
         XCTAssertNil(profile.abilityName)
         XCTAssertFalse(profile.abilityIsHidden)
         XCTAssertTrue(profile.moves.isEmpty)
-        XCTAssertEqual(profile.growthTokens, 500_000_000)
-        XCTAssertEqual(profile.level, 20)
+        XCTAssertEqual(profile.experienceTokens, 500_000_000, "the species identity changes, the individual's progress does not")
+        XCTAssertEqual(profile.level, 17)
     }
 }
 
@@ -244,7 +272,8 @@ final class PokemonProfileSanitizationTests: XCTestCase {
         var profile = PokemonProfile.generate(seed: 5, instanceID: "hostile")
         profile.instanceID = ""
         profile.level = 9_999
-        profile.growthTokens = .max
+        profile.experienceTokens = .max
+        profile.evolutionCheckedLevel = 9_999
         profile.ivs = PokemonIVs(hp: 999, attack: -5, defense: 31,
                                  specialAttack: 64, specialDefense: -1, speed: 500)
         profile.moves = (0..<400).map {
@@ -257,7 +286,8 @@ final class PokemonProfileSanitizationTests: XCTestCase {
     private func assertClamped(_ profile: PokemonProfile?, _ label: String) throws {
         let p = try XCTUnwrap(profile, label)
         XCTAssertEqual(p.level, 100, "\(label): level")
-        XCTAssertEqual(p.growthTokens, SaveTransfer.maxTokenValue, "\(label): growthTokens")
+        XCTAssertEqual(p.experienceTokens, SaveTransfer.maxTokenValue, "\(label): experienceTokens")
+        XCTAssertEqual(p.evolutionCheckedLevel, 100, "\(label): evolutionCheckedLevel")
         XCTAssertEqual([p.ivs.hp, p.ivs.attack, p.ivs.defense,
                         p.ivs.specialAttack, p.ivs.specialDefense, p.ivs.speed],
                        [31, 0, 31, 31, 0, 31], "\(label): IVs")
@@ -403,7 +433,7 @@ final class PokemonProfileMigrationTests: XCTestCase {
                        "a migrated individual must not be regenerated on restart")
     }
 
-    func testReleasedLegacyEntryUsesReachedChainAsGrowthUpperBound() throws {
+    func testReleasedLegacyEntryGetsTheLevelItsReachedFormsDemand() throws {
         let dir = FileManager.default.temporaryDirectory
             .appendingPathComponent("released-profile-migration-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
@@ -417,15 +447,8 @@ final class PokemonProfileMigrationTests: XCTestCase {
 
         let store = CompanionStore(provider: ProfileLineProvider(), fileURL: file)
         let profile = try XCTUnwrap(store.state.dex.first?.profile)
-        let expected = CompanionStore.reconstructedGrowthTokens(
-            rarity: .common, totalForms: 2, completedStages: 1, currentStageUsage: 0)
-        let actualThreeFormThreshold = PokemonBalance.phaseThreshold(
-            rarity: .common, totalForms: 3, stageIndex: 0)
-        XCTAssertEqual(profile.growthTokens, expected)
-        XCTAssertGreaterThan(expected, actualThreeFormThreshold,
-                             "without planned totalForms the estimate is intentionally an upper bound")
-        XCTAssertGreaterThan(profile.level, 5)
-        XCTAssertLessThan(profile.level, 100)
+        XCTAssertEqual(profile.level, 16, "Ivysaur was reached, so at least the Lv.16 evolution level of Bulbasaur")
+        XCTAssertEqual(profile.experienceTokens, 11 * 39_000_000)
     }
 
     func testPokemonIndividualsIncludesSyntheticActiveAndMatchingStoredIndividuals() throws {

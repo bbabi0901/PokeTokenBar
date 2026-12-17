@@ -56,17 +56,18 @@ final class MenuGrowthTests: XCTestCase {
             XCTAssertEqual(companion.menuGrowthText, "Hatch 40%")
             await companion.hatch(baseID: 1)
             XCTAssertEqual(companion.menuGrowthText, "Growth 0%")
-            companion.applyUsage(companion.threshold / 2)
+            let perLevel = ExperienceGroup.mediumSlow.tokensPerLevel
+            companion.applyUsage(perLevel / 2)
             XCTAssertEqual(companion.menuGrowthText, "Growth 50%")
-            companion.applyUsage(companion.tokensToNext)
+            companion.applyUsage(companion.tokensToNextStage)
             XCTAssertEqual(companion.state.active?.stageIndex, 1)
             XCTAssertEqual(companion.menuGrowthText, "Growth 0%")
-            companion.applyUsage(companion.tokensToNext)
+            companion.applyUsage(companion.tokensToNextStage)
             XCTAssertTrue(companion.isFinalStage)
-            companion.applyUsage(companion.threshold / 2)
+            companion.applyUsage(perLevel / 2)
             XCTAssertEqual(companion.menuGrowthText, "Growth 50%")
-            companion.applyUsage(companion.tokensToNext)
-            XCTAssertFalse(companion.isEgg, "no graduation: the individual stays at its limit")
+            companion.applyUsage(companion.tokensToMaxLevel)
+            XCTAssertFalse(companion.isEgg, "no graduation: the individual stays at Lv.100")
             XCTAssertEqual(companion.menuGrowthText, "Growth 100%")
         }
     }
@@ -98,14 +99,15 @@ final class MenuGrowthTests: XCTestCase {
         try await fixture { usage, companion in
             await companion.hatch(baseID: 1)
             companion.setLanguage(.ko)
-            let total = companion.threshold
+            let total = ExperienceGroup.mediumSlow.tokensPerLevel   // what one level costs Bulbasaur
             XCTAssertEqual(total % 100, 0, "fixture must have an exact integer 29% boundary")
             let twentyNinePercent = total * 29 / 100
             let thirtyPercent = total * 30 / 100
             for (credits, percent) in [(twentyNinePercent - 1, 28), (twentyNinePercent, 29),
                                        (thirtyPercent - 1, 29), (thirtyPercent, 30)] {
-                companion.applyUsage(credits - (companion.state.active?.usedAtStage ?? 0))
-                XCTAssertEqual(companion.state.active?.usedAtStage, credits)
+                let inLevel = try XCTUnwrap(companion.state.active.map { companion.levelProgressTokens(of: $0).used })
+                companion.applyUsage(credits - inLevel)
+                XCTAssertEqual(companion.state.active.map { companion.levelProgressTokens(of: $0).used }, credits)
                 XCTAssertEqual(MenuBarContent.lines(store: usage, companion: companion),
                                ["성장 \(percent)%"], "credits=\(credits)")
                 XCTAssertTrue(CompanionHeader.progressDetail(used: credits, total: total)
@@ -120,19 +122,19 @@ final class MenuGrowthTests: XCTestCase {
             let candy = observe(usage, companion)
             XCTAssertEqual(companion.useRareCandy(), .progressed)
             XCTAssertTrue(candy.changed)
-            XCTAssertEqual(companion.menuGrowthText, "Growth 80%")
+            XCTAssertEqual(companion.menuGrowthText, "Growth 56%", "100M at 39M a level: 22M into Lv.7")
             let difficulty = observe(usage, companion)
             companion.setGrowthDifficulty(0.5)
             XCTAssertTrue(difficulty.changed)
-            XCTAssertEqual(companion.menuGrowthText, "Growth 80%", "difficulty preserves the earned fraction")
+            XCTAssertEqual(companion.menuGrowthText, "Growth 56%", "the level and the 56% of it stay; only the tokens per level change")
             let language = observe(usage, companion)
             companion.setLanguage(.ko)
             XCTAssertTrue(language.changed)
-            XCTAssertEqual(companion.menuGrowthText, "성장 80%")
+            XCTAssertEqual(companion.menuGrowthText, "성장 56%")
             let russian = observe(usage, companion)
             companion.setLanguage(.ru)
             XCTAssertTrue(russian.changed)
-            XCTAssertEqual(MenuBarContent.lines(store: usage, companion: companion), ["Рост 80%"])
+            XCTAssertEqual(MenuBarContent.lines(store: usage, companion: companion), ["Рост 56%"])
             let toggle = observe(usage, companion)
             usage.showGrowthInMenu = false
             XCTAssertTrue(toggle.changed)

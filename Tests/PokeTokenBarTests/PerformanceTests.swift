@@ -16,11 +16,11 @@ private func tmpURL() -> URL {
 // MARK: 순수 계산 핫패스
 
 final class PureComputePerformanceTests: XCTestCase {
-    func testPhaseThresholdThroughput() {
+    func testLevelFormulaThroughput() {
         measure {
             var acc = 0
             for i in 0..<100_000 {
-                acc &+= PokemonBalance.phaseThreshold(rarity: .rare, totalForms: 3, stageIndex: i % 3)
+                acc &+= PokemonBalance.level(cumulative: i * 1_000_000, group: .mediumSlow, difficulty: 1, growthMultiplier: 1)
             }
             XCTAssertGreaterThan(acc, 0)
         }
@@ -109,9 +109,12 @@ final class StoreTerminationTests: XCTestCase {
         let s = CompanionStore(provider: StubProvider(value: pline(base: 1, rarity: .common)),
                                clock: { pNow }, fileURL: tmpURL(), rng: SeededRNG(seed: 1))
         await s.hatch(baseID: 1)
-        s.applyUsage(Int(PokemonBalance.graduationTotal(.common)) * 10)   // 졸업 총량의 10배
-        XCTAssertEqual(s.state.active?.currentID, 3)   // 최종체 한도, 파티에 남는다
-        XCTAssertEqual(s.state.active?.usedAtStage, s.threshold, "넘치는 XP 는 버린다")
+        s.applyUsage(s.tokensToMaxLevel * 10)   // Lv.100 에 필요한 양의 10배
+        XCTAssertEqual(s.state.active?.currentID, 3)   // 최종체 Lv.100, 파티에 남는다
+        XCTAssertEqual(s.activeLevel, 100)
+        let experience = s.state.active?.profile?.experienceTokens
+        s.applyUsage(1_000_000_000)
+        XCTAssertEqual(s.state.active?.profile?.experienceTokens, experience, "넘치는 XP 는 버린다")
         XCTAssertEqual(s.dexEntries.count, 1)
         XCTAssertEqual(s.dexEntries[0].chainOrder, [1, 2, 3])
         XCTAssertEqual(s.state.eggUsage, 0)
@@ -124,7 +127,7 @@ final class StoreTerminationTests: XCTestCase {
         await s.hatch(baseID: 1)
         let id = s.state.representativeID
         for _ in 1...20 {
-            s.applyUsage(Int(PokemonBalance.graduationTotal(.common)) * 10)
+            s.applyUsage(Int(ExperienceGroup.fluctuating.tokensPerLevel) * 1_000)
             XCTAssertEqual(s.dexEntries.count, 1)
             XCTAssertEqual(s.state.party.count, 1)
             XCTAssertEqual(s.state.representativeID, id)

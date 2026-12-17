@@ -10,7 +10,9 @@ private func dLine(base: Int, tree: EvoNode, rarity: Rarity) -> EvoLine {
     for id in ids(tree) { names[id] = ["en": "P\(id)", "ko": "포\(id)", "ja": "ポ\(id)"] }
     return EvoLine(baseID: base, tree: tree, rarity: rarity, names: names)
 }
-private let disguiseLine = dLine(base: 1, tree: dNode(1, [dNode(2, [dNode(3)])]), rarity: .common) // 커먼 3형태: 첫 진화 125M
+private let disguiseLine = dLine(base: 1, tree: dNode(1, [dNode(2, [dNode(3)])]), rarity: .common) // 커먼 3형태: 첫 진화 Lv.16
+private let dittoGroup = SpeciesGrowth.group(of: PokemonOdds.dittoSpeciesID)
+private let toReveal = 11 * ExperienceGroup.mediumSlow.tokensPerLevel   // Lv.5 -> Lv.16 Bulbasaur at difficulty 1.0
 private let prunedDisguiseLine = dLine(base: 206, tree: dNode(206, [dNode(1026)]), rarity: .common)
 private let dittoLine = dLine(base: 132, tree: dNode(132), rarity: .rare)                           // 메타몽: rare 단일형태
 private let dNow = Date(timeIntervalSince1970: 1_700_000_000)
@@ -98,13 +100,25 @@ final class DittoDisguiseRollTests: XCTestCase {
 
 @MainActor
 final class DittoRevealTests: XCTestCase {
+    /// A saved individual profile at `level` holding `experience` (difficulty 1.0); `checked` is the level evolution was last
+    /// evaluated at (nil = not stored, which the store reads as "up to date").
+    private func profileJSON(experience: Int, boosted: Bool, checked: Int? = nil) -> String {
+        let level = PokemonBalance.level(cumulative: experience, group: .mediumSlow, growthMultiplier: boosted ? 2 : 1)
+        let checkedField = checked.map { "\"evolutionCheckedLevel\":\($0)," } ?? ""
+        return "{\"instanceID\":\"ditto-test\",\"seed\":42,\"ivs\":{\"hp\":1,\"attack\":2,\"defense\":3,\"specialAttack\":4,"
+            + "\"specialDefense\":5,\"speed\":6},\"abilityIsHidden\":false,\"level\":\(level),\"experienceTokens\":\(experience),"
+            + checkedField + "\"moves\":[]}"
+    }
+
     /// 활성 = 커먼 3형태 위장 메타몽(정체). currentLine 은 nil(재시작류) → update 로 로드해 리빌 트리거.
-    private func seedDisguise(usedAtStage: Int = 0, shiny: Bool = false, revealed: Bool = false,
-                              boosted: Bool = false, collectedFinals: [String] = [],
+    /// `experience` = the experience it already holds (Lv.5 at 0).
+    private func seedDisguise(experience: Int = 0, shiny: Bool = false, revealed: Bool = false,
+                              boosted: Bool = false, collectedFinals: [String] = [], checked: Int? = nil,
                               defaults: UserDefaults = .standard) -> CompanionStore {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("ditto-\(UUID().uuidString).json")
-        let active = "{\"baseID\":1,\"pathIDs\":[1],\"stageIndex\":0,\"usedAtStage\":\(usedAtStage),"
+        let active = "{\"baseID\":1,\"pathIDs\":[1],\"plannedPathIDs\":[1,2,3],\"stageIndex\":0,\"usedAtStage\":0,"
             + "\"rarity\":\"common\",\"totalForms\":3,\"isShiny\":\(shiny),\"hasGrowthBoost\":\(boosted),"
+            + "\"profile\":\(profileJSON(experience: experience, boosted: boosted, checked: checked)),"
             + "\"dittoDisguise\":1,\"dittoRevealed\":\(revealed)}"
         let finals = collectedFinals.map { "\"\($0)\"" }.joined(separator: ",")
         let json = "{\"installBaselineSet\":true,\"usedSinceInstall\":1000000000,\"spentTokens\":0,"
@@ -129,8 +143,8 @@ final class DittoRevealTests: XCTestCase {
     /// [트리거 브랜치] 첫 진화 임계에서 진화 대신 메타몽으로 리빌 — 진화 자체를 밟지 않는다.
     func testRevealAtFirstEvolution() async {
         let s = seedDisguise()
-        s.applyUsage(300_000_000)   // 라인 미로딩 중 적립(첫 진화 125M 초과) — 진화/리빌 보류
-        XCTAssertEqual(s.state.active?.usedAtStage, 300_000_000)
+        s.applyUsage(500_000_000)   // 라인 미로딩 중 적립(Lv.16 을 넘는 Lv.17) — 진화/리빌 보류
+        XCTAssertEqual(s.state.active?.profile?.experienceTokens, 500_000_000)
         XCTAssertEqual(s.currentSpeciesID, 1, "아직 위장체 표시")
         XCTAssertFalse(s.state.active?.dittoRevealed ?? true)
         await drainReveal(s)
@@ -143,7 +157,8 @@ final class DittoRevealTests: XCTestCase {
         XCTAssertEqual(s.state.active?.stageIndex, 0)
         XCTAssertEqual(s.state.active?.pathIDs, [132])
         XCTAssertEqual(s.state.active?.plannedPathIDs, [132])
-        XCTAssertEqual(s.state.active?.usedAtStage, 300_000_000 - 125_000_000, "첫 진화 초과분 이월")
+        XCTAssertEqual(s.activeLevel, 17, "리빌해도 레벨은 그대로")
+        XCTAssertEqual(s.progress, 32.0 / 39.0, accuracy: 1e-6, "레벨 안 진행도는 메타몽의 Lv.1당 토큰으로 옮겨 유지")
         XCTAssertNotNil(s.state.active?.dittoDisguise, "위장 마커 보존")
         XCTAssertEqual(s.celebration, .dittoReveal(shiny: false), "리빌 연출 발화")
     }
@@ -155,7 +170,7 @@ final class DittoRevealTests: XCTestCase {
         XCTAssertEqual(s.state.active?.profile?.abilityName, "overgrow")
         XCTAssertEqual(s.state.active?.profile?.moves.map(\.name), ["tackle"])
 
-        s.applyUsage(300_000_000)
+        s.applyUsage(500_000_000)
         await drainReveal(s)
         for _ in 0..<200 {
             if s.state.active?.profile?.gender == .genderless { break }
@@ -166,8 +181,8 @@ final class DittoRevealTests: XCTestCase {
         XCTAssertEqual(profile?.gender, .genderless)
         XCTAssertEqual(profile?.abilityName, "limber")
         XCTAssertEqual(profile?.moves.map(\.name), ["transform"])
-        XCTAssertEqual(profile?.growthTokens, 500_000_000)
-        XCTAssertEqual(profile?.level, 20, "revealing Ditto preserves earned phase progress")
+        XCTAssertEqual(profile?.level, 17, "revealing Ditto preserves the earned level")
+        XCTAssertEqual(profile?.experienceTokens, 12 * dittoGroup.tokensPerLevel + Int(Double(dittoGroup.tokensPerLevel) * (32.0 / 39.0)))
     }
 
     func testBoostedEasyDittoRetainsLevelAndIdentityAcrossReveal() async throws {
@@ -178,8 +193,10 @@ final class DittoRevealTests: XCTestCase {
         s.setGrowthDifficulty(0.1)
         await s.loadPokemonDetails(speciesID: 1)
         let initial = try XCTUnwrap(s.state.active?.profile)
-        s.applyUsage(7_250_000) // 6.25M reveal threshold plus 1M raw carryover.
+        let perLevel = ExperienceGroup.mediumSlow.tokensPerLevel / 20   // difficulty 0.1, repeat boost 2
+        s.applyUsage(11 * perLevel + perLevel / 2) // Lv.16 (the reveal) plus half a level
         let earnedLevel = s.state.active?.profile?.level
+        XCTAssertEqual(earnedLevel, 16)
         await drainReveal(s)
         await s.loadPokemonDetails(speciesID: PokemonOdds.dittoSpeciesID)
         for _ in 0..<200 {
@@ -187,41 +204,42 @@ final class DittoRevealTests: XCTestCase {
             await Task.yield()
         }
         let revealed = try XCTUnwrap(s.state.active)
-        XCTAssertEqual(revealed.usedAtStage, 1_000_000)
+        XCTAssertEqual(s.progress, 0.5, accuracy: 1e-6, "half a level into Lv.16 stays half a level")
         XCTAssertFalse(revealed.hasGrowthBoost, "a new Ditto drops the disguise's boost but keeps its level")
         XCTAssertEqual(revealed.profile?.instanceID, initial.instanceID)
         XCTAssertEqual(revealed.profile?.ivs, initial.ivs)
         XCTAssertEqual(revealed.profile?.level, earnedLevel)
         XCTAssertEqual(revealed.profile?.gender, .genderless)
         XCTAssertEqual(revealed.profile?.moves.map(\.name), ["transform"])
-        s.applyUsage(s.tokensToNext)
+        s.applyUsage(s.tokensToMaxLevel)
         XCTAssertEqual(s.state.active?.profile?.level, 100)
     }
 
     /// The disguise hatches with its own line's boost. After the reveal only a repeat Ditto keeps it.
     func testBoostedDisguiseRevealsAtTheHalvedThresholdAndANewDittoDropsTheBoost() async throws {
         let s = seedDisguise(boosted: true)
-        s.applyUsage(62_500_000)
+        s.applyUsage(toReveal / 2)   // the repeat boost halves a level: Lv.16 comes at half the tokens
+        XCTAssertEqual(s.activeLevel, 16)
 
         await drainReveal(s)
 
         let revealed = try XCTUnwrap(s.state.active)
         XCTAssertTrue(revealed.dittoRevealed)
         XCTAssertFalse(revealed.hasGrowthBoost)
-        XCTAssertEqual(revealed.usedAtStage, 0)
-        XCTAssertEqual(revealed.phaseThreshold, 3_000_000_000)
+        XCTAssertEqual(s.state.active?.profile?.experienceTokens, PokemonBalance.cumulativeAtStart(of: 16, group: dittoGroup))
+        XCTAssertEqual(s.tokensToMaxLevel, 84 * dittoGroup.tokensPerLevel, "Ditto's own group at the full, unboosted cost")
     }
 
     func testRevealingAnAlreadyGraduatedDittoGrantsTheRepeatBoost() async throws {
         let s = seedDisguise(collectedFinals: ["\(PokemonOdds.dittoSpeciesID):\(PokemonOdds.dittoSpeciesID)"])
-        s.applyUsage(125_000_000)
+        s.applyUsage(toReveal)
 
         await drainReveal(s)
 
         let revealed = try XCTUnwrap(s.state.active)
         XCTAssertTrue(revealed.dittoRevealed)
         XCTAssertTrue(revealed.hasGrowthBoost)
-        XCTAssertEqual(revealed.phaseThreshold, 1_500_000_000)
+        XCTAssertEqual(s.tokensToMaxLevel, 84 * dittoGroup.tokensPerLevel / PokemonBalance.repeatGrowthMultiplier)
     }
 
     /// [회귀] 위장 중에는 대표 값이 위장 종을 그리되 이로치를 숨기고, 공개 뒤에는 실제 메타몽과
@@ -232,7 +250,7 @@ final class DittoRevealTests: XCTestCase {
                        CompanionStore.RepresentativeSubject(speciesID: 1, isShiny: false),
                        "위장 중에는 대표 스프라이트도 이로치를 숨김")
 
-        s.applyUsage(300_000_000)
+        s.applyUsage(500_000_000)
         await drainReveal(s)
 
         XCTAssertTrue(s.state.active?.dittoRevealed ?? false)
@@ -245,11 +263,15 @@ final class DittoRevealTests: XCTestCase {
     /// [회귀] 에셋 정규화로 위장체가 leaf가 되어도, 위장체로 졸업하지 않고 현재 단일형태 임계에서 리빌한다.
     func testPrunedLeafDisguiseRevealsBeforeGraduation() async throws {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("ditto-pruned-\(UUID().uuidString).json")
-        let threshold = PokemonBalance.phaseThreshold(rarity: .common, totalForms: 1, stageIndex: 0)
-        XCTAssertEqual(threshold, 750_000_000)
+        // #206 has no level evolution, so its disguise reveals at Lv.20 (a level-up the line-less launch has not evaluated).
+        let perLevel = SpeciesGrowth.group(of: 206).tokensPerLevel
+        XCTAssertTrue(SpeciesGrowth.levelEvolutions(from: 206).isEmpty)
         XCTAssertTrue(prunedDisguiseLine.tree.children.isEmpty, "#1026 제거 후 #206은 leaf여야 한다")
+        let profile = "{\"instanceID\":\"pruned\",\"seed\":42,\"ivs\":{\"hp\":1,\"attack\":2,\"defense\":3,\"specialAttack\":4,"
+            + "\"specialDefense\":5,\"speed\":6},\"abilityIsHidden\":false,\"level\":20,\"experienceTokens\":\(15 * perLevel),"
+            + "\"evolutionCheckedLevel\":19,\"moves\":[]}"
         let active = "{\"baseID\":206,\"pathIDs\":[206],\"plannedPathIDs\":[206,1026],\"stageIndex\":0,"
-            + "\"usedAtStage\":\(threshold),\"rarity\":\"common\",\"totalForms\":2,\"isShiny\":true,"
+            + "\"usedAtStage\":0,\"rarity\":\"common\",\"totalForms\":2,\"isShiny\":true,\"profile\":\(profile),"
             + "\"nature\":\"timid\",\"dittoDisguise\":206,\"dittoRevealed\":false}"
         let json = "{\"installBaselineSet\":true,\"usedSinceInstall\":1000000000,\"lastDate\":\"d1\","
             + "\"active\":\(active),\"dex\":[],\"collectedFinals\":[]}"
@@ -263,7 +285,7 @@ final class DittoRevealTests: XCTestCase {
         XCTAssertEqual(revealed.baseID, PokemonOdds.dittoSpeciesID)
         XCTAssertEqual(revealed.pathIDs, [PokemonOdds.dittoSpeciesID])
         XCTAssertEqual(revealed.plannedPathIDs, [PokemonOdds.dittoSpeciesID])
-        XCTAssertEqual(revealed.usedAtStage, 0, "정규화된 단일형태 임계의 초과분만 이월")
+        XCTAssertEqual(revealed.profile?.level, 20)
         XCTAssertEqual(revealed.dittoDisguise, 206)
         XCTAssertTrue(revealed.dittoRevealed)
         XCTAssertTrue(revealed.isShiny)
@@ -274,7 +296,8 @@ final class DittoRevealTests: XCTestCase {
 
     func testDelayedRevealDoesNotConvertSameBaseReplacementDisguise() async throws {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("ditto-race-\(UUID().uuidString).json")
-        let active = #"{"baseID":1,"pathIDs":[1],"plannedPathIDs":[1,2,3],"stageIndex":0,"usedAtStage":125000000,"rarity":"common","totalForms":3,"dittoDisguise":1}"#
+        let active = "{\"baseID\":1,\"pathIDs\":[1],\"plannedPathIDs\":[1,2,3],\"stageIndex\":0,\"usedAtStage\":0,\"rarity\":\"common\","
+            + "\"totalForms\":3,\"dittoDisguise\":1,\"profile\":\(profileJSON(experience: toReveal, boosted: false, checked: 5))}"
         let json = "{\"installBaselineSet\":true,\"usedSinceInstall\":2000000000,\"lastDate\":\"d1\",\"active\":\(active),\"dex\":[],\"collectedFinals\":[]}"
         try Data(json.utf8).write(to: url)
         let provider = DelayedDittoProvider()
@@ -302,21 +325,21 @@ final class DittoRevealTests: XCTestCase {
         XCTAssertEqual(s.state.active?.baseID, 1)
         XCTAssertFalse(s.state.active?.dittoRevealed ?? true)
         XCTAssertNotNil(s.state.active?.dittoDisguise)
-        XCTAssertEqual(s.state.active?.usedAtStage, 0)
+        XCTAssertEqual(s.state.active?.profile?.experienceTokens, 0)
 
         await provider.resume()
         for _ in 0..<200 { await Task.yield() }
         XCTAssertEqual(s.state.active?.baseID, 1)
         XCTAssertFalse(s.state.active?.dittoRevealed ?? true)
         XCTAssertNotNil(s.state.active?.dittoDisguise)
-        XCTAssertEqual(s.state.active?.usedAtStage, 0)
+        XCTAssertEqual(s.state.active?.profile?.experienceTokens, 0)
         XCTAssertNotEqual(s.currentSpeciesID, PokemonOdds.dittoSpeciesID)
     }
 
     /// 리빌 후 이로치가 공개된다(위장 중 숨겼던 것) + 이로치 리빌 연출.
     func testShinyUnmaskedAfterReveal() async {
         let s = seedDisguise(shiny: true)
-        s.applyUsage(300_000_000)
+        s.applyUsage(500_000_000)
         XCTAssertFalse(s.currentIsShiny, "리빌 전 숨김")
         await drainReveal(s)
         XCTAssertTrue(s.state.active?.dittoRevealed ?? false)
@@ -327,14 +350,14 @@ final class DittoRevealTests: XCTestCase {
     /// 임계 미달이면 리빌하지 않는다(위장 유지).
     func testNoRevealBelowThreshold() async {
         let s = seedDisguise()
-        s.applyUsage(100_000_000)   // 첫 진화 125M 미달
+        s.applyUsage(100_000_000)   // Lv.16 미달(Lv.7)
         await drainReveal(s)        // (드레인해도 리빌 조건 미충족)
         XCTAssertFalse(s.state.active?.dittoRevealed ?? true, "임계 미달 → 위장 유지")
         XCTAssertEqual(s.currentSpeciesID, 1, "여전히 위장체")
     }
 
     func testCandyPickerMatchesApparentPokemonButOnlySpendsEnoughToReveal() async throws {
-        let s = seedDisguise(usedAtStage: 100_000_000)
+        let s = seedDisguise(experience: 100_000_000)
         await drainReveal(s)
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("normal-candy-\(UUID()).json")
         let normal = CompanionStore(provider: DittoTestProvider(), clock: { dNow }, fileURL: url,
@@ -357,17 +380,17 @@ final class DittoRevealTests: XCTestCase {
             XCTAssertEqual(disguised.carryoverXP, apparent.carryoverXP)
             XCTAssertEqual(disguised.discardedXP, apparent.discardedXP)
         }
+        // 329M of experience are missing to Lv.16: four candies reach the reveal, the fifth is kept.
         _ = s.useRareCandy(count: 5)
-        XCTAssertEqual(s.rareCandyCount, 4)
-        XCTAssertEqual(s.candyFeedbackAmount, RareCandy.xp)
+        XCTAssertEqual(s.rareCandyCount, 1)
+        XCTAssertEqual(s.candyFeedbackAmount, 4 * RareCandy.xp)
         XCTAssertEqual(s.useRareCandy(count: 5), .unavailable, "Do not spend while the reveal is pending")
         await drainReveal(s)
         XCTAssertEqual(s.currentSpeciesID, PokemonOdds.dittoSpeciesID)
-        XCTAssertEqual(s.state.active?.usedAtStage, 75_000_000)
-        XCTAssertEqual(s.maxRareCandyUseCount, 4)
+        XCTAssertEqual(s.activeLevel, 17, "500M of experience at 39M per level")
+        XCTAssertEqual(s.maxRareCandyUseCount, 1)
         XCTAssertEqual(s.useRareCandy(count: 2), .progressed)
-        XCTAssertEqual(s.state.active?.usedAtStage, 275_000_000)
-        XCTAssertEqual(s.rareCandyCount, 2)
+        XCTAssertEqual(s.rareCandyCount, 0)
     }
 
     func testApparentGraduationBatchPreservesUnusedCandiesAtDittoReveal() async throws {
@@ -384,14 +407,16 @@ final class DittoRevealTests: XCTestCase {
                     s.grantCandies(from: [CandyWindow(key: "batch.\(i)", name: "Test", kind: .weekly,
                                                      utilization: 100)], limitsReady: true)
                 }
-                let revealThreshold = s.threshold
+                let revealCost = try XCTUnwrap(s.state.active.map { s.tokens(toLevel: 16, of: $0) })
+                let toMax = s.tokensToMaxLevel
                 let preview = try XCTUnwrap(s.planRareCandyUse(count: 20))
-                XCTAssertTrue(preview.graduates, "Preview must use the apparent path")
-                let consumed = (revealThreshold + RareCandy.xp - 1) / RareCandy.xp
+                XCTAssertEqual(preview.graduates, 20 * RareCandy.xp >= toMax, "Preview must use the apparent path (Lv.100), not the reveal")
+                let consumed = (revealCost + RareCandy.xp - 1) / RareCandy.xp
                 _ = s.useRareCandy(count: 20)
                 await drainReveal(s)
                 XCTAssertEqual(s.currentSpeciesID, PokemonOdds.dittoSpeciesID)
-                XCTAssertEqual(s.state.active?.usedAtStage, consumed * RareCandy.xp - revealThreshold)
+                XCTAssertEqual(s.activeLevel, PokemonBalance.level(cumulative: consumed * RareCandy.xp, group: .mediumSlow,
+                                                                   difficulty: difficulty, growthMultiplier: boosted ? 2 : 1))
                 XCTAssertEqual(s.candyFeedbackAmount, consumed * RareCandy.xp)
                 XCTAssertEqual(s.rareCandyCount, 20 - consumed)
                 XCTAssertTrue(s.state.dex.isEmpty)
@@ -400,7 +425,7 @@ final class DittoRevealTests: XCTestCase {
     }
 
     func testCandyBatchStopsExactlyAtRevealWithoutOverflow() async throws {
-        let s = seedDisguise(usedAtStage: 25_000_000)
+        let s = seedDisguise(experience: toReveal - RareCandy.xp)   // exactly one candy short of Lv.16
         await drainReveal(s)
         s.grantCandies(from: [], limitsReady: true)
         s.grantCandies(from: [CandyWindow(key: "batch.exact", name: "Test", kind: .weekly,
@@ -408,7 +433,8 @@ final class DittoRevealTests: XCTestCase {
         _ = s.useRareCandy(count: 5)
         await drainReveal(s)
         XCTAssertEqual(s.currentSpeciesID, PokemonOdds.dittoSpeciesID)
-        XCTAssertEqual(s.state.active?.usedAtStage, 0)
+        XCTAssertEqual(s.state.active?.profile?.experienceTokens, PokemonBalance.cumulativeAtStart(of: 16, group: dittoGroup),
+                       "exactly at the start of Lv.16: nothing carried over")
         XCTAssertEqual(s.rareCandyCount, 4)
     }
 
