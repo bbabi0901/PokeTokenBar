@@ -151,7 +151,7 @@ final class CompanionStore {
 
     // MARK: 난이도 — 저장할 때만 적용
 
-    /// Keep the earned fraction of every egg and the earned level of every individual. These are progression credits,
+    /// Keep the earned fraction of every egg and the earned level and in-level fraction of every individual. These are progression credits,
     /// not actual usage: lifetime tokens, provider ledgers and wallet never change here.
     func setGrowthDifficulty(_ value: Double) {
         let clamped = PokemonBalance.clampDifficulty(value)
@@ -175,12 +175,12 @@ final class CompanionStore {
         }
         // Every cell that carries progress — not only the representative: a slot taken off the
         // representative keeps its credits, and so do boxed individuals and eggs.
-        // An individual keeps the experience it received; an easier difficulty can only raise its level (no evolution here).
+        // An individual keeps its level and the fraction of it already earned; its experience is re-priced (no evolution here).
         func mon(_ m: MonState) -> MonState {
             var m = m
             let group = SpeciesGrowth.group(of: m.currentID)
             let multiplier = m.hasGrowthBoost ? PokemonBalance.repeatGrowthMultiplier : 1
-            m.profile?.raiseLevel(group: group, difficulty: new, growthMultiplier: multiplier)
+            m.profile?.rebaseExperience(group: group, growthMultiplier: multiplier, from: old, to: new)
             return m
         }
         func egg(_ e: EggState) -> EggState {

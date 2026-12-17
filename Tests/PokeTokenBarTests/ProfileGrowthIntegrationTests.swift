@@ -81,7 +81,7 @@ final class ProfileGrowthIntegrationTests: XCTestCase {
         XCTAssertEqual(reloaded.state.active?.profile?.ivs, profile.ivs)
         XCTAssertEqual(reloaded.state.active?.profile?.level, 15)
         s.setGrowthDifficulty(0.1)
-        XCTAssertEqual(s.state.active?.profile?.level, 57, "the same experience at 1.95M a level")
+        XCTAssertEqual(s.state.active?.profile?.level, 15, "the level stays; only the tokens per level change")
         XCTAssertEqual(s.progress, 0.5, accuracy: 0.000001)
         s.applyUsage(s.tokensToMaxLevel)
         XCTAssertNotNil(s.state.active, "stays in the party at the limit")

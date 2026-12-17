@@ -141,12 +141,22 @@ final class PokemonProfileLogicTests: XCTestCase {
         var profile = PokemonProfile.generate(seed: 1, instanceID: "keeps")
         profile.receiveExperience(10 * 39_000_000, group: .mediumSlow, difficulty: 1, growthMultiplier: 1)
         XCTAssertEqual(profile.level, 15)
-        profile.raiseLevel(group: .mediumSlow, difficulty: 2, growthMultiplier: 1)   // harder: 10 levels would be Lv.10
+        profile.receiveExperience(1, group: .mediumSlow, difficulty: 2, growthMultiplier: 1)   // harder: 10 levels would be Lv.10
         XCTAssertEqual(profile.level, 15)
-        profile.receiveExperience(1, group: .mediumSlow, difficulty: 2, growthMultiplier: 1)
-        XCTAssertEqual(profile.level, 15)
-        profile.raiseLevel(group: .mediumSlow, difficulty: 0.5, growthMultiplier: 1)   // easier: 20 levels
-        XCTAssertEqual(profile.level, 25)
+    }
+
+    func testRebaseKeepsTheLevelAndTheFractionInsideIt() {
+        var profile = PokemonProfile.generate(seed: 1, instanceID: "rebase")
+        profile.receiveExperience(10 * 39_000_000 + 15_600_000, group: .mediumSlow, difficulty: 1, growthMultiplier: 1)   // Lv.15, 40%
+        for (old, new, expected) in [(1.0, 2.0, 10 * 78_000_000 + 31_200_000), (2.0, 0.5, 10 * 19_500_000 + 7_800_000)] {
+            profile.rebaseExperience(group: .mediumSlow, growthMultiplier: 1, from: old, to: new)
+            XCTAssertEqual(profile.level, 15)
+            XCTAssertEqual(profile.experienceTokens, expected)
+        }
+        var unmigrated = PokemonProfile.generate(seed: 2, instanceID: "nil")
+        unmigrated.experienceTokens = nil
+        unmigrated.rebaseExperience(group: .mediumSlow, growthMultiplier: 1, from: 1, to: 2)
+        XCTAssertNil(unmigrated.experienceTokens)
     }
 
     func testGenderlessAndMaleBranchesAreResolved() {

@@ -3,8 +3,8 @@ import XCTest
 
 // Internal unit tests (issue #7 rework, levels since #59): a growth-difficulty change or the launch-time range migration
 // reaches EVERY cell that carries progress — party individuals and eggs, boxed individuals and eggs — not just the
-// representative. An egg keeps its earned fraction; an individual keeps the experience it received and its level only
-// ever goes up (an easier difficulty raises it, a harder one keeps it).
+// representative. An egg keeps its earned fraction; an individual keeps its level and the fraction of it already earned
+// (its experience is re-priced, nobody gains or loses a level).
 @MainActor
 final class GrowthRescaleSlotsTests: XCTestCase {
     private let eggBase = PokemonBalance.eggHatchThreshold
@@ -57,18 +57,12 @@ final class GrowthRescaleSlotsTests: XCTestCase {
                               defaults: defaults)
     }
 
-    /// The level an individual should have after the difficulties it went through (`seen`, in order): the highest level
-    /// any of them bought, never lower than where it started.
-    private func expectedLevel(_ m: MonState, started: Int, seen: [Double]) -> Int {
-        let experience = m.profile?.experienceTokens ?? 0
-        return seen.map { PokemonBalance.level(cumulative: experience, group: .mediumSlow, difficulty: $0) }.reduce(started, max)
-    }
-
     private func fraction(_ e: EggState, growth: Double) -> Double {
         Double(e.usage) / Double(PokemonBalance.scaled(eggBase, by: growth))
     }
 
     private let startLevels = [20, 33, 50, 8]   // party rep, party member, boxed, second boxed
+    private let startFractions = [0.6, 0.25, 0.75, 0.1]
 
     private func assertEveryCellKeepsItsFraction(_ s: CompanionStore, seen: [Double],
                                                  file: StaticString = #filePath, line: UInt = #line) throws {
@@ -78,17 +72,13 @@ final class GrowthRescaleSlotsTests: XCTestCase {
         let cells = [try XCTUnwrap(p[0].mon), try XCTUnwrap(p[1].mon), b.mons[0], b.mons[1]]
         for (cell, name) in zip(cells.indices, ["representative", "party individual", "boxed individual", "second boxed individual"]) {
             let m = cells[cell]
-            XCTAssertEqual(m.profile?.level, expectedLevel(m, started: startLevels[cell], seen: seen), name, file: file, line: line)
+            XCTAssertEqual(m.profile?.level, startLevels[cell], "\(name): level kept", file: file, line: line)
+            XCTAssertEqual(s.growthProgress(of: m), startFractions[cell], accuracy: acc, "\(name): fraction kept", file: file, line: line)
             XCTAssertEqual(m.usedAtStage, 0, "\(name): the legacy usage counter is not touched", file: file, line: line)
         }
         XCTAssertEqual(fraction(try XCTUnwrap(p[2].egg), growth: growth), 0.5, accuracy: acc, "party egg", file: file, line: line)
         XCTAssertEqual(fraction(try XCTUnwrap(p[3].egg), growth: growth), 0.9, accuracy: acc, "second party egg", file: file, line: line)
         XCTAssertEqual(fraction(try XCTUnwrap(b.eggs[0].egg), growth: growth), 0.4, accuracy: acc, "boxed egg", file: file, line: line)
-    }
-
-    private func experiences(_ s: CompanionStore) -> [Int?] {
-        let b = s.state.boxes[0]
-        return [s.state.party[0].mon, s.state.party[1].mon, b.mons[0], b.mons[1]].map { $0?.profile?.experienceTokens }
     }
 
     // The reviewer's repro: an egg that is not the representative must not hatch from a Settings change alone.
@@ -105,14 +95,10 @@ final class GrowthRescaleSlotsTests: XCTestCase {
 
     func test_everyCellKeepsItsFractionWhenDifficultyDropsThenRises() throws {
         let s = try makeStore(state(growth: 1), storedGrowth: 1)
-        let received = experiences(s)
         s.setGrowthDifficulty(0.1)
         try assertEveryCellKeepsItsFraction(s, seen: [1, 0.1])
-        XCTAssertEqual(experiences(s), received, "the experience received is not repriced")
-        XCTAssertGreaterThan(s.state.party[1].mon?.profile?.level ?? 0, 33, "an easier difficulty raised the level of a non-representative too")
         s.setGrowthDifficulty(2.0)
         try assertEveryCellKeepsItsFraction(s, seen: [1, 0.1, 2.0])
-        XCTAssertEqual(experiences(s), received)
     }
 
     func test_nothingIsCutWhenDifficultyRisesFromALowSetting() throws {

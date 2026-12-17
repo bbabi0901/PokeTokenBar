@@ -56,10 +56,12 @@ final class DifficultyTests: XCTestCase {
         XCTAssertEqual(s.state.active?.profile?.experienceTokens, 11 * perLevel)
         s.applyUsage(8 * perLevel)
         XCTAssertEqual(s.activeLevel, 24)
-        s.setGrowthDifficulty(0.25)   // 쉬워지면 레벨만 오르고, 설정을 바꾼다고 진화하지는 않는다
+        s.setGrowthDifficulty(0.25)   // 레벨과 진행은 그대로, 진화도 없다
         XCTAssertEqual(s.state.active?.stageIndex, 1)
-        XCTAssertEqual(s.activeLevel, 43, "19 levels x 4.875M of experience at 4.875M per level")
-        s.applyUsage(1)   // 다음 사용량에서 이미 넘은 Lv.32 진화를 한다
+        XCTAssertEqual(s.activeLevel, 24)
+        XCTAssertEqual(s.state.active?.profile?.experienceTokens, 19 * perLevel / 2, "19 levels re-priced from 9.75M to 4.875M a level")
+        XCTAssertEqual(s.tokensToNextStage, 8 * (perLevel / 2), "Lv.32 is 8 levels of 4.875M away")
+        s.applyUsage(s.tokensToNextStage)
         XCTAssertEqual(s.state.active?.stageIndex, 2)
         XCTAssertEqual(s.state.active?.currentID, 3)
         s.applyUsage(s.tokensToMaxLevel)
@@ -186,8 +188,8 @@ final class DifficultyTests: XCTestCase {
 
         s.setGrowthDifficulty(0.5)
         XCTAssertEqual(s.state.active?.stageIndex, 0, "설정을 바꾼다고 진화하지 않는다")
-        XCTAssertEqual(s.activeLevel, 26, "받은 경험치는 그대로, 쉬워진 난이도에서는 레벨이 더 높다")
-        s.applyUsage(1)   // 다음 사용량에서 이미 넘은 진화 레벨을 처리한다
+        XCTAssertEqual(s.activeLevel, 15, "레벨과 레벨 안 진행은 그대로(난이도가 토큰 값만 바꾼다)")
+        s.applyUsage(1)   // 남은 1 토큰이 Lv.16 진화를 채운다
         XCTAssertEqual(s.state.active?.stageIndex, 1)
     }
 

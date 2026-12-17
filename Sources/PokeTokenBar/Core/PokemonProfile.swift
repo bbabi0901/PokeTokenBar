@@ -176,18 +176,26 @@ struct PokemonProfile: Codable, Sendable, Equatable {
     }
 
     /// Take `delta` tokens of experience and raise the level to what the total buys. Lv.100 takes nothing more,
-    /// and a level already earned is never lowered (difficulty changes, imports).
+    /// and a level already earned is never lowered.
     mutating func receiveExperience(_ delta: Int, group: ExperienceGroup, difficulty: Double, growthMultiplier: Int) {
         guard level < PokemonBalance.maxLevel else { return }
         let total = (experienceTokens ?? 0) + max(0, delta)
         experienceTokens = min(SaveTransfer.maxTokenValue, total)
-        raiseLevel(group: group, difficulty: difficulty, growthMultiplier: growthMultiplier)
-    }
-
-    /// Raise the level to what the experience already received buys (never lower it).
-    mutating func raiseLevel(group: ExperienceGroup, difficulty: Double, growthMultiplier: Int) {
         level = max(level, PokemonBalance.level(cumulative: experienceTokens ?? 0, group: group,
                                                 difficulty: difficulty, growthMultiplier: growthMultiplier))
+    }
+
+    /// A difficulty change re-prices the tokens, not the progress: keep the level and the fraction already earned inside it.
+    /// Nothing evolves and no level is gained or lost. Nil experience (not migrated yet) has nothing to rebase.
+    mutating func rebaseExperience(group: ExperienceGroup, growthMultiplier: Int, from old: Double, to new: Double) {
+        guard let experience = experienceTokens else { return }
+        let oldPer = PokemonBalance.tokensPerLevel(group: group, difficulty: old, growthMultiplier: growthMultiplier)
+        let newPer = PokemonBalance.tokensPerLevel(group: group, difficulty: new, growthMultiplier: growthMultiplier)
+        let oldStart = PokemonBalance.cumulativeAtStart(of: level, group: group, difficulty: old, growthMultiplier: growthMultiplier)
+        let newStart = PokemonBalance.cumulativeAtStart(of: level, group: group, difficulty: new, growthMultiplier: growthMultiplier)
+        let used = min(oldPer - 1, max(0, experience - oldStart))
+        // Integer math: used < oldPer <= ~1.2e9 and newPer <= ~1.2e9 keep the product inside Int.
+        experienceTokens = min(SaveTransfer.maxTokenValue, newStart + used * newPer / oldPer)
     }
 
     mutating func sanitize() {
