@@ -108,8 +108,8 @@ final class CompanionStore {
         shopDifficulty = PokemonBalance.clampDifficulty(
             defaults.object(forKey: "shopDifficulty") as? Double ?? PokemonBalance.defaultDifficulty)
         load()
+        migrateExperienceIfNeeded()   // takes the pre-levels backup of the original bytes, so the refund's save() must come after
         refundLegacyItemsIfNeeded()
-        migrateExperienceIfNeeded()
         if previousGrowth != growthDifficulty {
             rescaleBankedGrowth(from: previousGrowth, to: growthDifficulty)
             save()
