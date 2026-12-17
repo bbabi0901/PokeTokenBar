@@ -31,22 +31,27 @@ private let hrEpoch = Date(timeIntervalSince1970: 1_700_000_000)
 
 /// Rarity words of all 8 languages, written out here (not read from `L`) so deleting the `L` vars cannot
 /// break this file. Order of languages: ko en ja es fr pt de ru.
+/// Each entry is a stem every inflected form starts with (gender, number, case: de "Legendäres", es "raras",
+/// fr "rares", pt "lendárias", ru "редкий"); where the stem itself changes, the extra stem is listed
+/// ("rara", "comunes", "comuns", "incomuns"; "legendar" covers en legendary/legendaries and es legendario/a/os/as).
 private let rarityWords: [String] = [
-    "일반", "common", "ノーマル", "común", "commun", "comum", "gewöhnlich", "обычн",
-    "고급", "uncommon", "アンコモン", "poco común", "peu commun", "incomum", "ungewöhnlich", "необычн",
-    "희귀", "rare", "レア", "raro", "selten", "редк",
-    "전설", "legendary", "伝説", "legendario", "légendaire", "lendário", "legendär", "легендарн",
+    "일반", "common", "ノーマル", "común", "comunes", "commun", "comum", "comuns", "gewöhnlich", "обычн",
+    "고급", "uncommon", "アンコモン", "poco común", "peu commun", "incomum", "incomuns", "ungewöhnlich", "необычн",
+    "희귀", "rare", "レア", "raro", "rara", "selten", "редк",
+    "전설", "legendar", "伝説", "légendaire", "lendári", "legendär", "легендарн",
 ].map { $0.lowercased() }
 
-/// Case-insensitive: `rarityWords` is lowercased, so the text is too. Latin-script words must match as whole
-/// words (Spanish "raro" must not hit "encontraron"); CJK/Cyrillic words and stems match as substrings.
+/// Case-insensitive: `rarityWords` is lowercased, so the text is too. Latin-script words match as word prefixes:
+/// a left boundary only (Spanish "raro" must not hit "encontraron"), no right boundary, so inflected endings
+/// still hit. The cost is false positives such as fr "communauté" — they fail loudly, never pass silently.
+/// CJK/Cyrillic words and stems match as substrings.
 /// Known overlaps, kept on purpose because they are real rarity words: ko "일반" / ru "обычн" / ja "ノーマル"
 /// collide with the "Normal form" label, so a check run over form labels would need an exclusion.
 /// The item name "Rare Candy" is out of scope for these checks (it is not a rarity label).
 private func mentionsRarity(_ text: String, _ word: String) -> Bool {
     let lower = text.lowercased()
     guard word.unicodeScalars.allSatisfy({ $0.value < 0x250 }) else { return lower.contains(word) }
-    let pattern = #"(?<!\p{L})"# + NSRegularExpression.escapedPattern(for: word) + #"(?!\p{L})"#
+    let pattern = #"(?<!\p{L})"# + NSRegularExpression.escapedPattern(for: word)
     return lower.range(of: pattern, options: .regularExpression) != nil
 }
 
