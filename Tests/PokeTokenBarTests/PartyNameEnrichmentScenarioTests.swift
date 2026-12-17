@@ -217,7 +217,7 @@ final class PartyNameEnrichmentScenarioTests: XCTestCase {
         XCTAssertNil(try mon(s, "ratA").names?[16], "another line's species id must not leak into the rattata")
     }
 
-    func test_GivenPartyRepAndNamelessRattata_WhenThePartyStripAppearsInAWindow_ThenTheRattataLineIsRequestedAndTheNameIsFilled() async throws {
+    func test_GivenPartyRepAndNamelessRattata_WhenTheHomeAppearsInAWindow_ThenTheRattataLineIsRequestedAndTheNameIsFilled() async throws {
         let file = try writeSave(v2State(party: [slot("bulb", bulbasaur()), slot("rat", rattata("rat"))]))
         let provider = LineProvider([rattataLine()])
         let s = try open(file, provider: provider)
@@ -225,11 +225,10 @@ final class PartyNameEnrichmentScenarioTests: XCTestCase {
         try FileManager.default.createDirectory(at: spriteDir, withIntermediateDirectories: true)
         addTeardownBlock { try? FileManager.default.removeItem(at: spriteDir) }
         addTeardownBlock { @MainActor in SpriteLoader.imageCache.removeAllObjects() }
-        let view = PartyStripView(store: s, controller: PartyStripController(store: s), spriteStore: SpriteStore(directory: spriteDir),
-                                  onLayout: nil)
-            .frame(width: PopoverMetrics.scrollContentWidth)
+        let view = CompanionHeader(store: s, spriteStore: SpriteStore(directory: spriteDir))
+            .frame(width: PopoverMetrics.contentWidth)
         let host = NSHostingView(rootView: view)
-        host.frame = NSRect(x: 0, y: 0, width: PopoverMetrics.scrollContentWidth, height: 200)
+        host.frame = NSRect(x: 0, y: 0, width: PopoverMetrics.contentWidth, height: 700)
         let window = NSWindow(contentRect: host.frame, styleMask: .borderless, backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         defer { window.close() }
@@ -245,7 +244,7 @@ final class PartyNameEnrichmentScenarioTests: XCTestCase {
             if requested.contains(19) && filled { break }
             try await Task.sleep(for: .milliseconds(50))
         }
-        XCTAssertTrue(requested.contains(19), "the strip appearing did not request the rattata line: \(requested)")
-        XCTAssertTrue(filled, "the rattata's name was not filled after the strip appeared")
+        XCTAssertTrue(requested.contains(19), "the Home appearing did not request the rattata line: \(requested)")
+        XCTAssertTrue(filled, "the rattata's name was not filled after the Home appeared")
     }
 }
