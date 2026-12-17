@@ -323,7 +323,7 @@ final class PetDisplayModeScenarioTests: XCTestCase {
         XCTAssertEqual(store.petSlotID, next, "the switch time moved: the new pick lasts a full period")
     }
 
-    func test_GivenRandomModeShowingAnotherMember_WhenACandyIsGranted_ThenThePetDoesNotSwitch() async throws {
+    func test_GivenRandomModeShowingAnotherMember_WhenALimitReaches100_ThenNoCandyIsGrantedAndThePetDoesNotSwitch() async throws {
         let clock = ClockBox()
         let json = save(party: [monSlot("ivy", stage: 0, used: 0), monSlot("char", stage: 1), monSlot("squirt", stage: 2)], rep: "ivy")
             .replacingOccurrences(of: #""saveVersion":2,"#, with: #""saveVersion":2,"candyFeatureSeeded":true,"#)
@@ -332,9 +332,9 @@ final class PetDisplayModeScenarioTests: XCTestCase {
         store.petDisplayMode = .randomParty
         advance(until: "char", store, clock)
         XCTAssertEqual(store.petSlotID, "char")
-        let before = store.rareCandyCount
         store.grantCandies(from: [CandyWindow(key: "session", name: "Session", kind: .session, utilization: 100, epoch: "e1")], limitsReady: true)
-        XCTAssertEqual(store.rareCandyCount, before + 1, "the grant (a non-evolution/hatch event) really happened")
+        XCTAssertNil(store.state.inventory["rareCandy"], "#61: reaching a limit grants no candy")
+        XCTAssertEqual(store.state.candyGrantTier["session"], 1, "the 100% window was still detected")
         XCTAssertEqual(store.petSlotID, "char")
         XCTAssertEqual(store.petSubject.speciesID, 2)
     }

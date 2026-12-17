@@ -541,26 +541,6 @@ final class HomePartyStripScenarioTests: XCTestCase {
         XCTAssertEqual(HomeProgressCaption.make(store: s), .egg)
         XCTAssertNil(HomeProgressCaption.egg.text(l))
     }
-
-    func test_GivenCandyPlansThatReachTheLimitCarryOverOrDoNothingSpecial_WhenBuildingTheBagPreviewNotes_ThenLimitNoteReplacesGraduationInEveryLanguage() {
-        let reaches = CompanionStore.RareCandyUsePlan(count: 3, evolves: true, graduates: true, carryoverXP: 0, discardedXP: 123_000)
-        let carries = CompanionStore.RareCandyUsePlan(count: 1, evolves: true, graduates: false, carryoverXP: 45_000, discardedXP: 0)
-        let plain = CompanionStore.RareCandyUsePlan(count: 1, evolves: false, graduates: false, carryoverXP: 0, discardedXP: 0)
-        for lang in AppLanguage.allCases {
-            let l = L(lang)
-            let limitNotes = CandyPreview.notes(for: reaches, l: l)
-            XCTAssertEqual(limitNotes, [l.candyReachesLimit, l.candyDiscardedXP(TokenFormatter.compact(123_000))], "\(lang)")
-            limitNotes.forEach { assertNoGraduation($0, "\(lang)") }
-            XCTAssertEqual(CandyPreview.notes(for: carries, l: l), [l.candyCarryoverXP(TokenFormatter.compact(45_000))], "\(lang)")
-            XCTAssertEqual(CandyPreview.notes(for: plain, l: l), [], "\(lang)")
-        }
-    }
-
-    func test_GivenLimitReachingPlanWithNothingDiscarded_WhenBuildingTheBagPreviewNotes_ThenOnlyTheLimitNote() {
-        let plan = CompanionStore.RareCandyUsePlan(count: 1, evolves: false, graduates: true, carryoverXP: 0, discardedXP: 0)
-        let l = L(.ko)
-        XCTAssertEqual(CandyPreview.notes(for: plan, l: l), [l.candyReachesLimit])
-    }
 }
 
 // MARK: - AC10 layout (frames only; no OCR, no AppKit class search)
