@@ -1,12 +1,16 @@
 import SwiftUI
 
-func rarityColor(_ r: Rarity?) -> Color {
-    switch r {
-    case .uncommon: return .green
-    case .rare: return .blue
-    case .legendary: return .orange
-    default: return .gray
-    }
+/// Pokédex cell number badge color — the same for every rarity (rarity is internal only, D37).
+func dexCellNumberColor(_ species: CompanionStore.DexSpecies) -> Color { .secondary }
+
+/// Cell tooltip and accessibility label: number, name, forms, shiny, raising. No rarity wording.
+@MainActor
+func dexCellTooltip(_ species: CompanionStore.DexSpecies, formCount: Int?, formTotal: Int, l: L) -> String {
+    var parts = ["#\(species.id) \(species.name)"]
+    if let formCount { parts.append(l.formsCollected(formCount, of: formTotal)) }
+    if species.isShiny { parts.append(l.dexShinyLabel) }
+    if species.isRaising { parts.append(l.dexRaising) }
+    return parts.joined(separator: " · ")
 }
 
 /// 아이템 아이콘 — 실제 스프라이트(런타임 로드+캐시) 우선, 로딩 전/미제공/실패 시 이모지 폴백.
@@ -749,9 +753,6 @@ struct CompanionHeader: View {
                     HStack(spacing: 6) {
                         Text(store.displayName).font(.callout.weight(.semibold))
                         if store.currentIsShiny { Text("✨").font(.system(size: 11)) }
-                        if let r = store.rarity {
-                            Badge(store.l.rarityLabel(r).uppercased(), tint: .rarity(r))
-                        }
                     }
                     if store.hasActive, let id = store.currentSpeciesID, let details = store.pokemonDetailsByID[id] {
                         TypeBadges(types: details.types, language: store.language)
@@ -784,11 +785,6 @@ struct CompanionHeader: View {
                             Text(eggImminent ? store.l.eggImminent : store.l.eggIncubating)
                                 .font(.caption2)
                                 .foregroundStyle(eggImminent ? AnyShapeStyle(.orange) : AnyShapeStyle(.secondary))
-                            // 등급 보증 알이면 무엇을 품고 있는지 — 도감 칩과 같은 라벨·색.
-                            // 알 스프라이트는 한 장뿐이라 등급 구분은 이 배지가 유일한 신호다.
-                            if let guarantee = store.eggGuarantee {
-                                Badge(store.l.eggGuaranteeHint(guarantee), tint: .rarity(guarantee))
-                            }
                         }
                         LabeledProgressBar(value: store.eggProgress,
                                            label: Self.progressDetail(used: store.state.eggUsage,
@@ -1593,8 +1589,7 @@ private struct DexGridView: View {
         HStack(spacing: 8) {
             if let selectedID, slice.contains(where: { $0.collectionID == selectedID }),
                let sel = species.first(where: { $0.collectionID == selectedID }) {
-                // 칸은 번호·스프라이트·이름만 보여주므로 희귀도가 선택으로 얻는 정보다.
-                Text("#\(sel.id) \(sel.name) · \(store.l.rarityLabel(sel.rarity))")
+                Text("#\(sel.id) \(sel.name)")
                     .font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer(minLength: 4)
@@ -1787,9 +1782,6 @@ struct PokemonDetailView: View {
             VStack(alignment: .leading, spacing: 5) {
                 HStack(alignment: .firstTextBaseline) {
                     Text(species.name).font(.title3.weight(.bold))
-                    Spacer(minLength: 8)
-                    Text(store.l.rarityLabel(species.rarity))
-                        .font(.callout.weight(.semibold)).foregroundStyle(.secondary)
                 }
                 if let details = store.pokemonDetailsByID[species.id] {
                     TypeBadges(types: details.types, language: store.language, size: 11,
@@ -2046,9 +2038,8 @@ private struct DexSpeciesCell: View {
     /// 스프라이트 위 라벨에 이미 쓰는 패턴과 동일.
     private var numberTag: some View {
         Text("#\(species.id)")
-            // 번호 색 = 희귀도 — "전체" 보기에서도 칸마다 희귀도가 보인다.
             .font(.system(size: 10, weight: .semibold))
-            .foregroundStyle(rarityColor(species.rarity))
+            .foregroundStyle(dexCellNumberColor(species))
             .padding(.horizontal, 2)
             .background(.regularMaterial, in: Capsule())
     }
@@ -2060,15 +2051,8 @@ private struct DexSpeciesCell: View {
             .background(.regularMaterial, in: Capsule())
     }
 
-    /// 툴팁과 접근성 라벨이 같은 문장을 쓴다 — 칸이 글자로 못 보여주는 희귀도를 담는다.
-    /// ✨ 는 이모지라 스크린리더가 일관되게 읽지 못하므로 명사로 함께 넣는다.
-    private var tooltip: String {
-        var parts = ["#\(species.id) \(species.name)", store.l.rarityLabel(species.rarity)]
-        if let formCount { parts.append(store.l.formsCollected(formCount, of: formTotal)) }
-        if species.isShiny { parts.append(store.l.dexShinyLabel) }
-        if species.isRaising { parts.append(store.l.dexRaising) }
-        return parts.joined(separator: " · ")
-    }
+    /// 툴팁과 접근성 라벨이 같은 문장을 쓴다. ✨ 는 이모지라 스크린리더가 일관되게 읽지 못하므로 명사로 함께 넣는다.
+    private var tooltip: String { dexCellTooltip(species, formCount: formCount, formTotal: formTotal, l: store.l) }
 }
 
 /// 도감의 미보유 칸 — 그 번호의 정적 스프라이트를 검은 실루엣으로, 못 받았으면 물음표. 번호만 보이고

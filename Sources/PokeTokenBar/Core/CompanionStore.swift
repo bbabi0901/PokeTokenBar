@@ -402,7 +402,6 @@ final class CompanionStore {
         case numberDesc
         case nameAsc
         case nameDesc
-        case rarityDesc
 
         var id: String { rawValue }
     }
@@ -660,7 +659,7 @@ final class CompanionStore {
         switch sort {
         case .numberAsc: return (owned + missing).sorted { $0.number < $1.number }
         case .numberDesc: return (owned + missing).sorted { $0.number > $1.number }
-        case .nameAsc, .nameDesc, .rarityDesc: return owned + missing
+        case .nameAsc, .nameDesc: return owned + missing
         }
     }
 
@@ -680,13 +679,6 @@ final class CompanionStore {
             return species.sorted {
                 let cmp = $0.name.localizedCompare($1.name)
                 return cmp == .orderedDescending ? true : (cmp == .orderedSame ? $0.id < $1.id : false)
-            }
-        case .rarityDesc:
-            return species.sorted {
-                if $0.rarity.sortRank != $1.rarity.sortRank {
-                    return $0.rarity.sortRank > $1.rarity.sortRank
-                }
-                return $0.id < $1.id
             }
         }
     }
@@ -1234,9 +1226,6 @@ final class CompanionStore {
     func buyRareCandy() -> Bool { buy(.rareCandy) }
 
     // MARK: 알 (리롤 — 현재 포켓몬 폐기, 도감·확률 무영향)
-
-    /// 현재 알이 보증하는 등급 하한(UI 표시용). 활성 포켓몬이 있으면 알이 없으므로 nil.
-    var eggGuarantee: Rarity? { state.active == nil ? state.eggTier : nil }
 
     /// An egg can be bought when the tier is sold, the wallet covers it, and a party or box cell is free.
     /// The representative may be an individual or an egg: buying adds a cell, it replaces nothing.

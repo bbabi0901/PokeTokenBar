@@ -42,13 +42,11 @@ enum PokemonType: String, CaseIterable {
 enum BadgeTint {
     /// nil = a PokeAPI type outside the 18 (stellar, shadow, unknown) → neutral gray.
     case type(PokemonType?)
-    case rarity(Rarity?)
     case accent, orange, secondary
 
     var color: Color {
         switch self {
         case .type(let type): type?.color ?? .gray
-        case .rarity(let rarity): rarityColor(rarity)
         case .accent: .accentColor
         case .orange: .orange
         case .secondary: .secondary

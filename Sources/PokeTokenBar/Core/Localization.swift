@@ -1231,10 +1231,6 @@ struct L {
     var dexPagePrev: String { t("이전 페이지", "Previous page", "前のページ", "Página anterior", "Page précédente", "Página anterior", "Vorherige Seite", "Предыдущая страница") }
     var dexPageNext: String { t("다음 페이지", "Next page", "次のページ", "Página siguiente", "Page suivante", "Próxima página", "Nächste Seite", "Следующая страница") }
     var dexRaising: String { t("키우는 중", "Raising", "育成中", "Criando", "En élevage", "Treinando", "In Aufzucht", "Растёт") }
-    var rarityCommon: String { t("일반", "Common", "ノーマル", "Común", "Commun", "Comum", "Gewöhnlich", "Обычный") }
-    var rarityUncommon: String { t("고급", "Uncommon", "アンコモン", "Poco común", "Peu commun", "Incomum", "Ungewöhnlich", "Необычный") }
-    var rarityRare: String { t("희귀", "Rare", "レア", "Raro", "Rare", "Raro", "Selten", "Редкий") }
-    var rarityLegendary: String { t("전설", "Legendary", "伝説", "Legendario", "Légendaire", "Lendário", "Legendär", "Легендарный") }
     var dexOwnershipAll: String { t("전체", "All", "すべて", "Todos", "Tous", "Todos", "Alle", "Все") }
     var dexOwnershipOwned: String { t("보유", "Owned", "所持", "Obtenidos", "Possédés", "Obtidos", "Im Besitz", "Есть") }
     var dexOwnershipMissing: String { t("미보유", "Not owned", "未所持", "No obtenido", "Non possédé", "Não obtido", "Nicht im Besitz", "Не получен") }
@@ -1250,7 +1246,6 @@ struct L {
     var sortDexNumberDesc: String { t("도감 번호 (높은 순)", "Number (High to Low)", "図鑑番号（降順）", "Nº de Pokédex (desc.)", "N° de Pokédex (décroissant)", "Nº da Pokédex (decrescente)", "Nummer (absteigend)", "Номер (по убыванию)") }
     var sortNameAsc: String { t("이름 (가나다·A-Z)", "Name (A–Z)", "名前（五十音・A-Z）", "Nombre (A–Z)", "Nom (A–Z)", "Nome (A–Z)", "Name (A–Z)", "Имя (A–Z)") }
     var sortNameDesc: String { t("이름 (역순)", "Name (Z–A)", "名前（逆順）", "Nombre (Z–A)", "Nom (Z–A)", "Nome (Z–A)", "Name (Z–A)", "Имя (Z–A)") }
-    var sortRarity: String { t("희귀도 순", "Rarity (High to Low)", "希少度順", "Rareza (mayor a menor)", "Rareté (décroissante)", "Raridade (maior a menor)", "Seltenheit (absteigend)", "Редкость (по убыванию)") }
     var filterShinyOnly: String { t("이로치만", "Shiny only", "色違いのみ", "Solo variocolor", "Chromatique uniquement", "Apenas Shiny", "Nur schillernde", "Только шайни") }
     var noSearchResults: String { t("검색 결과가 없어요", "No Pokémon found", "見つかりませんでした", "No se encontraron Pokémon", "Aucun Pokémon trouvé", "Nenhum Pokémon encontrado", "Keine Pokémon gefunden", "Покемоны не найдены") }
     var clearFilters: String { t("필터 초기화", "Reset filters", "フィルターを解除", "Restablecer filtros", "Réinitialiser les filtres", "Redefinir filtros", "Filter zurücksetzen", "Сбросить фильтры") }
@@ -1260,7 +1255,6 @@ struct L {
         case .numberDesc: return sortDexNumberDesc
         case .nameAsc: return sortNameAsc
         case .nameDesc: return sortNameDesc
-        case .rarityDesc: return sortRarity
         }
     }
     var dexNormalLabel: String { t("일반", "Normal", "通常", "Normal", "Normal", "Normal", "Normal", "Обычный") }
@@ -1314,14 +1308,6 @@ struct L {
         case "form-change": return t("폼 체인지", "Form change", "フォルムチェンジ", "Cambio de forma", "Changement de forme", "Mudança de forma", "Formwechsel", "Смена формы")
         case "tutor": return t("가르침", "Tutor", "教え", "Tutor", "Maître", "Tutor", "Tutor", "Наставник")
         default: return detail.method.replacingOccurrences(of: "-", with: " ")
-        }
-    }
-    func rarityLabel(_ r: Rarity) -> String {
-        switch r {
-        case .common:    return rarityCommon
-        case .uncommon:  return rarityUncommon
-        case .rare:      return rarityRare
-        case .legendary: return rarityLegendary
         }
     }
 
@@ -1861,37 +1847,19 @@ struct L {
     var shopPriceLabel: String { t("가격", "Price", "価格", "Precio", "Prix", "Preço", "Preis", "Цена") }
     var ownedAlready: String { t("보유 중", "Owned", "所持済み", "En posesión", "Possédé", "Já tem", "Im Beutel", "Уже есть") }
     var shinyCharmEffectHint: String { t("이로치 확률 ↑ · 적용 중", "Shiny rate ↑ · active", "色違い率↑ · 適用中", "Prob. variocolor ↑ · activo", "Taux chromatique ↑ · actif", "Chance shiny ↑ · ativo", "Schillerchance ↑ · aktiv", "Шанс шайни ↑ · активен") }
-    // 알 (리롤) — tier = 보증 등급 하한(nil = 보증 없는 기본 알).
-    // 이름은 `rarityLabel(r) + " 알"` 식 조합으로 만들지 않는다: 한국어·영어는 맞아떨어져도 일본어에서
-    // 조사가 어긋난다(レアのタマゴ vs 자연스러운 レアなタマゴ). 세 언어를 명시 트리플로 적는다.
+    // 알 — 상점은 한 종류만 판다(등급은 내부 확률에만 쓴다, D37). tier 인자는 호출 시그니처 유지용.
     func eggName(_ tier: Rarity?) -> String {
-        switch tier {
-        case nil, .common?: return t("포켓몬 알", "Pokémon Egg", "ポケモンのタマゴ", "Huevo Pokémon", "Œuf Pokémon", "Ovo Pokémon", "Pokémon-Ei", "Яйцо покемона")
-        case .uncommon?:  return t("고급 알", "Uncommon Egg", "アンコモンのタマゴ", "Huevo poco común", "Œuf peu commun", "Ovo incomum", "Ungewöhnliches Ei", "Необычное яйцо")
-        case .rare?:      return t("희귀 알", "Rare Egg", "レアのタマゴ", "Huevo raro", "Œuf rare", "Ovo raro", "Seltenes Ei", "Редкое яйцо")
-        case .legendary?: return t("전설 알", "Legendary Egg", "でんせつのタマゴ", "Huevo legendario", "Œuf légendaire", "Ovo lendário", "Legendäres Ei", "Легендарное яйцо")   // 미판매(FreshEgg.shopTiers)
-        }
+        t("포켓몬 알", "Pokémon Egg", "ポケモンのタマゴ", "Huevo Pokémon", "Œuf Pokémon", "Ovo Pokémon", "Pokémon-Ei", "Яйцо покемона")
     }
     func eggDescription(_ tier: Rarity?) -> String {
-        guard let tier, tier != .common else {
-            return t("새 알을 한 칸 더해요. 파티가 가득이면 박스에 들어가요.",
-                     "Adds a new egg. If your party is full it goes to a box.",
-                     "新しいタマゴを1つ追加します。パーティが満員ならボックスに入ります。",
-                     "Añade un huevo nuevo. Si tu equipo está lleno, va a una caja.",
-                     "Ajoute un nouvel œuf. Si ton équipe est pleine, il va dans une boîte.",
-                     "Adiciona um ovo novo. Se a equipe estiver cheia, ele vai para uma caixa.",
-                     "Fügt ein neues Ei hinzu. Ist dein Team voll, kommt es in eine Box.",
-                     "Добавляет новое яйцо. Если команда заполнена, оно попадёт в бокс.")
-        }
-        let r = rarityLabel(tier)
-        return t("\(r) 이상이 확정으로 나오는 알을 한 칸 더해요. 파티가 가득이면 박스에 들어가요.",
-                 "Adds an egg guaranteed to hatch \(r) or better. If your party is full it goes to a box.",
-                 "\(r) 以上が確定で孵るタマゴを1つ追加します。パーティが満員ならボックスに入ります。",
-                 "Añade un huevo garantizado de \(r) o superior. Si tu equipo está lleno, va a una caja.",
-                 "Ajoute un œuf garanti \(r) ou mieux. Si ton équipe est pleine, il va dans une boîte.",
-                 "Adiciona um ovo que garante \(r) ou melhor. Se a equipe estiver cheia, ele vai para uma caixa.",
-                 "Fügt ein Ei hinzu, aus dem garantiert ein Pokémon der Seltenheitsstufe \(r) oder höher schlüpft. Ist dein Team voll, kommt es in eine Box.",
-                 "Добавляет яйцо с гарантией: \(r) или выше. Если команда заполнена, оно попадёт в бокс.")
+        t("새 알을 한 칸 더해요. 파티가 가득이면 박스에 들어가요.",
+          "Adds a new egg. If your party is full it goes to a box.",
+          "新しいタマゴを1つ追加します。パーティが満員ならボックスに入ります。",
+          "Añade un huevo nuevo. Si tu equipo está lleno, va a una caja.",
+          "Ajoute un nouvel œuf. Si ton équipe est pleine, il va dans une boîte.",
+          "Adiciona um ovo novo. Se a equipe estiver cheia, ele vai para uma caixa.",
+          "Fügt ein neues Ei hinzu. Ist dein Team voll, kommt es in eine Box.",
+          "Добавляет новое яйцо. Если команда заполнена, оно попадёт в бокс.")
     }
     /// 알을 살 자리가 없을 때(파티 6칸 + 모든 박스 가득) — 구매 버튼 옆 한 줄.
     var eggShopNoRoomHint: String {
@@ -1944,11 +1912,6 @@ struct L {
           "Soltar \(name)? Isso não pode ser desfeito.",
           "\(name) freilassen? Das lässt sich nicht rückgängig machen.",
           "Отпустить \(name)? Это нельзя отменить.")
-    }
-    /// 인큐베이션 중 표시하는 보증 배지 — 어떤 알을 품고 있는지 한 줄로.
-    func eggGuaranteeHint(_ tier: Rarity) -> String {
-        let r = rarityLabel(tier)
-        return t("\(r) 이상 확정", "\(r) or better", "\(r) 以上確定", "\(r) o superior garantizado", "\(r) ou mieux garanti", "\(r) ou melhor garantido", "Garantiert \(r) oder besser", "\(r) или выше")
     }
 
     // MARK: 사탕 획득 알림 ("왜 받는지" = 토큰 한도를 다 채운 수고에 대한 보상)
