@@ -43,8 +43,13 @@ struct HomePartyMenuView<LeadSprite: View>: View {
             }
         }
         // Types for the lead card and the stripes; cached after the first fetch.
-        .task(id: ([lead] + rows).compactMap(\.speciesID)) {
-            for id in ([lead] + rows).compactMap(\.speciesID) { await store.loadPokemonDetails(speciesID: id) }
+        // Keyed by the set of species, not the party order: reordering ([Make lead]) must not cancel a
+        // fetch in flight, which would leave that species' types neutral until the Home reopens.
+        .task(id: Set(([lead] + rows).compactMap(\.speciesID))) {
+            for id in Set(([lead] + rows).compactMap(\.speciesID)).sorted() {
+                if Task.isCancelled { return }
+                await store.loadPokemonDetails(speciesID: id)
+            }
         }
         .task { await store.backfillMissingDexNames() }   // party mons' names must not wait for the collection tab (#9)
     }
