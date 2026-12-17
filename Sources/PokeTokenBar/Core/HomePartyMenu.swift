@@ -1,0 +1,61 @@
+import Foundation
+
+/// One card or row of the Home party menu. Pure data: the view only draws it.
+struct HomePartyRow: Equatable {
+    enum Kind: Equatable { case mon, egg, empty }
+    /// nil = an empty row (never selectable).
+    let slotID: String?
+    let kind: Kind
+    /// A mon's own saved name, the egg label for an egg, "" for an empty row.
+    let name: String
+    /// What the Pokédex detail shows (`profile.level`, 5 before a profile exists); nil for an egg or an empty row.
+    let level: Int?
+    /// Mon: growth bar. Egg: hatch bar. Empty: 0.
+    let progress: Double
+    /// `PokemonDetails.types` as loaded; [] while not loaded and for eggs / empty rows.
+    let types: [String]
+    /// First type `PokemonType` knows; nil = neutral stripe.
+    let stripeType: PokemonType?
+    let isShiny: Bool
+    /// What the sprite draws (nil for an egg or an empty row).
+    let speciesID: Int?
+    let form: PokemonForm?
+}
+
+/// The Home's party menu: the representative's lead card and a fixed five-row list of everyone else.
+@MainActor
+enum HomePartyMenu {
+    static let listSize = CompanionState.maxPartySize - 1
+
+    static func lead(store: CompanionStore) -> HomePartyRow {
+        row(store.state.party.first { $0.id == store.state.representativeID }, store: store, isLead: true)
+    }
+
+    /// Non-representatives in party order, padded with empty rows to `listSize`.
+    static func rows(store: CompanionStore) -> [HomePartyRow] {
+        let others = Array(store.state.party.filter { $0.id != store.state.representativeID }.prefix(listSize))
+        return (0..<listSize).map { row($0 < others.count ? others[$0] : nil, store: store, isLead: false) }
+    }
+
+    private static func row(_ slot: PartySlot?, store: CompanionStore, isLead: Bool) -> HomePartyRow {
+        guard let slot else {
+            return HomePartyRow(slotID: nil, kind: .empty, name: "", level: nil, progress: 0, types: [],
+                                stripeType: nil, isShiny: false, speciesID: nil, form: nil)
+        }
+        guard let mon = slot.mon else {
+            let hatch = Double(slot.egg?.usage ?? 0) / Double(store.eggHatchThreshold)
+            return HomePartyRow(slotID: slot.id, kind: .egg, name: store.l.partyEgg, level: nil,
+                                progress: min(1, max(0, hatch)), types: [], stripeType: nil, isShiny: false,
+                                speciesID: nil, form: nil)
+        }
+        let types = store.pokemonDetailsByID[mon.currentID]?.types ?? []
+        // The lead's line may not be loaded yet (`displayName` then reads "Token Egg"): fall back to the saved name.
+        let name = isLead && store.currentLine != nil ? store.displayName
+                                                       : PartyStrip.displayName(for: slot, language: store.language)
+        return HomePartyRow(slotID: slot.id, kind: .mon, name: name, level: mon.profile?.level ?? 5,
+                            progress: store.growthProgress(of: mon), types: types,
+                            stripeType: types.lazy.compactMap(PokemonType.init(apiName:)).first,
+                            isShiny: mon.displaysShiny, speciesID: mon.currentID,
+                            form: PokemonForm.resolved(speciesID: mon.currentID, form: mon.form))
+    }
+}

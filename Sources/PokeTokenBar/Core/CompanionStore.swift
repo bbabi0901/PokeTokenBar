@@ -302,9 +302,12 @@ final class CompanionStore {
         guard let a = state.active else { return 1 }
         return stageThreshold(for: a)
     }
-    var progress: Double {
-        guard let a = state.active, threshold > 0 else { return 0 }
-        return min(1, max(0, Double(a.usedAtStage) / Double(threshold)))
+    var progress: Double { state.active.map(growthProgress(of:)) ?? 0 }
+    /// Growth-bar fraction of any party mon (not only the representative), difficulty-scaled like `progress`.
+    func growthProgress(of mon: MonState) -> Double {
+        let total = stageThreshold(for: mon)
+        guard total > 0 else { return 0 }
+        return min(1, max(0, Double(mon.usedAtStage) / Double(total)))
     }
     /// Follow the companion being raised, even when a Pokédex representative is pinned.
     var menuGrowthText: String {

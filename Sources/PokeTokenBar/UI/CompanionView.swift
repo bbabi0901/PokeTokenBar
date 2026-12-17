@@ -700,136 +700,60 @@ struct CompanionHeader: View {
     private var eggImminent: Bool { store.isEgg && store.eggProgress >= 0.9 }
 
     var body: some View {
-        // Computed once per render and shared by the big sprite and the evolution line.
         let dexLinks = onOpenDexEntry == nil ? [:] : store.dexLinkTargets
         VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .center, spacing: 12) {
-                SpriteView(speciesID: store.currentSpeciesID, size: 76, bob: true, animated: true,
-                           shiny: store.currentIsShiny, spriteStore: spriteStore, form: store.currentForm,
-                           back: store.facesBack)
-                    .frame(width: 76, height: 76)
-                    .background(Color.secondary.opacity(0.06))
-                    .clipShape(RoundedRectangle(cornerRadius: 12))
-                    .rotationEffect(.degrees(eggImminent && eggWiggle ? 5 : (eggImminent ? -5 : 0)))
-                    .scaleEffect(celebScale)
-                    .overlay(RoundedRectangle(cornerRadius: 12).fill(.white).opacity(flashOpacity))
-                    .overlay(alignment: .topTrailing) {
-                        if shinyBurst {
-                            Text("✨").font(.system(size: 22))
-                                .transition(.scale.combined(with: .opacity))
-                                .offset(x: 6, y: -6)
-                        }
-                    }
-                    .overlay(alignment: .top) {
-                        if dittoBurst {
-                            Text("🎭").font(.system(size: 26))
-                                .transition(.scale.combined(with: .opacity))
-                                .offset(y: -12)
-                        }
-                    }
-                    .overlay(alignment: .top) {
-                        if candyXPShown {
-                            Text("+\(TokenFormatter.compact(candyXPAmount)) XP")
-                                .font(.caption.weight(.bold)).foregroundStyle(.orange)
-                                .padding(.horizontal, 6).padding(.vertical, 2)
-                                .background(.regularMaterial, in: Capsule())
-                                .transition(.move(edge: .bottom).combined(with: .opacity))
-                                .offset(y: -16)
-                        }
-                    }
-                    .overlay {
-                        if mintSparkle {
-                            ZStack {
-                                Text("✨").font(.system(size: 22)).offset(x: -11, y: -9)
-                                Text("✨").font(.system(size: 15)).offset(x: 13, y: 5)
-                                Text("✨").font(.system(size: 12)).offset(x: 1, y: 13)
-                            }
+            HomePartyMenuView(store: store, controller: partyStrip, eggImminent: eggImminent, spriteStore: spriteStore) {
+            SpriteView(speciesID: store.currentSpeciesID, size: 80, bob: true, animated: true,
+                       shiny: store.currentIsShiny, spriteStore: spriteStore, form: store.currentForm,
+                       back: store.facesBack)
+                .frame(width: 80, height: 80)
+                .background(Color.secondary.opacity(0.06))
+                .clipShape(RoundedRectangle(cornerRadius: 12))
+                .rotationEffect(.degrees(eggImminent && eggWiggle ? 5 : (eggImminent ? -5 : 0)))
+                .scaleEffect(celebScale)
+                .overlay(RoundedRectangle(cornerRadius: 12).fill(.white).opacity(flashOpacity))
+                .overlay(alignment: .topTrailing) {
+                    if shinyBurst {
+                        Text("✨").font(.system(size: 22))
                             .transition(.scale.combined(with: .opacity))
-                        }
+                            .offset(x: 6, y: -6)
                     }
-                    // Outermost, so the celebration overlays and animations above stay intact.
-                    // An egg has no species (nil) and therefore no link.
-                    .modifier(DexEntryLink(
-                        target: store.currentSpeciesID.flatMap { dexLinks[$0] },
-                        hint: store.l.dexOpenEntryHint, accessibilityName: store.displayName,
-                        cornerRadius: 12, open: onOpenDexEntry))
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack(spacing: 6) {
-                        Text(store.displayName).font(.callout.weight(.semibold))
-                        if store.currentIsShiny { Text("✨").font(.system(size: 11)) }
-                    }
-                    if store.hasActive, let id = store.currentSpeciesID, let details = store.pokemonDetailsByID[id] {
-                        TypeBadges(types: details.types, language: store.language)
-                        if !PokemonForm.isDefault(store.currentForm, speciesID: id) {
-                            Text(store.l.defaultFormDataNote)
-                                .font(.caption2).foregroundStyle(.secondary)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                    }
-                    if store.hasActive {
-                        // 단계 + 성격(부화 시 확정된 개체 아이덴티티)
-                        let nature = store.currentNature.map { " · \($0.name(store.language))" } ?? ""
-                        HStack(spacing: 5) {
-                            Text(store.stageText + nature).font(.caption2).foregroundStyle(.secondary)
-                            if let multiplier = store.growthMultiplier {
-                                Badge(store.l.growthBoost(multiplier), tint: .orange, style: .tinted)
-                                    .fixedSize()
-                            }
-                        }
-                        LabeledProgressBar(value: store.progress,
-                                           label: Self.progressDetail(used: store.state.active?.usedAtStage ?? 0,
-                                                                      total: store.threshold))
-                        let caption = HomeProgressCaption.make(store: store)
-                        if caption != .toNextEvolution(0), let text = caption.text(store.l) {
-                            Text(text).font(.caption2).foregroundStyle(.tertiary)
-                        }
-                    } else {
-                        // 알 인큐베이션 — 부화까지 진행 (임박 시 문구·색 전환)
-                        HStack(spacing: 6) {
-                            Text(eggImminent ? store.l.eggImminent : store.l.eggIncubating)
-                                .font(.caption2)
-                                .foregroundStyle(eggImminent ? AnyShapeStyle(.orange) : AnyShapeStyle(.secondary))
-                        }
-                        LabeledProgressBar(value: store.eggProgress,
-                                           label: Self.progressDetail(used: store.state.eggUsage,
-                                                                      total: store.eggHatchThreshold))
-                        if store.isEgg, store.isHatchRetryDelayed {
-                            Text(store.l.eggHatchDelayed)
-                                .font(.caption2)
-                                .foregroundStyle(.orange)
-                                .fixedSize(horizontal: false, vertical: true)
-                        } else {
-                            Text(store.l.eggToHatch(TokenFormatter.compact(store.eggTokensToHatch)))
-                                .font(.caption2).foregroundStyle(.tertiary)
-                        }
-                        // 첫 실행(적립 0) — 정적 알 앞에서 "고장났나" 오해 방지용 한 줄 안내
-                        if !store.eggStarted {
-                            Text(store.l.eggFirstRunHint(TokenFormatter.compact(store.eggHatchThreshold)))
-                                .font(.caption2).foregroundStyle(.tertiary)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                    }
-                    Text(statusLine).font(.caption2).foregroundStyle(.secondary)
                 }
-                Spacer()
+                .overlay(alignment: .top) {
+                    if dittoBurst {
+                        Text("🎭").font(.system(size: 26))
+                            .transition(.scale.combined(with: .opacity))
+                            .offset(y: -12)
+                    }
+                }
+                .overlay(alignment: .top) {
+                    if candyXPShown {
+                        Text("+\(TokenFormatter.compact(candyXPAmount)) XP")
+                            .font(.caption.weight(.bold)).foregroundStyle(.orange)
+                            .padding(.horizontal, 6).padding(.vertical, 2)
+                            .background(.regularMaterial, in: Capsule())
+                            .transition(.move(edge: .bottom).combined(with: .opacity))
+                            .offset(y: -16)
+                    }
+                }
+                .overlay {
+                    if mintSparkle {
+                        ZStack {
+                            Text("✨").font(.system(size: 22)).offset(x: -11, y: -9)
+                            Text("✨").font(.system(size: 15)).offset(x: 13, y: 5)
+                            Text("✨").font(.system(size: 12)).offset(x: 1, y: 13)
+                        }
+                        .transition(.scale.combined(with: .opacity))
+                    }
+                }
+                // Outermost, so the celebration overlays and animations above stay intact.
+                // An egg has no species (nil) and therefore no link.
+                .modifier(DexEntryLink(
+                    target: store.currentSpeciesID.flatMap { dexLinks[$0] },
+                    hint: store.l.dexOpenEntryHint, accessibilityName: store.displayName,
+                    cornerRadius: 12, open: onOpenDexEntry))
             }
-            if store.hasActive, !store.lineNodes.isEmpty {
-                // 폭을 안 주면 분기 라인(이브이)이 넘쳐 팝오버 콘텐츠 전체가 좌우로 잘린다.
-                EvoLineView(nodes: store.lineNodes, mysteryLabel: store.l.unknownNextEvolution,
-                            language: store.language, shiny: store.currentIsShiny,
-                            maxWidth: PopoverMetrics.scrollContentWidth, form: store.currentForm,
-                            dexLinks: dexLinks, onOpenDexEntry: onOpenDexEntry, spriteStore: spriteStore)
-            }
-            if let partyStrip {
-                PartyStripView(store: store, controller: partyStrip, spriteStore: spriteStore)
-            } else {
-                OwnedPartyStripView(store: store, spriteStore: spriteStore)
-            }
-        }
-        // Types come from PokéAPI details; cached after the first fetch. Same ID as the sprite,
-        // so a disguised Ditto shows its disguise's types.
-        .task(id: store.currentSpeciesID) {
-            if store.hasActive, let id = store.currentSpeciesID { await store.loadPokemonDetails(speciesID: id) }
+            Text(statusLine).font(.caption2).foregroundStyle(.secondary)
         }
         .onAppear {
             playCelebrationIfNeeded()

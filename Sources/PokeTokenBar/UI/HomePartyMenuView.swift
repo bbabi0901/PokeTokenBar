@@ -1,0 +1,200 @@
+import SwiftUI
+
+/// Home party menu: the lead card on the left, five member rows on the right, and under them the selected
+/// row's actions. The cards never resize on selection (the action area is below, full width).
+/// The lead sprite comes from `CompanionHeader`, which owns its celebration state and dex link.
+@MainActor
+struct HomePartyMenuView<LeadSprite: View>: View {
+    let store: CompanionStore
+    let eggImminent: Bool
+    var spriteStore: SpriteStore = .shared
+    /// nil = this view owns its controller.
+    private let injected: PartyStripController?
+    @State private var owned: PartyStripController
+    private let leadSprite: LeadSprite
+
+    static var leadWidth: CGFloat { 132 }
+
+    init(store: CompanionStore, controller: PartyStripController?, eggImminent: Bool,
+         spriteStore: SpriteStore = .shared, @ViewBuilder leadSprite: () -> LeadSprite) {
+        self.store = store
+        self.injected = controller
+        self.eggImminent = eggImminent
+        self.spriteStore = spriteStore
+        self.leadSprite = leadSprite()
+        _owned = State(initialValue: PartyStripController(store: store))
+    }
+
+    private var controller: PartyStripController { injected ?? owned }
+
+    var body: some View {
+        let lead = HomePartyMenu.lead(store: store)
+        let rows = HomePartyMenu.rows(store: store)
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .top, spacing: 8) {
+                leadCard(lead)
+                VStack(spacing: 4) {
+                    ForEach(Array(rows.enumerated()), id: \.offset) { _, row in memberRow(row) }
+                }
+                .frame(maxWidth: .infinity)
+            }
+            if let id = controller.selectedSlotID, let slot = store.state.party.first(where: { $0.id == id }) {
+                actionRow(slot)
+            }
+        }
+        // Types for the lead card and the stripes; cached after the first fetch.
+        .task(id: ([lead] + rows).compactMap(\.speciesID)) {
+            for id in ([lead] + rows).compactMap(\.speciesID) { await store.loadPokemonDetails(speciesID: id) }
+        }
+        .task { await store.backfillMissingDexNames() }   // party mons' names must not wait for the collection tab (#9)
+    }
+
+    // MARK: lead card
+
+    private func leadCard(_ lead: HomePartyRow) -> some View {
+        let l = store.l
+        return VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 4) {
+                Text(lead.name).font(.callout.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7)
+                if lead.isShiny { Text("✨").font(.system(size: 11)) }
+            }
+            if let level = lead.level { Text("Lv.\(level)").font(.caption.weight(.medium)).foregroundStyle(.secondary) }
+            leadSprite.frame(maxWidth: .infinity)
+            if lead.kind == .mon {
+                LabeledProgressBar(value: lead.progress,
+                                   label: CompanionHeader.progressDetail(used: store.state.active?.usedAtStage ?? 0,
+                                                                         total: store.threshold))
+                let caption = HomeProgressCaption.make(store: store)
+                if caption != .toNextEvolution(0), let text = caption.text(l) {
+                    Text(text).font(.caption2).foregroundStyle(.tertiary).fixedSize(horizontal: false, vertical: true)
+                }
+                if !lead.types.isEmpty { TypeBadges(types: lead.types, language: store.language) }
+                if let id = lead.speciesID, !lead.types.isEmpty, !PokemonForm.isDefault(store.currentForm, speciesID: id) {
+                    Text(l.defaultFormDataNote).font(.caption2).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                let nature = store.currentNature.map { " · \($0.name(store.language))" } ?? ""
+                Text(store.stageText + nature).font(.caption2).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                if let multiplier = store.growthMultiplier { Badge(l.growthBoost(multiplier), tint: .orange, style: .tinted).fixedSize() }
+            } else {
+                // Egg incubation: progress to hatching; the label and colour switch when it is imminent.
+                Text(eggImminent ? l.eggImminent : l.eggIncubating).font(.caption2)
+                    .foregroundStyle(eggImminent ? AnyShapeStyle(.orange) : AnyShapeStyle(.secondary))
+                    .fixedSize(horizontal: false, vertical: true)
+                LabeledProgressBar(value: lead.progress,
+                                   label: CompanionHeader.progressDetail(used: store.state.eggUsage, total: store.eggHatchThreshold))
+                if store.isHatchRetryDelayed {
+                    Text(l.eggHatchDelayed).font(.caption2).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
+                } else {
+                    Text(l.eggToHatch(TokenFormatter.compact(store.eggTokensToHatch))).font(.caption2).foregroundStyle(.tertiary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                if !store.eggStarted {
+                    Text(l.eggFirstRunHint(TokenFormatter.compact(store.eggHatchThreshold))).font(.caption2)
+                        .foregroundStyle(.tertiary).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+        .padding(.leading, 10).padding(.trailing, 6).padding(.vertical, 8)
+        .frame(width: Self.leadWidth, alignment: .topLeading)
+        .background(Color.secondary.opacity(0.06))
+        .overlay(alignment: .leading) { Rectangle().fill(lead.stripeType?.color ?? Color.secondary.opacity(0.35)).frame(width: 4) }
+        .clipShape(RoundedRectangle(cornerRadius: 10))
+    }
+
+    // MARK: member rows
+
+    private var rowHeight: CGFloat { 34 }
+
+    @ViewBuilder
+    private func memberRow(_ row: HomePartyRow) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 8)
+        if row.kind == .empty {
+            shape.strokeBorder(Color.secondary.opacity(0.3), style: StrokeStyle(lineWidth: 1, dash: [3]))
+                .frame(height: rowHeight)
+                .accessibilityLabel(store.l.partyEmptySlot)
+        } else {
+            let selected = row.slotID == controller.selectedSlotID
+            Button { controller.select(row.slotID) } label: {
+                HStack(spacing: 6) {
+                    SpriteView(speciesID: row.speciesID, size: row.kind == .egg ? 24 : 28, shiny: row.isShiny,
+                               spriteStore: spriteStore, form: row.form)
+                        .frame(width: 30, height: 30)
+                    VStack(alignment: .leading, spacing: 3) {
+                        HStack(spacing: 4) {
+                            Text(row.name).font(.caption.weight(.semibold)).lineLimit(1).truncationMode(.tail)
+                            if row.isShiny { Text("✨").font(.system(size: 9)) }
+                            Spacer(minLength: 2)
+                            if let level = row.level { Text("Lv.\(level)").font(.caption2).foregroundStyle(.secondary).fixedSize() }
+                        }
+                        Capsule().fill(Color.secondary.opacity(0.2)).frame(height: 4)
+                            .overlay(alignment: .leading) {
+                                GeometryReader { geo in Capsule().fill(Color.orange).frame(width: geo.size.width * row.progress) }
+                            }
+                    }
+                }
+                .padding(.horizontal, 6)
+                .frame(height: rowHeight)
+                .background(Color.secondary.opacity(selected ? 0.16 : 0.06))
+                .clipShape(shape)
+                .overlay { if selected { shape.strokeBorder(Color.accentColor, lineWidth: 1.5) } }
+            }
+            .buttonStyle(.plain)
+            .help(row.name)
+            .accessibilityLabel(row.name)
+        }
+    }
+
+    // MARK: action row
+
+    @ViewBuilder
+    private func actionRow(_ slot: PartySlot) -> some View {
+        let l = store.l
+        let slotName = slot.mon == nil ? l.partyEgg : PartyStrip.displayName(for: slot, language: store.language)
+        VStack(alignment: .leading, spacing: 4) {
+            if controller.stage == .confirmingRelease {
+                HStack(spacing: 8) {
+                    Text(l.partyReleaseConfirm(slotName))
+                        .font(.caption2).foregroundStyle(.secondary).lineLimit(2)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    Button(l.partyRelease) { controller.confirmRelease() }
+                        .buttonStyle(.borderedProminent).controlSize(.small).tint(.red).fixedSize()
+                    Button(l.cancel) { controller.cancelRelease() }
+                        .buttonStyle(.borderless).controlSize(.small).fixedSize()
+                }
+            } else {
+                let actions = PartyStrip.actions(for: slot.id, in: store.state)
+                HStack(spacing: 6) {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(slotName).font(.caption.weight(.semibold)).lineLimit(1).truncationMode(.tail)
+                        if let mon = slot.mon {
+                            Text(l.stage(mon.stageIndex + 1, mon.totalForms)).font(.caption2).foregroundStyle(.tertiary).lineLimit(1)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    ForEach(actions, id: \.kind) { action in
+                        Button(title(action.kind, l)) { controller.perform(action.kind) }
+                            .buttonStyle(.bordered).controlSize(.small).fixedSize()
+                            .disabled(action.disabledReason != nil)
+                            .help(action.disabledReason?.text(in: l) ?? title(action.kind, l))
+                    }
+                }
+                if let reason = actions.compactMap(\.disabledReason).first {
+                    Text(reason.text(in: l)).font(.caption2).foregroundStyle(.tertiary)
+                }
+            }
+        }
+        .padding(6)
+        .background(Color.secondary.opacity(0.06))
+        .clipShape(RoundedRectangle(cornerRadius: 8))
+    }
+
+    private func title(_ kind: PartyStripAction.Kind, _ l: L) -> String {
+        switch kind {
+        case .makeRepresentative: l.partyMakeRepresentative
+        case .sendToBox: l.partySendToBox
+        case .release: l.partyRelease
+        }
+    }
+}
