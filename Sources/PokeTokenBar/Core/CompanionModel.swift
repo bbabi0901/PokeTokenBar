@@ -342,26 +342,6 @@ struct EvoNode: Codable, Sendable {
     }
 }
 
-enum EvoLineItemContent: Equatable, Sendable {
-    case species(Int)
-    case mystery
-}
-
-enum EvoLineItemState: Equatable, Sendable {
-    case done
-    case current
-    case future
-}
-
-struct EvoLineItem: Equatable, Sendable {
-    let content: EvoLineItemContent
-    let state: EvoLineItemState
-
-    init(_ content: EvoLineItemContent, _ state: EvoLineItemState) {
-        self.content = content
-        self.state = state
-    }
-}
 
 /// 부화 시 확정되는 라인 정보(트리 + 희귀도 + 다국어 이름).
 struct EvoLine: Sendable {

@@ -62,7 +62,5 @@ final class LanguageSurfaceRegressionTests: XCTestCase {
         for label in ["in", "out", "cache w", "cache r"] {
             XCTAssertFalse(popover.contains("tokenTypeLabel(\"\(label)\""))
         }
-        let companion = try String(contentsOf: root.appendingPathComponent("Sources/PokeTokenBar/UI/CompanionView.swift"), encoding: .utf8)
-        XCTAssertTrue(companion.contains(".accessibilityLabel(forward ? L(language).evolutionScrollNext"))
     }
 }

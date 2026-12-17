@@ -996,66 +996,10 @@ final class CompanionStoreTests: XCTestCase {
         XCTAssertEqual(s.dexEntries[0].chainOrder, [20])
     }
 
-    func testLineNodesPreviewsCompleteLinearEvolution() async {
-        let s = store(linear3)
-        await s.hatch(baseID: 1)
-
-        XCTAssertEqual(s.lineNodes, [
-            EvoLineItem(.species(1), .current),
-            EvoLineItem(.species(2), .future),
-            EvoLineItem(.species(3), .future),
-        ])
-    }
-
-    func testRealizedLineItemsUsesStageIndexForCurrentMarker() {
-        XCTAssertEqual(CompanionStore.realizedLineItems(pathIDs: [1, 2], stageIndex: 0), [
-            EvoLineItem(.species(1), .current),
-            EvoLineItem(.species(2), .done),
-        ])
-    }
-
     func testRepairedPlanAppendsFallbackRouteToCurrentPath() {
         XCTAssertEqual(CompanionStore.repairedPlan(
             realizedPath: [265], stageIndex: 0, fallbackRoute: [265, 266, 267]),
             [265, 266, 267])
-    }
-
-    func testLineNodesHidesUnresolvedWurmpleBranchAsSingleMystery() async {
-        let s = store(wurmpleLine)
-        await s.hatch(baseID: 265)
-
-        XCTAssertEqual(s.lineNodes, [
-            EvoLineItem(.species(265), .current),
-            EvoLineItem(.mystery, .future),
-        ])
-    }
-
-    func testLineNodesShowsKnownPrefixBeforeDownstreamBranchAsMystery() async {
-        let s = store(delayedBranchLine)
-        await s.hatch(baseID: 43)
-
-        XCTAssertEqual(s.lineNodes, [
-            EvoLineItem(.species(43), .current),
-            EvoLineItem(.species(44), .future),
-            EvoLineItem(.mystery, .future),
-        ])
-    }
-
-    func testLineNodesRevealsChosenWurmpleBranchAfterEvolution() async throws {
-        let s = store(wurmpleLine)
-        await s.hatch(baseID: 265)
-        let plan = try XCTUnwrap(s.state.active?.plannedPathIDs)
-        XCTAssertEqual(plan.count, 3)
-        guard plan.count == 3 else { return }
-
-        s.applyUsage(PokemonBalance.phaseThreshold(
-            rarity: .common, totalForms: plan.count, stageIndex: 0))
-
-        XCTAssertEqual(s.lineNodes, [
-            EvoLineItem(.species(265), .done),
-            EvoLineItem(.species(plan[1]), .current),
-            EvoLineItem(.species(plan[2]), .future),
-        ])
     }
 
     func testBranchingPrefersUncollectedFinals() async {

@@ -320,35 +320,6 @@ final class CompanionStore {
     }
     var tokensToNext: Int { guard let a = state.active else { return 0 }; return max(0, threshold - a.usedAtStage) }
 
-    /// 진화 라인 표시용: 실현된 경로 + 다음 단계 미리보기.
-    /// 유일하게 이어지는 단계 뒤에 분기가 있으면, 그 확정 접두어와 하나의 미지 항목을 함께 보여 준다.
-    /// 분기 후보는 부화 시 계획됐더라도 실제 진화 전까지 하나의 미지 항목으로 숨긴다.
-    var lineNodes: [EvoLineItem] {
-        guard let a = state.active, let line = currentLine else { return [] }
-        var out = Self.realizedLineItems(pathIDs: a.pathIDs, stageIndex: a.stageIndex)
-        if let current = line.tree.node(withID: a.currentID) {
-            var node = current
-            var guaranteedPrefix: [EvoNode] = []
-            while node.children.count == 1, let child = node.children.first {
-                guaranteedPrefix.append(child)
-                node = child
-            }
-
-            if node.children.count > 1 {
-                out += guaranteedPrefix.map { EvoLineItem(.species($0.speciesID), .future) }
-                out.append(EvoLineItem(.mystery, .future))
-            } else {
-                out += guaranteedPrefix.map { EvoLineItem(.species($0.speciesID), .future) }
-            }
-        }
-        return out
-    }
-
-    static func realizedLineItems(pathIDs: [Int], stageIndex: Int) -> [EvoLineItem] {
-        pathIDs.enumerated().map { i, id in
-            EvoLineItem(.species(id), i == stageIndex ? .current : .done)
-        }
-    }
     /// 도감에는 영구 보존된 졸업 개체와 현재 키우는 포켓몬을 함께 표시한다.
     /// 현재 개체는 영속 dex 에 중복 저장하지 않고 화면용 항목으로 합성한다. 졸업 시 active 가 사라지고
     /// 같은 개체의 영구 DexEntry 가 추가되므로 목록 개수는 그대로 유지된다.
