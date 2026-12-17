@@ -1903,3 +1903,55 @@ struct L {
           "Вы получили бесплатное яйцо! Одно яйцо — за каждых пятерых отпущенных покемонов.")
     }
 }
+
+// MARK: 진화 도구 (#65) — 상점·가방 문구. 도구 이름은 `EvolutionItem.displayName`(PokéAPI 공식 이름).
+extension L {
+    func evolutionItemDescription(_ item: EvolutionItem) -> String {
+        switch item.role {
+        case .use:
+            return t("진화할 수 있는 포켓몬에게 쓰면 레벨과 상관없이 바로 진화해요.",
+                     "Use it on a Pokémon that evolves with it to evolve it at once, at any level.",
+                     "対応するポケモンに使うと、レベルに関係なくすぐ進化します。",
+                     "Úsalo en un Pokémon que evolucione con él para evolucionarlo al instante, sin importar el nivel.",
+                     "Utilise-le sur un Pokémon qui évolue avec lui pour le faire évoluer aussitôt, quel que soit son niveau.",
+                     "Use em um Pokémon que evolua com ele para evoluí-lo na hora, em qualquer nível.",
+                     "Bei einem Pokémon anwenden, das sich damit entwickelt: Es entwickelt sich sofort, unabhängig vom Level.",
+                     "Примените к покемону, который с ним эволюционирует: эволюция произойдёт сразу, на любом уровне.")
+        case .heldLevelUp:
+            return item == .ovalStone
+                ? t("대표 포켓몬이 지니고 있으면 낮에 레벨업할 때 진화하고 사라져요.",
+                    "Held by your representative Pokémon, it evolves at a level-up during the day and is used up.",
+                    "代表ポケモンに持たせると、昼にレベルアップした時に進化し、なくなります。",
+                    "Si lo lleva el Pokémon representante, evoluciona al subir de nivel de día y se gasta.",
+                    "Porté par le Pokémon représentant, il évolue en montant de niveau le jour et l'objet disparaît.",
+                    "Se o Pokémon representante o segurar, ele evolui ao subir de nível de dia e o item some.",
+                    "Trägt das Repräsentanten-Pokémon ihn, entwickelt es sich beim Levelaufstieg tagsüber; das Item wird verbraucht.",
+                    "Если его держит главный покемон, он эволюционирует при повышении уровня днём, предмет исчезает.")
+                : t("대표 포켓몬이 지니고 있으면 밤에 레벨업할 때 진화하고 사라져요.",
+                    "Held by your representative Pokémon, it evolves at a level-up during the night and is used up.",
+                    "代表ポケモンに持たせると、夜にレベルアップした時に進化し、なくなります。",
+                    "Si lo lleva el Pokémon representante, evoluciona al subir de nivel de noche y se gasta.",
+                    "Porté par le Pokémon représentant, il évolue en montant de niveau la nuit et l'objet disparaît.",
+                    "Se o Pokémon representante o segurar, ele evolui ao subir de nível à noite e o item some.",
+                    "Trägt das Repräsentanten-Pokémon ihn, entwickelt es sich beim Levelaufstieg nachts; das Item wird verbraucht.",
+                    "Если его держит главный покемон, он эволюционирует при повышении уровня ночью, предмет исчезает.")
+        case .preventsEvolution:
+            return t("지니고 있는 포켓몬은 진화하지 않아요. 사라지지 않아요.",
+                     "A Pokémon holding it never evolves. It is not used up.",
+                     "持たせたポケモンは進化しません。なくなりません。",
+                     "El Pokémon que lo lleve no evoluciona. No se gasta.",
+                     "Le Pokémon qui le porte n'évolue pas. L'objet n'est pas consommé.",
+                     "O Pokémon que o segurar não evolui. Ele não é consumido.",
+                     "Ein Pokémon, das ihn trägt, entwickelt sich nicht. Er wird nicht verbraucht.",
+                     "Покемон с ним не эволюционирует. Предмет не расходуется.")
+        }
+    }
+    var bagUseItem: String { t("쓰기", "Use", "使う", "Usar", "Utiliser", "Usar", "Benutzen", "Использовать") }
+    var bagGiveItem: String { t("지니게 하기", "Give", "持たせる", "Dar", "Donner", "Entregar", "Geben", "Дать") }
+    var bagPickUseTarget: String { t("누구에게 쓸까요?", "Use on whom?", "誰に使いますか？", "¿En quién usarlo?", "Sur qui l'utiliser ?", "Usar em quem?", "Bei wem anwenden?", "Кому применить?") }
+    var bagPickGiveTarget: String { t("누구에게 지니게 할까요?", "Give to whom?", "誰に持たせますか？", "¿A quién dárselo?", "À qui le donner ?", "Dar a quem?", "Wem geben?", "Кому дать?") }
+    func bagHeldBy(_ name: String) -> String {
+        t("지닌 포켓몬: \(name)", "Held by \(name)", "持っているポケモン: \(name)", "Lo lleva: \(name)", "Porté par : \(name)", "Com: \(name)", "Getragen von: \(name)", "Держит: \(name)")
+    }
+    var bagTakeBack: String { t("회수", "Take back", "回収", "Recoger", "Reprendre", "Recolher", "Zurücknehmen", "Забрать") }
+}

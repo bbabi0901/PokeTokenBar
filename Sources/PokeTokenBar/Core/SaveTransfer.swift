@@ -202,6 +202,10 @@ enum SaveTransfer {
         for b in s.boxes.indices {
             for m in s.boxes[b].mons.indices { sanitizeMon(&s.boxes[b].mons[m]) }
         }
+        // Evolution items stack and `buy` adds one: a saved count near Int.max would trap there.
+        for item in EvolutionItem.allCases {
+            if let count = s.inventory[item.rawValue] { s.inventory[item.rawValue] = min(max(0, count), LegacyItemRefund.maxCount) }
+        }
         for index in s.dex.indices {
             s.dex[index].chainOrder = deduped(s.dex[index].chainOrder)
             s.dex[index].profile?.sanitize()

@@ -20,7 +20,13 @@ struct ShopView: View {
                 ForEach(store.shopEntries, id: \.self) { entry in
                     switch entry {
                     case .item(let kind):
-                        ShopItemCard(store: store, kind: kind)
+                        ShopItemCard(store: store, icon: ItemIconView(kind: kind, size: 30), name: l.itemName(kind),
+                                     description: l.itemDescription(kind), price: store.price(of: kind) ?? 0,
+                                     canBuy: store.canBuy(kind)) { _ = store.buy(kind) }
+                    case .evolutionItem(let item):
+                        ShopItemCard(store: store, icon: ItemIconView(item: item, size: 30), name: item.displayName(store.language),
+                                     description: l.evolutionItemDescription(item), price: store.price(of: item),
+                                     canBuy: store.canBuy(item)) { _ = store.buy(item) }
                     case .egg(let tier):
                         EggCard(store: store, nav: nav, tier: tier)
                     case .extraBox:
@@ -49,29 +55,33 @@ struct ShopView: View {
     }
 }
 
-/// 상점 아이템 1장 — 아이콘·이름·설명 + 가격/구매(인라인 확인). 지금 파는 아이템은 이로치 부적(1회 구매)뿐이라
-/// 수량 선택이 없고, 사면 목록에서 빠진다(`shopEntries`).
+/// 상점 아이템 1장 — 아이콘·이름·설명 + 가격/구매(인라인 확인). 보유형(부적·학습장치)과 진화 도구가 함께 쓴다.
+/// 수량 선택은 없다(한 번에 하나). 보유형은 사면 목록에서 빠지고(`shopEntries`), 진화 도구는 계속 남아 여러 개를 살 수 있다.
 @MainActor
 private struct ShopItemCard: View {
     let store: CompanionStore
-    let kind: ItemKind
+    let icon: ItemIconView
+    let name: String
+    let description: String
+    let price: Int
+    let canBuy: Bool
+    let buy: () -> Void
     @State private var confirming = false
 
     var body: some View {
         let l = store.l
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .top, spacing: 10) {
-                ItemIconView(kind: kind, size: 30)
+                icon
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(l.itemName(kind)).font(.callout.weight(.semibold))
-                    Text(l.itemDescription(kind))
+                    Text(name).font(.callout.weight(.semibold))
+                    Text(description)
                         .font(.caption).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 0)
             }
-            PurchaseRow(l: l, price: store.price(of: kind) ?? 0, canBuy: store.canBuy(kind),
-                        confirmText: l.buyConfirm(l.itemName(kind)), confirming: $confirming) { _ = store.buy(kind) }
+            PurchaseRow(l: l, price: price, canBuy: canBuy, confirmText: l.buyConfirm(name), confirming: $confirming, action: buy)
         }
         .padding(10)
         .background(Color.secondary.opacity(0.06))

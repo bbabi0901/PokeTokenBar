@@ -257,6 +257,7 @@ enum FreshEgg {
 /// CompanionStore.shopEntries 가 이들을 가격 오름차순으로 병합해 뷰가 단일 목록으로 그린다.
 enum ShopEntry: Hashable, Sendable {
     case item(ItemKind)
+    case evolutionItem(EvolutionItem)
     case egg(Rarity?)
     case extraBox
 }
@@ -437,6 +438,8 @@ struct MonState: Codable, Sendable {
     /// Per-species localized names of the reached line, carried over from graduation records (see `DexEntry.names`).
     var names: [Int: [String: String]]?
     var namesVersion: Int?
+    /// The evolution item this individual holds (#65, D23). Nil = none; an unknown or malformed saved value decodes to nil.
+    var heldItem: EvolutionItem?
     /// 화면에 이로치로 보여도 되는가 — 위장 중 메타몽은 리빌 전까지 숨긴다. 표시 경로는 전부 이것만 쓴다.
     var displaysShiny: Bool { isShiny && (dittoDisguise == nil || dittoRevealed) }
     // pathIDs 가 비면(손상된 상태 파일) baseID 로 폴백 — 렌더마다 읽히므로 out-of-bounds 크래시 방지.
@@ -498,6 +501,7 @@ struct MonState: Codable, Sendable {
         caughtAt = (try? c.decodeIfPresent(Date.self, forKey: .caughtAt)) ?? nil
         names = (try? c.decodeIfPresent([Int: [String: String]].self, forKey: .names)) ?? nil
         namesVersion = (try? c.decodeIfPresent(Int.self, forKey: .namesVersion)) ?? nil
+        heldItem = c.lenientOptional(EvolutionItem.self, forKey: .heldItem)
         form = PokemonForm.resolved(baseID: baseID, form: PokemonForm.decoded(from: decoder, keys: "form", "unownForm"))
     }
 }

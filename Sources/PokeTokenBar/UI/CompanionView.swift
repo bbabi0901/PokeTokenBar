@@ -20,16 +20,22 @@ func dexCellTooltip(_ species: CompanionStore.DexSpecies, formCount: Int?, formT
 /// 아이템 아이콘 — 실제 스프라이트(런타임 로드+캐시) 우선, 로딩 전/미제공/실패 시 이모지 폴백.
 @MainActor
 struct ItemIconView: View {
-    let kind: ItemKind
+    let spriteName: String?
+    let fallbackEmoji: String
     var size: CGFloat = 30
     @State private var img: NSImage?
 
-    init(kind: ItemKind, size: CGFloat = 30) {
-        self.kind = kind
+    init(spriteName: String?, fallbackEmoji: String, size: CGFloat = 30) {
+        self.spriteName = spriteName
+        self.fallbackEmoji = fallbackEmoji
         self.size = size
         // 캐시에 있으면 즉시(동기) 표시 — 재렌더 플래시 방지.
-        _img = State(initialValue: kind.spriteName.flatMap { SpriteLoader.cachedItemImage(name: $0) })
+        _img = State(initialValue: spriteName.flatMap { SpriteLoader.cachedItemImage(name: $0) })
     }
+
+    init(kind: ItemKind, size: CGFloat = 30) { self.init(spriteName: kind.spriteName, fallbackEmoji: kind.fallbackEmoji, size: size) }
+
+    init(item: EvolutionItem, size: CGFloat = 30) { self.init(spriteName: item.spriteName, fallbackEmoji: item.fallbackEmoji, size: size) }
 
     var body: some View {
         Group {
@@ -41,12 +47,12 @@ struct ItemIconView: View {
                     .frame(width: fit.width, height: fit.height)
                     .frame(width: size, height: size)
             } else {
-                Text(kind.fallbackEmoji).font(.system(size: size))
+                Text(fallbackEmoji).font(.system(size: size))
                     .frame(width: size, height: size)
             }
         }
-        .task(id: kind.spriteName ?? "") {
-            guard img == nil, let name = kind.spriteName else { return }
+        .task(id: spriteName ?? "") {
+            guard img == nil, let name = spriteName else { return }
             img = await SpriteLoader.itemImage(name: name)
         }
     }
