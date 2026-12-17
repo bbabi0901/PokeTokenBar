@@ -138,6 +138,7 @@ private struct EvolutionItemCard: View {
                         .disabled(!target.isEligible)
                     }
                 }
+                .reservesScrollerLane()
             }
             .frame(maxHeight: 150)
         } else {
