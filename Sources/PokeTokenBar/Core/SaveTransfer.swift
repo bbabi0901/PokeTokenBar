@@ -133,6 +133,8 @@ enum SaveTransfer {
             throw SaveTransferError.notASaveFile   // 같은 스키마인데 못 읽힘 = 손상
         }
         envelope.state = sanitized(envelope.state)
+        // Same trust boundary: a Double that reaches Int(...) or a division (rescaleBankedGrowth) must be in range.
+        envelope.growthDifficulty = envelope.growthDifficulty.map(PokemonBalance.clampDifficulty)
         return envelope
     }
 

@@ -1599,3 +1599,10 @@ read_when:
   `ExperienceLevelScenarioTests` (three individuals at different levels, groups and fractions, up, down,
   round trip, import) and `DifficultySaveTests`. Any new place that stores tokens priced at a difficulty
   must rebase when the difficulty it was priced at can differ from the current one.
+- **An imported field added after the sanitizer is easy to miss.** The envelope's `growthDifficulty` (added
+  for the rebase above) was read raw by `applySave`: 1e300 crashed `rescaled`'s `Int(...)`, and -5 / 0
+  inflated egg usage to 2e12. `SaveTransfer.sanitized` only covered `state`. Fix: `decode` clamps the field
+  with `PokemonBalance.clampDifficulty` (import and snapshot restore share that decode). Sweep: no other
+  imported/UserDefaults Double reaches an Int conversion or division (the store's own difficulty keys are
+  already clamped in `init`). Guard: the import-clamp scenarios in `ExperienceLevelScenarioTests`. Any new
+  envelope field must be normalized in `decode` in the same change.
