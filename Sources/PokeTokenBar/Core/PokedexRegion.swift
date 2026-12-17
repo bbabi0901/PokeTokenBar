@@ -130,7 +130,8 @@ enum DexProgress {
             shinyByID[species.id, default: false] = shinyByID[species.id, default: false] || species.isShiny
         }
         return PokedexRegion.allCases.map { region in
-            let ids = shinyByID.keys.filter { region.dexRange.contains($0) }
+            let range = region.dexRange
+            let ids = shinyByID.keys.filter { range.contains($0) }
             let shiny = ids.filter { shinyByID[$0] == true }.count
             return DexCompletion(region: region, owned: ids.count, shinyOwned: shiny)
         }

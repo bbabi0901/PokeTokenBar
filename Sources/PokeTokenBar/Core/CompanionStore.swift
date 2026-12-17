@@ -621,7 +621,8 @@ final class CompanionStore {
                                     region: PokedexRegion?, sort: DexSortOption) -> [DexSpecies] {
         var result = species
         if let region {
-            result = result.filter { region.dexRange.contains($0.id) }
+            let range = region.dexRange
+            result = result.filter { range.contains($0.id) }
         }
         if shinyOnly {
             result = result.filter { $0.isShiny }
