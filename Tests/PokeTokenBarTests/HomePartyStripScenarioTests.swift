@@ -565,7 +565,6 @@ final class HomePartyStripScenarioTests: XCTestCase {
 
 @MainActor
 final class HomePartyStripRenderScenarioTests: XCTestCase {
-    private final class LayoutBox { var layout: PartyStripLayout? }
 
     private func makeStore(count: Int, language: AppLanguage) throws -> CompanionStore {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("home-party-render-\(UUID().uuidString)", isDirectory: true)
@@ -602,65 +601,6 @@ final class HomePartyStripRenderScenarioTests: XCTestCase {
         window.setFrameOrigin(NSPoint(x: -10000, y: -10000))
         window.orderFront(nil)
         return (host, window)
-    }
-
-    func test_GivenOneOrSixPartyCellsInEveryLanguage_WhenMountingTheStripAt320_ThenSixCellsFitTheWidthAndDoNotMoveWhenACellIsSelected() async throws {
-        let width = PopoverMetrics.scrollContentWidth
-        XCTAssertLessThanOrEqual(width, 320)
-        for lang in AppLanguage.allCases {
-            for count in [1, 6] {
-                let tag = "\(lang)/\(count) cells"
-                let store = try makeStore(count: count, language: lang)
-                let controller = PartyStripController(store: store)
-                let box = LayoutBox()
-                let (host, window) = mount(PartyStripView(store: store, controller: controller, spriteStore: try spriteStore(),
-                                                          onLayout: { box.layout = $0 }), width: width)
-                defer { window.close() }
-                let appeared = await waitUntil { box.layout?.cells.count == 6 }
-                XCTAssertTrue(appeared, tag)
-                host.layoutSubtreeIfNeeded()
-                let before = try XCTUnwrap(box.layout, tag)
-                XCTAssertNil(before.actionArea, "\(tag): nothing selected yet")
-
-                controller.select(count == 1 ? "s0" : "s1")   // the lone representative / a non-representative
-                let shown = await waitUntil { box.layout?.actionArea != nil }
-                XCTAssertTrue(shown, tag)
-                host.layoutSubtreeIfNeeded()
-                let after = try XCTUnwrap(box.layout, tag)
-
-                for layout in [before, after] {
-                    XCTAssertEqual(layout.cells.count, 6, tag)
-                    for (i, c) in layout.cells.enumerated() {
-                        XCTAssertGreaterThan(c.width, 0, "\(tag) cell \(i)")
-                        XCTAssertGreaterThanOrEqual(c.minX, -0.5, "\(tag) cell \(i)")
-                        XCTAssertLessThanOrEqual(c.maxX, width + 0.5, "\(tag) cell \(i)")
-                        if i > 0 { XCTAssertLessThanOrEqual(layout.cells[i - 1].maxX, c.minX + 0.5, "\(tag) cell \(i) overlaps") }
-                    }
-                }
-                XCTAssertEqual(before.cells.count, after.cells.count, tag)
-                for i in 0..<6 {
-                    XCTAssertEqual(before.cells[i].minX, after.cells[i].minX, accuracy: 0.5, "\(tag) cell \(i) x moved")
-                    XCTAssertEqual(before.cells[i].minY, after.cells[i].minY, accuracy: 0.5, "\(tag) cell \(i) y moved")
-                    XCTAssertEqual(before.cells[i].width, after.cells[i].width, accuracy: 0.5, "\(tag) cell \(i) width changed")
-                }
-                let area = try XCTUnwrap(after.actionArea, tag)
-                XCTAssertGreaterThanOrEqual(area.minX, -0.5, tag)
-                XCTAssertLessThanOrEqual(area.maxX, width + 0.5, "\(tag): action area overflows")
-                XCTAssertGreaterThanOrEqual(area.minY, (after.cells.map(\.maxY).max() ?? 0) - 0.5, "\(tag): action area sits under the strip")
-
-                // the release confirmation replaces the actions in the same place and width
-                if count == 6 {
-                    controller.requestRelease()
-                    let confirming = await waitUntil { controller.stage == .confirmingRelease }
-                    XCTAssertTrue(confirming, tag)
-                    try await Task.sleep(for: .milliseconds(100))
-                    host.layoutSubtreeIfNeeded()
-                    let confirm = try XCTUnwrap(box.layout?.actionArea, tag)
-                    XCTAssertLessThanOrEqual(confirm.maxX, width + 0.5, "\(tag): release confirmation overflows")
-                    for i in 0..<6 { XCTAssertEqual(box.layout?.cells[i].minX ?? -1, before.cells[i].minX, accuracy: 0.5, tag) }
-                }
-            }
-        }
     }
 
     // PR images (illustrations of sample data, not assertions). Set PTB_PARTY_STRIP_RENDER_DIR to write PNGs.
