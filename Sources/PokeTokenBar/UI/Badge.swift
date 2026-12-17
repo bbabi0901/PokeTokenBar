@@ -54,8 +54,8 @@ enum BadgeTint {
     }
 }
 
-/// Small capsule label shared by rarity, type and status pills.
-/// `.solid` = white text on the tint (rarity, type); `.tinted` = tint text on a faint tint (RAISING, boosts).
+/// Small capsule label shared by type and status pills.
+/// `.solid` = white text on the tint (type); `.tinted` = tint text on a faint tint (RAISING, boosts).
 @MainActor
 struct Badge<Label: View>: View {
     enum Style { case solid, tinted }

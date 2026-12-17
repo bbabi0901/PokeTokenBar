@@ -3,6 +3,10 @@ import SwiftUI
 /// Pokédex cell number badge color — the same for every rarity (rarity is internal only, D37).
 func dexCellNumberColor(_ species: CompanionStore.DexSpecies) -> Color { .secondary }
 
+/// The selected cell's line in the grid footer: number and name only. `l` stays for call symmetry with the tooltip.
+@MainActor
+func dexFooterLine(_ species: CompanionStore.DexSpecies, l: L) -> String { "#\(species.id) \(species.name)" }
+
 /// Cell tooltip and accessibility label: number, name, forms, shiny, raising. No rarity wording.
 @MainActor
 func dexCellTooltip(_ species: CompanionStore.DexSpecies, formCount: Int?, formTotal: Int, l: L) -> String {
@@ -1589,7 +1593,7 @@ private struct DexGridView: View {
         HStack(spacing: 8) {
             if let selectedID, slice.contains(where: { $0.collectionID == selectedID }),
                let sel = species.first(where: { $0.collectionID == selectedID }) {
-                Text("#\(sel.id) \(sel.name)")
+                Text(dexFooterLine(sel, l: store.l))
                     .font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer(minLength: 4)

@@ -256,23 +256,12 @@ enum FreshEgg {
     /// 처음부터 재인큐베이션(5M) 필요 + 성장(usedAtStage) 소멸이라 스팸/파밍이 자연 억제된다.
     static let price = 1_000_000_000
 
-    /// 상점에서 파는 알 — 보증 없음(기본) → 고급 이상 → 희귀 이상. `nil` = 등급 보증 없는 기존 알.
-    /// **전설 전용 알은 팔지 않는다**(등급 하한을 capture_rate 로 표현할 수 없고, 최고 등급을 확정
-    /// 상품으로 만들지 않는다). 전설은 고급/희귀 알에서 자연 가중대로 섞여 나온다 — 희귀 알 기준 약 10%.
+    /// 상점에서 파는 알 — 보증 없는 알 하나뿐(D37). `nil` = 등급 보증 없음. 등급 보증 알은 팔지 않는다
+    /// (저장된 보증 알은 그대로 부화한다).
     static let shopTiers: [Rarity?] = [nil]
 
-    /// 등급 보증 알의 가격 — 배율은 새 상수를 짓지 않고 **기존 졸업 총량 표**를 그대로 쓴다
-    /// (common 750M : uncommon 1.875B : rare 3B = 1 : 2.5 : 4 → 1B / 2.5B / 4B).
-    ///
-    /// 확률 배율(고급 7.16% : 희귀 6.98% ≈ 1 : 2.03)로 매기면 안 된다 — 그러면 같은 값으로 고급 알
-    /// 2개를 사는 쪽이 희귀+ 기대 1.039마리·전설 0.104마리로 희귀 알 1개(1.000·0.100)를 모든 축에서
-    /// 앞질러 상위 티어가 완전 열등재가 된다. 졸업량 배율이라야 상위 티어가 희귀+ 1마리당 4.00B 로
-    /// 하위 반복 구매(4.81B)보다 싸다.
-    static func price(guaranteeing tier: Rarity?) -> Int {
-        guard let tier else { return price }
-        let multiplier = Double(PokemonBalance.graduationTotal(tier)) / Double(PokemonBalance.graduationTotal(.common))
-        return Int((Double(price) * multiplier).rounded())
-    }
+    /// 알의 가격. 등급 보증 알을 팔지 않으므로 항상 `price` — 인자는 호출부(`ShopEntry`·시나리오) 시그니처 유지용.
+    static func price(guaranteeing tier: Rarity?) -> Int { price }
 }
 
 /// 상점 표시 한 줄 — 판매 아이템(ItemKind) 또는 알 리롤(즉시 액션이라 ItemKind 가 아님).

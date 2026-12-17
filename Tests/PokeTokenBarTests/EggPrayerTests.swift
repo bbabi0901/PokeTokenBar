@@ -192,38 +192,23 @@ final class EggPrayerTests: XCTestCase {
 
     // MARK: text
 
-    func testPrayerHatchNotificationFollowsTheOutcome() {
+    func testPrayerHatchNotificationFollowsTheShinyOutcome() {
         let ko = L(.ko), en = L(.en)
-        XCTAssertEqual(ko.notifPrayerHatchBody("뮤", prayers: 37, shiny: true, rarity: .legendary),
-                       "기도 37번… 하늘이 진심이었다. 이로치 뮤!")
-        XCTAssertEqual(en.notifPrayerHatchBody("Mew", prayers: 37, shiny: true, rarity: .legendary),
-                       "37 prayers… heaven went all in. Shiny Mew!")
-        XCTAssertEqual(ko.notifPrayerHatchBody("뮤", prayers: 37, shiny: false, rarity: .legendary),
-                       "기도 37번… 통했다?! 뮤가 나왔어요!")
-        XCTAssertEqual(en.notifPrayerHatchBody("Mew", prayers: 37, shiny: false, rarity: .legendary),
-                       "37 prayers… it worked?! Mew hatched!")
-        XCTAssertEqual(ko.notifPrayerHatchBody("피카츄", prayers: 37, shiny: true, rarity: .rare),
+        XCTAssertEqual(ko.notifPrayerHatchBody("피카츄", prayers: 37, shiny: true),
                        "기도 37번에 이로치까지?! 피카츄가 나왔어요!")
-        XCTAssertEqual(en.notifPrayerHatchBody("Pikachu", prayers: 37, shiny: true, rarity: .common),
+        XCTAssertEqual(en.notifPrayerHatchBody("Pikachu", prayers: 37, shiny: true),
                        "37 prayers AND it's shiny?! Pikachu hatched!")
-        for rarity in [Rarity.uncommon, .rare] {
-            XCTAssertEqual(ko.notifPrayerHatchBody("피카츄", prayers: 37, shiny: false, rarity: rarity),
-                           "기도 37번 끝에 피카츄가 나왔어요. 반은 통한 걸로 칩시다.")
-            XCTAssertEqual(en.notifPrayerHatchBody("Pikachu", prayers: 37, shiny: false, rarity: rarity),
-                           "37 prayers later: Pikachu. Let's call it half a miracle.")
-        }
-        XCTAssertEqual(ko.notifPrayerHatchBody("꼬렛", prayers: 3, shiny: false, rarity: .common),
+        XCTAssertEqual(ko.notifPrayerHatchBody("꼬렛", prayers: 3, shiny: false),
                        "기도 3번 끝에 꼬렛이 나왔어요. 하늘도 오늘 바빴나 봐요.")
-        XCTAssertEqual(en.notifPrayerHatchBody("Rattata", prayers: 3, shiny: false, rarity: .common),
+        XCTAssertEqual(en.notifPrayerHatchBody("Rattata", prayers: 3, shiny: false),
                        "3 prayers later: Rattata. Heaven must be swamped today.")
     }
 
     func testEveryLanguageHasACopyForEveryPrayerOutcome() {
         for language in AppLanguage.allCases {
             let l = L(language)
-            for (shiny, rarity) in [(true, Rarity.legendary), (false, .legendary), (true, .rare),
-                                    (false, .rare), (false, .common)] {
-                XCTAssertTrue(l.notifPrayerHatchBody("X", prayers: 5, shiny: shiny, rarity: rarity).contains("5"))
+            for shiny in [true, false] {
+                XCTAssertTrue(l.notifPrayerHatchBody("X", prayers: 5, shiny: shiny).contains("5"))
             }
             for n in [1, 3, 30, 70, 130, 200, 400] {
                 XCTAssertFalse(l.prayerQuip(n).isEmpty)
@@ -262,7 +247,7 @@ final class EggPrayerTests: XCTestCase {
         XCTAssertEqual(L(.en).prayerHoverLine(31), "31 prayers · heaven hasn't checked yet")
         XCTAssertEqual(L(.en).prayerHoverLine(120), "120 prayers · heaven's servers are lagging")
         XCTAssertEqual(L(.en).prayerHoverLine(180), "180 prayers · your palms are wearing thin")
-        XCTAssertEqual(L(.en).prayerHoverLine(300), "300 prayers · if a legendary hatches, that's pure skill")
+        XCTAssertEqual(L(.en).prayerHoverLine(300), "300 prayers · at this point it's not luck, it's patience")
     }
 
     func testDetailCopy() {

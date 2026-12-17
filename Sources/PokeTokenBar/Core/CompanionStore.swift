@@ -1701,8 +1701,7 @@ final class CompanionStore {
                                    speciesID: line.baseID, form: form)
         let hatchBody: String
         if let prayers, prayers.count > 0 {
-            hatchBody = l.notifPrayerHatchBody(name, prayers: prayers.count, shiny: showShiny,
-                                               rarity: line.rarity)
+            hatchBody = l.notifPrayerHatchBody(name, prayers: prayers.count, shiny: showShiny)
         } else {
             hatchBody = showShiny ? l.notifShinyHatchBody(name, odds: shinyOdds) : l.notifHatchBody(name)
         }

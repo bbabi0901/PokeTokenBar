@@ -134,7 +134,7 @@ final class PetEventLineTests: XCTestCase {
         prayed.pray(); prayed.pray()
         await prayed.hatch(baseID: 1)
         XCTAssertEqual(prayed.latestEvent?.text,
-                       L(.en).notifPrayerHatchBody("Bulb", prayers: 2, shiny: false, rarity: .common))
+                       L(.en).notifPrayerHatchBody("Bulb", prayers: 2, shiny: false))
         XCTAssertFalse(prayed.latestEvent?.text.contains("Ditto") ?? true)
         XCTAssertFalse(prayed.latestEvent?.text.lowercased().contains("shiny") ?? true, "a disguised shiny stays hidden")
     }
