@@ -1429,6 +1429,10 @@ struct L {
         case .hoenn: return t("호연", "Hoenn", "ホウエン", "Hoenn", "Hoenn", "Hoenn", "Hoenn", "Хоэнн")
         case .sinnoh: return t("신오", "Sinnoh", "シンオウ", "Sinnoh", "Sinnoh", "Sinnoh", "Sinnoh", "Синно")
         case .unova: return t("하나", "Unova", "イッシュ", "Teselia", "Unys", "Unova", "Einall", "Юнова")
+        case .kalos: return t("칼로스", "Kalos", "カロス", "Kalos", "Kalos", "Kalos", "Kalos", "Калос")
+        case .alola: return t("알로라", "Alola", "アローラ", "Alola", "Alola", "Alola", "Alola", "Алола")
+        case .galar: return t("가라르", "Galar", "ガラル", "Galar", "Galar", "Galar", "Galar", "Галар")
+        case .paldea: return t("팔데아", "Paldea", "パルデア", "Paldea", "Paldea", "Paldea", "Paldea", "Палдея")
         }
     }
 
@@ -1437,7 +1441,7 @@ struct L {
         "\(regionName(region)) \(owned)/\(total)"
     }
 
-    /// Accessible label for the header's owned count, e.g. "National Dex 4/649".
+    /// Accessible label for the header's owned count, e.g. "National Dex 4/1025".
     func dexNationalProgressLabel(owned: Int, total: Int) -> String {
         "\(dexNationalLabel) \(owned)/\(total)"
     }
@@ -1508,9 +1512,9 @@ struct L {
           "🌍 Pokédex national terminé !", "🌍 Pokédex Nacional completa!", "🌍 National-Dex komplett!", "🌍 Национальный Покедекс завершён!")
     }
     var notifDexNationalCompleteBody: String {
-        t("1~5세대 모든 포켓몬을 모았어요!", "You've caught every Pokémon from Gen 1–5!", "第1〜5世代のすべてのポケモンを集めました！",
-          "¡Has capturado todos los Pokémon de la 1.ª a la 5.ª generación!", "Tu as capturé tous les Pokémon des générations 1 à 5 !",
-          "Você capturou todos os Pokémon das gerações 1 a 5!", "Du hast alle Pokémon der Generationen 1–5 gefangen!", "Вы поймали всех покемонов 1–5 поколений!")
+        t("모든 세대의 포켓몬을 전부 모았어요!", "You've caught every Pokémon from every generation!", "全世代のすべてのポケモンを集めました！",
+          "¡Has capturado todos los Pokémon de todas las generaciones!", "Tu as capturé tous les Pokémon de toutes les générations !",
+          "Você capturou todos os Pokémon de todas as gerações!", "Du hast alle Pokémon aller Generationen gefangen!", "Вы поймали всех покемонов всех поколений!")
     }
 
     var notifDexNationalShinyCompleteTitle: String {

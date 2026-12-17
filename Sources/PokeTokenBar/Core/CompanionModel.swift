@@ -320,9 +320,9 @@ struct CandyGrant: Equatable, Sendable {
 }
 
 /// 현재 서비스가 제공하는 움직이는 포켓몬 스프라이트 범위.
-/// PokéAPI 의 Gen-V animated 에셋은 전국도감 #1...649까지만 존재한다.
+/// 전국도감 전 범위(#1~1025)에 움직이는 에셋을 요청한다. GIF 가 없는 번호는 요청 실패 시 정지 스프라이트로 떨어진다.
 enum PokemonAssets {
-    static let animatedSpeciesIDs = 1...649
+    static let animatedSpeciesIDs = PokedexRegion.nationalRange
 
     static func hasAnimatedSprite(speciesID: Int) -> Bool {
         animatedSpeciesIDs.contains(speciesID)
@@ -833,4 +833,4 @@ struct CompanionState: Codable, Sendable {
 }
 
 // NOTE: 부화 후보는 더 이상 하드코딩하지 않는다 — CompanionStore.chooseBase() 가
-// PokéAPI 전수(1~5세대)를 capture_rate 가중 rejection sampling 으로 선정한다.
+// PokéAPI 전수(1~9세대)를 capture_rate 가중 rejection sampling 으로 선정한다.

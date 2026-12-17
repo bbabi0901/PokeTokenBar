@@ -56,7 +56,7 @@ actor SpriteStore {
         let url = Self.spriteURL(speciesID: speciesID, animated: animated, shiny: shiny, form: form, back: back)
         guard let (d, resp) = try? await URLSession.shared.data(from: url) else { return nil }
         let status = (resp as? HTTPURLResponse)?.statusCode
-        if back, status == 404 { confirmedMissing.insert(key) }
+        if status == 404 { confirmedMissing.insert(key) }
         guard status == 200, !d.isEmpty else { return nil }
         try? d.write(to: file, options: .atomic)   // torn write 방지 — 크래시/강제종료 시 손상 캐시가 남지 않게
         remember(key, d)
@@ -239,6 +239,15 @@ enum SpriteLoader {
                 showedFallback = true
             }
             guard !Task.isCancelled else { return [] }
+            // A 404 is final, not transient: the plain front GIF (the last fallback) does not exist.
+            // With `back`, its plain back GIF must be gone too, or a transient back failure is what we retry.
+            var finalMissing = await store.isConfirmedMissing(speciesID: speciesID, animated: true, shiny: false,
+                                                              form: form, back: false)
+            if finalMissing, back {
+                finalMissing = await store.isConfirmedMissing(speciesID: speciesID, animated: true, shiny: false,
+                                                              form: form, back: true)
+            }
+            if finalMissing { return [] }
             do { try await waitBeforeRetry(retryDelay) } catch { return [] }
             // No attempt limit: cap request frequency during a long outage while keeping recovery
             // within 30 seconds of the next successful request (plus download time).

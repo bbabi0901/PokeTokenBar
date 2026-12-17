@@ -159,8 +159,8 @@ final class BoxTabScenarioTests: XCTestCase {
         let nav = PopoverNavigation()
         nav.tab = .collection
         let host = try mount(CollectionView(store: try registeredStore(), navigation: nav, spriteStore: try isolatedSprites()))
-        try await waitUntil("dex header 2 / 649 and no Box segment", in: host) {
-            $0.contains("2/649") && !$0.showsTop("Box")
+        try await waitUntil("dex header 2 / 1025 and no Box segment", in: host) {
+            $0.contains("2/1025") && !$0.showsTop("Box")
         }
     }
 
@@ -447,7 +447,7 @@ final class BoxTabScenarioTests: XCTestCase {
     /// Recognized text, as Vision's candidate readings per observation (spaces ignored).
     private struct Seen {
         let readings: [[String]]
-        private static func squash(_ s: String) -> String { s.replacingOccurrences(of: " ", with: "") }
+        private static func squash(_ s: String) -> String { s.replacingOccurrences(of: " ", with: "").replacingOccurrences(of: ",", with: "") }
         func contains(_ text: String) -> Bool {
             readings.contains { $0.contains { Seen.squash($0).contains(text) } }
         }

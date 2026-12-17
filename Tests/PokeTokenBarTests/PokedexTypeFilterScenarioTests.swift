@@ -26,7 +26,7 @@ private final class RecordingNames: PokemonNameProviding, @unchecked Sendable {
 
 /// Interface these tests fix (implemented in Core/ — a data-only table file plus CompanionStore):
 ///   enum SpeciesTypes {
-///       static let table: [Int: [PokemonType]]                       // #1...649, 1-2 types each, API order (first, second)
+///       static let table: [Int: [PokemonType]]                       // #1...1025, 1-2 types each, API order (first, second)
 ///       static func types(of number: Int) -> [PokemonType]           // [] when the number is not in the table
 ///   }
 ///   CompanionStore.dexCells(query:ownership:type:shinyOnly:region:sort:typeTable:) -> [DexCell]
@@ -36,7 +36,8 @@ private final class RecordingNames: PokemonNameProviding, @unchecked Sendable {
 ///   PopoverNavigation.resetDexFilters()                              // also dexType = nil
 ///   PopoverNavigation: dexType = nil when tab leaves .collection, showSettings / showingRecap becomes true, reset()
 ///   CollectionView passes navigation.dexType to dexCells (the toolbar menu lists PokemonType.allCases).
-/// Expected values below were counted from PokeAPI type/1..18 for the #1...649 base forms (not read at test time).
+/// Expected values below were counted from PokeAPI type/1..18 for the #1...649 base forms (not read at test time); #650...1025 are covered in SpeciesRange1025ScenarioTests.
+/// The Gen 1-5 expectations below therefore look only at numbers <= 649 (`gen1to5`).
 @MainActor
 final class PokedexTypeFilterScenarioTests: XCTestCase {
     private let now = Date(timeIntervalSince1970: 1_700_000_000)
@@ -72,6 +73,8 @@ final class PokedexTypeFilterScenarioTests: XCTestCase {
     }
 
     private func numbers(_ cells: [DexCell]) -> [Int] { cells.map(\.number) }
+    /// Numbers of #1...649 only: the expected lists below were counted for Gen 1-5.
+    private func gen1to5(_ cells: [DexCell]) -> [Int] { cells.map(\.number).filter { $0 <= 649 } }
 
     private let fire: [Int] = [4, 5, 6, 37, 38, 58, 59, 77, 78, 126, 136, 146, 155, 156, 157, 218, 219, 228, 229, 240,
                                244, 250, 255, 256, 257, 322, 323, 324, 390, 391, 392, 467, 485, 494, 498, 499, 500,
@@ -91,20 +94,20 @@ final class PokedexTypeFilterScenarioTests: XCTestCase {
         }
     }
 
-    func test_GivenTypeTable_WhenReadingAll649_ThenEachHasOneOrTwoDistinctKnownTypes() {
-        for number in 1...649 {
+    func test_GivenTypeTable_WhenReadingAll1025_ThenEachHasOneOrTwoDistinctKnownTypes() {
+        for number in 1...1025 {
             let types = SpeciesTypes.types(of: number)
             XCTAssertTrue((1...2).contains(types.count), "#\(number) has \(types.count) types")
             XCTAssertEqual(Set(types).count, types.count, "#\(number) repeats a type")
             XCTAssertTrue(types.allSatisfy { PokemonType.allCases.contains($0) })
         }
-        XCTAssertEqual(SpeciesTypes.table.count, 649)
+        XCTAssertEqual(SpeciesTypes.table.count, 1025)
         XCTAssertEqual((1...649).filter { SpeciesTypes.types(of: $0).count == 1 }.count, 340)
         XCTAssertEqual((1...649).reduce(0) { $0 + SpeciesTypes.types(of: $1).count }, 958)
     }
 
     func test_GivenTypeTable_WhenReadingNumbersOutsideTheTable_ThenEmpty() {
-        for number in [0, -1, 650, 862, 1025] { XCTAssertEqual(SpeciesTypes.types(of: number), [], "#\(number)") }
+        for number in [0, -1, 1026, 2000] { XCTAssertEqual(SpeciesTypes.types(of: number), [], "#\(number)") }
     }
 
     // MARK: AC2
@@ -113,7 +116,7 @@ final class PokedexTypeFilterScenarioTests: XCTestCase {
         let result = cells(fireAndWater(), type: .fire)
         XCTAssertEqual(result.first, .owned(id: 4, collectionID: "4", isShiny: false))
         XCTAssertEqual(Array(result.dropFirst().prefix(2)), [.missing(number: 5), .missing(number: 6)])
-        XCTAssertEqual(numbers(result), fire)
+        XCTAssertEqual(gen1to5(result), fire)
         XCTAssertFalse(numbers(result).contains(7))
     }
 
@@ -126,7 +129,7 @@ final class PokedexTypeFilterScenarioTests: XCTestCase {
         let store = makeStore([])
         for type in PokemonType.allCases {
             let result = cells(store, type: type)
-            XCTAssertEqual(result.count, expected[type], "\(type)")
+            XCTAssertEqual(gen1to5(result).count, expected[type], "\(type)")
             XCTAssertTrue(result.allSatisfy { !$0.isOwned })
         }
     }
@@ -152,10 +155,10 @@ final class PokedexTypeFilterScenarioTests: XCTestCase {
         XCTAssertFalse(numbers(cells(store, type: .flying)).contains(25))
     }
 
-    func test_GivenOwned4And7_WhenTypeNil_ThenSameAsAll649Cells() {
+    func test_GivenOwned4And7_WhenTypeNil_ThenSameAsAll1025Cells() {
         let store = fireAndWater()
         let result = cells(store, type: nil)
-        XCTAssertEqual(numbers(result), Array(1...649))
+        XCTAssertEqual(numbers(result), Array(1...1025))
         XCTAssertEqual(result.filter(\.isOwned).map(\.number), [4, 7])
     }
 
@@ -175,12 +178,12 @@ final class PokedexTypeFilterScenarioTests: XCTestCase {
 
     func test_GivenOwned4And7_WhenFireAndMissing_ThenNo4And47Cells() {
         let result = cells(fireAndWater(), ownership: .missing, type: .fire)
-        XCTAssertEqual(numbers(result), fire.filter { $0 != 4 })
+        XCTAssertEqual(gen1to5(result), fire.filter { $0 != 4 })
         XCTAssertTrue(result.allSatisfy { !$0.isOwned })
     }
 
     func test_GivenOwned4And7_WhenFireAndSearchHash5_ThenOnlyFireSpeciesWhoseNumberContains5() {
-        XCTAssertEqual(numbers(cells(fireAndWater(), query: "#5", type: .fire)), [5, 58, 59, 500, 513, 514, 554, 555])
+        XCTAssertEqual(gen1to5(cells(fireAndWater(), query: "#5", type: .fire)), [5, 58, 59, 500, 513, 514, 554, 555])
     }
 
     func test_GivenOwned4And7_WhenFireAndNameSearchCharm_ThenOnlyOwned4() {
@@ -197,26 +200,26 @@ final class PokedexTypeFilterScenarioTests: XCTestCase {
         XCTAssertEqual(cells(store, type: .fire, shinyOnly: true), [.owned(id: 4, collectionID: "4", isShiny: true)])
     }
 
-    func test_GivenOwned4And7_WhenFireAndNumberDescending_ThenFirstIs643AndLastIsOwned4() {
+    func test_GivenOwned4And7_WhenFireAndNumberDescending_ThenGen1to5PartEndsAt643AndLastIsOwned4() {
         let result = cells(fireAndWater(), type: .fire, sort: .numberDesc)
-        XCTAssertEqual(numbers(result), fire.reversed())
+        XCTAssertEqual(gen1to5(result), fire.reversed())
         XCTAssertEqual(result.last, .owned(id: 4, collectionID: "4", isShiny: false))
     }
 
     // MARK: AC4 (out of table)
 
-    func test_GivenOwned4And862_WhenAnyTypePicked_Then862IsNotThere() {
-        let store = makeStore([entry(4, "Charmander"), entry(862, "Obstagoon")])
+    func test_GivenOwned4And1026_WhenAnyTypePicked_Then1026IsNotThere() {
+        let store = makeStore([entry(4, "Charmander"), entry(1026, "Obstagoon")])
         for type in PokemonType.allCases {
-            XCTAssertFalse(numbers(cells(store, type: type)).contains(862), "\(type)")
-            XCTAssertFalse(numbers(cells(store, ownership: .owned, type: type)).contains(862), "\(type)")
+            XCTAssertFalse(numbers(cells(store, type: type)).contains(1026), "\(type)")
+            XCTAssertFalse(numbers(cells(store, ownership: .owned, type: type)).contains(1026), "\(type)")
         }
     }
 
-    func test_GivenOwned4And862_WhenTypeNil_Then862IsLastCell() {
-        let result = cells(makeStore([entry(4, "Charmander"), entry(862, "Obstagoon")]), type: nil)
-        XCTAssertEqual(result.count, 650)
-        XCTAssertEqual(result.last, .owned(id: 862, collectionID: "862", isShiny: false))
+    func test_GivenOwned4And1026_WhenTypeNil_Then1026IsLastCell() {
+        let result = cells(makeStore([entry(4, "Charmander"), entry(1026, "Obstagoon")]), type: nil)
+        XCTAssertEqual(result.count, 1026)
+        XCTAssertEqual(result.last, .owned(id: 1026, collectionID: "1026", isShiny: false))
     }
 
     // MARK: AC5 (lifetime on PopoverNavigation)
@@ -376,9 +379,9 @@ final class PokedexTypeFilterScenarioTests: XCTestCase {
         XCTAssertTrue(cells(fireAndWater(), ownership: .owned, type: .fire, table: [:]).isEmpty)
     }
 
-    func test_GivenEmptyTable_WhenTypeNil_Then649CellsAsUsual() {
+    func test_GivenEmptyTable_WhenTypeNil_Then1025CellsAsUsual() {
         let result = cells(fireAndWater(), type: nil, table: [:])
-        XCTAssertEqual(numbers(result), Array(1...649))
+        XCTAssertEqual(numbers(result), Array(1...1025))
         XCTAssertEqual(result.filter(\.isOwned).map(\.number), [4, 7])
     }
 
