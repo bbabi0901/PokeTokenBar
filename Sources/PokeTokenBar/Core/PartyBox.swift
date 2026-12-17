@@ -79,7 +79,7 @@ extension CompanionState {
 
     private static func newEggSlotID() -> String { "egg-\(UUID().uuidString)" }
 
-    private var representativeIndex: Int? {
+    var representativeIndex: Int? {
         party.firstIndex { $0.id == representativeID } ?? (party.isEmpty ? nil : 0)
     }
 
