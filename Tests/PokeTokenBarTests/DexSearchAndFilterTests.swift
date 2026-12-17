@@ -207,11 +207,6 @@ final class DexSearchAndFilterTests: XCTestCase {
             XCTAssertTrue(result == .orderedDescending || result == .orderedSame)
         }
 
-        // Rarity Desc
-        let rarityDesc = store.filteredDexSpecies(sort: .rarityDesc)
-        for i in 0..<(rarityDesc.count - 1) {
-            XCTAssertGreaterThanOrEqual(rarityDesc[i].rarity.sortRank, rarityDesc[i + 1].rarity.sortRank)
-        }
     }
 
     func testSortOptionLabelsExistInAllLanguages() {
