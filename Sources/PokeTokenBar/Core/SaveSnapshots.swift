@@ -136,7 +136,8 @@ enum SaveSnapshotManager {
         for stateFileURL: URL,
         date: Date,
         appVersion: String = defaultAppVersion,
-        deviceName: String = defaultDeviceName
+        deviceName: String = defaultDeviceName,
+        growthDifficulty: Double? = nil
     ) throws -> SaveSnapshot {
         let dir = snapshotsDirectory(for: stateFileURL)
         let filename = snapshotFileName(date: date)
@@ -149,7 +150,8 @@ enum SaveSnapshotManager {
             }
             targetURL = dir.appendingPathComponent("\(base)-\(counter).json")
         }
-        let data = try SaveTransfer.encode(state: state, appVersion: appVersion, deviceName: deviceName, now: date)
+        let data = try SaveTransfer.encode(state: state, appVersion: appVersion, deviceName: deviceName, now: date,
+                                    growthDifficulty: growthDifficulty)
         try data.write(to: targetURL, options: .atomic)
         pruneOldSnapshots(for: stateFileURL)
         return SaveSnapshot(

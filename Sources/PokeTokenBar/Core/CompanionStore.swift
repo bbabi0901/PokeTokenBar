@@ -1919,7 +1919,8 @@ final class CompanionStore {
 
     /// 내보내기 페이로드. 파일 쓰기는 호출자(UI)가 사용자가 고른 위치에 수행한다.
     func exportedSaveData(appVersion: String, deviceName: String) throws -> Data {
-        try SaveTransfer.encode(state: state, appVersion: appVersion, deviceName: deviceName, now: clock())
+        try SaveTransfer.encode(state: state, appVersion: appVersion, deviceName: deviceName, now: clock(),
+                                growthDifficulty: growthDifficulty)
     }
 
     /// 검증된 세이브를 이 기기에 적용 — 기존 상태 백업 → 기기 기준 재정렬 → 저장 → 라인 재로딩.
@@ -1934,6 +1935,11 @@ final class CompanionStore {
                                                   todayDate: todayDate,
                                                   hasUsageData: hasUsageData)
         // 이전 개체 기준으로 진행 중이던 비동기·연출을 전부 무효화한다. activeGeneration 을 올리지
+        // Experience and egg credits are tokens at the exporter's difficulty: keep levels and fractions here.
+        // An envelope without the field (older export) is taken as this device's difficulty.
+        if let exported = envelope.growthDifficulty, exported != growthDifficulty {
+            rescaleBankedGrowth(from: exported, to: growthDifficulty)
+        }
         // 않으면 먼저 떠 있던 라인 로드가 완료되며 새로 불러온 개체를 덮어쓴다.
         activeGeneration += 1
         currentLine = nil
@@ -1999,7 +2005,8 @@ final class CompanionStore {
             for: fileURL,
             date: timestamp,
             appVersion: SaveSnapshotManager.defaultAppVersion,
-            deviceName: SaveSnapshotManager.defaultDeviceName
+            deviceName: SaveSnapshotManager.defaultDeviceName,
+            growthDifficulty: growthDifficulty
         )
         lastAutoSnapshotDate = timestamp
         refreshSnapshots()
