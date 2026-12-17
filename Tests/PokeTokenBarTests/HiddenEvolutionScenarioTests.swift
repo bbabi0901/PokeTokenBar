@@ -83,6 +83,7 @@ private let lines: [Int: EvoLine] = [
     921: line(921, node(921, [node(922, [node(923)])])),
     686: line(686, node(686, [node(687)])),
     95: line(95, node(95, [node(208)])),
+    840: line(840, node(840, [node(841), node(842), node(1011, [node(1019)])])),
 ]
 
 /// Answers per base id (an arguments-ignoring fake would hide a swapped lookup). Unknown ids throw.
@@ -724,5 +725,57 @@ final class HiddenEvolutionScenarioTests: XCTestCase {
                 XCTAssertTrue(hasCondition, "\(from)->\(e.to) would be a plain level evolution, which lives in SpeciesGrowth")
             }
         }
+    }
+
+    // MARK: Rework 1 — Dipplin row (D42), non-representative Lv.100 re-check, Nincada planned for Shedinja
+
+    func test_Given_TheHiddenTable_When_LookingUpDipplin_Then_HydrappleAtLv32() {
+        XCTAssertEqual(edge(1011, 1019)?.minLevel, 32)
+    }
+
+    func test_Given_RepDipplin30And31_When_EachLevelsUp_Then_StillDipplinAt31AndHydrappleAt32() async throws {
+        let s = try await repLevelUp(path: [840, 1011], planned: [840, 1011, 1019], level: 30)
+        XCTAssertEqual(rep(s), 1011, "Lv.31 is below the Lv.32 rule")
+        let t = try await repLevelUp(path: [840, 1011], planned: [840, 1011, 1019], level: 31)
+        XCTAssertEqual(rep(t), 1019)
+    }
+
+    func test_Given_NonRepPichuLv100AndTheExpShare_When_ATokenUpdateArrivesAtFriendship6And5_Then_PikachuOnlyForTheFriendlyOne() async throws {
+        let friendly = try open(save(party: [mon("bulb", path: [1], level: 8), mon("pi", path: [172], planned: [172, 25, 26], level: 100, friendship: 6)],
+                                     rep: "bulb", expShare: true))
+        await settle(friendly.store)
+        push(friendly.store, 5)
+        let evolved = await waitUntil { self.party(friendly.store, 1)?.currentID == 25 }
+        XCTAssertTrue(evolved, "Lv.100 re-check also runs on the Exp. Share path")
+        XCTAssertEqual(party(friendly.store, 0)?.currentID, 1)
+
+        let shy = try open(save(party: [mon("bulb", path: [1], level: 8), mon("pi", path: [172], planned: [172, 25, 26], level: 100, friendship: 5)],
+                                rep: "bulb", expShare: true))
+        await settle(shy.store)
+        push(shy.store, 5)
+        await quiet()
+        XCTAssertEqual(party(shy.store, 1)?.currentID, 172)
+    }
+
+    func test_Given_RepNincada19PlannedForShedinja_When_ItReaches20_Then_NinjaskAndShedinjaAndThePlanFollowsNinjask() async throws {
+        let s = try await repLevelUp(path: [290], planned: [290, 292], level: 19)
+        XCTAssertEqual(rep(s), 291)
+        XCTAssertEqual(s.state.party.count, 2)
+        XCTAssertEqual(s.state.party.dropFirst(1).first?.mon?.currentID, 292)
+        XCTAssertEqual(Array(party(s, 0)?.plannedPathIDs.prefix(2) ?? []), [290, 291], "the plan no longer points at Shedinja")
+    }
+
+    func test_Given_NonRepNincada19PlannedForShedinjaAndTheExpShare_When_ItReaches20_Then_NinjaskAndShedinjaAndThePlanFollowsNinjask() async throws {
+        let f = try open(save(party: [mon("bulb", path: [1], level: 8), mon("n", path: [290], planned: [290, 292], level: 19)],
+                              rep: "bulb", expShare: true))
+        let s = f.store
+        await settle(s)
+        push(s, 2 * oneLevel(19, 290))
+        let evolved = await waitUntil { self.party(s, 1)?.currentID == 291 }
+        XCTAssertTrue(evolved, "Nincada takes the level edge, not the planned Shedinja")
+        await quiet()
+        XCTAssertEqual(s.state.party.count, 3)
+        XCTAssertEqual(s.state.party.dropFirst(2).first?.mon?.currentID, 292)
+        XCTAssertEqual(Array(party(s, 1)?.plannedPathIDs.prefix(2) ?? []), [290, 291])
     }
 }
