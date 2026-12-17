@@ -116,6 +116,7 @@ private struct EvolutionItemCard: View {
         .padding(10)
         .background(Color.secondary.opacity(0.06))
         .clipShape(RoundedRectangle(cornerRadius: 10))
+        .onChange(of: count) { _, newCount in if newCount == 0 { choosing = false } }   // a re-bought item opens closed
     }
 
     @ViewBuilder

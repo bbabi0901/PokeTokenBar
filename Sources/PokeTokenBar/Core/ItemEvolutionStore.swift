@@ -8,8 +8,12 @@ struct ItemTarget: Equatable {
 
 extension CompanionState {
     /// Party individuals, then boxed ones (eggs are not individuals). The id is the profile's instance id.
-    var individualIDs: [String] {
-        party.compactMap { $0.mon == nil ? nil : $0.id } + boxes.flatMap(\.mons).compactMap { $0.profile?.instanceID }
+    var individualIDs: [String] { individuals.map(\.id) }
+
+    /// Party then box individuals with their state, in one pass (no per-id lookup).
+    var individuals: [(id: String, mon: MonState)] {
+        party.compactMap { slot in slot.mon.map { (slot.id, $0) } }
+            + boxes.flatMap(\.mons).compactMap { mon in mon.profile.map { ($0.instanceID, mon) } }
     }
 
     func individual(id: String) -> MonState? {
@@ -60,12 +64,13 @@ extension CompanionStore {
 
     /// Individuals (party then box) holding `item` — the bag card lists them with a [Take back].
     func holders(of item: EvolutionItem) -> [String] {
-        state.individualIDs.filter { state.individual(id: $0)?.heldItem == item }
+        state.individuals.compactMap { $0.mon.heldItem == item ? $0.id : nil }
     }
 
     /// Bag cards: an owned item, or one that is only out on loan (that is where it is taken back).
     var bagEvolutionItems: [EvolutionItem] {
-        EvolutionItem.allCases.filter { itemCount($0) > 0 || !holders(of: $0).isEmpty }
+        let held = Set(state.individuals.compactMap(\.mon.heldItem))
+        return EvolutionItem.allCases.filter { itemCount($0) > 0 || held.contains($0) }
     }
 
     /// Species name and level of an individual, for the target list and the holder line.
