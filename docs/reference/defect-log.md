@@ -1500,6 +1500,18 @@ read_when:
   the unrelated chart caption `Daily` as `Dally`; do not teach OCR that misspelling or relax
   the original chart guard to make a period-row regression pass.
 
+- **A context wait ("the other sections are still drawn") must not hinge on one small title word.**
+  `DexEntryTextScenarioTests` (#45) failed CI twice on unrelated PRs (#46, #47 first runs) and passed
+  on rerun: the CI runner's Vision read the grey section title `Actual stats` as `Actual Stars`, then
+  `Species data` as `species cara`. The scenarios' real assertions (entry text, failure text + Retry,
+  move-list title absent) were never the problem; the wait that proves the rest of the page is still
+  drawn required one exact, case-sensitive title. Local OCR reads those titles correctly, so local runs
+  were green. Fix (#48): that context wait accepts any one of several words the fixture really draws
+  (`individual`, `species data`, `height`, `weight`), case-insensitive; the assertions under test keep
+  exact matches. Removing one anchor still passes; removing all of them times out; removing the entry
+  text still fails. Sweep: other mounted-view scenarios wait on names, numbers and counts, not on
+  small titles. This is not a general OCR tolerance: do not apply it to the text a scenario is about.
+
 - **Fold only the OCR confusion CI actually showed; a general one-glyph tolerance hides a mislabelled row.**
   Adding the party strip to the home moved the text below it, and CI (macos-15) Vision then read
   `이번 주` as `미번 주`, failing the existing `ZeroUsageHomeRenderingTests`

@@ -10,8 +10,9 @@ actor SpriteStore {
     // 원본 PNG/GIF 바이트의 LRU 상한 — 도감 한 페이지(24칸)보다 넉넉히 유지하되,
     // 세션 중 종 변경으로 무한 누적되지 않게 한다. NSImage 캐시는 SpriteLoader 가 별도로 관리한다.
     private let memLimit = 64
-    // Keys the server answered 404 for this session. A back sprite that does not exist is final (use the
-    // front one); any other failure is transient and must be retried instead of settling on the front.
+    // Keys the server answered 404 for this session (#47: front and back). A 404 is final for the session —
+    // a missing back falls back to the front, a missing front GIF to the static sprite; any other failure
+    // (timeout, 5xx) is transient and keeps the retry backoff.
     private var confirmedMissing: Set<String> = []
     nonisolated let directory: URL
 
