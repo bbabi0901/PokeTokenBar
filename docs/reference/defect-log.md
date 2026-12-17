@@ -1606,6 +1606,13 @@ read_when:
   imported/UserDefaults Double reaches an Int conversion or division (the store's own difficulty keys are
   already clamped in `init`). Guard: the import-clamp scenarios in `ExperienceLevelScenarioTests`. Any new
   envelope field must be normalized in `decode` in the same change.
+  **Repeated in #61:** `state.releasedMonCount` (free egg per five releases) was decoded with only `max(0, …)`;
+  an imported `Int.max` trapped on the next release's `+= 1`. The written rule above did not stop it, so it is
+  now a test: `SaveImportBoundsScenarioTests` encodes a populated save, sets every numeric leaf alone to
+  `Int.max` / `-5` / `Int.min` (`±1e300` for Doubles), runs `SaveTransfer.decode`, and fails unless each comes
+  out in `0...maxTokenValue` or is on its commented allow-list. A new non-optional numeric save field is picked
+  up without editing the test (optional fields that are nil in the fixture are not). Fix: `sanitized` clamps
+  the counter with `clampToken`.
 - **Low-density OCR reads upright text upside down.** `HomePartyMenuScenarioTests` (#59) failed on CI with every
   line reversed (`Lv.60` → `09'17`, `Ivysaur` → `JnesAAl`, `evolution` → `noitulove`). The capture was not
   flipped: it came from `bitmapImageRepForCachingDisplay`, i.e. the runner's 1x backing scale, and Vision's
