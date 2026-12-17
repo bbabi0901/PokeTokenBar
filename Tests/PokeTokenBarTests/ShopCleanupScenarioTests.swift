@@ -392,4 +392,19 @@ final class ShopCleanupScenarioTests: XCTestCase {
         XCTAssertEqual(s.state.spentTokens, 0)
         XCTAssertEqual(s.state.boxes.count, 1)
     }
+
+    // The refund runs before the level migration; it must not rewrite the save before that backup is taken.
+    func test_Given_OldSaveWithMintsAndPreLevelData_When_Opening_ThenTheLevelBackupIsByteIdenticalToTheOriginalAndRefundAppliesOnce() throws {
+        let original = state(party: [monSlot("p0")], rep: "p0", used: 0, spent: 0, inventory: Self.oldInventory)
+        XCTAssertFalse(original.contains("experienceTokens"), "fixture is pre-level (no experience field)")
+        let f = try open(original)
+        let levelBackup = f.file.deletingLastPathComponent().appendingPathComponent("companion-state.pre-levels-v1.json")
+        let kept = try XCTUnwrap(try? Data(contentsOf: levelBackup), "pre-levels backup must exist")
+        XCTAssertEqual(kept, Data(original.utf8), "the backup is the file as it was before any migration touched it")
+        XCTAssertEqual(f.store.availableTokens, 3 * 100_000_000 + 2 * 500_000_000)
+        XCTAssertNotNil(f.store.state.active?.profile?.experienceTokens, "the level migration still ran")
+        let again = try makeStore(file: f.file)
+        XCTAssertEqual(again.availableTokens, 3 * 100_000_000 + 2 * 500_000_000, "refund not applied twice")
+        XCTAssertEqual(try Data(contentsOf: levelBackup), Data(original.utf8), "never overwritten")
+    }
 }
