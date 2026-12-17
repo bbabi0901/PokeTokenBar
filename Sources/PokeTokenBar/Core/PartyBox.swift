@@ -274,7 +274,7 @@ extension MonState {
             seed: PokemonProfileMigration.seed("dex:\(e.id):\(e.finalID)"), instanceID: e.id)
         profile.level = PokemonBalance.maxLevel
         profile.experienceTokens = max(profile.experienceTokens ?? 0, PokemonBalance.cumulativeAtStart(
-            of: PokemonBalance.maxLevel, group: SpeciesGrowth.group(of: chain.last ?? e.finalID)))
+            of: PokemonBalance.maxLevel, group: SpeciesGrowth.group(of: e.finalID)))
         profile.evolutionCheckedLevel = PokemonBalance.maxLevel
         self.init(baseID: e.baseID, pathIDs: chain, plannedPathIDs: chain, stageIndex: chain.count - 1,
                   usedAtStage: 0, rarity: e.rarity, totalForms: min(12, chain.count),

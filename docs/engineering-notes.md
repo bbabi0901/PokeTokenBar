@@ -20,3 +20,22 @@ guards live in `docs/reference/defect-log.md`.
   a stem with a left boundary only, and list a second stem where the stem itself changes (es "rara",
   "comunes"; pt "comuns"). False positives then fail loudly instead of passing silently. Prove it by
   injecting one inflected form per language into the checked strings and seeing each slot fail.
+
+- **Generating a "no other condition" table from PokéAPI: decide every key, and send a User-Agent (#59).**
+  `evolution_details[]` entries carry keys that are not conditions (`version_group`, `is_default`),
+  keys that restate a cosmetic form (`required_pokemon_form`, `evolved_pokemon_form`: Shellos, Deerling,
+  Scatterbug, Flabebe) and one that is a personality roll the hatch plan already decides
+  (`condition_expression`: Wurmple). A filter that requires every key but `trigger` and `min_level` to be
+  null keeps **zero** edges (`is_default` is never null), and one that only ignores the first group
+  silently drops Wurmple and Shellos. Regional-only targets (#862-867, #899-904, #980) pass the same
+  filter through the form keys, so they are cut by number until regional forms exist. The default Python
+  `urllib` User-Agent gets a 403 from PokéAPI; send any other. `growth-rate/1..6` lists every species,
+  so the groups need 6 requests, not 1025.
+
+- **"Evolve when the level reaches the evolution level" is not the rule that keeps migrated saves quiet (#59).**
+  An individual already past its evolution level after the migration must evolve at its *next* level-up,
+  not on open, and a level-up that happens while the evolution line is not loaded must still evolve once it
+  loads. Both need the same memory: `PokemonProfile.evolutionCheckedLevel`, the level at which evolution was
+  last evaluated. Evolve only when the level is above it (then chain while the next minimum is also met). The
+  migration and an easier difficulty move `level` without it. A rule based on `level >= minLevel` alone
+  evolves every migrated mon at launch; one based on "level before this call" loses the offline level-up.

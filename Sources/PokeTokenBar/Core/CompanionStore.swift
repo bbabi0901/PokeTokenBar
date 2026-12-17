@@ -2161,7 +2161,8 @@ final class CompanionStore {
                 // A graduate was fully grown; a released record only kept its reached forms.
                 state.dex[index].profile = rebuiltProfile(
                     seed: PokemonProfileMigration.seed("dex:\(entry.id):\(entry.finalID)"), instanceID: entry.id,
-                    reached: entry.chainOrder, boosted: false, fullyGrown: !entry.isReleased)
+                    reached: entry.chainOrder.isEmpty ? [entry.finalID] : entry.chainOrder, boosted: false,
+                    fullyGrown: !entry.isReleased)
                 changed = true
             }
         }
