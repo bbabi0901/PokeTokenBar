@@ -7,7 +7,7 @@ struct BagView: View {
     let nav: PopoverNavigation
 
     var body: some View {
-        if store.ownedItems.isEmpty {
+        if store.ownedItems.isEmpty && store.bagEvolutionItems.isEmpty {
             emptyState
         } else {
             // 고정 높이 — 컬렉션과 동일(팝오버 재오픈 시 fitting size 축소 방지).
@@ -15,6 +15,9 @@ struct BagView: View {
                 VStack(alignment: .leading, spacing: 8) {
                     ForEach(store.ownedItems, id: \.kind) { item in
                         ItemCard(store: store, kind: item.kind)
+                    }
+                    ForEach(store.bagEvolutionItems, id: \.self) { item in
+                        EvolutionItemCard(store: store, item: item)
                     }
                 }
                 .reservesScrollerLane()
@@ -74,5 +77,82 @@ private struct ItemCard: View {
         .padding(10)
         .background(Color.secondary.opacity(0.06))
         .clipShape(RoundedRectangle(cornerRadius: 10))
+    }
+}
+
+/// 진화 도구 1장 — 개수·설명, [쓰기]/[지니게 하기] → 인라인 대상 목록(파티 → 박스, 알 제외, 못 쓰는 개체는 비활성),
+/// 그리고 이 도구를 지닌 개체마다 한 줄 + [회수]. .sheet/.alert 금지(ShopView 주석의 결함 회피).
+@MainActor
+private struct EvolutionItemCard: View {
+    let store: CompanionStore
+    let item: EvolutionItem
+    @State private var choosing = false
+
+    var body: some View {
+        let l = store.l
+        let count = store.itemCount(item)
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .top, spacing: 10) {
+                ItemIconView(item: item, size: 30)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("\(item.displayName(store.language)) ×\(count)").font(.callout.weight(.semibold))
+                    Text(l.evolutionItemDescription(item))
+                        .font(.caption).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 0)
+            }
+            if count > 0 { actions(l) }
+            ForEach(store.holders(of: item), id: \.self) { id in
+                HStack(spacing: 6) {
+                    Text(l.bagHeldBy(store.individualLabel(id))).font(.caption2.weight(.semibold)).lineLimit(1)
+                    Spacer()
+                    Button(l.bagTakeBack) { _ = store.takeBackItem(from: id) }
+                        .buttonStyle(.bordered).controlSize(.small)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(10)
+        .background(Color.secondary.opacity(0.06))
+        .clipShape(RoundedRectangle(cornerRadius: 10))
+        .onChange(of: count) { _, newCount in if newCount == 0 { choosing = false } }   // a re-bought item opens closed
+    }
+
+    @ViewBuilder
+    private func actions(_ l: L) -> some View {
+        if choosing {
+            HStack {
+                Text(item.role == .use ? l.bagPickUseTarget : l.bagPickGiveTarget)
+                    .font(.caption2).foregroundStyle(.secondary)
+                Spacer()
+                Button(l.cancel) { choosing = false }.buttonStyle(.borderless).controlSize(.small)
+            }
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 4) {
+                    ForEach(store.itemTargets(for: item), id: \.instanceID) { target in
+                        Button { pick(target.instanceID) } label: {
+                            Text(store.individualLabel(target.instanceID)).font(.caption).lineLimit(1)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        .buttonStyle(.bordered).controlSize(.small)
+                        .disabled(!target.isEligible)
+                    }
+                }
+                .reservesScrollerLane()
+            }
+            .frame(maxHeight: 150)
+        } else {
+            HStack {
+                Spacer()
+                Button(item.role == .use ? l.bagUseItem : l.bagGiveItem) { choosing = true }
+                    .buttonStyle(.bordered).controlSize(.small)
+            }
+        }
+    }
+
+    private func pick(_ id: String) {
+        choosing = false
+        if item.role == .use { Task { _ = await store.useItem(item, on: id) } } else { _ = store.giveItem(item, to: id) }
     }
 }

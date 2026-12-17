@@ -95,7 +95,7 @@ extension CompanionStore {
               isAwaitingEvolutionCheck(a), let level = a.profile?.level else { return }
         a = normalizedEvolutionState(a, from: line.tree)
         var evolved: [(from: String, to: String)] = []
-        while evolved.count < 50,
+        while evolved.count < 50, a.heldItem != .everstone,
               let node = line.tree.node(withID: a.currentID),
               a.plannedPathIDs.indices.contains(a.stageIndex + 1),
               let next = node.children.first(where: { $0.speciesID == a.plannedPathIDs[a.stageIndex + 1] }),

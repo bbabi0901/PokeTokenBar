@@ -263,6 +263,7 @@ final class CompanionStore {
     func price(of entry: ShopEntry) -> Int {
         switch entry {
         case .item(let kind): return price(of: kind) ?? 0
+        case .evolutionItem(let item): return price(of: item)
         case .egg(let tier): return PokemonBalance.scaled(FreshEgg.price(guaranteeing: tier), by: shopDifficulty)
         case .extraBox: return extraBoxPrice ?? 0
         }
@@ -933,6 +934,7 @@ final class CompanionStore {
         guard let start = state.active, let profile = start.profile else { return }
         let level = profile.level
         var armed = level > (profile.evolutionCheckedLevel ?? level)
+        let leveledUp = armed
         var guardCount = 0
         while armed, let a = state.active, guardCount < 50 {
             guardCount += 1
@@ -945,6 +947,7 @@ final class CompanionStore {
                 }
                 break
             }
+            if a.heldItem == .everstone { break }   // the Everstone keeps the individual as it is; the checked level still advances
             let due = SpeciesGrowth.levelEvolutions(from: a.currentID).filter { level >= $0.minLevel }
             guard !due.isEmpty, let node = line.tree.node(withID: a.currentID), !node.children.isEmpty else { break }
             let next: EvoNode
@@ -972,16 +975,23 @@ final class CompanionStore {
                                           speciesID: a.currentID, form: a.form)
             let newName = formDisplayName(line.localizedName(next.speciesID, state.language),
                                           speciesID: next.speciesID, form: a.form)
-            justEvolvedTo = newName
-            fireCelebration(.evolve)
-            // 짧은 levelUp 창 — 진화 순간 "…(으)로 진화했어요" 문구 노출(hatch/graduate 와 동일 패턴).
-            // 이게 없으면 computeState 가 .levelUp 을 안 내 statusEvolved 가 도달 불가(dead code)였다.
-            eventUntil = clock().addingTimeInterval(4)
-            showRepresentativeOnPet()
-            notifyCompanionEvent(l.notifEvolveTitle, l.notifEvolveBody(from: oldName, to: newName))
+            celebrateRepresentativeEvolution(from: oldName, to: newName)
         }
+        // A held level-up item evolves on a level-up, or at Lv.100 on any update (no further level-up can come).
+        if leveledUp || level >= PokemonBalance.maxLevel { evolveByHeldItem(in: line) }
         state.active?.profile?.evolutionCheckedLevel = level
         if level >= PokemonBalance.maxLevel { reachMaxLevel(in: line) }
+    }
+
+    /// The representative evolved: celebration, "evolved" status window, pet bubble and notification.
+    func celebrateRepresentativeEvolution(from oldName: String, to newName: String) {
+        justEvolvedTo = newName
+        fireCelebration(.evolve)
+        // 짧은 levelUp 창 — 진화 순간 "…(으)로 진화했어요" 문구 노출(hatch/graduate 와 동일 패턴).
+        // 이게 없으면 computeState 가 .levelUp 을 안 내 statusEvolved 가 도달 불가(dead code)였다.
+        eventUntil = clock().addingTimeInterval(4)
+        showRepresentativeOnPet()
+        notifyCompanionEvent(l.notifEvolveTitle, l.notifEvolveBody(from: oldName, to: newName))
     }
 
     func pickPlannedChild(_ node: EvoNode, baseID: Int) -> EvoNode {
@@ -1094,6 +1104,7 @@ final class CompanionStore {
         if !ownsShinyCharm { entries.append(.item(.shinyCharm)) }
         if !ownsExpShare { entries.append(.item(.expShare)) }
         if extraBoxPrice != nil { entries.append(.extraBox) }
+        entries += EvolutionItem.allCases.map { ShopEntry.evolutionItem($0) }
         return entries.enumerated()
             .sorted { (price(of: $0.element), $0.offset) < (price(of: $1.element), $1.offset) }
             .map(\.element)

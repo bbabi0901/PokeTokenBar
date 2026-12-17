@@ -1,0 +1,119 @@
+import Foundation
+
+// Evolution items (#65, D8 / D18 / D22 / D23 / D41): the 21 "use" items, the three held level-up items and the Everstone.
+// Item names come from PokéAPI `item/{name}` (fetched 2026-12-18); Portuguese and Russian are not in PokéAPI and fall back to English.
+// The evolution rows these items drive live in `ItemEvolutionTable.swift` (`ItemEvolutions`).
+
+enum EvolutionItemRole: Sendable {
+    /// Used from the bag: evolves the target at once and is consumed.
+    case use
+    /// Held: evolves the representative on a level-up when the time of day fits, then disappears.
+    case heldLevelUp
+    /// Held: the individual does not evolve at all. Never consumed.
+    case preventsEvolution
+}
+
+/// rawValue = PokéAPI item name = the inventory key = the sprite name (`sprites/items/{name}.png`).
+enum EvolutionItem: String, Codable, Sendable, CaseIterable, Hashable {
+    case fireStone = "fire-stone"
+    case waterStone = "water-stone"
+    case thunderStone = "thunder-stone"
+    case leafStone = "leaf-stone"
+    case moonStone = "moon-stone"
+    case sunStone = "sun-stone"
+    case shinyStone = "shiny-stone"
+    case duskStone = "dusk-stone"
+    case dawnStone = "dawn-stone"
+    case iceStone = "ice-stone"
+    case tartApple = "tart-apple"
+    case sweetApple = "sweet-apple"
+    case syrupyApple = "syrupy-apple"
+    case crackedPot = "cracked-pot"
+    case chippedPot = "chipped-pot"
+    case auspiciousArmor = "auspicious-armor"
+    case maliciousArmor = "malicious-armor"
+    case metalAlloy = "metal-alloy"
+    case unremarkableTeacup = "unremarkable-teacup"
+    case masterpieceTeacup = "masterpiece-teacup"
+    case blackAugurite = "black-augurite"
+    case razorFang = "razor-fang"
+    case razorClaw = "razor-claw"
+    case ovalStone = "oval-stone"
+    case everstone
+
+    var role: EvolutionItemRole {
+        switch self {
+        case .razorFang, .razorClaw, .ovalStone: return .heldLevelUp
+        case .everstone: return .preventsEvolution
+        default: return .use
+        }
+    }
+
+    /// Price at shop difficulty 1.0 (D22): 1.5B for use items and the Everstone, 2B for held level-up items.
+    var basePrice: Int { role == .heldLevelUp ? 2_000_000_000 : 1_500_000_000 }
+
+    var spriteName: String { rawValue }
+    var fallbackEmoji: String { role == .use ? "💎" : "🪨" }
+
+    func displayName(_ language: AppLanguage) -> String {
+        let byLanguage = Self.names[self] ?? [:]
+        return byLanguage[language.rawValue] ?? byLanguage["en"] ?? rawValue
+    }
+
+    private static let names: [EvolutionItem: [String: String]] = [
+        .fireStone: ["ko": "불꽃의돌", "en": "Fire Stone", "ja": "ほのおのいし", "es": "Piedra Fuego", "fr": "Pierre Feu", "de": "Feuerstein"],
+        .waterStone: ["ko": "물의돌", "en": "Water Stone", "ja": "みずのいし", "es": "Piedra Agua", "fr": "Pierre Eau", "de": "Wasserstein"],
+        .thunderStone: ["ko": "천둥의돌", "en": "Thunder Stone", "ja": "かみなりのいし", "es": "Piedra Trueno", "fr": "Pierre Foudre", "de": "Donnerstein"],
+        .leafStone: ["ko": "리프의돌", "en": "Leaf Stone", "ja": "リーフのいし", "es": "Piedra Hoja", "fr": "Pierre Plante", "de": "Blattstein"],
+        .moonStone: ["ko": "달의돌", "en": "Moon Stone", "ja": "つきのいし", "es": "Piedra Lunar", "fr": "Pierre Lune", "de": "Mondstein"],
+        .sunStone: ["ko": "태양의돌", "en": "Sun Stone", "ja": "たいようのいし", "es": "Piedra Solar", "fr": "Pierre Soleil", "de": "Sonnenstein"],
+        .shinyStone: ["ko": "빛의돌", "en": "Shiny Stone", "ja": "ひかりのいし", "es": "Piedra Día", "fr": "Pierre Éclat", "de": "Leuchtstein"],
+        .duskStone: ["ko": "어둠의돌", "en": "Dusk Stone", "ja": "やみのいし", "es": "Piedra Noche", "fr": "Pierre Nuit", "de": "Finsterstein"],
+        .dawnStone: ["ko": "각성의돌", "en": "Dawn Stone", "ja": "めざめいし", "es": "Piedra Alba", "fr": "Pierre Aube", "de": "Funkelstein"],
+        .iceStone: ["ko": "얼음의돌", "en": "Ice Stone", "ja": "こおりのいし", "es": "Piedra Hielo", "fr": "Pierre Glace", "de": "Eisstein"],
+        .tartApple: ["ko": "새콤한사과", "en": "Tart Apple", "ja": "すっぱいりんご", "es": "Manzana Ácida", "fr": "Pomme Acidulée", "de": "Saurer Apfel"],
+        .sweetApple: ["ko": "달콤한사과", "en": "Sweet Apple", "ja": "あまーいりんご", "es": "Manzana Dulce", "fr": "Pomme Sucrée", "de": "Süßer Apfel"],
+        .syrupyApple: ["ko": "꿀맛사과", "en": "Syrupy Apple", "ja": "みついりりんご", "es": "Manzana Melosa", "fr": "Pomme Nectar", "de": "Saftiger Apfel"],
+        .crackedPot: ["ko": "깨진포트", "en": "Cracked Pot", "ja": "われたポット", "es": "Tetera Agrietada", "fr": "Théière Fêlée", "de": "Rissige Kanne"],
+        .chippedPot: ["ko": "이빠진포트", "en": "Chipped Pot", "ja": "かけたポット", "es": "Tetera Rota", "fr": "Théière Ébréchée", "de": "Löchrige Kanne"],
+        .auspiciousArmor: ["ko": "축복받은갑옷", "en": "Auspicious Armor", "ja": "イワイノヨロイ", "es": "Armadura Auspiciosa", "fr": "Armure de la Fortune", "de": "Glorienrüstung"],
+        .maliciousArmor: ["ko": "저주받은갑옷", "en": "Malicious Armor", "ja": "ノロイノヨロイ", "es": "Armadura Maldita", "fr": "Armure de la Rancune", "de": "Fluchrüstung"],
+        .metalAlloy: ["ko": "복합금속", "en": "Metal Alloy", "ja": "ふくごうきんぞく", "es": "Metal Compuesto", "fr": "Métal Composite", "de": "Legierungsmetall"],
+        .unremarkableTeacup: ["ko": "범작찻잔", "en": "Unremarkable Teacup", "ja": "ボンサクのちゃわん", "es": "Cuenco Mediocre", "fr": "Bol Médiocre", "de": "Simple Teeschale"],
+        .masterpieceTeacup: ["ko": "걸작찻잔", "en": "Masterpiece Teacup", "ja": "ケッサクのちゃわん", "es": "Cuenco Exquisito", "fr": "Bol Exceptionnel", "de": "Edle Teeschale"],
+        .blackAugurite: ["ko": "검은휘석", "en": "Black Augurite", "ja": "くろのきせき", "es": "Mineral Negro", "fr": "Obsidienne", "de": "Schwarzaugit"],
+        .razorFang: ["ko": "예리한이빨", "en": "Razor Fang", "ja": "するどいキバ", "es": "Colmillo Agudo", "fr": "Croc Rasoir", "de": "Scharfzahn"],
+        .razorClaw: ["ko": "예리한손톱", "en": "Razor Claw", "ja": "するどいツメ", "es": "Garra Afilada", "fr": "Griffe Rasoir", "de": "Scharfklaue"],
+        .ovalStone: ["ko": "동글동글돌", "en": "Oval Stone", "ja": "まんまるいし", "es": "Piedra Oval", "fr": "Pierre Ovale", "de": "Ovaler Stein"],
+        .everstone: ["ko": "변함없는돌", "en": "Everstone", "ja": "かわらずのいし", "es": "Piedra Eterna", "fr": "Pierre Stase", "de": "Ewigstein"],
+    ]
+}
+
+/// Local clock: day is 06:00 up to 18:00, night is the rest (D18).
+enum EvolutionTimeOfDay: Sendable {
+    case day, night
+
+    static func at(_ date: Date, calendar: Calendar = .current) -> EvolutionTimeOfDay {
+        (6..<18).contains(calendar.component(.hour, from: date)) ? .day : .night
+    }
+}
+
+/// One item evolution: the species becomes `to` when `item` is used (use items) or held through a level-up (held items).
+/// `gender` limits who can evolve (Dawn Stone); `timeOfDay` belongs to held level-up items only.
+struct ItemEvolution: Equatable, Sendable {
+    let to: Int
+    let item: EvolutionItem
+    let gender: PokemonGender?
+    let timeOfDay: EvolutionTimeOfDay?
+
+    init(to: Int, item: EvolutionItem, gender: PokemonGender? = nil, timeOfDay: EvolutionTimeOfDay? = nil) {
+        self.to = to
+        self.item = item
+        self.gender = gender
+        self.timeOfDay = timeOfDay
+    }
+}
+
+enum ItemEvolutions {
+    static func edges(from number: Int) -> [ItemEvolution] { table[number] ?? [] }
+}
