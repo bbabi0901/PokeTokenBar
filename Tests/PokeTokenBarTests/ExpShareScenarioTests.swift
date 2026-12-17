@@ -100,6 +100,38 @@ private let charPath = [4], charPlan = [4, 5, 6]
 private let squirtPath = [7], squirtPlan = [7, 8, 9]
 private let magiPath = [129], magiPlan = [129, 130]
 
+/// The same individual as `esMon`, with the `evolutionCheckedLevel` key absent (a fresh hatchling or an older save).
+private func esMonNoChecked(_ id: String, path: [Int], planned: [Int], exp: Int, group: ExperienceGroup = .mediumSlow) -> String {
+    let json = esMon(id, path: path, planned: planned, exp: exp, group: group)
+    let stripped = json.replacingOccurrences(of: #""evolutionCheckedLevel":\d+,"#, with: "", options: .regularExpression)
+    precondition(stripped != json, "fixture must drop the key")
+    return stripped
+}
+
+private final class ClockBox: @unchecked Sendable {
+    var date = esEpoch
+}
+
+/// Records every `line` request (per base id) and fails the ones the gate blocks.
+private final class CallLog: @unchecked Sendable {
+    private let lock = NSLock()
+    private var lines: [Int] = []
+    func record(_ id: Int) { lock.lock(); lines.append(id); lock.unlock() }
+    func count(_ id: Int) -> Int { lock.lock(); defer { lock.unlock() }; return lines.filter { $0 == id }.count }
+}
+
+private struct SpyProvider: PokeProviding {
+    let gate: LineGate
+    let log: CallLog
+    func line(baseSpeciesID: Int) async throws -> EvoLine {
+        log.record(baseSpeciesID)
+        guard !gate.isBlocked(baseSpeciesID), let line = esLines[baseSpeciesID] else { throw URLError(.notConnectedToInternet) }
+        return line
+    }
+    func baseSpeciesIndex() async throws -> [BaseSpecies] { [] }
+    func baseSpecies(id: Int) async throws -> BaseSpecies? { nil }
+}
+
 private func waitUntil(timeout: TimeInterval = 3, _ condition: @MainActor @escaping () -> Bool) async -> Bool {
     let deadline = Date().addingTimeInterval(timeout)
     while Date() < deadline {
@@ -377,6 +409,77 @@ final class ExpShareScenarioTests: XCTestCase {
         try await Task.sleep(nanoseconds: 200_000_000)
         XCTAssertEqual(exp(s, 1), char)
         XCTAssertEqual(s.state.party[1].mon?.currentID, 4)
+    }
+
+    func test_Given_OnAndNonRepresentativeCharmanderLv15WithNoCheckedLevelInTheSave_When_SharedExperienceCrossesLv16_ThenItEvolvesToCharmeleon() async throws {
+        let f = try open(esSave(
+            party: [esMon("bulb", path: bulbPath, planned: bulbPlan, exp: start(10)),
+                    esMonNoChecked("char", path: charPath, planned: charPlan, exp: start(16) - 10 * esM)],
+            rep: "bulb"))
+        let s = f.store
+        XCTAssertNil(s.state.party[1].mon?.profile?.evolutionCheckedLevel, "Given: the key is really absent")
+        await settle(s)
+        push(s, 40 * esM)   // Charmander +20M -> Lv.16
+        let evolved = await waitUntil { s.state.party[1].mon?.currentID == 5 }
+        XCTAssertTrue(evolved)
+        XCTAssertEqual(level(s, 1), 16)
+        XCTAssertEqual(s.state.party[0].mon?.currentID, 1)
+    }
+
+    func test_Given_OnAndANonRepresentativeEggHatchedByShare_When_LaterSharedExperienceCarriesItPastLv16_ThenTheFreshHatchlingEvolves() async throws {
+        let threshold = PokemonBalance.eggHatchThreshold
+        let f = try open(esSave(
+            party: [esMon("bulb", path: bulbPath, planned: bulbPlan, exp: start(2)),
+                    esEgg("e1", usage: threshold - 100_000, pending: 4)],
+            rep: "bulb"))
+        let s = f.store
+        await settle(s)
+        push(s, 200_000)
+        let hatched = await waitUntil { s.state.party[1].mon != nil }
+        XCTAssertTrue(hatched)
+        XCTAssertEqual(s.state.party[1].mon?.currentID, 4)
+        XCTAssertEqual(s.state.party[1].mon?.profile?.evolutionCheckedLevel, PokemonBalance.hatchLevel, "a hatchling is created with its checked level (so the nil case is a loaded-save one)")
+        push(s, 200_000 + 2 * (start(16) + esM))   // half of it takes Charmander past Lv.16
+        let evolved = await waitUntil { s.state.party[1].mon?.currentID == 5 }
+        XCTAssertTrue(evolved)
+        XCTAssertGreaterThanOrEqual(level(s, 1) ?? 0, 16)
+    }
+
+    // MARK: Shared hatch retry back-off (30 s per slot)
+
+    func test_Given_ASharedEggWhoseLineFails_When_TickingAtPlus0Plus10AndPlus31Seconds_ThenOneAttemptThenNoneThenARetryThatHatches() async throws {
+        let threshold = PokemonBalance.eggHatchThreshold
+        let json = esSave(party: [esMon("bulb", path: bulbPath, planned: bulbPlan, exp: start(2)),
+                                  esEgg("e1", usage: threshold, pending: 4)], rep: "bulb")
+        let file = try tempDir().appendingPathComponent("companion-state.json")
+        try Data(json.utf8).write(to: file)
+        let suite = "exp-share-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        addTeardownBlock { defaults.removePersistentDomain(forName: suite) }
+        let (gate, log, clock) = (LineGate(), CallLog(), ClockBox())
+        gate.block(4)
+        let s = CompanionStore(provider: SpyProvider(gate: gate, log: log), clock: { clock.date }, fileURL: file,
+                               rng: SeededRNG(seed: 7), dittoDisguiseRollingEnabled: false, defaults: defaults)
+        func pause() async { try? await Task.sleep(nanoseconds: 150_000_000) }
+
+        push(s, 2)
+        _ = await waitUntil { log.count(4) >= 1 }
+        await pause()
+        XCTAssertEqual(log.count(4), 1, "first tick attempts once")
+        XCTAssertNil(s.state.party[1].mon)
+
+        clock.date = esEpoch.addingTimeInterval(10)
+        push(s, 4)
+        await pause()
+        XCTAssertEqual(log.count(4), 1, "inside the 30 s back-off: no new provider call")
+
+        gate.release(4)
+        clock.date = esEpoch.addingTimeInterval(31)
+        push(s, 6)
+        let hatched = await waitUntil { s.state.party[1].mon != nil }
+        XCTAssertTrue(hatched, "past the back-off the retry runs and hatches")
+        XCTAssertEqual(log.count(4), 2)
+        XCTAssertEqual(s.state.party[1].mon?.baseID, 4)
     }
 
     // MARK: AC5 — non-representative eggs
