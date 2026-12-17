@@ -21,7 +21,10 @@ import XCTest
 //                                              // A non-representative individual evolves in its own slot (planned path, same
 //                                              // rule as the representative); the line may load later (evolution deferred
 //                                              // until a later update tick). A non-representative egg that reaches the
-//                                              // hatch threshold hatches in its own slot (index kept). Both set `latestEvent`.
+//                                              // hatch threshold hatches in its own slot (index kept), and the usage past the
+//                                              // threshold becomes the hatchling's experience (as for the representative).
+//                                              // Shared hatch / evolution events do NOT touch `latestEvent` (the floating pet's
+//                                              // bubble feed: notifyCompanionEvent(..., showsOnPet: false)); the representative's do.
 
 private let esEpoch = Date(timeIntervalSince1970: 1_700_000_000)
 private let esM = 1_000_000
@@ -336,7 +339,7 @@ final class ExpShareScenarioTests: XCTestCase {
         XCTAssertEqual(s.state.party[0].mon?.currentID, 1)
         XCTAssertEqual(s.state.representativeID, "bulb")
         XCTAssertEqual(s.state.active?.currentID, 1, "the menu bar subject stays the representative")
-        XCTAssertGreaterThan(s.latestEvent?.seq ?? 0, eventsBefore, "the evolution is announced the usual way")
+        XCTAssertEqual(s.latestEvent?.seq ?? 0, eventsBefore, "a shared evolution is not the pet's subject: no bubble")
     }
 
     func test_Given_OnAndTheCharmanderLineNotLoaded_When_ItCrossesLv16_ThenOnlyTheLevelRisesAndItEvolvesAfterTheLineLoads() async throws {
@@ -401,7 +404,89 @@ final class ExpShareScenarioTests: XCTestCase {
         XCTAssertEqual(s.state.representativeID, "bulb")
         XCTAssertEqual(s.state.active?.currentID, 1)
         XCTAssertEqual(exp(s, 0), bulb + 200_000, "the representative gets the full delta")
-        XCTAssertGreaterThan(s.latestEvent?.seq ?? 0, eventsBefore, "the hatch is announced the usual way")
+        XCTAssertEqual(s.latestEvent?.seq ?? 0, eventsBefore, "a shared hatch is not the pet's subject: no bubble")
+    }
+
+    func test_Given_OnAndANonRepresentativeEgg100kShort_When200100000Arrives_ThenTheHatchlingCarriesTheOverflowAs100MExperience() async throws {
+        let threshold = PokemonBalance.eggHatchThreshold
+        let f = try open(esSave(
+            party: [esMon("bulb", path: bulbPath, planned: bulbPlan, exp: start(2)),
+                    esEgg("e1", usage: threshold - 100_000, pending: 4)],
+            rep: "bulb"))
+        let s = f.store
+        await settle(s)
+        push(s, 200_100_000)   // the egg gets half: 100.05M, 100k to hatch, 100M-ish past the threshold
+        let hatched = await waitUntil { s.state.party[1].mon != nil }
+        XCTAssertTrue(hatched)
+        let overflow = 100_050_000 - 100_000
+        XCTAssertEqual(exp(s, 1), overflow, "the usage past the threshold is not thrown away")
+        XCTAssertEqual(level(s, 1), levelOf(overflow))
+        XCTAssertGreaterThan(levelOf(overflow), levelOf(0), "the overflow is big enough to move the level")
+        XCTAssertEqual(s.state.party[1].mon?.baseID, 4)
+    }
+
+    func test_Given_OnAndAnEggAtExactlyTheThreshold_When2Arrives_ThenTheHatchlingStartsWithNoExperience() async throws {
+        let threshold = PokemonBalance.eggHatchThreshold
+        let f = try open(esSave(
+            party: [esMon("bulb", path: bulbPath, planned: bulbPlan, exp: start(2)),
+                    esEgg("e1", usage: threshold - 1, pending: 7)],
+            rep: "bulb"))
+        let s = f.store
+        await settle(s)
+        push(s, 2)   // +1 -> exactly the threshold, overflow 0
+        let hatched = await waitUntil { s.state.party[1].mon != nil }
+        XCTAssertTrue(hatched)
+        XCTAssertEqual(exp(s, 1) ?? 0, 0)
+        XCTAssertEqual(level(s, 1), levelOf(0))
+    }
+
+    // MARK: Same tick — everything at once
+
+    func test_Given_OnAndRepEggAndOtherEggBothReadyAndCharmanderOneStepFromLv16_When40MArrives_ThenRepHatchesInPlaceTheOtherHatchesItsOwnSpeciesAndCharmanderEvolves() async throws {
+        let threshold = PokemonBalance.eggHatchThreshold
+        let char = start(16) - 10 * esM
+        let f = try open(esSave(
+            party: [esEgg("repegg", usage: threshold - 100_000, pending: 1),
+                    esEgg("e2", usage: threshold - 100_000, pending: 7),
+                    esMon("char", path: charPath, planned: charPlan, exp: char)],
+            rep: "repegg"))
+        let s = f.store
+        push(s, 0)
+        let eventsBefore = s.latestEvent?.seq ?? 0
+        push(s, 40 * esM)
+        let done = await waitUntil {
+            s.state.party[0].mon != nil && s.state.party[1].mon != nil && s.state.party[2].mon?.currentID == 5
+        }
+        XCTAssertTrue(done)
+        XCTAssertEqual(s.state.party.count, 3)
+        XCTAssertEqual(s.state.party[0].mon?.baseID, 1, "the representative egg's species, in slot 0")
+        XCTAssertEqual(s.state.party[1].mon?.baseID, 7, "the other egg's own species, in slot 1")
+        XCTAssertEqual(s.state.party[2].id, "char")
+        XCTAssertEqual(s.state.party[2].mon?.pathIDs, [4, 5])
+        XCTAssertEqual(level(s, 2), 16)
+        XCTAssertEqual(s.state.representativeID, s.state.party[0].id, "the representative id follows its slot")
+        XCTAssertEqual(Set(s.state.party.map(\.id)).count, 3, "slot ids stay unique")
+        XCTAssertEqual(s.state.active?.baseID, 1)
+        XCTAssertEqual(s.latestEvent?.seq ?? 0, eventsBefore + 1, "only the representative's hatch reaches the pet")
+    }
+
+    // MARK: The floating pet's bubble
+
+    func test_Given_OnAndTheRepresentativeIsAboutToEvolveAndTheOthersAreToo_When40MArrives_ThenOnlyTheRepresentativeEvolutionFeedsThePetBubble() async throws {
+        let bulb = start(16) - 10 * esM
+        let char = start(16) - 10 * esM
+        let f = try open(esSave(
+            party: [esMon("bulb", path: bulbPath, planned: bulbPlan, exp: bulb),
+                    esMon("char", path: charPath, planned: charPlan, exp: char)],
+            rep: "bulb"))
+        let s = f.store
+        await settle(s)
+        let before = s.latestEvent?.seq ?? 0
+        push(s, 40 * esM)
+        let both = await waitUntil { s.state.party[1].mon?.currentID == 5 && s.state.party[0].mon?.currentID == 2 }
+        XCTAssertTrue(both)
+        XCTAssertEqual(s.latestEvent?.seq ?? 0, before + 1, "exactly one bubble: the representative's")
+        XCTAssertNotNil(s.latestEvent?.text)
     }
 
     func test_Given_OnAndAnEggAtThresholdMinus2_When3ArrivesTwice_ThenFirstOnlyMoves1AndSecondHatches() async throws {
