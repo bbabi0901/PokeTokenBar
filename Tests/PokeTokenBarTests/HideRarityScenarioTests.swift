@@ -13,6 +13,10 @@ import XCTest
 //     func dexCellNumberColor(_ species: CompanionStore.DexSpecies) -> Color
 //     @MainActor func dexCellTooltip(_ species: CompanionStore.DexSpecies, formCount: Int?, formTotal: Int,
 //                                    l: L) -> String
+//     @MainActor func dexFooterLine(_ species: CompanionStore.DexSpecies, l: L) -> String
+//       (the selected cell's line in DexGridView.footer; the footer calls it instead of building the string inline)
+//   Core/Localization.swift: `L.notifPrayerHatchBody(_ name: String, prayers n: Int, shiny: Bool) -> String`
+//     (the `rarity:` parameter is removed; CompanionStore's prayer-hatch call site stops passing it)
 //   Existing API these tests keep calling (it may lose its rarity wording, not its signature):
 //     FreshEgg.shopTiers: [Rarity?]   (== [nil] after the change), FreshEgg.price(guaranteeing:)
 //     CompanionStore.shopEntries, canBuyEgg(_:), buyEgg(_:)
@@ -404,5 +408,61 @@ final class HideRarityScenarioTests: XCTestCase {
     func test_GivenAnUncommonGuaranteedEggInTheSave_WhenItHatches_ThenItIsUncommonOrBetter() async throws {
         let rarities = try await hatchedRarities(tier: .uncommon, seeds: 1...8)
         for r in rarities { XCTAssertGreaterThanOrEqual(r.sortRank, Rarity.uncommon.sortRank, "\(rarities)") }
+    }
+
+    // MARK: AC1 — Pokédex grid footer (selected cell line)
+
+    func test_GivenASelectedLegendaryAndASelectedCommon_WhenReadingTheGridFooterLineInEveryLanguage_ThenItIsExactlyNumberAndName() {
+        for language in AppLanguage.allCases {
+            let l = L(language)
+            for (sp, expected) in [(species(150, "Mewtwo", rarity: .legendary, shiny: true), "#150 Mewtwo"),
+                                   (species(1, "Bulbasaur", rarity: .common), "#1 Bulbasaur"),
+                                   (species(144, "Articuno", rarity: .rare), "#144 Articuno"),
+                                   (species(16, "Pidgey", rarity: .uncommon), "#16 Pidgey")] {
+                XCTAssertEqual(dexFooterLine(sp, l: l), expected, "\(language)")
+            }
+        }
+    }
+
+    // MARK: AC1 — prayer texts (floating pet hover line, prayer-hatch notification)
+
+    func test_GivenEveryPrayerCountBucket_WhenReadingTheQuipInEveryLanguage_ThenNoRarityWordAppears() {
+        for language in AppLanguage.allCases {
+            let l = L(language)
+            for bucket in 0..<L.prayerQuipCount {
+                let n = bucket * L.prayersPerQuip + 1
+                for text in [l.prayerQuip(n), l.prayerHoverLine(n)] {
+                    XCTAssertFalse(text.isEmpty, "\(language) bucket \(bucket)")
+                    for word in rarityWords {
+                        XCTAssertFalse(text.contains(word), "\(language) bucket \(bucket): '\(text)' contains '\(word)'")
+                    }
+                }
+            }
+            let beyond = l.prayerQuip(10_000)
+            for word in rarityWords { XCTAssertFalse(beyond.contains(word), "\(language) 10000: '\(beyond)' contains '\(word)'") }
+        }
+    }
+
+    func test_GivenALegendaryAndACommonHatchWithTheSameShinyFlag_WhenReadingThePrayerHatchBody_ThenTheyDifferOnlyByTheSpeciesName() {
+        for language in AppLanguage.allCases {
+            let l = L(language)
+            for (shiny, n) in [(false, 40), (true, 130)] {
+                let legendary = l.notifPrayerHatchBody("Mewtwo", prayers: n, shiny: shiny)
+                let common = l.notifPrayerHatchBody("Bulbasaur", prayers: n, shiny: shiny)
+                XCTAssertTrue(legendary.contains("Mewtwo") && common.contains("Bulbasaur"), "\(language)")
+                XCTAssertEqual(legendary.replacingOccurrences(of: "Mewtwo", with: "<name>"),
+                               common.replacingOccurrences(of: "Bulbasaur", with: "<name>"),
+                               "\(language) shiny=\(shiny)")
+                for word in rarityWords { XCTAssertFalse(legendary.contains(word), "\(language): \(legendary)") }
+            }
+        }
+    }
+
+    func test_GivenTheSamePrayerHatchWithAndWithoutShiny_WhenReadingTheBody_ThenShinyStillChangesTheText() {
+        for language in AppLanguage.allCases {
+            let l = L(language)
+            XCTAssertNotEqual(l.notifPrayerHatchBody("Mewtwo", prayers: 77, shiny: true),
+                              l.notifPrayerHatchBody("Mewtwo", prayers: 77, shiny: false), "\(language)")
+        }
     }
 }
