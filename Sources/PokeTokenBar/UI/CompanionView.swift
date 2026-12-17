@@ -1337,7 +1337,7 @@ private struct ScrollWheelPager: NSViewRepresentable {
     }
 }
 
-/// 도감 — #1~649 전체 번호(미보유는 실루엣 칸)를 한 페이지 16칸(4열×4행) 고정 격자로.
+/// 도감 — #1~1025 전체 번호(미보유는 실루엣 칸)를 한 페이지 16칸(4열×4행) 고정 격자로.
 @MainActor
 private struct DexGridView: View {
     let store: CompanionStore

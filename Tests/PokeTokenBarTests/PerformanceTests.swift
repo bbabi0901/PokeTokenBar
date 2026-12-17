@@ -90,12 +90,12 @@ final class StorePerformanceTests: XCTestCase {
         XCTAssertEqual(sorted.first?.caughtAt, pNow.addingTimeInterval(999), "가장 최신 항목이 맨 앞")
     }
 
-    /// The Pokédex opens on this list every time: 200 owned (ids 0...199, 0 is out of range) + the rest of 1...649.
+    /// The Pokédex opens on this list every time: 200 owned (ids 0...199, 0 is out of range) + the rest of 1...1025.
     func testDexCellsWithTwoHundredOwnedAndNoFilter() throws {
         let s = try storeWithLargeDex(200)
         measure {
             let cells = s.dexCells(query: "", ownership: .all, type: nil, shinyOnly: false, region: nil, sort: .numberAsc)
-            XCTAssertEqual(cells.count, 650)
+            XCTAssertEqual(cells.count, 1026)
         }
     }
 }

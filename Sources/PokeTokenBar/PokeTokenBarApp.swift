@@ -518,7 +518,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     // MARK: 프레임 합성 (22px)
 
     /// Widest the menu bar sprite may get, so a wide species does not push the usage text too far.
-    /// At 36pt, 645 of the 649 species reach the full 20pt height. The rest: Swanna, Linoone and
+    /// At 36pt, 645 of the first 649 species reach the full 20pt height. The rest: Swanna, Linoone and
     /// Gorebyss at ~18pt, Tynamo (57×19) at 12pt, which would need 60pt to fill the height.
     nonisolated static let menuBarSpriteMaxWidth: CGFloat = 36
 

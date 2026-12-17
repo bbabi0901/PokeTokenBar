@@ -483,7 +483,7 @@ final class CompanionStore {
         DexProgress.regionCompletions(owned: ownedDexForProgress)
     }
 
-    /// National (Gen 1–5) progress for the Pokédex header.
+    /// National (Gen 1–9) progress for the Pokédex header.
     var nationalDexProgress: (owned: Int, shinyOwned: Int, total: Int) {
         DexProgress.nationalProgress(owned: ownedDexForProgress)
     }
@@ -633,14 +633,14 @@ final class CompanionStore {
     }
 
     /// Every cell of the Pokédex grid: owned species (filtered and sorted by `filteredDexSpecies`) plus a
-    /// missing cell for each number of #1–649 not owned. `ownership` keeps only owned or only missing
+    /// missing cell for each number of the National Dex not owned. `ownership` keeps only owned or only missing
     /// cells. The shiny filter applies to owned species only, so it leaves no missing cells; a name query
     /// matches owned species only. `type` keeps cells whose number has that type in `typeTable`.
     func dexCells(query: String, ownership: DexOwnership, type: PokemonType?, shinyOnly: Bool,
                   region: PokedexRegion?, sort: DexSortOption,
                   typeTable: [Int: [PokemonType]] = SpeciesTypes.table) -> [DexCell] {
         let all = dexSpecies
-        // A number missing from the table never matches a type (species outside 1-649, or an empty table).
+        // A number missing from the table never matches a type (species outside the National Dex, or an empty table).
         // ponytail: the table is keyed by number (base form), so a species whose forms differ in type
         // (Rotom #479, ...) matches only its base-form types; widen with a per-form table.
         func hasType(_ number: Int) -> Bool {
@@ -1808,7 +1808,7 @@ final class CompanionStore {
         }
     }
 
-    /// 부화 종 선정 — 하드코딩 풀 없이 PokéAPI 1~5세대 base 전체(329종)에서 가중 선택.
+    /// 부화 종 선정 — 하드코딩 풀 없이 PokéAPI 1~9세대 base 전체에서 가중 선택.
     ///   ① base 인덱스(id + capture_rate)를 GraphQL 1쿼리로 취득(30일 디스크 캐시 → 보통 0콜)
     ///   ② 가중치 = 공식 capture_rate 그대로(캐터피 255 vs 뮤츠 3 = 85:1, 전설군 ≈ 0.77%)
     ///      단, 이미 수집한 base 는 가중치 ½(미수집 부스트 — 재부화/shiny 사냥은 열어둠)

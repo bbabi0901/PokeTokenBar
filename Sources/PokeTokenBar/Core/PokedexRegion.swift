@@ -4,33 +4,46 @@ import Foundation
 /// the companion code already uses `generation`/`activeGeneration` for egg-hatch attempt tokens.
 ///
 /// Membership is derived purely from the National Dex number — Gen 1 = 1–151, Gen 2 = 152–251,
-/// Gen 3 = 252–386, Gen 4 = 387–493, Gen 5 = 494–649 — so no PokéAPI call is needed to place a species.
+/// Gen 3 = 252–386, Gen 4 = 387–493, Gen 5 = 494–649, Gen 6 = 650–721, Gen 7 = 722–809,
+/// Gen 8 = 810–905, Gen 9 = 906–1025 — so no PokéAPI call is needed to place a species.
 enum PokedexRegion: String, CaseIterable, Codable, Sendable, Identifiable {
-    case kanto, johto, hoenn, sinnoh, unova
+    case kanto, johto, hoenn, sinnoh, unova, kalos, alola, galar, paldea
 
     var id: String { rawValue }
 
-    /// National Dex numbers that belong to this region.
-    var dexRange: ClosedRange<Int> {
+    /// First National Dex number of the generation; a region ends where the next one starts.
+    private var firstNumber: Int {
         switch self {
-        case .kanto: return 1...151
-        case .johto: return 152...251
-        case .hoenn: return 252...386
-        case .sinnoh: return 387...493
-        case .unova: return 494...649
+        case .kanto: return 1
+        case .johto: return 152
+        case .hoenn: return 252
+        case .sinnoh: return 387
+        case .unova: return 494
+        case .kalos: return 650
+        case .alola: return 722
+        case .galar: return 810
+        case .paldea: return 906
         }
+    }
+
+    /// National Dex numbers that belong to this region. The last region ends at `nationalRange`.
+    var dexRange: ClosedRange<Int> {
+        let all = Self.allCases
+        let next = all.firstIndex(of: self)! + 1
+        let end = next < all.count ? all[next].firstNumber - 1 : Self.nationalRange.upperBound
+        return firstNumber...end
     }
 
     /// Number of species in the generation (what a complete regional dex requires).
     var total: Int { dexRange.count }
 
-    /// The region a National Dex number belongs to, or `nil` outside Gen 1–5.
+    /// The region a National Dex number belongs to, or `nil` outside the National Dex.
     static func region(forDexNumber dexNumber: Int) -> PokedexRegion? {
         allCases.first { $0.dexRange.contains(dexNumber) }
     }
 
-    /// The full Gen 1–5 National Dex.
-    static let nationalRange = 1...649
+    /// The full National Dex (Gen 1–9) — the one range value the sprites, hatch pool and type table derive from.
+    static let nationalRange = 1...1025
     static var nationalTotal: Int { nationalRange.count }
 }
 
@@ -95,8 +108,10 @@ enum DexBadge: Equatable, Hashable, Sendable {
         case .region(let r): return "region.\(r.rawValue)"
         case .regionShiny(let r): return "regionShiny.\(r.rawValue)"
         case .unown: return "unown"
-        case .national: return "national"
-        case .nationalShiny: return "nationalShiny"
+        // "national" / "nationalShiny" in existing saves record finishing Gen 1–5 (#1…649); the all-species badges
+        // get their own keys so that record is neither lost nor promoted.
+        case .national: return "nationalAll"
+        case .nationalShiny: return "nationalShinyAll"
         }
     }
 }
@@ -121,7 +136,7 @@ enum DexProgress {
         }
     }
 
-    /// National (Gen 1–5) owned/total, reusing `DexCompletion` with a nil-less synthetic region slot
+    /// National (Gen 1–9) owned/total, reusing `DexCompletion` with a nil-less synthetic region slot
     /// is avoided — national progress is returned as a plain tuple the header formats directly.
     static func nationalProgress(owned: [(id: Int, isShiny: Bool)]) -> (owned: Int, shinyOwned: Int, total: Int) {
         var shinyByID: [Int: Bool] = [:]
