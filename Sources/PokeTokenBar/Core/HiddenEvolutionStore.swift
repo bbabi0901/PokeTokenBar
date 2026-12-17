@@ -79,6 +79,7 @@ extension CompanionStore {
     /// IVs and nature decide.
     private func physicalStats(of mon: MonState, level: Int) -> (attack: Int, defense: Int) {
         guard let profile = mon.profile else { return (0, 0) }
+        loadDetailsIfMissing(for: mon.currentID)
         func value(_ stat: String, iv: Int) -> Int {
             let base = pokemonDetailsByID[mon.currentID]?.baseStats[stat] ?? 0
             let neutral = ((2 * base + iv) * level) / 100 + 5
@@ -94,6 +95,14 @@ extension CompanionStore {
                   SpeciesGrowth.levelEvolutions(from: speciesID).contains { $0.to == child.speciesID && level >= $0.minLevel }
               }) else { return planned }
         return main
+    }
+
+    /// After a level-up stepped `mon` onto `next` (already in `pathIDs`): when that is not the planned child
+    /// (`levelChild(instead:)` redirected it), plan again from `next` the way `evolvedByItem` does.
+    func replanIfRedirected(_ mon: inout MonState, at next: EvoNode) {
+        guard mon.plannedPathIDs.indices.contains(mon.stageIndex), mon.plannedPathIDs[mon.stageIndex] != next.speciesID else { return }
+        mon.plannedPathIDs = mon.pathIDs + makeEvolutionPlan(from: next, baseID: mon.baseID).dropFirst()
+        mon.totalForms = mon.plannedPathIDs.count
     }
 
     /// `mon` one step on through a hidden condition. The plan is kept when it already agrees, else planned again from `next`.

@@ -968,6 +968,7 @@ final class CompanionStore {
             } else {
                 state.active!.pathIDs = Array(a.pathIDs.prefix(a.stageIndex + 1)) + [next.speciesID]
                 state.active!.stageIndex += 1
+                replanIfRedirected(&state.active!, at: next)
                 if let details = pokemonDetailsByID[next.speciesID] {
                     state.active!.profile?.enrich(with: details)
                 } else if detailProvider != nil {

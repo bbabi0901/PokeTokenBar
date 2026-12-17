@@ -118,6 +118,7 @@ extension CompanionStore {
             } else {
                 a.pathIDs = Array(a.pathIDs.prefix(a.stageIndex + 1)) + [next.speciesID]
                 a.stageIndex += 1
+                replanIfRedirected(&a, at: next)
                 if let details = pokemonDetailsByID[next.speciesID] { a.profile?.enrich(with: details) }
             }
             evolved.append((from, to))
