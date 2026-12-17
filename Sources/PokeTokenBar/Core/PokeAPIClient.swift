@@ -9,7 +9,7 @@ struct BaseSpecies: Sendable, Codable {
 /// 포켓몬 라인 데이터 제공(주입 가능 — 테스트는 스텁 사용).
 protocol PokeProviding: Sendable {
     func line(baseSpeciesID: Int) async throws -> EvoLine
-    /// 1~5세대 base 전체 인덱스 (GraphQL 1쿼리, 디스크 캐시).
+    /// 전국도감 범위 base 전체 인덱스 (GraphQL 1쿼리, 디스크 캐시).
     func baseSpeciesIndex() async throws -> [BaseSpecies]
     /// 단일 종이 base(진화 시작점)면 BaseSpecies, 아니면 nil.
     /// GraphQL 인덱스 엔드포인트 장애 시 REST(pokemon-species)로 부화 후보를 뽑는 폴백용.
@@ -128,40 +128,51 @@ actor PokeAPIClient: PokeProviding, PokemonDetailProviding, PokedexEntryProvidin
     private var baseIndexCache: [BaseSpecies]?
     private var restBuildInFlight = false
     private var restBuildTried = false   // 세션당 1회 (GraphQL 다운 시 REST 인덱스 구축 트리거)
-    private static let baseIndexFile: URL = {
+    private let baseIndexFile: URL
+    /// `nil` = the real Application Support file; tests pass their own.
+    init(baseIndexFile: URL? = nil) {
+        self.baseIndexFile = baseIndexFile ?? Self.defaultBaseIndexFile
+    }
+    private static let defaultBaseIndexFile: URL = {
         let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("PokeTokenBar")
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         return dir.appendingPathComponent("base-index.json")
     }()
-    private struct BaseIndexSnapshot: Codable { let fetchedAt: Date; let entries: [BaseSpecies] }
+    /// `maxID` is the upper bound of the range the entries were fetched for. A file without it (written before
+    /// the range grew past #649) or with another bound is not current: it is refetched, and only used offline.
+    private struct BaseIndexSnapshot: Codable {
+        let fetchedAt: Date
+        let entries: [BaseSpecies]
+        var maxID: Int?
+        var coversCurrentRange: Bool { maxID == PokedexRegion.nationalRange.upperBound }
+    }
     private struct GraphQLBaseResponse: Decodable {
         struct DataBox: Decodable { let pokemonspecies: [Row] }
         struct Row: Decodable { let id: Int; let capture_rate: Int }
         let data: DataBox
     }
 
-    /// 1~5세대 base(진화라인 시작점) 전체 — PokéAPI GraphQL 1쿼리.
+    /// 전국도감 범위 base(진화라인 시작점) 전체 — PokéAPI GraphQL 1쿼리.
     /// 우선순위: 메모리 캐시 → 디스크 캐시(30일 TTL) → GraphQL fetch(성공 시 디스크 갱신)
     /// → TTL 지난 디스크라도 있으면 사용(오프라인 폴백). 전부 실패 시 throw(알 유지, 다음 틱 재시도).
     func baseSpeciesIndex() async throws -> [BaseSpecies] {
         if let c = baseIndexCache { return c }
-        let disk = (try? Data(contentsOf: Self.baseIndexFile))
+        let disk = (try? Data(contentsOf: baseIndexFile))
             .flatMap { try? JSONDecoder().decode(BaseIndexSnapshot.self, from: $0) }
-        if let disk, Date().timeIntervalSince(disk.fetchedAt) < 30 * 86400, !disk.entries.isEmpty {
+        if let disk, disk.coversCurrentRange, Date().timeIntervalSince(disk.fetchedAt) < 30 * 86400, !disk.entries.isEmpty {
             baseIndexCache = disk.entries
             return disk.entries
         }
         do {
             let entries = try await fetchBaseIndex()
             baseIndexCache = entries
-            if let data = try? JSONEncoder().encode(BaseIndexSnapshot(fetchedAt: Date(), entries: entries)) {
-                try? data.write(to: Self.baseIndexFile, options: .atomic)
-            }
+            persistBaseIndex(entries)
             return entries
         } catch {
             if let disk, !disk.entries.isEmpty {   // 오프라인 — 오래된 인덱스라도 사용
-                baseIndexCache = disk.entries
+                // 옛 범위의 캐시는 메모리에 고정하지 않는다 — 다음 호출이 다시 받기를 시도한다.
+                if disk.coversCurrentRange { baseIndexCache = disk.entries }
                 return disk.entries
             }
             // GraphQL 다운 + 캐시 없음 → REST 로 인덱스를 백그라운드 구축(세션 1회).
@@ -176,6 +187,11 @@ actor PokeAPIClient: PokeProviding, PokemonDetailProviding, PokedexEntryProvidin
         }
     }
 
+    private func persistBaseIndex(_ entries: [BaseSpecies]) {
+        let snapshot = BaseIndexSnapshot(fetchedAt: Date(), entries: entries, maxID: PokedexRegion.nationalRange.upperBound)
+        if let data = try? JSONEncoder().encode(snapshot) { try? data.write(to: baseIndexFile, options: .atomic) }
+    }
+
     /// GraphQL base 인덱스 엔드포인트 장애 시 REST(pokemon-species/{id})로 base 인덱스를 직접 구축·영속.
     /// 한 번 성공하면 base-index.json(30일)으로 남아 이후 선택은 네트워크 없이 가중·수집반영으로 동작 →
     /// 부화가 특정 엔드포인트 생존에 영구히 묶이지 않게 하는 자가치유 캐시. PokéAPI 배려로 소규모 동시성.
@@ -187,7 +203,7 @@ actor PokeAPIClient: PokeProviding, PokemonDetailProviding, PokedexEntryProvidin
         var bases: [BaseSpecies] = []
         let batchSize = 6
         var start = 1
-        let maxID = PokemonAssets.animatedSpeciesIDs.upperBound
+        let maxID = PokedexRegion.nationalRange.upperBound
         while start <= maxID {
             let end = min(start + batchSize - 1, maxID)
             let found = await withTaskGroup(of: BaseSpecies?.self) { group -> [BaseSpecies] in
@@ -206,21 +222,19 @@ actor PokeAPIClient: PokeProviding, PokemonDetailProviding, PokedexEntryProvidin
         }
         bases.sort { $0.id < $1.id }
         baseIndexCache = bases
-        if let data = try? JSONEncoder().encode(BaseIndexSnapshot(fetchedAt: Date(), entries: bases)) {
-            try? data.write(to: Self.baseIndexFile, options: .atomic)
-        }
+        persistBaseIndex(bases)
         AppLog.write("base index: REST build done — \(bases.count) bases persisted (offline-capable now)")
     }
 
     private func fetchBaseIndex() async throws -> [BaseSpecies] {
-        // 공식 GraphQL — evolves_from IS NULL(=base) + id ≤ 649(Gen-V 애니메이션 스프라이트 상한)
+        // 공식 GraphQL — evolves_from IS NULL(=base) + id ≤ 전국도감 상한
         guard let url = URL(string: "https://graphql.pokeapi.co/v1beta2") else { throw URLError(.badURL) }
         var req = URLRequest(url: url)
         req.httpMethod = "POST"
         req.timeoutInterval = 15
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         // 메타몽(#132)은 위장 리빌 전용 → 일반 부화 풀에서 제외(_neq).
-        let maxID = PokemonAssets.animatedSpeciesIDs.upperBound
+        let maxID = PokedexRegion.nationalRange.upperBound
         let query = "{ pokemonspecies(where: {evolves_from_species_id: {_is_null: true}, id: {_lte: \(maxID), _neq: \(PokemonOdds.dittoSpeciesID)}}, order_by: {id: asc}) { id capture_rate } }"
         req.httpBody = try JSONSerialization.data(withJSONObject: ["query": query])
         let (data, resp) = try await URLSession.shared.data(for: req)
