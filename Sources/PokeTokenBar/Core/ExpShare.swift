@@ -94,32 +94,53 @@ extension CompanionStore {
         guard let j = sharedIndex(of: id), var a = state.party[j].mon, a.baseID == mon.baseID,
               isAwaitingEvolutionCheck(a), let level = a.profile?.level else { return }
         a = normalizedEvolutionState(a, from: line.tree)
+        // A level the check has not seen is a level-up; a hidden condition also fires at Lv.100 on any update (D18).
+        let armed = level > (a.profile?.evolutionCheckedLevel ?? level)
         var evolved: [(from: String, to: String)] = []
+        var sheds: [(edge: HiddenEvolution, source: MonState, name: String)] = []
         while evolved.count < 50, a.heldItem != .everstone,
-              let node = line.tree.node(withID: a.currentID),
-              a.plannedPathIDs.indices.contains(a.stageIndex + 1),
-              let next = node.children.first(where: { $0.speciesID == a.plannedPathIDs[a.stageIndex + 1] }),
-              SpeciesGrowth.levelEvolutions(from: a.currentID).contains(where: { level >= $0.minLevel && $0.to == next.speciesID }) {
+              let node = line.tree.node(withID: a.currentID), !node.children.isEmpty {
+            var next: EvoNode?
+            if armed, a.plannedPathIDs.indices.contains(a.stageIndex + 1),
+               let planned = node.children.first(where: { $0.speciesID == a.plannedPathIDs[a.stageIndex + 1] }) {
+                let child = levelChild(instead: planned, from: a.currentID, in: node, level: level)
+                if SpeciesGrowth.levelEvolutions(from: a.currentID).contains(where: { level >= $0.minLevel && $0.to == child.speciesID }) { next = child }
+            }
+            let isHidden = next == nil
+            if next == nil { next = hiddenChild(of: a, in: node, level: level, isRepresentative: false) }
+            guard let next else { break }
             let from = formDisplayName(line.localizedName(a.currentID, state.language), speciesID: a.currentID, form: a.form)
             let to = formDisplayName(line.localizedName(next.speciesID, state.language), speciesID: next.speciesID, form: a.form)
-            a.pathIDs = Array(a.pathIDs.prefix(a.stageIndex + 1)) + [next.speciesID]
-            a.stageIndex += 1
-            if let details = pokemonDetailsByID[next.speciesID] { a.profile?.enrich(with: details) }
+            if let shed = isHidden ? nil : shedEdge(from: a, level: level) { sheds.append((shed, a, from)) }
+            if isHidden {
+                a = evolvedByHidden(a, to: next)
+                loadDetailsIfMissing(for: next.speciesID)
+            } else {
+                a.pathIDs = Array(a.pathIDs.prefix(a.stageIndex + 1)) + [next.speciesID]
+                a.stageIndex += 1
+                if let details = pokemonDetailsByID[next.speciesID] { a.profile?.enrich(with: details) }
+            }
             evolved.append((from, to))
         }
+        if !armed, evolved.isEmpty { return }   // Lv.100 with nothing to do: nothing to record either
         a.profile?.evolutionCheckedLevel = level
         let isFinal = line.tree.node(withID: a.currentID)?.children.isEmpty ?? true
         mutateState {
             $0.party[j].mon = a
             if level >= PokemonBalance.maxLevel, isFinal { $0.collectedFinals.insert("\(a.baseID):\(a.currentID)") }
         }
+        for shed in sheds { spawnShedinja(shed.edge, from: shed.source, level: level, sourceName: shed.name) }
         save()
         for step in evolved { notifyCompanionEvent(l.notifEvolveTitle, l.notifEvolveBody(from: step.from, to: step.to), showsOnPet: false) }
     }
 
     /// A disguised Ditto reveals instead of evolving, and only the representative can reveal, so it is left alone.
+    /// Awaiting = a level-up the check has not seen, or Lv.100 with a hidden condition still to be met (D18).
     private func isAwaitingEvolutionCheck(_ mon: MonState) -> Bool {
-        guard let profile = mon.profile, profile.level > (profile.evolutionCheckedLevel ?? profile.level) else { return false }
+        guard let profile = mon.profile else { return false }
+        let levelUp = profile.level > (profile.evolutionCheckedLevel ?? profile.level)
+        let atMaxWithHidden = profile.level >= PokemonBalance.maxLevel && !HiddenEvolutions.edges(from: mon.currentID).isEmpty
+        guard levelUp || atMaxWithHidden else { return false }
         return mon.dittoDisguise == nil || mon.dittoRevealed
     }
 

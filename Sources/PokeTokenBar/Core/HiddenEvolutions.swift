@@ -1,0 +1,75 @@
+import Foundation
+
+/// The five groups a hidden evolution condition hides behind: the detail view shows one hint line per group (#68, D18).
+enum HiddenEvolutionCategory: CaseIterable, Sendable {
+    case friendship, timeOfDay, move, party, genderStats
+
+    func hint(_ language: AppLanguage) -> String {
+        let l = L(language)
+        switch self {
+        case .friendship: return l.hintFriendship
+        case .timeOfDay: return l.hintTimeOfDay
+        case .move: return l.hintMove
+        case .party: return l.hintParty
+        case .genderStats: return l.hintGenderStats
+        }
+    }
+}
+
+/// Physical Attack against Defense of the individual (Tyrogue).
+enum StatsComparison: Sendable {
+    case attackGreater, defenseGreater, equal
+}
+
+/// One evolution that needs more than a level, an item or a trade. Every condition present must hold.
+struct HiddenEvolution: Equatable, Sendable {
+    var to: Int
+    /// Level-up threshold. For a move row: the level the species learns the move (latest main-series generation).
+    var minLevel: Int? = nil
+    /// Friendship 6 or more.
+    var friendship = false
+    var timeOfDay: EvolutionTimeOfDay? = nil
+    /// PokéAPI move name, e.g. "mimic".
+    var move: String? = nil
+    /// Another party individual of this species.
+    var partySpecies: Int? = nil
+    /// Another party individual with this type.
+    var partyType: PokemonType? = nil
+    var gender: PokemonGender? = nil
+    var stats: StatsComparison? = nil
+    /// The extra Shedinja edge: spawns in an empty party slot when the main Nincada edge fires.
+    var shed = false
+
+    static let friendshipNeeded = 6
+    static let friendshipMax = 10
+
+    /// Which hint hides this row.
+    var category: HiddenEvolutionCategory {
+        if friendship { return .friendship }
+        if move != nil { return .move }
+        if partySpecies != nil || partyType != nil || shed { return .party }
+        if gender != nil || stats != nil { return .genderStats }
+        return .timeOfDay
+    }
+
+    /// The revealed condition, one short line.
+    func conditionText(_ language: AppLanguage) -> String {
+        let l = L(language)
+        var parts: [String] = []
+        if let minLevel, move == nil { parts.append("Lv.\(minLevel)") }
+        if friendship { parts.append(l.condFriendship(Self.friendshipNeeded)) }
+        if let move { parts.append(l.condMove(PokemonNameLocalization.identifier(move), level: minLevel ?? 0)) }
+        if let timeOfDay { parts.append(timeOfDay == .day ? l.condDay : l.condNight) }
+        if let partySpecies { parts.append(l.condPartySpecies(l.speciesLabel(partySpecies))) }
+        if let partyType { parts.append(l.condPartyType(SpeciesTypes.menuName(of: partyType, language: language))) }
+        if let gender, gender != .genderless { parts.append(gender == .female ? l.condFemale : l.condMale) }
+        if let stats { parts.append(l.condStats(stats)) }
+        if shed { parts.append(l.condShed) }
+        return parts.joined(separator: " · ")
+    }
+}
+
+enum HiddenEvolutions {
+    static func edges(from number: Int) -> [HiddenEvolution] { table[number] ?? [] }
+    static func tradeTargets(from number: Int) -> [Int] { tradeTable[number] ?? [] }
+}

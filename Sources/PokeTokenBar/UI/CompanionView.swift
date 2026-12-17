@@ -1321,6 +1321,10 @@ struct PokemonDetailView: View {
                     if individuals.isEmpty {
                         Text(store.l.dexAppearancePreview).font(.callout).foregroundStyle(.secondary)
                     }
+                    if let individual, let instanceID = individual.profile?.instanceID,
+                       let section = store.evolutionSection(for: instanceID) {
+                        EvolutionSectionView(store: store, section: section, baseID: individual.baseID)
+                    }
                     if let details = store.pokemonDetailsByID[species.id] {
                         if let individual, let profile = individual.profile {
                             individualSection(entry: individual, profile: profile, details: details)

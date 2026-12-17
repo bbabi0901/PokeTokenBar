@@ -835,6 +835,7 @@ final class CompanionStore {
                     state.claimedTodayTokensByProvider = newLedger
                     let delta = todayTokensByProvider.values.reduce(0, +)
                     if delta > 0 {
+                        grantDailyFriendship(todayDate: todayDate)
                         state.usedSinceInstall += delta
                         if state.active == nil {
                             state.eggUsage += delta
@@ -866,6 +867,7 @@ final class CompanionStore {
                     }
                     state.claimedTodayTokensByProvider = ledger
                     if delta > 0 {
+                        grantDailyFriendship(todayDate: todayDate)
                         state.usedSinceInstall += delta
                         if state.active == nil {
                             state.eggUsage += delta   // 알 인큐베이션 누적
@@ -933,10 +935,12 @@ final class CompanionStore {
     private func evolveByLevel(in line: EvoLine) {
         guard let start = state.active, let profile = start.profile else { return }
         let level = profile.level
-        var armed = level > (profile.evolutionCheckedLevel ?? level)
+        let armed = level > (profile.evolutionCheckedLevel ?? level)
         let leveledUp = armed
+        // A hidden condition (#68) also fires at Lv.100 on any update: no further level-up can come (D18).
+        let hiddenArmed = armed || level >= PokemonBalance.maxLevel
         var guardCount = 0
-        while armed, let a = state.active, guardCount < 50 {
+        while hiddenArmed, let a = state.active, guardCount < 50 {
             guardCount += 1
             // 위장체는 부화 때는 다형태지만, 에셋 정규화/마이그레이션 뒤 leaf가 될 수 있다.
             // 따라서 위장 종은 진화 대신 먼저 리빌한다(리빌이 확정되면 판정 레벨을 그쪽에서 올린다).
@@ -948,39 +952,57 @@ final class CompanionStore {
                 break
             }
             if a.heldItem == .everstone { break }   // the Everstone keeps the individual as it is; the checked level still advances
-            let due = SpeciesGrowth.levelEvolutions(from: a.currentID).filter { level >= $0.minLevel }
-            guard !due.isEmpty, let node = line.tree.node(withID: a.currentID), !node.children.isEmpty else { break }
-            let next: EvoNode
-            if a.plannedPathIDs.indices.contains(a.stageIndex + 1),
-               let planned = node.children.first(where: { $0.speciesID == a.plannedPathIDs[a.stageIndex + 1] }) {
-                next = planned
-            } else {
-                next = pickPlannedChild(node, baseID: a.baseID)
-                let fallbackRoute = [node.speciesID] + makeEvolutionPlan(from: next, baseID: a.baseID)
-                let repaired = Self.repairedPlan(realizedPath: a.pathIDs, stageIndex: a.stageIndex,
-                                                 fallbackRoute: fallbackRoute)
-                state.active!.plannedPathIDs = repaired
-                state.active!.totalForms = repaired.count
-                AppLog.write("evolve: repaired invalid planned path for base \(a.baseID)")
-            }
-            guard due.contains(where: { $0.to == next.speciesID }) else { break }
-            state.active!.pathIDs = Array(a.pathIDs.prefix(a.stageIndex + 1)) + [next.speciesID]
-            state.active!.stageIndex += 1
-            if let details = pokemonDetailsByID[next.speciesID] {
-                state.active!.profile?.enrich(with: details)
-            } else if detailProvider != nil {
-                Task { await self.loadPokemonDetails(speciesID: next.speciesID) }
-            }
+            guard let node = line.tree.node(withID: a.currentID), !node.children.isEmpty else { break }
+            var next = armed ? plainLevelChild(of: a, in: node, level: level) : nil
+            let isHidden = next == nil
+            if next == nil { next = hiddenChild(of: a, in: node, level: level, isRepresentative: true) }
+            guard let next else { break }
             let oldName = formDisplayName(line.localizedName(a.currentID, state.language),
                                           speciesID: a.currentID, form: a.form)
             let newName = formDisplayName(line.localizedName(next.speciesID, state.language),
                                           speciesID: next.speciesID, form: a.form)
+            let shed = isHidden ? nil : shedEdge(from: a, level: level)
+            if isHidden {
+                state.active = evolvedByHidden(a, to: next)
+                loadDetailsIfMissing(for: next.speciesID)
+            } else {
+                state.active!.pathIDs = Array(a.pathIDs.prefix(a.stageIndex + 1)) + [next.speciesID]
+                state.active!.stageIndex += 1
+                if let details = pokemonDetailsByID[next.speciesID] {
+                    state.active!.profile?.enrich(with: details)
+                } else if detailProvider != nil {
+                    Task { await self.loadPokemonDetails(speciesID: next.speciesID) }
+                }
+            }
             celebrateRepresentativeEvolution(from: oldName, to: newName)
+            if let shed { spawnShedinja(shed, from: a, level: level, sourceName: oldName) }
         }
         // A held level-up item evolves on a level-up, or at Lv.100 on any update (no further level-up can come).
         if leveledUp || level >= PokemonBalance.maxLevel { evolveByHeldItem(in: line) }
         state.active?.profile?.evolutionCheckedLevel = level
         if level >= PokemonBalance.maxLevel { reachMaxLevel(in: line) }
+    }
+
+    /// The child the planned path takes by a plain level evolution at `level`, nil when the planned child is not one.
+    /// A planned child missing from the line is repaired first (the plan is rolled at hatch).
+    private func plainLevelChild(of a: MonState, in node: EvoNode, level: Int) -> EvoNode? {
+        let due = SpeciesGrowth.levelEvolutions(from: a.currentID).filter { level >= $0.minLevel }
+        guard !due.isEmpty else { return nil }
+        var next: EvoNode
+        if a.plannedPathIDs.indices.contains(a.stageIndex + 1),
+           let planned = node.children.first(where: { $0.speciesID == a.plannedPathIDs[a.stageIndex + 1] }) {
+            next = planned
+        } else {
+            next = pickPlannedChild(node, baseID: a.baseID)
+            let fallbackRoute = [node.speciesID] + makeEvolutionPlan(from: next, baseID: a.baseID)
+            let repaired = Self.repairedPlan(realizedPath: a.pathIDs, stageIndex: a.stageIndex,
+                                             fallbackRoute: fallbackRoute)
+            state.active!.plannedPathIDs = repaired
+            state.active!.totalForms = repaired.count
+            AppLog.write("evolve: repaired invalid planned path for base \(a.baseID)")
+        }
+        next = levelChild(instead: next, from: a.currentID, in: node, level: level)
+        return due.contains(where: { $0.to == next.speciesID }) ? next : nil
     }
 
     /// The representative evolved: celebration, "evolved" status window, pet bubble and notification.

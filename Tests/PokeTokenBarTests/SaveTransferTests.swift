@@ -569,9 +569,10 @@ final class SaveTransferTests: XCTestCase {
         // 도감과 함께 따라가야 한다(옮긴 기기에서 같은 완성분에 중복 알림을 울리지 않는다).
         // expShareEnabled(#63) = 진행 — 산 아이템의 on/off 라 인벤토리와 함께 간다.
         // refundedTokens·releasedMonCount(#61) = 진행 — 환불받은 토큰과 무료 알 카운터는 지갑·소유물처럼 세이브와 함께 간다.
+        // friendshipDate(#68) = 진행 — 개체의 친밀도(party/boxes 안)와 함께 가야 같은 날 두 번 오르지 않는다.
         let progress: Set<String> = ["usedSinceInstall", "spentTokens", "refundedTokens", "releasedMonCount", "saveVersion", "party", "boxes", "representativeID",
                                      "dex",
-                                     "collectedFinals", "inventory", "expShareEnabled",
+                                     "collectedFinals", "inventory", "expShareEnabled", "friendshipDate",
                                      "notifiedDexCompletions", "dexCompletionsSeeded"]
         let deviceLedger: Set<String> = ["installBaselineSet", "claimedTodayTokensByProvider", "lastDate"]
         let accountLedger: Set<String> = ["candyGrantTier", "candyWindowEpoch", "candyFeatureSeeded"]
