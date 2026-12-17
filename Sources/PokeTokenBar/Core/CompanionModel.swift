@@ -181,17 +181,24 @@ enum PokemonBalance {
     }
 }
 
-/// 인벤토리 아이템 종류 — 지금은 이로치 부적 1종(보유형). rawValue 로 CompanionState.inventory 에 저장.
+/// 인벤토리 아이템 종류 — 보유형 2종(이로치 부적·학습장치, 각 1회 구매). rawValue 로 CompanionState.inventory 에 저장.
 /// 성격민트·이상한사탕은 #61 에서 없앴다 — 세이브에 남은 키는 `LegacyItemRefund` 가 한 번 환불하고 지운다.
 enum ItemKind: String, Codable, Sendable, CaseIterable {
     case shinyCharm
+    case expShare
 
     /// PokéAPI 아이템 스프라이트 파일명(.../sprites/items/{name}.png).
-    var spriteName: String? { "shiny-charm" }
+    var spriteName: String? { self == .expShare ? "exp-share" : "shiny-charm" }
     /// 스프라이트 로딩 전/미제공/실패 시 폴백 이모지.
-    var fallbackEmoji: String { "✨" }
+    var fallbackEmoji: String { self == .expShare ? "📘" : "✨" }
     /// 상점 판매가(재화 = 사용한 토큰).
-    var shopPrice: Int? { ShinyCharm.price }
+    var shopPrice: Int? { self == .expShare ? ExpShare.price : ShinyCharm.price }
+}
+
+/// 학습장치(Exp. Share, D40) 밸런스 상수 — 보유형(1회 구매·영구). 켜면 대표가 받는 토큰의 절반을 파티의 나머지가 받는다.
+enum ExpShare {
+    /// 상점 구매가(난이도 1.0 기준 30억).
+    static let price = 3_000_000_000
 }
 
 /// #61 이전 세이브에 남은 민트·이상한사탕의 일회성 환불 단가(그때의 상점 기본가, 상점 난이도는 환불 때 곱한다).
@@ -636,6 +643,8 @@ struct CompanionState: Codable, Sendable {
     var language: AppLanguage = .systemDefault   // 신규 설치 = 시스템 로케일
     // 인벤토리 (ItemKind.rawValue → 개수)
     var inventory: [String: Int] = [:]
+    // 학습장치 on/off(D40). 보유하지 않으면 무시된다(`CompanionStore.isExpShareEnabled`).
+    var expShareEnabled = false
     // 사탕 지급 엣지 상태(창 key → 지급한 tier). ★영속 — notifiedTier(인메모리)와 달리 재시작 무한지급 방지.
     var candyGrantTier: [String: Int] = [:]
     // 창 key → 마지막으로 본 epoch(`resets_at`). util 이 계속 100%여도 epoch 교체로 재무장(#326).
@@ -693,6 +702,7 @@ struct CompanionState: Codable, Sendable {
         collectedFinals    = c.lenient(Set<String>.self, forKey: .collectedFinals, default: [])
         language           = c.lenient(AppLanguage.self, forKey: .language, default: .systemDefault)
         inventory          = c.lenient([String: Int].self, forKey: .inventory, default: [:])
+        expShareEnabled    = c.lenient(Bool.self, forKey: .expShareEnabled, default: false)
         candyGrantTier     = c.lenient([String: Int].self, forKey: .candyGrantTier, default: [:])
         candyWindowEpoch   = c.lenient([String: String].self, forKey: .candyWindowEpoch, default: [:])
         candyFeatureSeeded = c.lenient(Bool.self, forKey: .candyFeatureSeeded, default: false)

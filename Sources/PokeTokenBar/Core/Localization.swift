@@ -1764,6 +1764,7 @@ struct L {
     func itemName(_ kind: ItemKind) -> String {
         switch kind {
         case .shinyCharm: return t("이로치 부적", "Shiny Charm", "ひかるおまもり", "Amuleto Iris", "Charme Chroma", "Amuleto Shiny", "Schillerpin", "Шайни-талисман")
+        case .expShare: return t("학습장치", "Exp. Share", "がくしゅうそうち", "Repartir Experiencia", "Multi Exp", "Compartilhar Exp.", "EP-Teiler", "Делёж опыта")
         }
     }
     func itemDescription(_ kind: ItemKind) -> String {
@@ -1777,6 +1778,15 @@ struct L {
                      "Enquanto estiver na sua bolsa, aumenta a chance de nascer um Pokémon shiny.",
                      "Erhöht im Beutel die Chance, dass ein schillerndes Pokémon schlüpft.",
                      "Пока он у вас, повышает шанс, что вылупится шайни.")
+        case .expShare:
+            return t("켜 두면 파티의 다른 포켓몬이 경험치의 절반을 받고, 파티의 알도 함께 부화해요. 박스와 Lv.100은 받지 않아요.",
+                     "While on, the rest of your party gets half the experience and party eggs hatch along. Boxes and Lv.100 get none.",
+                     "オンにすると、パーティの他のポケモンが経験値の半分を受け取り、パーティのタマゴも孵化が進みます。ボックスとLv.100は対象外です。",
+                     "Activado, el resto del equipo recibe la mitad de la experiencia y los huevos del equipo también eclosionan. Las cajas y el Nv. 100 no reciben nada.",
+                     "Activé, le reste de l'équipe reçoit la moitié de l'expérience et les œufs de l'équipe éclosent aussi. Les boîtes et le Niv. 100 n'en reçoivent pas.",
+                     "Ligado, o resto da equipe recebe metade da experiência e os ovos da equipe também chocam. Caixas e Nv. 100 não recebem nada.",
+                     "Eingeschaltet erhält der Rest des Teams die halbe Erfahrung und Team-Eier schlüpfen mit. Boxen und Lv. 100 gehen leer aus.",
+                     "Когда включено, остальная команда получает половину опыта, а яйца в команде тоже вылупляются. Коробки и ур. 100 ничего не получают.")
         }
     }
     // MARK: 상점 (재화 = 사용한 토큰)
@@ -1788,6 +1798,8 @@ struct L {
     var notEnoughTokens: String { t("토큰이 부족해요", "Not enough tokens", "トークンが足りません", "No tienes suficientes tokens", "Pas assez de tokens", "Tokens insuficientes", "Nicht genug Tokens", "Недостаточно токенов") }
     var shopPriceLabel: String { t("가격", "Price", "価格", "Precio", "Prix", "Preço", "Preis", "Цена") }
     var ownedAlready: String { t("보유 중", "Owned", "所持済み", "En posesión", "Possédé", "Já tem", "Im Beutel", "Уже есть") }
+    var expShareOn: String { t("켜짐", "On", "オン", "Activado", "Activé", "Ligado", "An", "Вкл.") }
+    var expShareOff: String { t("꺼짐", "Off", "オフ", "Desactivado", "Désactivé", "Desligado", "Aus", "Выкл.") }
     var shinyCharmEffectHint: String { t("이로치 확률 ↑ · 적용 중", "Shiny rate ↑ · active", "色違い率↑ · 適用中", "Prob. variocolor ↑ · activo", "Taux chromatique ↑ · actif", "Chance shiny ↑ · ativo", "Schillerchance ↑ · aktiv", "Шанс шайни ↑ · активен") }
     // 알 — 상점은 한 종류만 판다(등급은 내부 확률에만 쓴다, D37). tier 인자는 호출 시그니처 유지용.
     func eggName(_ tier: Rarity?) -> String {

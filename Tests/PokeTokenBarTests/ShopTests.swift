@@ -125,7 +125,7 @@ final class ShopTests: XCTestCase {
         try? json.data(using: .utf8)!.write(to: url)
         let s = CompanionStore(provider: ShopNoProvider(), clock: { self.now }, fileURL: url, rng: SeededRNG(seed: 1))
         XCTAssertTrue(s.hasActive)
-        XCTAssertEqual(s.shopEntries, [.egg(nil), .extraBox, .item(.shinyCharm)])
+        XCTAssertEqual(s.shopEntries, [.egg(nil), .extraBox, .item(.expShare), .item(.shinyCharm)])
         let prices = s.shopEntries.map { s.price(of: $0) }
         XCTAssertEqual(prices, prices.sorted(), "가격 상수가 바뀌어도 오름차순 불변식 유지")
     }
@@ -134,7 +134,7 @@ final class ShopTests: XCTestCase {
     func testShopEntriesKeepsEggsVisibleAndBuyableWhenRepresentativeIsAnEgg() {
         let s = store(used: 5_000_000_000)   // active 없음, 잔액은 알 가격 이상
         XCTAssertFalse(s.hasActive)
-        XCTAssertEqual(s.shopEntries, [.egg(nil), .extraBox, .item(.shinyCharm)])
+        XCTAssertEqual(s.shopEntries, [.egg(nil), .extraBox, .item(.expShare), .item(.shinyCharm)])
         for tier in FreshEgg.shopTiers {
             XCTAssertTrue(s.shopEntries.contains(.egg(tier)))
             XCTAssertTrue(s.canBuyEgg(tier), "\(tier?.rawValue ?? "기본") 알은 대표가 알이어도 살 수 있다")
@@ -153,6 +153,6 @@ final class ShopTests: XCTestCase {
         try? json.data(using: .utf8)!.write(to: url)
         let s = CompanionStore(provider: ShopNoProvider(), clock: { self.now }, fileURL: url, rng: SeededRNG(seed: 1))
         XCTAssertEqual(s.extraBoxPrice, 10_000_000_000)
-        XCTAssertEqual(s.shopEntries, [.egg(nil), .item(.shinyCharm), .extraBox])
+        XCTAssertEqual(s.shopEntries, [.egg(nil), .item(.expShare), .item(.shinyCharm), .extraBox])
     }
 }

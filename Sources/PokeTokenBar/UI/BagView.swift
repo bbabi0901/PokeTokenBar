@@ -56,12 +56,21 @@ private struct ItemCard: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
-            HStack(spacing: 6) {
-                Image(systemName: "checkmark.seal.fill").font(.caption2).foregroundStyle(.green)
-                Text(l.shinyCharmEffectHint).font(.caption2.weight(.semibold)).foregroundStyle(.green)
-                Spacer()
+            if kind == .expShare {
+                Toggle(isOn: Binding(get: { store.isExpShareEnabled }, set: { store.setExpShareEnabled($0) })) {
+                    Text(store.isExpShareEnabled ? l.expShareOn : l.expShareOff).font(.caption2.weight(.semibold))
+                }
+                .toggleStyle(.switch)
+                .controlSize(.small)
+            } else {
+                HStack(spacing: 6) {
+                    Image(systemName: "checkmark.seal.fill").font(.caption2).foregroundStyle(.green)
+                    Text(l.shinyCharmEffectHint).font(.caption2.weight(.semibold)).foregroundStyle(.green)
+                    Spacer()
+                }
             }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(10)
         .background(Color.secondary.opacity(0.06))
         .clipShape(RoundedRectangle(cornerRadius: 10))
