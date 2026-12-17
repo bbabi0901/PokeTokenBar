@@ -38,8 +38,17 @@ private let rarityWords: [String] = [
     "전설", "legendary", "伝説", "legendario", "légendaire", "lendário", "legendär", "легендарн",
 ].map { $0.lowercased() }
 
-/// Case-insensitive: `rarityWords` is lowercased, so the text is too.
-private func mentionsRarity(_ text: String, _ word: String) -> Bool { text.lowercased().contains(word) }
+/// Case-insensitive: `rarityWords` is lowercased, so the text is too. Latin-script words must match as whole
+/// words (Spanish "raro" must not hit "encontraron"); CJK/Cyrillic words and stems match as substrings.
+/// Known overlaps, kept on purpose because they are real rarity words: ko "일반" / ru "обычн" / ja "ノーマル"
+/// collide with the "Normal form" label, so a check run over form labels would need an exclusion.
+/// The item name "Rare Candy" is out of scope for these checks (it is not a rarity label).
+private func mentionsRarity(_ text: String, _ word: String) -> Bool {
+    let lower = text.lowercased()
+    guard word.unicodeScalars.allSatisfy({ $0.value < 0x250 }) else { return lower.contains(word) }
+    let pattern = #"(?<!\p{L})"# + NSRegularExpression.escapedPattern(for: word) + #"(?!\p{L})"#
+    return lower.range(of: pattern, options: .regularExpression) != nil
+}
 
 private func hrNode(_ id: Int) -> EvoNode { EvoNode(speciesID: id, children: []) }
 
@@ -263,9 +272,10 @@ final class HideRarityScenarioTests: XCTestCase {
 
     // MARK: AC1 — source scan (every UI path, including the picker line and the grid footer)
 
-    func test_GivenTheUISources_WhenSearchingForRarityWordingAndTints_ThenNoNonCommentLineUsesThem() throws {
+    func test_GivenTheUISources_WhenSearchingForRarityWordingAndTints_ThenNoNonCommentLineReadsRarity() throws {
+        // Any `rarity` identifier (case-sensitive, so the `Rarity` type in ShopView's tier parameter stays legal).
         let banned = try NSRegularExpression(
-            pattern: #"\b(rarityLabel|rarityColor|eggGuaranteeHint|eggGuarantee|sortRarity|rarityCommon|rarityUncommon|rarityRare|rarityLegendary)\b|\.rarity\("#)
+            pattern: #"\brarity\b|\b(rarityLabel|rarityColor|eggGuaranteeHint|eggGuarantee|sortRarity|rarityCommon|rarityUncommon|rarityRare|rarityLegendary)\b|\.rarity\("#)
         var offenders: [String] = []
         for (file, number, text) in try sourceLines(under: "Sources/PokeTokenBar/UI") {
             if banned.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) != nil {
