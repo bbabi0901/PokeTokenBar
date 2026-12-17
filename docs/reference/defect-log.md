@@ -35,6 +35,26 @@ read_when:
   bounded backoff, cancellation during sleep/shiny download, unsupported species, and warm form
   caches. These tests are headless; they do not establish ongoing on-screen SwiftUI rendering.
 
+- **Widening a range made a previously unreachable failure branch reachable (#42).** The animated-sprite
+  range grew from 1…649 to 1…1025, but species such as #716 have no front GIF (HTTP 404).
+  `SpriteStore.data` recorded only back-sprite 404s in `confirmedMissing`, so
+  `recoveringAnimationFrames` treated a front 404 like a timeout and retried at 2/4/8/16/30 s forever,
+  contradicting the invariant above ("unsupported species remain static without retrying").
+  Why tests missed it: every species in `animatedSpeciesIDs` (1…649) had a front GIF, so the
+  404-front branch was unreachable and the recovery tests only simulated timeouts/5xx. Fix: any 404 is
+  recorded, and the loop stops once the plain front GIF (and, with `back`, the plain back GIF) is
+  confirmed missing; transient errors keep the backoff. Class sweep (what keys retry/"supported" on a
+  range instead of observed availability): `SpriteStore.data` guard (`SpriteLoader.swift:49`) and
+  `PokemonAssets.hasAnimatedSprite` (`CompanionModel.swift:327`) are only a cheap pre-filter for ids
+  outside the range; `EvoNode.keepingAnimatedSprites` (`CompanionModel.swift:351`) keeps no-GIF species
+  in range and they fall back to the static PNG, acceptable; `chooseBaseViaREST`
+  (`CompanionStore.swift:1851`) samples ids by range and asks REST per id, no sprite retry; hatch
+  prefetch (`CompanionStore.swift:1572-1576`) is one-shot with no retry; menu bar
+  (`PokeTokenBarApp.swift:354`) and pet/detail/Pokédex cell (`CompanionView.swift:275`) both go through
+  `recoveringAnimationFrames`, so one fix covers them; back sprites already recorded 404s; shiny 404
+  falls through to the plain GIF. Guard: the 404 scenarios in `SpeciesRange1025ScenarioTests`
+  (front 404, shiny+plain 404, shiny-only 404, with the 500/timeout contrast scenarios).
+
 - **움직이는 상세 화면은 첫 렌더부터 캐시된 GIF 프레임을 사용한다.** 정적 PNG는 96px 투명
   캔버스이고 GIF는 본체에 맞춘 작은 캔버스라, PNG를 먼저 보여준 뒤 같은 슬롯에 GIF를 맞추면
   정지한 작은 포켓몬이 뒤늦게 커진다. 디코드 프레임을 캐시해 시드와 재생에서 공유하고 GIF 요청을
