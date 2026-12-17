@@ -429,7 +429,7 @@ final class HomePartyMenuScenarioTests: XCTestCase {
         let s = try open(party: [hpmEgg("egg", usage: 2_500_000)], rep: "egg")
         await settle(s)
         let host = mountHome(s)
-        _ = try await waitForAll([["egg"]], in: host)
+        _ = try await waitForAll([["egg", "tohatch", "incubat"]], in: host)
     }
 
     func test_GivenALeadWithUnknownTypes_WhenTheHomeRenders_ThenItsNameAndLevelAreStillDrawn() async throws {

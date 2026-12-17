@@ -259,7 +259,7 @@ final class HideRarityScenarioTests: XCTestCase {
         let s = try open(hrV2(party: [hrEgg("egg", usage: 1_000_000, tier: .rare)], rep: "egg"), provider: HROffline())
         XCTAssertEqual(s.state.eggTier, .rare, "the guarantee is kept internally")
         let host = mount(CompanionHeader(store: s, spriteStore: spriteStore()), width: PopoverMetrics.contentWidth, height: 700)
-        let seen = try await waitFor(["tokenegg", "incubating", "incubat"], in: host)
+        let seen = try await waitFor(["egg", "tohatch", "incubat"], in: host) // any one egg-card text; the small grey "Incubating" alone is misread by OCR
         XCTAssertFalse(seen.topContainsAny(rarityNeedles + ["orbetter", "guarantee"]),
                        "no guarantee badge: \(seen.readings.compactMap(\.first))")
     }
