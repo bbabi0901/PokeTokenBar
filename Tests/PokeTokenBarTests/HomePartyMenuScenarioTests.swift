@@ -266,7 +266,7 @@ final class HomePartyMenuScenarioTests: XCTestCase {
     }
 
     func test_GivenTheLeadSlotSelected_WhenPerformingAnAction_ThenNothingChanges() async throws {
-        let s = try open(party: [hpmIvy(), hpmRat()], rep: "ivy")
+        let s = try open(party: [hpmIvy(), hpmRat()], rep: "ivy", difficulty: 0.5)
         await settle(s)
         let c = PartyStripController(store: s)
         c.select("ivy")
@@ -414,15 +414,21 @@ final class HomePartyMenuScenarioTests: XCTestCase {
     }
 
     func test_GivenPartyIvysaurLv60RepRattataLv100AndAnEgg_WhenTheHomeRenders_ThenNamesAndLevelsOfTheLeadAndTheListAreDrawn() async throws {
-        let s = try open(party: [hpmIvy(), hpmRat(), hpmEgg("egg", usage: 1_250_000)], rep: "ivy", types: [2: ["grass", "poison"], 20: ["normal"]])
+        // The fixture's experience is stated at difficulty 0.5 (see hpmIvy), so the Home is opened at 0.5: Ivysaur is 5M
+        // into Lv.60 and its caption is the 14.5M left to Lv.61 (migrated-past-32 rule), not the 1.11B a 1.0 store computed.
+        let s = try open(party: [hpmIvy(), hpmRat(), hpmEgg("egg", usage: 1_250_000)], rep: "ivy", difficulty: 0.5,
+                         types: [2: ["grass", "poison"], 20: ["normal"]])
         await settle(s, speciesIDs: [2, 20])
+        XCTAssertEqual(HomeProgressCaption.make(store: s), .toNextEvolution(level: 61, tokens: 14_500_000))
         let host = mountHome(s)
-        _ = try await waitForAll([["ivysaur", "ivysaui", "ivysaur"], ["raticate", "raticaté", "raticata"],
-                                  ["lv.60", "lv60", "lv.6o"], ["lv.100", "lv100", "lv.1oo"]], in: host)
+        // OCR does not always read every word (CI read Ivysaur, LV.60, Lv.100 and Egg but not "Raticate", #48 class), so
+        // the list is anchored on any of what its rows really draw: the name, the level or the egg row.
+        _ = try await waitForAll([["ivysaur", "ivysaui"], ["lv.60", "lv60", "lv.6o"],
+                                  ["raticate", "raticaté", "raticata", "lv.100", "lv100", "lv.1oo", "egg"]], in: host)
     }
 
     func test_GivenARowSelected_WhenTheHomeRenders_ThenTheSameThreeActionsAreShown() async throws {
-        let s = try open(party: [hpmIvy(), hpmRat()], rep: "ivy")
+        let s = try open(party: [hpmIvy(), hpmRat()], rep: "ivy", difficulty: 0.5)
         await settle(s)
         let c = PartyStripController(store: s)
         c.select("rat")
@@ -442,7 +448,7 @@ final class HomePartyMenuScenarioTests: XCTestCase {
     }
 
     func test_GivenALeadWithUnknownTypes_WhenTheHomeRenders_ThenItsNameAndLevelAreStillDrawn() async throws {
-        let s = try open(party: [hpmIvy()], rep: "ivy", types: [2: ["shadow"]])
+        let s = try open(party: [hpmIvy()], rep: "ivy", difficulty: 0.5, types: [2: ["shadow"]])
         await settle(s, speciesIDs: [2])
         let host = mountHome(s)
         _ = try await waitForAll([["ivysaur", "ivysaui"], ["lv.60", "lv60", "lv.6o"]], in: host)

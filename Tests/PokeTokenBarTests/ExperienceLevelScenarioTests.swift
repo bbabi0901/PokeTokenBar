@@ -42,6 +42,7 @@ private let exlLines: [Int: EvoLine] = [
     19: exlLine(19, exlNode(19, [exlNode(20)])),
     25: exlLine(25, exlNode(25, [exlNode(26)])),
     129: exlLine(129, exlNode(129, [exlNode(130)])),
+    132: exlLine(132, exlNode(132)),
     133: exlLine(133, exlNode(133, [exlNode(134), exlNode(135), exlNode(136)])),
     265: exlLine(265, exlNode(265, [exlNode(266), exlNode(268)])),
     9999: exlLine(9999, exlNode(9999, [exlNode(10000)])),
@@ -61,18 +62,26 @@ private struct EXLProvider: PokeProviding {
 /// not the level's token count, so a migration that derives from it instead of the level is caught.
 private func exlLegacyMon(_ id: String, base: Int, path: [Int], planned: [Int], level: Int,
                           boost: Bool = false) -> String {
-    let mon = #"{"baseID":\#(base),"pathIDs":\#(path),"plannedPathIDs":\#(planned),"stageIndex":\#(path.count - 1),"usedAtStage":123456,"rarity":"common","totalForms":\#(planned.count),"isShiny":false,"nature":"modest","hasGrowthBoost":\#(boost),"profile":{"instanceID":"\#(id)","seed":42,"ivs":{"hp":1,"attack":2,"defense":3,"specialAttack":4,"specialDefense":5,"speed":6},"abilityIsHidden":false,"level":\#(level),"growthTokens":777000000,"moves":[]}}"#
-    return #"{"id":"\#(id)","mon":\#(mon)}"#
+    #"{"id":"\#(id)","mon":\#(exlLegacyBody(id, base: base, path: path, planned: planned, level: level, boost: boost))}"#
+}
+/// The same mon without the party slot wrapper (how a box stores it).
+private func exlLegacyBody(_ id: String, base: Int, path: [Int], planned: [Int], level: Int, boost: Bool = false) -> String {
+    #"{"baseID":\#(base),"pathIDs":\#(path),"plannedPathIDs":\#(planned),"stageIndex":\#(path.count - 1),"usedAtStage":123456,"rarity":"common","totalForms":\#(planned.count),"isShiny":false,"nature":"modest","hasGrowthBoost":\#(boost),"profile":{"instanceID":"\#(id)","seed":42,"ivs":{"hp":1,"attack":2,"defense":3,"specialAttack":4,"specialDefense":5,"speed":6},"abilityIsHidden":false,"level":\#(level),"growthTokens":777000000,"moves":[]}}"#
 }
 
 /// A mon that already carries `experienceTokens` (a save written after this change).
-private func exlMon(_ id: String, base: Int, path: [Int], planned: [Int], level: Int, exp: Int) -> String {
-    let mon = #"{"baseID":\#(base),"pathIDs":\#(path),"plannedPathIDs":\#(planned),"stageIndex":\#(path.count - 1),"usedAtStage":0,"rarity":"common","totalForms":\#(planned.count),"isShiny":false,"nature":"modest","profile":{"instanceID":"\#(id)","seed":42,"ivs":{"hp":1,"attack":2,"defense":3,"specialAttack":4,"specialDefense":5,"speed":6},"abilityIsHidden":false,"level":\#(level),"growthTokens":0,"experienceTokens":\#(exp),"moves":[]}}"#
-    return #"{"id":"\#(id)","mon":\#(mon)}"#
+private func exlMon(_ id: String, base: Int, path: [Int], planned: [Int], level: Int, exp: Int,
+                    extra: String = "") -> String {
+    #"{"id":"\#(id)","mon":\#(exlMonBody(id, base: base, path: path, planned: planned, level: level, exp: exp, extra: extra))}"#
+}
+/// `extra` is raw JSON members appended after `nature` (e.g. the Ditto disguise).
+private func exlMonBody(_ id: String, base: Int, path: [Int], planned: [Int], level: Int, exp: Int,
+                        extra: String = "") -> String {
+    #"{"baseID":\#(base),"pathIDs":\#(path),"plannedPathIDs":\#(planned),"stageIndex":\#(path.count - 1),"usedAtStage":0,"rarity":"common","totalForms":\#(planned.count),"isShiny":false,"nature":"modest"\#(extra),"profile":{"instanceID":"\#(id)","seed":42,"ivs":{"hp":1,"attack":2,"defense":3,"specialAttack":4,"specialDefense":5,"speed":6},"abilityIsHidden":false,"level":\#(level),"growthTokens":0,"experienceTokens":\#(exp),"moves":[]}}"#
 }
 
-private func exlSave(party: [String], rep: String) -> String {
-    #"{"saveVersion":2,"installBaselineSet":true,"lastDate":"d1","claimedTodayTokensByProvider":{"t":0},"usedSinceInstall":0,"spentTokens":0,"party":[\#(party.joined(separator: ","))],"boxes":[{"mons":[],"eggs":[]}],"representativeID":"\#(rep)","dex":[]}"#
+private func exlSave(party: [String], rep: String, box: [String] = []) -> String {
+    #"{"saveVersion":2,"installBaselineSet":true,"lastDate":"d1","claimedTodayTokensByProvider":{"t":0},"usedSinceInstall":0,"spentTokens":0,"party":[\#(party.joined(separator: ","))],"boxes":[{"mons":[\#(box.joined(separator: ","))],"eggs":[]}],"representativeID":"\#(rep)","dex":[]}"#
 }
 
 private func perLevel(_ group: ExperienceGroup, _ difficulty: Double = 1, _ multiplier: Int = 1) -> Int {
@@ -80,6 +89,31 @@ private func perLevel(_ group: ExperienceGroup, _ difficulty: Double = 1, _ mult
 }
 private func levelStart(_ level: Int, _ group: ExperienceGroup, _ difficulty: Double = 1, _ multiplier: Int = 1) -> Int {
     PokemonBalance.cumulativeAtStart(of: level, group: group, difficulty: difficulty, growthMultiplier: multiplier)
+}
+
+/// Experience that puts an individual `fraction` of the way through `level` at `difficulty`.
+private func exlAt(_ level: Int, _ group: ExperienceGroup, _ fraction: Double, _ difficulty: Double) -> Int {
+    levelStart(level, group, difficulty) + Int((Double(perLevel(group, difficulty)) * fraction).rounded(.down))
+}
+
+/// Three individuals at different levels, groups and fractions (R14): a representative Venusaur (medium slow), an
+/// Ivysaur in the party (medium slow, other level and fraction) and a Gyarados in the box (slow).
+private struct EXLCastMember {
+    let id: String, level: Int, group: ExperienceGroup, fraction: Double, currentID: Int
+}
+private let exlCast: [EXLCastMember] = [
+    EXLCastMember(id: "v", level: 50, group: .mediumSlow, fraction: 0.4, currentID: 3),
+    EXLCastMember(id: "i", level: 31, group: .mediumSlow, fraction: 0.7, currentID: 2),
+    EXLCastMember(id: "g", level: 61, group: .slow, fraction: 0.1, currentID: 130),
+]
+/// A save written after this change at `difficulty`: each member's experience is its level start plus its fraction.
+private func exlCastSave(difficulty d: Double) -> String {
+    let exp = Dictionary(uniqueKeysWithValues: exlCast.map { ($0.id, exlAt($0.level, $0.group, $0.fraction, d)) })
+    return exlSave(
+        party: [exlMon("v", base: 1, path: [1, 2, 3], planned: [1, 2, 3], level: 50, exp: exp["v"]!),
+                exlMon("i", base: 1, path: [1, 2], planned: [1, 2, 3], level: 31, exp: exp["i"]!)],
+        rep: "v",
+        box: [exlMonBody("g", base: 129, path: [129, 130], planned: [129, 130], level: 61, exp: exp["g"]!)])
 }
 
 @MainActor
@@ -92,13 +126,18 @@ final class ExperienceLevelScenarioTests: XCTestCase {
         addTeardownBlock { try? FileManager.default.removeItem(at: dir) }
         let file = dir.appendingPathComponent("companion-state.json")
         try Data(json.utf8).write(to: file)
+        return (try launch(file: file, difficulty: difficulty), dir)
+    }
+
+    /// Starts the app on an existing save file (a relaunch when the file was written by an earlier store).
+    private func launch(file: URL, difficulty: Double = 1) throws -> CompanionStore {
         let suite = "exp-level-\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defaults.set(difficulty, forKey: "growthDifficulty")
         addTeardownBlock { defaults.removePersistentDomain(forName: suite) }
         let store = CompanionStore(provider: EXLProvider(), clock: { exlEpoch }, fileURL: file,
                                    rng: SeededRNG(seed: 7), dittoDisguiseRollingEnabled: false, defaults: defaults)
-        return (store, dir)
+        return store
     }
 
     /// An egg-less install that hatches `base` right away: Lv.5, no usage yet, ledger open at 0 for provider "t".
@@ -469,5 +508,184 @@ final class ExperienceLevelScenarioTests: XCTestCase {
         s.applyUsage(10_000 * exlM)
         XCTAssertEqual(level(s), 100)
         XCTAssertEqual(s.state.active?.currentID, 9999, "no table entry, no evolution, no crash")
+    }
+
+    // MARK: Review rework (#59 PR #60)
+
+    private func individual(_ s: CompanionStore, _ id: String) -> MonState? {
+        s.state.party.first { $0.id == id }?.mon ?? s.state.boxes.flatMap(\.mons).first { $0.profile?.instanceID == id }
+    }
+
+    /// Every cast member keeps its level, species and progress fraction, with experience rebased to `d`.
+    private func assertCastProgress(_ s: CompanionStore, difficulty d: Double, _ note: String,
+                                    file: StaticString = #filePath, line: UInt = #line) throws {
+        XCTAssertEqual(s.growthDifficulty, d, accuracy: 1e-9, note, file: file, line: line)
+        for m in exlCast {
+            let mon = try XCTUnwrap(individual(s, m.id), "\(m.id) \(note)", file: file, line: line)
+            XCTAssertEqual(s.level(of: mon), m.level, "\(m.id) level \(note)", file: file, line: line)
+            XCTAssertEqual(mon.currentID, m.currentID, "\(m.id) species \(note)", file: file, line: line)
+            XCTAssertEqual(s.growthProgress(of: mon), m.fraction, accuracy: 1e-6, "\(m.id) bar \(note)", file: file, line: line)
+            XCTAssertEqual(Double(mon.profile?.experienceTokens ?? -1), Double(exlAt(m.level, m.group, m.fraction, d)),
+                           accuracy: 1, "\(m.id) experience \(note)", file: file, line: line)
+        }
+    }
+
+    // MARK: AC7 — a migration keeps every individual's level, not only the representative's
+
+    func test_GivenASaveInTodaysShapeWithRepPartyMemberAndBoxIndividualAtLv40Lv23Lv61_WhenOpened_ThenEachKeepsItsLevelAndOwnSpeciesExperienceImmediatelyAndAfterARelaunch() async throws {
+        let json = exlSave(
+            party: [exlLegacyMon("rep", base: 1, path: [1], planned: [1, 2, 3], level: 40),
+                    exlLegacyMon("mem", base: 19, path: [19], planned: [19, 20], level: 23)],
+            rep: "rep",
+            box: [exlLegacyBody("bx", base: 129, path: [129, 130], planned: [129, 130], level: 61)])
+        let (s, dir) = try makeStore(json: json)   // no usage tick, no settle
+        func check(_ store: CompanionStore, _ when: String) throws {
+            let rep = try XCTUnwrap(individual(store, "rep"))
+            let member = try XCTUnwrap(individual(store, "mem"))
+            let boxed = try XCTUnwrap(individual(store, "bx"))
+            XCTAssertEqual(store.level(of: rep), 40, "rep \(when)")
+            XCTAssertEqual(store.level(of: member), 23, "party member \(when)")
+            XCTAssertEqual(store.level(of: boxed), 61, "box individual \(when)")
+            XCTAssertEqual(rep.profile?.experienceTokens, 35 * 39 * exlM, "Bulbasaur: medium slow 39M, \(when)")
+            XCTAssertEqual(member.profile?.experienceTokens, 18 * 37 * exlM, "Rattata: medium fast 37M, \(when)")
+            XCTAssertEqual(boxed.profile?.experienceTokens, 56 * 46 * exlM, "Gyarados: slow 46M, \(when)")
+            XCTAssertEqual([rep.currentID, member.currentID, boxed.currentID], [1, 19, 130], "nobody evolves \(when)")
+        }
+        try check(s, "on open")
+        let relaunched = try launch(file: dir.appendingPathComponent("companion-state.json"))
+        try check(relaunched, "after a relaunch")
+        XCTAssertEqual(try Data(contentsOf: dir.appendingPathComponent("companion-state.pre-levels-v1.json")), Data(json.utf8),
+                       "the backup stays the untouched original across the relaunch")
+    }
+
+    // MARK: AC6/AC7 — the caption of an individual already past its evolution level
+
+    func test_GivenAMigratedIvysaurLv60AndALv45IvysaurMidLevel_WhenBuildingTheCaption_ThenTheEvolutionIsAtTheNextLevelNotAtLv32() async throws {
+        let migrated = try await opened([exlLegacyMon("old", base: 1, path: [1, 2], planned: [1, 2, 3], level: 60)], rep: "old")
+        XCTAssertEqual(HomeProgressCaption.make(store: migrated), .toNextEvolution(level: 61, tokens: 39 * exlM))
+        XCTAssertEqual(HomeProgressCaption.make(store: migrated).text(L(.en)), "\(TokenFormatter.compact(39 * exlM)) to Lv.61 evolution")
+
+        let mid = try await opened([exlMon("mid", base: 1, path: [1, 2], planned: [1, 2, 3], level: 45, exp: 40 * 39 * exlM + 9 * exlM)],
+                                   rep: "mid")
+        XCTAssertEqual(HomeProgressCaption.make(store: mid), .toNextEvolution(level: 46, tokens: 30 * exlM))
+        XCTAssertEqual(HomeProgressCaption.make(store: mid).text(L(.en)), "\(TokenFormatter.compact(30 * exlM)) to Lv.46 evolution")
+    }
+
+    func test_GivenIvysaurLv31_WhenBuildingTheCaption_ThenTheEvolutionLevelIsStillLv32() async throws {
+        let s = try await opened([exlMon("iv", base: 1, path: [1, 2], planned: [1, 2, 3], level: 31, exp: 26 * 39 * exlM + 4 * exlM)], rep: "iv")
+        XCTAssertEqual(HomeProgressCaption.make(store: s), .toNextEvolution(level: 32, tokens: 35 * exlM))
+    }
+
+    // MARK: Difficulty keeps each individual's level and its progress inside the level
+
+    func test_GivenThreeIndividualsAtDifferentLevelsAndFractions_WhenTheDifficultyBecomes2_ThenLevelsAndBarsStayAndExperienceIsRebased() async throws {
+        let s = try await opened(from: exlCastSave(difficulty: 1))
+        try assertCastProgress(s, difficulty: 1, "before")
+        s.setGrowthDifficulty(2)
+        try assertCastProgress(s, difficulty: 2, "after 1.0 -> 2.0")
+        // The Venusaur at Lv.50 has no level evolution: its caption counts to Lv.100 from the rebased experience.
+        let rep = try XCTUnwrap(individual(s, "v"))
+        XCTAssertEqual(HomeProgressCaption.make(store: s),
+                       .toMaxLevel(levelStart(100, .mediumSlow, 2) - (rep.profile?.experienceTokens ?? 0)))
+    }
+
+    func test_GivenIvysaurLv31At40Percent_WhenTheDifficultyBecomes2_ThenTheCaptionIs60PercentOfTheNewTokensPerLevel() async throws {
+        let s = try await opened([exlMon("iv", base: 1, path: [1, 2], planned: [1, 2, 3], level: 31, exp: exlAt(31, .mediumSlow, 0.4, 1))],
+                                 rep: "iv")
+        s.setGrowthDifficulty(2)
+        XCTAssertEqual(level(s), 31)
+        XCTAssertEqual(s.progress, 0.4, accuracy: 1e-6)
+        XCTAssertEqual(HomeProgressCaption.make(store: s), .toNextEvolution(level: 32, tokens: 46_800_000), "60% of 78M")
+    }
+
+    func test_GivenThreeIndividualsAtDifferentLevelsAndFractions_WhenTheDifficultyBecomesHalf_ThenNobodyJumpsALevelOrEvolves() async throws {
+        let s = try await opened(from: exlCastSave(difficulty: 1))
+        s.setGrowthDifficulty(0.5)
+        // At 19.5M per level the raw experience would have been far past Lv.32 for the Ivysaur; it must stay Lv.31 and Ivysaur.
+        try assertCastProgress(s, difficulty: 0.5, "after 1.0 -> 0.5")
+        XCTAssertEqual(s.state.active?.currentID, 3)
+        XCTAssertNil(s.justEvolvedTo)
+    }
+
+    func test_GivenThreeIndividuals_WhenTheDifficultyGoesDownToTenthAndBackToOne_ThenLevelsAndFractionsAreTheSameNoFreeLevels() async throws {
+        let s = try await opened(from: exlCastSave(difficulty: 1))
+        s.setGrowthDifficulty(0.1)
+        try assertCastProgress(s, difficulty: 0.1, "at 0.1")
+        s.setGrowthDifficulty(1)
+        try assertCastProgress(s, difficulty: 1, "back at 1.0")
+        let original = Dictionary(uniqueKeysWithValues: exlCast.map { ($0.id, exlAt($0.level, $0.group, $0.fraction, 1)) })
+        for m in exlCast {
+            XCTAssertEqual(Double(individual(s, m.id)?.profile?.experienceTokens ?? -1), Double(original[m.id]!), accuracy: 1, m.id)
+        }
+    }
+
+    func test_GivenASaveExportedAtHalfDifficulty_WhenImportedOnADeviceAtDifficulty2_ThenLevelsAndFractionsAreKept() async throws {
+        let source = try await opened(from: exlCastSave(difficulty: 0.5), difficulty: 0.5)
+        try assertCastProgress(source, difficulty: 0.5, "on the source device")
+        let data = try source.exportedSaveData(appVersion: "1.0", deviceName: "source-mac")
+        let envelope = try SaveTransfer.decode(data)
+
+        let device = try await opened([exlMon("local", base: 19, path: [19], planned: [19, 20], level: 10, exp: 5 * 37 * exlM * 2)],
+                                      rep: "local", difficulty: 2)
+        try device.applySave(envelope, todayTokensByProvider: ["t": 0], todayDate: "d1", hasUsageData: true)
+        try assertCastProgress(device, difficulty: 2, "after import at 2.0")
+    }
+
+    private func opened(from json: String, difficulty: Double = 1) async throws -> CompanionStore {
+        let store = try makeStore(json: json, difficulty: difficulty).store
+        await settle(store)
+        return store
+    }
+
+    // MARK: AC1 — level evolutions of species that are level-only in the main games
+
+    func test_GivenTheTables_WhenReadingGenderNatureAndFormSplitEvolutions_ThenTheyAreLevelEvolutions() {
+        XCTAssertEqual(SpeciesGrowth.levelEvolutions(from: 677), [LevelEvolution(to: 678, minLevel: 25)], "Espurr -> Meowstic")
+        XCTAssertEqual(SpeciesGrowth.levelEvolutions(from: 915), [LevelEvolution(to: 916, minLevel: 18)], "Lechonk -> Oinkologne")
+        XCTAssertEqual(SpeciesGrowth.levelEvolutions(from: 848), [LevelEvolution(to: 849, minLevel: 30)], "Toxel -> Toxtricity")
+        XCTAssertEqual(SpeciesGrowth.levelEvolutions(from: 924), [LevelEvolution(to: 925, minLevel: 25)], "Tandemaus -> Maushold")
+    }
+
+    // MARK: Lv.100 records the line as collected only for a final form
+
+    func test_GivenEeveeAtLv99_WhenItReachesLv100_ThenNoCollectedFinalIsRecordedForTheNonFinalForm() async throws {
+        let s = try await hatched(133)
+        s.applyUsage(levelStart(99, .mediumFast))
+        s.applyUsage(perLevel(.mediumFast))
+        XCTAssertEqual(level(s), 100)
+        XCTAssertFalse(s.state.collectedFinals.contains("133:133"))
+        XCTAssertEqual(s.state.collectedFinals.filter { $0.hasPrefix("133:") }, [])
+    }
+
+    func test_GivenVenusaurAtLv99_WhenItReachesLv100_ThenOneThreeIsRecordedAndNotBefore() async throws {
+        let s = try await hatched(1)
+        s.applyUsage(levelStart(99, .mediumSlow))
+        XCTAssertEqual(level(s), 99)
+        XCTAssertEqual(s.state.active?.currentID, 3)
+        XCTAssertFalse(s.state.collectedFinals.contains("1:3"))
+        s.applyUsage(perLevel(.mediumSlow))
+        XCTAssertEqual(level(s), 100)
+        XCTAssertTrue(s.state.collectedFinals.contains("1:3"))
+    }
+
+    // MARK: Ditto reveal when the disguise has no level evolution
+
+    func test_GivenADittoDisguisedAsEeveeAtLv18_WhenItReachesLv19ThenLv20_ThenItIsRevealedOnlyAtLv20() async throws {
+        let ditto = exlMon("dit", base: 133, path: [133], planned: [133, 134], level: 18, exp: levelStart(18, .mediumFast),
+                           extra: #","dittoDisguise":133,"dittoRevealed":false"#)
+        let s = try await opened([ditto], rep: "dit")
+        s.applyUsage(perLevel(.mediumFast))
+        XCTAssertEqual(level(s), 19)
+        try? await Task.sleep(nanoseconds: 100_000_000)
+        XCTAssertEqual(s.state.active?.dittoRevealed, false, "Lv.19 is below the fallback reveal level")
+        XCTAssertEqual(s.state.active?.currentID, 133)
+
+        s.applyUsage(perLevel(.mediumFast))
+        XCTAssertEqual(level(s), 20)
+        let deadline = Date().addingTimeInterval(3)
+        while s.state.active?.dittoRevealed != true, Date() < deadline { try? await Task.sleep(nanoseconds: 1_000_000) }
+        XCTAssertEqual(s.state.active?.dittoRevealed, true, "no level evolution -> the reveal comes at Lv.20")
+        XCTAssertEqual(s.state.active?.baseID, 132)
+        XCTAssertEqual(s.state.active?.currentID, 132)
     }
 }
