@@ -49,9 +49,9 @@ private func pick(_ mode: PetDisplayMode, _ party: [Slot], rep: String, last: Pe
 
 // MARK: store-level fixtures (raw JSON saves so the Given does not drift with the implementation)
 
-private func monSlot(_ id: String, stage: Int) -> String {
+private func monSlot(_ id: String, stage: Int, used: Int = 1200000) -> String {
     let path = Array([1, 2, 3].prefix(stage + 1))
-    return #"{"id":"\#(id)","mon":{"baseID":1,"pathIDs":\#(path),"plannedPathIDs":[1,2,3],"stageIndex":\#(stage),"usedAtStage":1200000,"rarity":"common","totalForms":3,"isShiny":false,"nature":"modest","profile":{"instanceID":"\#(id)","seed":42,"ivs":{"hp":1,"attack":2,"defense":3,"specialAttack":4,"specialDefense":5,"speed":6},"abilityIsHidden":false,"level":20,"growthTokens":1200000,"moves":[]}}}"#
+    return #"{"id":"\#(id)","mon":{"baseID":1,"pathIDs":\#(path),"plannedPathIDs":[1,2,3],"stageIndex":\#(stage),"usedAtStage":\#(used),"rarity":"common","totalForms":3,"isShiny":false,"nature":"modest","profile":{"instanceID":"\#(id)","seed":42,"ivs":{"hp":1,"attack":2,"defense":3,"specialAttack":4,"specialDefense":5,"speed":6},"abilityIsHidden":false,"level":20,"growthTokens":1200000,"moves":[]}}}"#
 }
 private func eggSlot(_ id: String) -> String { #"{"id":"\#(id)","egg":{"usage":10}}"# }
 private func save(party: [String], rep: String) -> String {
@@ -243,6 +243,109 @@ final class PetDisplayModeScenarioTests: XCTestCase {
         XCTAssertEqual(store.petSubject.speciesID, 3, "the pet draws the other member")
         XCTAssertEqual(store.representativeSubject.speciesID, 2, "the menu bar keeps the representative")
         store.petDisplayMode = .representative
+        XCTAssertEqual(store.petSubject, store.representativeSubject)
+    }
+
+    // MARK: Representative events switch the pet (issue #41 screen design:
+    // "토큰(경험치)·말풍선 알림·진화 연출의 대상은 계속 대표다. 펫이 대표가 아닌 개체를 보여 줄 때 대표의 진화·부화 연출이
+    // 생기면 그 연출은 대표로 보여 준 뒤 랜덤으로 돌아간다(연출이 필요한 순간에는 대표로 바꾼다)")
+
+    /// A loaded save has no evolution line until a tick kicks the load (as the app's refresh does); zero new tokens.
+    private func waitForLine(_ store: CompanionStore) async throws {
+        store.update(todayTokensByProvider: ["test": 0], todayDate: "d1", monthTotal: 0, burnTier: .idle,
+                     limitWarning: false, hasUsageData: true)
+        for _ in 0..<200 where store.currentLine == nil { try await Task.sleep(nanoseconds: 10_000_000) }
+        XCTAssertNotNil(store.currentLine)
+    }
+
+    private func evolveThreshold(_ store: CompanionStore) -> Int {
+        PokemonBalance.scaled(PokemonBalance.phaseThreshold(rarity: .common, totalForms: 3, stageIndex: 0), by: store.growthDifficulty)
+    }
+
+    /// Random mode, rep = "ivy" (stage 0, ready to evolve), pet showing a non-representative member inside its period.
+    private func randomStoreShowingAnother(_ clock: ClockBox) async throws -> CompanionStore {
+        let store = try makeStore(save(party: [monSlot("ivy", stage: 0, used: 0), monSlot("char", stage: 1), monSlot("squirt", stage: 2)], rep: "ivy"), clock: clock)
+        try await waitForLine(store)
+        store.petDisplayMode = .randomParty
+        advance(until: "char", store, clock)
+        XCTAssertEqual(store.petSlotID, "char")
+        XCTAssertEqual(store.petSubject.speciesID, 2, "the pet draws char (stage 1 -> species 2), not the representative (species 1)")
+        return store
+    }
+
+    func test_GivenRandomModeShowingAnotherMember_WhenTheRepresentativeEvolves_ThenThePetShowsTheEvolvedRepresentative() async throws {
+        let clock = ClockBox()
+        let store = try await randomStoreShowingAnother(clock)
+        let seq = store.latestEvent?.seq
+        store.applyUsage(evolveThreshold(store))
+        XCTAssertNotEqual(store.latestEvent?.seq, seq, "the evolution event was delivered")
+        XCTAssertEqual(store.representativeSubject.speciesID, 2)
+        XCTAssertEqual(store.petSlotID, "ivy")
+        XCTAssertEqual(store.petSubject, store.representativeSubject)
+    }
+
+    func test_GivenRandomModeShowingAnotherMember_WhenTheRepresentativeEggHatches_ThenThePetShowsTheHatchedRepresentative() async throws {
+        let clock = ClockBox()
+        let store = try makeStore(save(party: [eggSlot("egg1"), monSlot("char", stage: 1), monSlot("squirt", stage: 2)], rep: "egg1"), clock: clock)
+        store.petDisplayMode = .randomParty
+        XCTAssertNotEqual(store.petSlotID, "egg1", "two individuals besides the egg: random mode shows one of them")
+        XCTAssertNotNil(store.petSubject.speciesID)
+        let seq = store.latestEvent?.seq
+        await store.hatch(baseID: 1)
+        XCTAssertNotEqual(store.latestEvent?.seq, seq, "the hatch event was delivered")
+        let repID = try XCTUnwrap(store.state.representativeID)
+        XCTAssertNotNil(store.state.party.first { $0.id == repID }?.mon)
+        XCTAssertEqual(store.petSlotID, repID)
+        XCTAssertEqual(store.representativeSubject.speciesID, 1)
+        XCTAssertEqual(store.petSubject, store.representativeSubject)
+    }
+
+    func test_GivenThePetSwitchedToTheEvolvedRepresentative_WhenOnePeriodPasses_ThenItStaysUntilThenAndThenRandomResumes() async throws {
+        let clock = ClockBox()
+        let store = try await randomStoreShowingAnother(clock)
+        let switchTime = clock.now
+        store.applyUsage(evolveThreshold(store))
+        XCTAssertEqual(store.petSlotID, "ivy")
+
+        clock.now = switchTime.addingTimeInterval(PetSubjectPicker.defaultPeriod - 1)
+        store.refreshPetSubject()
+        XCTAssertEqual(store.petSlotID, "ivy", "kept for one period counted from the switch")
+
+        clock.now = switchTime.addingTimeInterval(PetSubjectPicker.defaultPeriod)
+        store.refreshPetSubject()
+        let next = try XCTUnwrap(store.petSlotID)
+        XCTAssertNotEqual(next, "ivy", "random resumes: the representative is not drawn twice in a row")
+        XCTAssertTrue(["char", "squirt"].contains(next))
+
+        clock.now = switchTime.addingTimeInterval(PetSubjectPicker.defaultPeriod + PetSubjectPicker.defaultPeriod - 1)
+        store.refreshPetSubject()
+        XCTAssertEqual(store.petSlotID, next, "the switch time moved: the new pick lasts a full period")
+    }
+
+    func test_GivenRandomModeShowingAnotherMember_WhenACandyIsGranted_ThenThePetDoesNotSwitch() async throws {
+        let clock = ClockBox()
+        let json = save(party: [monSlot("ivy", stage: 0, used: 0), monSlot("char", stage: 1), monSlot("squirt", stage: 2)], rep: "ivy")
+            .replacingOccurrences(of: #""saveVersion":2,"#, with: #""saveVersion":2,"candyFeatureSeeded":true,"#)
+        let store = try makeStore(json, clock: clock)
+        try await waitForLine(store)
+        store.petDisplayMode = .randomParty
+        advance(until: "char", store, clock)
+        XCTAssertEqual(store.petSlotID, "char")
+        let before = store.rareCandyCount
+        store.grantCandies(from: [CandyWindow(key: "session", name: "Session", kind: .session, utilization: 100, epoch: "e1")], limitsReady: true)
+        XCTAssertEqual(store.rareCandyCount, before + 1, "the grant (a non-evolution/hatch event) really happened")
+        XCTAssertEqual(store.petSlotID, "char")
+        XCTAssertEqual(store.petSubject.speciesID, 2)
+    }
+
+    func test_GivenRepresentativeMode_WhenTheRepresentativeEvolves_ThenThePetStaysTheEvolvedRepresentative() async throws {
+        let clock = ClockBox()
+        let store = try makeStore(save(party: [monSlot("ivy", stage: 0, used: 0), monSlot("char", stage: 1), monSlot("squirt", stage: 2)], rep: "ivy"), clock: clock)
+        try await waitForLine(store)
+        XCTAssertEqual(store.petSlotID, "ivy")
+        store.applyUsage(evolveThreshold(store))
+        XCTAssertEqual(store.petSlotID, "ivy")
+        XCTAssertEqual(store.petSubject.speciesID, 2)
         XCTAssertEqual(store.petSubject, store.representativeSubject)
     }
 }
