@@ -567,10 +567,11 @@ final class SaveTransferTests: XCTestCase {
         // 알 상태(등급 보증·예정 종·기도)는 알 칸(`party`/`boxes`)에 붙어 있어 알과 함께 이동한다 = 진행.
         // notifiedDexCompletions·dexCompletionsSeeded = 진행 — 완성 알림 기록은 도감(dex)에서 파생되므로
         // 도감과 함께 따라가야 한다(옮긴 기기에서 같은 완성분에 중복 알림을 울리지 않는다).
+        // expShareEnabled(#63) = 진행 — 산 아이템의 on/off 라 인벤토리와 함께 간다.
         // refundedTokens·releasedMonCount(#61) = 진행 — 환불받은 토큰과 무료 알 카운터는 지갑·소유물처럼 세이브와 함께 간다.
         let progress: Set<String> = ["usedSinceInstall", "spentTokens", "refundedTokens", "releasedMonCount", "saveVersion", "party", "boxes", "representativeID",
                                      "dex",
-                                     "collectedFinals", "inventory",
+                                     "collectedFinals", "inventory", "expShareEnabled",
                                      "notifiedDexCompletions", "dexCompletionsSeeded"]
         let deviceLedger: Set<String> = ["installBaselineSet", "claimedTodayTokensByProvider", "lastDate"]
         let accountLedger: Set<String> = ["candyGrantTier", "candyWindowEpoch", "candyFeatureSeeded"]
