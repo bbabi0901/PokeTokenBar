@@ -60,13 +60,20 @@ private struct HPMProvider: PokeProviding, PokemonDetailProviding {
 
 // Distinct level / usage / rarity / stage shape per individual, so a shared or swapped value is caught (R14).
 private func hpmMon(_ id: String, base: Int, path: [Int], planned: [Int], rarity: String, used: Int, level: Int,
-                    shiny: Bool = false) -> String {
-    let slot = #"{"baseID":\#(base),"pathIDs":\#(path),"plannedPathIDs":\#(planned),"stageIndex":\#(path.count - 1),"usedAtStage":\#(used),"rarity":"\#(rarity)","totalForms":\#(planned.count),"isShiny":\#(shiny),"nature":"modest","profile":{"instanceID":"\#(id)","seed":42,"ivs":{"hp":1,"attack":2,"defense":3,"specialAttack":4,"specialDefense":5,"speed":6},"abilityIsHidden":false,"level":\#(level),"growthTokens":0,"moves":[]}}"#
+                    shiny: Bool = false, exp: Int? = nil) -> String {
+    let expField = exp.map { #""experienceTokens":\#($0),"# } ?? ""   // #59: raw tokens received (nil = a pre-levels save)
+    let slot = #"{"baseID":\#(base),"pathIDs":\#(path),"plannedPathIDs":\#(planned),"stageIndex":\#(path.count - 1),"usedAtStage":\#(used),"rarity":"\#(rarity)","totalForms":\#(planned.count),"isShiny":\#(shiny),"nature":"modest","profile":{"instanceID":"\#(id)","seed":42,"ivs":{"hp":1,"attack":2,"defense":3,"specialAttack":4,"specialDefense":5,"speed":6},"abilityIsHidden":false,"level":\#(level),"growthTokens":0,\#(expField)"moves":[]}}"#
     return #"{"id":"\#(id)","mon":\#(slot)}"#
 }
-private func hpmIvy() -> String { hpmMon("ivy", base: 1, path: [1, 2], planned: [1, 2, 3], rarity: "common", used: 1_200_000, level: 60) }
-private func hpmRat(_ id: String = "rat") -> String { hpmMon(id, base: 19, path: [19, 20], planned: [19, 20], rarity: "common", used: 9_000_000, level: 100) }
-private func hpmPid(_ id: String = "pid") -> String { hpmMon(id, base: 16, path: [16], planned: [16, 17, 18], rarity: "uncommon", used: 3_000_000, level: 35) }
+// #59: experience is in raw tokens, so each fixture's partial level progress is stated at the difficulty its tests use.
+// Defaults are for difficulty 0.5 (medium slow 19.5M, medium fast 18.5M per level): Ivysaur 5M and Pidgey 9M into a level.
+private func hpmIvy(exp: Int = 55 * 19_500_000 + 5_000_000) -> String {
+    hpmMon("ivy", base: 1, path: [1, 2], planned: [1, 2, 3], rarity: "common", used: 1_200_000, level: 60, exp: exp)
+}
+private func hpmRat(_ id: String = "rat") -> String { hpmMon(id, base: 19, path: [19, 20], planned: [19, 20], rarity: "common", used: 9_000_000, level: 100,
+                                                          exp: 95 * 18_500_000 + 2_000_000) }
+private func hpmPid(_ id: String = "pid") -> String { hpmMon(id, base: 16, path: [16], planned: [16, 17, 18], rarity: "uncommon", used: 3_000_000, level: 35,
+                                                          exp: 30 * 19_500_000 + 9_000_000) }
 private func hpmEgg(_ id: String, usage: Int) -> String { #"{"id":"\#(id)","egg":{"usage":\#(usage)}}"# }
 
 @MainActor
@@ -144,9 +151,11 @@ final class HomePartyMenuScenarioTests: XCTestCase {
         XCTAssertEqual(rows.prefix(2).map(\.name), ["Pidgey", "Raticate"])
         XCTAssertEqual(rows.prefix(2).map(\.level), [35, 100])
         let lead = HomePartyMenu.lead(store: s)
-        let bars = [rows[0].progress, rows[1].progress, lead.progress]
-        XCTAssertEqual(Set(bars).count, 3, "three different growth states must give three different bars: \(bars)")
-        for bar in bars { XCTAssertTrue(bar > 0 && bar < 1, "\(bar)") }
+        // #59: Raticate is Lv.100 (receives no more experience), so only the two growing members are compared.
+        let bars = [rows[0].progress, lead.progress]
+        XCTAssertEqual(Set(bars).count, 2, "different growth states must give different bars: \(bars)")
+        XCTAssertEqual(rows[0].progress, 9.0 / 19.5, accuracy: 1e-9)
+        XCTAssertEqual(lead.progress, 5.0 / 19.5, accuracy: 1e-9)
     }
 
     func test_GivenTypesLoadedPerSpecies_WhenBuildingTheMenu_ThenLeadShowsItsTypesAndEachRowStripeFollowsItsOwnFirstType() async throws {
@@ -287,7 +296,7 @@ final class HomePartyMenuScenarioTests: XCTestCase {
     }
 
     func test_GivenTheLeadIvysaur_WhenBuildingTheLeadCard_ThenItsBarAndLevelAreTheStoresOwnHomeValues() async throws {
-        let s = try open(party: [hpmIvy(), hpmRat()], rep: "ivy", difficulty: 2)
+        let s = try open(party: [hpmIvy(exp: 55 * 78_000_000 + 30_000_000), hpmRat()], rep: "ivy", difficulty: 2)
         await settle(s)
         let lead = HomePartyMenu.lead(store: s)
         XCTAssertEqual(lead.progress, s.progress, accuracy: 1e-9)
