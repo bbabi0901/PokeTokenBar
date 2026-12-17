@@ -82,24 +82,29 @@ final class ShopCleanupScenarioTests: XCTestCase {
         state(party: [monSlot("p0")], boxes: Array(repeating: box(), count: count), rep: "p0", used: used, inventory: inventory)
     }
 
+    /// #65 lists every evolution item always; the #61 intent is about the remaining entries.
+    private func nonEvolutionEntries(_ s: CompanionStore) -> [ShopEntry] {
+        s.shopEntries.filter { if case .evolutionItem = $0 { return false } else { return true } }
+    }
+
     private func eggs(_ s: CompanionStore) -> [PartySlot] { s.state.allEggSlots }
 
     // MARK: AC1
 
     func test_Given_NewSave_When_ReadingShopEntries_ThenEggShinyCharmExpShareAndExtraBoxOnly() throws {
         let s = try makeStore(file: try tempDir().appendingPathComponent("companion-state.json"))
-        XCTAssertEqual(s.shopEntries.count, 4)
-        XCTAssertEqual(Set(s.shopEntries), [ShopEntry.egg(nil), ShopEntry.item(.shinyCharm), ShopEntry.item(.expShare), ShopEntry.extraBox])
+        XCTAssertEqual(nonEvolutionEntries(s).count, 4)
+        XCTAssertEqual(Set(nonEvolutionEntries(s)), [ShopEntry.egg(nil), ShopEntry.item(.shinyCharm), ShopEntry.item(.expShare), ShopEntry.extraBox])
     }
 
     func test_Given_ShinyCharmOwned_When_ReadingShopEntries_ThenNoCharmEntry() throws {
         let f = try open(saveWithBoxes(1, used: 0, inventory: #"{"shinyCharm":1}"#))
-        XCTAssertEqual(Set(f.store.shopEntries), [ShopEntry.egg(nil), ShopEntry.item(.expShare), ShopEntry.extraBox])
+        XCTAssertEqual(Set(nonEvolutionEntries(f.store)), [ShopEntry.egg(nil), ShopEntry.item(.expShare), ShopEntry.extraBox])
     }
 
     func test_Given_TenBoxesAndCharmOwned_When_ReadingShopEntries_ThenOnlyTheEggAndExpShare() throws {
         let f = try open(saveWithBoxes(10, used: 0, inventory: #"{"shinyCharm":1}"#))
-        XCTAssertEqual(Set(f.store.shopEntries), [ShopEntry.egg(nil), ShopEntry.item(.expShare)])
+        XCTAssertEqual(Set(nonEvolutionEntries(f.store)), [ShopEntry.egg(nil), ShopEntry.item(.expShare)])
     }
 
     func test_Given_TheItemCatalog_When_ListingKinds_ThenNoMintOrRareCandy() {
