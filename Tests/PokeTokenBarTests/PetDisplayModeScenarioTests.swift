@@ -338,6 +338,24 @@ final class PetDisplayModeScenarioTests: XCTestCase {
         XCTAssertEqual(store.petSubject.speciesID, 2)
     }
 
+    func test_GivenRandomModeShowingAnotherMember_WhenTheDisguisedRepresentativeReachesTheDittoReveal_ThenThePetShowsTheRepresentative() async throws {
+        let clock = ClockBox()
+        let disguised = monSlot("ivy", stage: 0, used: 0).replacingOccurrences(of: #""baseID":1,"#, with: #""baseID":1,"dittoDisguise":1,"#)
+        let store = try makeStore(save(party: [disguised, monSlot("char", stage: 1), monSlot("squirt", stage: 2)], rep: "ivy"), clock: clock)
+        try await waitForLine(store)
+        store.petDisplayMode = .randomParty
+        advance(until: "char", store, clock)
+        XCTAssertEqual(store.petSlotID, "char")
+        XCTAssertEqual(store.state.active?.dittoRevealed, false)
+        let seq = store.latestEvent?.seq
+        store.applyUsage(evolveThreshold(store))   // the reveal replaces the first evolution; it runs in a Task
+        for _ in 0..<200 where store.latestEvent?.seq == seq { try await Task.sleep(nanoseconds: 10_000_000) }
+        XCTAssertNotEqual(store.latestEvent?.seq, seq, "the Ditto reveal event was delivered")
+        XCTAssertEqual(store.state.active?.dittoRevealed, true)
+        XCTAssertEqual(store.petSlotID, "ivy")
+        XCTAssertEqual(store.petSubject, store.representativeSubject)
+    }
+
     func test_GivenRepresentativeMode_WhenTheRepresentativeEvolves_ThenThePetStaysTheEvolvedRepresentative() async throws {
         let clock = ClockBox()
         let store = try makeStore(save(party: [monSlot("ivy", stage: 0, used: 0), monSlot("char", stage: 1), monSlot("squirt", stage: 2)], rep: "ivy"), clock: clock)
