@@ -114,6 +114,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
             onOpenPopover: { [weak self] in self?.openPopover() },
             onHide: { [weak self] in self?.store.floatingPetEnabled = false }
         )   // 데스크톱 플로팅 펫(옵트인)
+        // The pet's random pick rotates every `PetSubjectPicker.defaultPeriod`; one cheap check a minute is enough.
+        let petTimer = Timer(timeInterval: 60, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.companion.refreshPetSubject() }
+        }
+        petTimer.tolerance = 10
+        RunLoop.main.add(petTimer, forMode: .common)
         Task { await updater.check() }                    // 기동 시 1회 업데이트 확인
 
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
@@ -146,6 +152,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
             _ = MenuBarContent.lines(store: store, companion: companion)
             _ = store.menuToolTip
             _ = store.alwaysFacesBack   // mirrored into the companion by `updateCompanion`
+            _ = store.floatingPetDisplayMode   // likewise
             // The mode and thresholds can change the colors while the text stays the same.
             _ = store.menuLimitColorRuns()
         } onChange: { [weak self] in
@@ -271,6 +278,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     /// UsageStore 값 → CompanionStore (사용량 적립 + 표시 상태). 매 관찰 변경 시 호출.
     private func updateCompanion() {
         companion.alwaysFacesBack = store.alwaysFacesBack
+        companion.petDisplayMode = store.floatingPetDisplayMode
         companion.update(
             todayTokensByProvider: store.todayTokensByProvider,
             todayDate: LocalUsageReader.todayKey(),

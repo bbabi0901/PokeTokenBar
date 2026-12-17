@@ -18,6 +18,18 @@ final class CompanionStore {
     var facesBack: Bool { state.active != nil && (alwaysFacesBack || displayState == .sulk) }
     private(set) var currentLine: EvoLine?
     private(set) var representativeSubject = RepresentativeSubject(speciesID: nil, isShiny: false)
+    /// Mirror of `UsageStore.floatingPetDisplayMode`. Changing it re-picks at once.
+    var petDisplayMode: PetDisplayMode = .representative {
+        didSet {
+            guard oldValue != petDisplayMode else { return }
+            petShown = nil
+            refreshPetSubject()
+        }
+    }
+    /// Party slot the floating pet shows; the menu bar keeps reading `representativeSubject`.
+    private(set) var petSlotID: String?
+    private(set) var petSubject = RepresentativeSubject(speciesID: nil, isShiny: false)
+    private var petShown: PetSubjectPicker.Shown?   // not persisted: every launch picks anew
     private(set) var isHatching = false
     private var isRevealingDitto = false   // 메타몽 리빌 비동기 중복 방지(isHatching 자매)
     private(set) var justEvolvedTo: String?     // 이름(연출/문구)
@@ -119,6 +131,7 @@ final class CompanionStore {
         seedDexCompletionsIfNeeded()
         if convertedFromLegacy { save() }
         refreshRepresentativeSubject()
+        refreshPetSubject()
         refreshSnapshots()
         if state.active != nil { displayState = .idle }
     }
@@ -232,6 +245,32 @@ final class CompanionStore {
     private func refreshRepresentativeSubject() {
         let next = RepresentativeSubject(speciesID: currentSpeciesID, isShiny: currentIsShiny, form: currentForm)
         if representativeSubject != next { representativeSubject = next }
+    }
+
+    /// A representative evolution/hatch bubble must sit over the representative: switch now, counted as a pick.
+    private func showRepresentativeOnPet() {
+        guard petDisplayMode == .randomParty, let id = state.representativeID else { return }
+        petShown = .init(slotID: id, switchedAt: clock())
+        refreshPetSubject()
+    }
+
+    /// Re-evaluate who the floating pet shows (mode, party changes, and the period via the injected clock).
+    func refreshPetSubject() {
+        let repID = state.representativeID ?? ""   // normalizeParty keeps it non-nil
+        let shown = PetSubjectPicker.pick(
+            mode: petDisplayMode, party: state.party.map { .init(id: $0.id, isEgg: $0.mon == nil) },
+            representativeID: repID, lastShown: petShown, now: clock(),
+            random: { [self] n in Int(rng.next() % UInt64(n)) })
+        petShown = shown
+        if petSlotID != shown.slotID { petSlotID = shown.slotID }
+        let next: RepresentativeSubject
+        if shown.slotID != repID, let mon = state.party.first(where: { $0.id == shown.slotID })?.mon {
+            next = RepresentativeSubject(speciesID: mon.currentID, isShiny: mon.displaysShiny,
+                                         form: PokemonForm.resolved(speciesID: mon.currentID, form: mon.form))
+        } else {
+            next = representativeSubject   // representative (an egg included); the picker never picks a non-representative egg
+        }
+        if petSubject != next { petSubject = next }
     }
 
     // 알 인큐베이션 (active 없을 때)
@@ -917,6 +956,7 @@ final class CompanionStore {
                 // 짧은 levelUp 창 — 진화 순간 "…(으)로 진화했어요" 문구 노출(hatch/graduate 와 동일 패턴).
                 // 이게 없으면 computeState 가 .levelUp 을 안 내 statusEvolved 가 도달 불가(dead code)였다.
                 eventUntil = clock().addingTimeInterval(4)
+                showRepresentativeOnPet()
                 notifyCompanionEvent(l.notifEvolveTitle, l.notifEvolveBody(from: oldName, to: newName))
             }
         }
@@ -1676,6 +1716,7 @@ final class CompanionStore {
         } else {
             hatchBody = showShiny ? l.notifShinyHatchBody(name, odds: shinyOdds) : l.notifHatchBody(name)
         }
+        showRepresentativeOnPet()
         notifyCompanionEvent(showShiny ? l.notifShinyHatchTitle : l.notifHatchTitle, hatchBody)
         justEvolvedTo = nil        // 새 부화는 "성장" 문구(진화 아님) — 직전 진화명이 남아 표시되지 않게
         displayState = .levelUp
@@ -1731,6 +1772,7 @@ final class CompanionStore {
         fireCelebration(.dittoReveal(shiny: shiny))
         displayState = .levelUp
         eventUntil = clock().addingTimeInterval(5)
+        showRepresentativeOnPet()
         notifyCompanionEvent(shiny ? l.notifShinyDittoRevealTitle : l.notifDittoRevealTitle,
                              shiny ? l.notifShinyDittoRevealBody(disguiseName) : l.notifDittoRevealBody(disguiseName))
         save()
@@ -2259,6 +2301,7 @@ final class CompanionStore {
     }
     private func save() {
         refreshRepresentativeSubject()
+        refreshPetSubject()
         checkDexCompletions()   // 보유 성장분이 영속되는 매 지점에서 세대 완성 알림을 한 번만 띄운다
         guard let data = try? JSONEncoder().encode(state) else { return }
         if legacyBackupPending {

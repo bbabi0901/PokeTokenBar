@@ -350,6 +350,16 @@ struct SettingsView: View {
                         .font(.caption).monospacedDigit().frame(width: 44, alignment: .trailing)
                 }
                 Divider()
+                groupRow {
+                    Text(l.floatingPetDisplayModeLabel)
+                    Spacer()
+                    Picker(l.floatingPetDisplayModeLabel, selection: $store.floatingPetDisplayMode) {
+                        Text(l.floatingPetDisplayModeRepresentative).tag(PetDisplayMode.representative)
+                        Text(l.floatingPetDisplayModeRandom).tag(PetDisplayMode.randomParty)
+                    }
+                    .labelsHidden().pickerStyle(.menu).fixedSize()
+                }
+                Divider()
                 toggleRow(l.floatingPetBubbleAlertsLabel, $store.floatingPetBubbleAlerts)
                 Divider()
                 groupRow {

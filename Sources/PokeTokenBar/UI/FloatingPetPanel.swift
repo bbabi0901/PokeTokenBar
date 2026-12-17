@@ -346,7 +346,7 @@ final class FloatingPetController: NSObject, NSWindowDelegate {
             _ = companion.sulkIdle   // hover tooltip suffix
             _ = companion.state.eggPrayers   // hover text shows the prayer count
             _ = companion.latestEvent        // hover text shows the latest hatch / evolution line
-            _ = companion.representativeSubject
+            _ = companion.petSubject
         } onChange: { [weak self] in
             Task { @MainActor in
                 guard let self else { return }
@@ -503,7 +503,7 @@ final class FloatingPetController: NSObject, NSWindowDelegate {
     /// A plain click answers waiting/done agents, then prays over an egg or opens a hatched pet.
     func petClicked() {
         if tracker.dismissBubble() { agentDidChange() }
-        clickRouter.handle(subjectIsEgg: companion.representativeSubject.speciesID == nil)
+        clickRouter.handle(subjectIsEgg: companion.petSubject.speciesID == nil)
     }
 
     /// Context-menu Open always opens, including when the representative is an egg.
@@ -699,7 +699,7 @@ final class FloatingPetController: NSObject, NSWindowDelegate {
             l: L(companion.language),
             sulkIdle: companion.sulkIdle,
             eventLine: eventPopText,
-            prayers: companion.representativeSubject.speciesID == nil ? companion.state.eggPrayers?.count ?? 0 : 0)
+            prayers: companion.petSubject.speciesID == nil ? companion.state.eggPrayers?.count ?? 0 : 0)
     }
 
     /// A prayer changes the count in the hover text. Rebuild it right here instead of waiting for the observation
@@ -1029,7 +1029,7 @@ struct FloatingPetView: View {
 
     var body: some View {
         let size = CGFloat(store.floatingPetSize)
-        let subject = companion.representativeSubject
+        let subject = companion.petSubject
         let bubble = FloatingPetController.bubble(limitAlert: store.currentBubbleAlert, agent: agent.summary)
         VStack(spacing: 8) {
             if let bubble {
