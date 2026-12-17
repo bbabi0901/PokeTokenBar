@@ -976,7 +976,7 @@ final class CompanionStore {
             notifyCompanionEvent(l.notifEvolveTitle, l.notifEvolveBody(from: oldName, to: newName))
         }
         state.active?.profile?.evolutionCheckedLevel = level
-        if level >= PokemonBalance.maxLevel { reachMaxLevel() }
+        if level >= PokemonBalance.maxLevel { reachMaxLevel(in: line) }
     }
 
     private func pickPlannedChild(_ node: EvoNode, baseID: Int) -> EvoNode {
@@ -1043,8 +1043,9 @@ final class CompanionStore {
 
     /// Lv.100: the individual stays in the party (no graduation, no new egg) and receives no more experience.
     /// The tokens still count toward `usedSinceInstall` (the wallet). The line counts as collected (repeat boost, odds).
-    private func reachMaxLevel() {
-        guard let a = state.active else { return }
+    /// Only a final form (no outgoing evolution in the line, stone ones included) counts as collected.
+    private func reachMaxLevel(in line: EvoLine) {
+        guard let a = state.active, line.tree.node(withID: a.currentID)?.children.isEmpty ?? true else { return }
         state.collectedFinals.insert("\(a.baseID):\(a.currentID)")
     }
 
@@ -1934,12 +1935,12 @@ final class CompanionStore {
                                                   todayTokensByProvider: todayTokensByProvider,
                                                   todayDate: todayDate,
                                                   hasUsageData: hasUsageData)
-        // 이전 개체 기준으로 진행 중이던 비동기·연출을 전부 무효화한다. activeGeneration 을 올리지
         // Experience and egg credits are tokens at the exporter's difficulty: keep levels and fractions here.
         // An envelope without the field (older export) is taken as this device's difficulty.
         if let exported = envelope.growthDifficulty, exported != growthDifficulty {
             rescaleBankedGrowth(from: exported, to: growthDifficulty)
         }
+        // 이전 개체 기준으로 진행 중이던 비동기·연출을 전부 무효화한다. activeGeneration 을 올리지
         // 않으면 먼저 떠 있던 라인 로드가 완료되며 새로 불러온 개체를 덮어쓴다.
         activeGeneration += 1
         currentLine = nil
