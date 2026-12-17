@@ -206,7 +206,7 @@ extension CompanionState {
     }
 
     /// Remove a non-representative party slot or any boxed slot. A released individual stays in the Pokédex
-    /// as a released registration of the forms it reached; an egg leaves nothing.
+    /// as a released registration of the forms it reached; an egg leaves nothing. Only individuals add to `releasedMonCount`.
     @discardableResult
     mutating func release(slotID: String, at date: Date) -> Bool {
         var gone: MonState?
@@ -223,6 +223,7 @@ extension CompanionState {
             }
             if !found { return false }
         }
+        if gone != nil { releasedMonCount += 1 }   // eggs and failed releases do not count (free egg, D17)
         if let mon = gone, !dex.contains(where: { $0.id == slotID }) {
             var entry = DexEntry(mon, id: slotID)
             entry.caughtAt = date

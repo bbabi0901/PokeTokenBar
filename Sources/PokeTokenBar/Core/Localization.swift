@@ -1758,69 +1758,16 @@ struct L {
     // MARK: 가방 / 아이템
     var bag: String { t("가방", "Bag", "バッグ", "Bolsa", "Sac", "Bolsa", "Beutel", "Сумка") }
     var bagEmptyTitle: String { t("아직 가방이 비어있어요!", "Your bag is empty!", "バッグはまだ空っぽです！", "¡Tu bolsa todavía está vacía!", "Ton sac est encore vide !", "Sua bolsa ainda está vazia!", "Dein Beutel ist noch leer!", "Сумка пуста!") }
-    var useItem: String { t("사용하기", "Use", "つかう", "Usar", "Utiliser", "Usar", "Verwenden", "Применить") }
-    var use: String { t("사용", "Use", "つかう", "Usar", "Utiliser", "Usar", "Verwenden", "Применить") }
     var cancel: String { t("취소", "Cancel", "キャンセル", "Cancelar", "Annuler", "Cancelar", "Abbrechen", "Отменить") }
-    func useOnCurrent(_ name: String) -> String {
-        t("\(name)에게 사용할까요?", "Use on \(name)?", "\(name) に使いますか？", "¿Usar en \(name)?", "Utiliser sur \(name) ?", "Usar em \(name)?", "Bei \(name) verwenden?", "Применить к \(name)?")
-    }
-    var useAfterHatch: String { t("부화 후 사용할 수 있어요", "Usable after hatching", "孵化後に使えます", "Se puede usar después de eclosionar", "Utilisable après l'éclosion", "Dá para usar depois que chocar", "Nach dem Schlüpfen verwendbar", "Можно применить после вылупления") }
-    var useNeedsPokemon: String { t("사용할 포켓몬이 없어요", "No Pokémon to use it on", "使えるポケモンがいません", "No hay ningún Pokémon en quien usarlo", "Aucun Pokémon sur qui l'utiliser", "Nenhum Pokémon para usar o item", "Kein Pokémon, bei dem du es verwenden kannst", "Не к кому применить") }
-
-    /// Rare Candy batch preview, including carryover and growth-limit waste.
-    var candyReachesLimit: String {
-        t("성장 한도에 닿을 것으로 예상돼요.", "Expected to reach the growth limit.", "成長の限界に達する見込みです。",
-          "Se espera que alcance el límite de crecimiento.", "Devrait atteindre la limite de croissance.",
-          "Deve atingir o limite de crescimento.", "Erreicht voraussichtlich das Wachstumslimit.", "Ожидается достижение предела роста.")
-    }
-    func candyCarryoverXP(_ xp: String) -> String {
-        t("예상 진화 후 이월 경험치: \(xp) XP.",
-          "Expected after evolution: \(xp) XP carried over.",
-          "進化後の予想繰越経験値：\(xp) XP。",
-          "Tras evolucionar: \(xp) XP de remanente previsto.",
-          "Après évolution : \(xp) XP de report prévu.",
-          "Após evoluir: previsão de \(xp) XP restantes.",
-          "Nach der Entwicklung: voraussichtlich \(xp) EP übertragen.",
-          "После эволюции ожидается перенос \(xp) XP.")
-    }
-    func candyDiscardedXP(_ xp: String) -> String {
-        t("한도에 닿으면 남는 \(xp) XP는 사라져요.", "At the growth limit, \(xp) leftover XP will be discarded.",
-          "成長の限界に達すると、余った\(xp) XPは失われます。", "Al llegar al límite de crecimiento, se perderán \(xp) XP sobrantes.",
-          "À la limite de croissance, les \(xp) XP restants seront perdus.",
-          "No limite de crescimento, \(xp) XP restantes serão descartados.",
-          "Am Wachstumslimit verfallen \(xp) überschüssige EP.",
-          "На пределе роста сгорит остаток: \(xp) XP.")
-    }
 
     /// 아이템 표시명 — species 처럼 공식 현지명.
     func itemName(_ kind: ItemKind) -> String {
         switch kind {
-        case .rareCandy: return t("이상한 사탕", "Rare Candy", "ふしぎなアメ", "Caramelo Raro", "Super Bonbon", "Doce Raro", "Sonderbonbon", "Редкая конфета")
-        case .mint:      return t("민트", "Mint", "ミント", "Menta", "Menthe", "Menta", "Minze", "Мята")
         case .shinyCharm: return t("이로치 부적", "Shiny Charm", "ひかるおまもり", "Amuleto Iris", "Charme Chroma", "Amuleto Shiny", "Schillerpin", "Шайни-талисман")
         }
     }
     func itemDescription(_ kind: ItemKind) -> String {
         switch kind {
-        case .rareCandy:
-            let xp = TokenFormatter.compact(RareCandy.xp)   // 상수에서 파생(하드코딩 드리프트 방지)
-            return t("현재 포켓몬의 경험치를 \(xp) 올려줘요.",
-                     "Raises your Pokémon's EXP by \(xp).",
-                     "ポケモンの経験値を\(xp)上げます。",
-                     "Aumenta la experiencia de tu Pokémon en \(xp).",
-                     "Augmente l'EXP de ton Pokémon de \(xp).",
-                     "Aumenta a experiência do seu Pokémon em \(xp).",
-                     "Gibt deinem aktuellen Pokémon \(xp) EP.",
-                     "Увеличивает опыт покемона на \(xp).")
-        case .mint:
-            return t("현재 포켓몬의 성격을 랜덤으로 바꿔줘요.",
-                     "Randomly changes your Pokémon's nature.",
-                     "ポケモンのせいかくをランダムに変えます。",
-                     "Cambia aleatoriamente la naturaleza de tu Pokémon.",
-                     "Change aléatoirement la nature de ton Pokémon.",
-                     "Muda a natureza do seu Pokémon aleatoriamente.",
-                     "Ändert das Wesen deines aktuellen Pokémon zufällig.",
-                     "Случайно меняет характер покемона.")
         case .shinyCharm:
             return t("보유하면 이로치 포켓몬이 태어날 확률이 올라가요.",
                      "While owned, raises the chance of hatching a shiny.",
@@ -1832,9 +1779,6 @@ struct L {
                      "Пока он у вас, повышает шанс, что вылупится шайни.")
         }
     }
-    /// 가방 사용 컨트롤의 효과 힌트 — 민트("성격 랜덤 변경", 사탕의 "+XP" 자리).
-    var mintEffectHint: String { t("성격 랜덤 변경", "Random nature", "せいかくランダム変更", "Naturaleza aleatoria", "Nature aléatoire", "Natureza aleatória", "Zufälliges Wesen", "Случайный характер") }
-
     // MARK: 상점 (재화 = 사용한 토큰)
     var shop: String { t("상점", "Shop", "ショップ", "Tienda", "Boutique", "Loja", "Laden", "Магазин") }
     var spendableTokens: String { t("쓸 수 있는 토큰", "Spendable tokens", "使えるトークン", "Tokens disponibles", "Tokens disponibles", "Tokens disponíveis", "Verfügbare Tokens", "Доступно токенов") }
@@ -1842,7 +1786,6 @@ struct L {
     var buy: String { t("구매", "Buy", "購入", "Comprar", "Acheter", "Comprar", "Kaufen", "Купить") }
     func buyConfirm(_ name: String) -> String { t("\(name) 구매할까요?", "Buy \(name)?", "\(name) を購入しますか？", "¿Comprar \(name)?", "Acheter \(name) ?", "Comprar \(name)?", "\(name) kaufen?", "Купить «\(name)»?") }
     var notEnoughTokens: String { t("토큰이 부족해요", "Not enough tokens", "トークンが足りません", "No tienes suficientes tokens", "Pas assez de tokens", "Tokens insuficientes", "Nicht genug Tokens", "Недостаточно токенов") }
-    func ownedCount(_ n: Int) -> String { t("보유 ×\(n)", "Owned ×\(n)", "所持 ×\(n)", "En posesión ×\(n)", "Possédés ×\(n)", "Você tem ×\(n)", "Im Beutel ×\(n)", "Есть ×\(n)") }
     var shopPriceLabel: String { t("가격", "Price", "価格", "Precio", "Prix", "Preço", "Preis", "Цена") }
     var ownedAlready: String { t("보유 중", "Owned", "所持済み", "En posesión", "Possédé", "Já tem", "Im Beutel", "Уже есть") }
     var shinyCharmEffectHint: String { t("이로치 확률 ↑ · 적용 중", "Shiny rate ↑ · active", "色違い率↑ · 適用中", "Prob. variocolor ↑ · activo", "Taux chromatique ↑ · actif", "Chance shiny ↑ · ativo", "Schillerchance ↑ · aktiv", "Шанс шайни ↑ · активен") }
@@ -1890,6 +1833,24 @@ struct L {
         }
     }
 
+    // 추가 박스 — 상점 상품(D27·D32). 첫 박스는 무료, 최대 10개.
+    var extraBoxName: String { t("추가 박스", "Extra Box", "追加ボックス", "Caja extra", "Boîte supplémentaire", "Caixa extra", "Zusätzliche Box", "Дополнительный бокс") }
+    func extraBoxDescription(_ boxes: Int) -> String {
+        t("보관 칸 30개짜리 박스를 하나 더해요. 지금 박스 \(boxes)개 (최대 \(ExtraBox.maxBoxes)개).",
+          "Adds a box with 30 cells. You have \(boxes) (up to \(ExtraBox.maxBoxes)).",
+          "30マスのボックスを1つ追加します。現在\(boxes)個（最大\(ExtraBox.maxBoxes)個）。",
+          "Añade una caja de 30 espacios. Tienes \(boxes) (máximo \(ExtraBox.maxBoxes)).",
+          "Ajoute une boîte de 30 emplacements. Tu en as \(boxes) (maximum \(ExtraBox.maxBoxes)).",
+          "Adiciona uma caixa de 30 espaços. Você tem \(boxes) (máximo \(ExtraBox.maxBoxes)).",
+          "Fügt eine Box mit 30 Plätzen hinzu. Du hast \(boxes) (maximal \(ExtraBox.maxBoxes)).",
+          "Добавляет бокс на 30 ячеек. Сейчас боксов: \(boxes) (максимум \(ExtraBox.maxBoxes)).")
+    }
+    func extraBoxBuyConfirm(_ boxes: Int) -> String {
+        t("박스를 \(boxes + 1)개로 늘릴까요?", "Raise your boxes to \(boxes + 1)?", "ボックスを\(boxes + 1)個にしますか？",
+          "¿Subir a \(boxes + 1) cajas?", "Passer à \(boxes + 1) boîtes ?", "Aumentar para \(boxes + 1) caixas?",
+          "Auf \(boxes + 1) Boxen erhöhen?", "Увеличить число боксов до \(boxes + 1)?")
+    }
+
     // MARK: 홈 파티 줄
     var partyMakeRepresentative: String { t("대표로", "Make lead", "代表にする", "Principal", "Principal", "Principal", "Hauptpokémon", "Основным") }
     var partySendToBox: String { t("박스로", "To box", "ボックスへ", "A la caja", "En boîte", "Para caixa", "In Box", "В бокс") }
@@ -1913,25 +1874,20 @@ struct L {
           "Отпустить \(name)? Это нельзя отменить.")
     }
 
-    // MARK: 사탕 획득 알림 ("왜 받는지" = 토큰 한도를 다 채운 수고에 대한 보상)
-    func notifCandyTitle(item: String, count: Int) -> String {
-        t("🍬 \(item) \(count)개를 받았어요!",
-          "🍬 You got \(count)× \(item)!",
-          "🍬 \(item)を\(count)個もらいました！",
-          "🍬 ¡Has recibido \(count)× \(item)!",
-          "🍬 Tu as reçu \(count)× \(item) !",
-          "🍬 Você ganhou \(count)× \(item)!",
-          "🍬 Du hast \(count)× \(item) erhalten!",
-          "🍬 Вы получили: \(item) ×\(count)!")
+    // MARK: 무료 알 알림 (포켓몬 5마리를 내보낼 때마다, D17)
+    var notifFreeEggTitle: String {
+        t("🥚 무료 알을 받았어요!", "🥚 You got a free egg!", "🥚 タマゴをもらいました！", "🥚 ¡Has recibido un huevo gratis!",
+          "🥚 Tu as reçu un œuf gratuit !", "🥚 Você ganhou um ovo grátis!", "🥚 Du hast ein Gratis-Ei erhalten!", "🥚 Вы получили бесплатное яйцо!")
     }
-    func notifCandyBody(window: String) -> String {
-        t("\(window) 토큰 한도를 다 채웠어요. 열심히 쓴 만큼 사탕을 드려요 — 포켓몬에게 써서 진화시켜 보세요!",
-          "You maxed out your \(window) token limit. A treat for the effort — use it to evolve your Pokémon!",
-          "\(window)のトークン上限を使い切りました。がんばったごほうびです — ポケモンに使って進化させよう！",
-          "Has agotado tu límite de tokens \(window). Un premio por el esfuerzo — ¡úsalo para evolucionar a tu Pokémon!",
-          "Tu as atteint ta limite de tokens \(window). Une récompense pour l'effort — utilise-la pour faire évoluer ton Pokémon !",
-          "Você esgotou seu limite de tokens — \(window). Você merece um agrado: use no seu Pokémon para evoluir!",
-          "Du hast das Token-Limit für \(window) ausgeschöpft. Eine Belohnung für deinen Einsatz – verwende sie, um dein Pokémon zu entwickeln!",
-          "Вы полностью исчерпали лимит токенов (\(window)). Это награда за старания — используйте её, чтобы эволюционировать покемона!")
+    /// 플로팅 펫 말풍선에는 본문만 뜬다(`latestEvent.text`) — 그래서 본문이 "무엇을 받았는지"까지 말한다.
+    var notifFreeEggBody: String {
+        t("무료 알을 받았어요! 포켓몬 5마리를 내보낼 때마다 하나씩 드려요.",
+          "You got a free egg! Every five Pokémon you release earns one.",
+          "タマゴをもらいました！ポケモンを5匹逃がすたびに1つもらえます。",
+          "¡Has recibido un huevo gratis! Recibes uno por cada cinco Pokémon que liberes.",
+          "Tu as reçu un œuf gratuit ! Tu en gagnes un pour cinq Pokémon relâchés.",
+          "Você ganhou um ovo grátis! Você ganha um a cada cinco Pokémon soltos.",
+          "Du hast ein Gratis-Ei erhalten! Für je fünf freigelassene Pokémon gibt es eins.",
+          "Вы получили бесплатное яйцо! Одно яйцо — за каждых пятерых отпущенных покемонов.")
     }
 }

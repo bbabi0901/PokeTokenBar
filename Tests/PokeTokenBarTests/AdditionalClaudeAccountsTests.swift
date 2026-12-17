@@ -852,7 +852,7 @@ final class AdditionalClaudeAccountsStoreTests: XCTestCase {
             windows: store.candyEligibleWindows,
             grantTier: &tiers,
             windowEpoch: &epochs)
-        XCTAssertEqual(grants.map(\.count).reduce(0, +), 1 + 1 + RareCandy.weeklyGrant)
+        XCTAssertEqual(grants.count, 3, "the default account's 5h window plus the folder's 5h and weekly windows")
 
         let defaultOnly = store.candyEligibleWindows.filter { !$0.key.contains(workKey) }
         XCTAssertTrue(CompanionStore.evaluateCandyGrants(

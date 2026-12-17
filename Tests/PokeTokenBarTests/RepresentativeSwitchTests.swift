@@ -17,8 +17,6 @@ final class RepresentativeSwitchTests: XCTestCase {
         }
         s.party = [PartySlot(id: "p-a", mon: mon()), PartySlot(id: "p-b", mon: mon())]
         s.representativeID = "p-a"
-        s.inventory[ItemKind.mint.rawValue] = 1
-        s.inventory[ItemKind.rareCandy.rawValue] = 1
         return s
     }
 
@@ -36,23 +34,6 @@ final class RepresentativeSwitchTests: XCTestCase {
 
     private let line = EvoLine(baseID: 1, tree: EvoNode(speciesID: 1, children: [
         EvoNode(speciesID: 2, children: [EvoNode(speciesID: 3, children: [])])]), rarity: .common, names: [:])
-
-    func test_switchingRepresentativeDropsTheOldOnesOneShotCandyAndMintFeedback() async throws {
-        let s = try makeStore(twoMonState(), provider: StubProvider(value: line))
-        let other = s.state.party[1].id
-        s.update(todayTokensByProvider: ["test": 0], todayDate: "d1", monthTotal: 0,
-                 burnTier: .idle, limitWarning: false, hasUsageData: true)
-        let loaded = await waitUntil { s.currentLine != nil }   // candies need the evolution line
-        XCTAssertTrue(loaded)
-        XCTAssertNotNil(s.useMint())
-        s.useRareCandy()
-        XCTAssertNotNil(s.mintFeedbackNature)
-        XCTAssertGreaterThan(s.candyFeedbackAmount, 0)
-        XCTAssertTrue(s.setRepresentative(slotID: other))
-        XCTAssertNil(s.mintFeedbackNature)
-        XCTAssertEqual(s.candyFeedbackAmount, 0)
-        _ = await waitUntil { s.currentLine != nil }   // let the line load started by the switch finish
-    }
 
     // A line load for the old representative is still suspended when the representative changes; its late
     // result must not be applied to the new one (same species, so only the generation bump rejects it).

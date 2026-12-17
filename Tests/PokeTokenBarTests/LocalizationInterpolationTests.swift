@@ -110,8 +110,6 @@ final class LocalizationInterpolationTests: XCTestCase {
             expect(lang, "notifDittoRevealBody", l.notifDittoRevealBody(a), a)
             expect(lang, "notifShinyDittoRevealBody", l.notifShinyDittoRevealBody(a), a)
             expect(lang, "notifBody", l.notifBody(a, b), a, b)
-            expect(lang, "notifCandyTitle", l.notifCandyTitle(item: a, count: 4242), a, "4242")
-            expect(lang, "notifCandyBody", l.notifCandyBody(window: a), a)
 
             // Updates / 업데이트
             expect(lang, "updateAvailable", l.updateAvailable(a, current: b), a, b)
@@ -120,18 +118,16 @@ final class LocalizationInterpolationTests: XCTestCase {
             expect(lang, "skippedVersion", l.skippedVersion(a), a)
 
             // Bag, shop, eggs / 가방 · 상점 · 알
-            expect(lang, "useOnCurrent", l.useOnCurrent(a), a)
             expect(lang, "buyConfirm", l.buyConfirm(a), a)
-            expect(lang, "ownedCount", l.ownedCount(4242), "4242")
+            expect(lang, "extraBoxDescription", l.extraBoxDescription(4242), "4242")
+            expect(lang, "extraBoxBuyConfirm", l.extraBoxBuyConfirm(4242), "4243")
             expect(lang, "eggBuyConfirm(.party)", l.eggBuyConfirm(a, destination: .party), a)
             expect(lang, "eggBuyConfirm(.box)", l.eggBuyConfirm(a, destination: .box), a)
             expect(lang, "partyReleaseConfirm", l.partyReleaseConfirm(a), a)
             expect(lang, "boxName", l.boxName(73), "73")
-            // Constant-derived substitution: hardcode it and the candy blurb drifts
-            // away from the real XP value.
-            // 상수 파생 치환 — 하드코딩으로 드리프트하면 사탕 설명이 실제 XP 와 어긋난다.
-            expect(lang, "itemDescription(.rareCandy)", l.itemDescription(.rareCandy),
-                   TokenFormatter.compact(RareCandy.xp))
+            // Constant-derived substitution: hardcode it and the box blurb drifts away from the real cap.
+            // 상수 파생 치환 — 하드코딩으로 드리프트하면 박스 설명이 실제 최대 개수와 어긋난다.
+            expect(lang, "extraBoxDescription(max)", l.extraBoxDescription(2), "\(ExtraBox.maxBoxes)")
         }
     }
 

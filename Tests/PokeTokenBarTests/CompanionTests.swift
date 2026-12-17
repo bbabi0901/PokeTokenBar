@@ -254,7 +254,7 @@ final class CompanionStoreTests: XCTestCase {
         // 유효 2개 + 손상 1개(finalID/chainOrder 누락).
         let json = #"{"dex":[{"baseID":1,"finalID":3,"chainOrder":[1,2,3],"rarity":"common"},"#
             + #"{"baseID":99,"rarity":"rare"},"#
-            + #"{"baseID":7,"finalID":9,"chainOrder":[7,8,9],"rarity":"uncommon"}],"inventory":{"rareCandy":2}}"#
+            + #"{"baseID":7,"finalID":9,"chainOrder":[7,8,9],"rarity":"uncommon"}],"inventory":{"shinyCharm":2}}"#
         try Data(json.utf8).write(to: url)
 
         let s = CompanionStore(provider: StubProvider(value: linear3), clock: { fixedNow },
@@ -262,7 +262,7 @@ final class CompanionStoreTests: XCTestCase {
 
         XCTAssertEqual(s.state.boxMons.count, 2, "손상 항목만 드롭, 유효 2개 유지 (졸업 기록은 박스 개체로 전환)")
         XCTAssertEqual(Set(s.state.boxMons.map(\.baseID)), [1, 7])
-        XCTAssertEqual(s.state.inventory["rareCandy"], 2, "도감 손상이 다른 상태(인벤토리)를 날리지 않음")
+        XCTAssertEqual(s.state.inventory["shinyCharm"], 2, "도감 손상이 다른 상태(인벤토리)를 날리지 않음")
     }
 
     /// [회귀] 전면 손상 상태 파일은 fresh 로 시작하되, 다음 save() 가 덮어써 영구 유실되기 전에
@@ -293,7 +293,7 @@ final class CompanionStoreTests: XCTestCase {
         // active 는 pathIDs 누락 → MonState decode 실패. dex/inventory/usedSinceInstall 은 유효.
         let json = #"{"active":{"baseID":1},"#
             + #""dex":[{"baseID":1,"finalID":3,"chainOrder":[1,2,3],"rarity":"common"}],"#
-            + #""inventory":{"rareCandy":3},"usedSinceInstall":5000}"#
+            + #""inventory":{"shinyCharm":1},"usedSinceInstall":5000}"#
         try Data(json.utf8).write(to: url)
 
         let s = CompanionStore(provider: StubProvider(value: linear3), clock: { fixedNow },
@@ -301,7 +301,7 @@ final class CompanionStoreTests: XCTestCase {
 
         XCTAssertNil(s.state.active, "손상 active 는 nil(알)로 폴백")
         XCTAssertEqual(s.state.boxMons.count, 1, "도감 보존 (박스 개체로)")
-        XCTAssertEqual(s.state.inventory["rareCandy"], 3, "인벤토리 보존")
+        XCTAssertEqual(s.state.inventory["shinyCharm"], 1, "인벤토리 보존")
         XCTAssertEqual(s.state.usedSinceInstall, 5000, "누적 토큰 보존")
         XCTAssertFalse(FileManager.default.fileExists(atPath: url.appendingPathExtension("corrupt").path),
                        "부분 복원 — 전면 리셋/백업 아님")
@@ -1175,7 +1175,7 @@ final class CompanionStoreTests: XCTestCase {
 
     func testLineLoadPreservesUpdatesMadeWhileProviderIsSuspended() async throws {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("poke-load-race-\(UUID().uuidString).json")
-        let saved = #"{"active":{"baseID":1,"pathIDs":[1],"stageIndex":0,"usedAtStage":0,"rarity":"common","totalForms":1,"nature":"adamant"},"inventory":{"mint":1}}"#
+        let saved = #"{"active":{"baseID":1,"pathIDs":[1],"stageIndex":0,"usedAtStage":0,"rarity":"common","totalForms":1,"nature":"adamant"}}"#
         try Data(saved.utf8).write(to: url)
         let provider = SuspendedLineProvider(value: linear3)
         let s = CompanionStore(provider: provider, clock: { fixedNow }, fileURL: url, rng: SeededRNG(seed: 7))
@@ -1190,19 +1190,19 @@ final class CompanionStoreTests: XCTestCase {
         XCTAssertTrue(isSuspended, "line fetch should be suspended")
 
         s.applyUsage(42)
-        let changedNature = try XCTUnwrap(s.useMint())
+        s.setLanguage(.ja)   // another state change while the line fetch is suspended
         XCTAssertEqual(s.state.active?.profile?.experienceTokens, 42)
-        XCTAssertEqual(s.state.active?.nature, changedNature)
+        XCTAssertEqual(s.state.language, .ja)
 
         await provider.resume()
         let loaded = await waitUntil { s.currentLine != nil }
         XCTAssertTrue(loaded)
 
         XCTAssertEqual(s.state.active?.profile?.experienceTokens, 42)
-        XCTAssertEqual(s.state.active?.nature, changedNature)
+        XCTAssertEqual(s.state.language, .ja)
         let persisted = try JSONDecoder().decode(CompanionState.self, from: Data(contentsOf: url))
         XCTAssertEqual(persisted.active?.profile?.experienceTokens, 42)
-        XCTAssertEqual(persisted.active?.nature, changedNature)
+        XCTAssertEqual(persisted.language, .ja)
     }
 
     func testLocalizedName() async {
@@ -1722,7 +1722,6 @@ final class CompanionIdentityTests: XCTestCase {
 
     func testGermanItemNamesUseOfficialMainlineTerms() {
         let l = L(.de)
-        XCTAssertEqual(l.itemName(.rareCandy), "Sonderbonbon")
         XCTAssertEqual(l.itemName(.shinyCharm), "Schillerpin")
     }
 

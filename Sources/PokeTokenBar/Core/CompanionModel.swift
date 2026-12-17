@@ -181,75 +181,50 @@ enum PokemonBalance {
     }
 }
 
-/// 인벤토리 아이템 종류 — 확장 대비 enum(현재 이상한 사탕 1종). rawValue 로 CompanionState.inventory 에 저장.
+/// 인벤토리 아이템 종류 — 지금은 이로치 부적 1종(보유형). rawValue 로 CompanionState.inventory 에 저장.
+/// 성격민트·이상한사탕은 #61 에서 없앴다 — 세이브에 남은 키는 `LegacyItemRefund` 가 한 번 환불하고 지운다.
 enum ItemKind: String, Codable, Sendable, CaseIterable {
-    case rareCandy
-    case mint
     case shinyCharm
 
-    /// PokéAPI 아이템 스프라이트 파일명(.../sprites/items/{name}.png). nil = 스프라이트 없음(이모지 폴백만).
-    var spriteName: String? {
-        switch self {
-        case .rareCandy: return "rare-candy"
-        case .mint: return nil   // PokéAPI 에 민트 스프라이트 없음(8세대 아이템) → 이모지 폴백
-        case .shinyCharm: return "shiny-charm"
-        }
-    }
+    /// PokéAPI 아이템 스프라이트 파일명(.../sprites/items/{name}.png).
+    var spriteName: String? { "shiny-charm" }
     /// 스프라이트 로딩 전/미제공/실패 시 폴백 이모지.
-    var fallbackEmoji: String {
-        switch self {
-        case .rareCandy: return "🍬"
-        case .mint: return "🌿"
-        case .shinyCharm: return "✨"
-        }
-    }
-    /// 상점 판매가(재화 = 사용한 토큰). nil = 상점 미판매.
-    var shopPrice: Int? {
-        switch self {
-        case .rareCandy: return RareCandy.price
-        case .mint: return Mint.price
-        case .shinyCharm: return ShinyCharm.price
-        }
-    }
-    /// 보유형(패시브) 아이템 — 소비하지 않고 보유하는 동안 상시 효과. 1회 구매(재구매 불가), 가방엔 "적용 중" 표시.
-    var isPassive: Bool {
-        switch self {
-        case .rareCandy, .mint: return false
-        case .shinyCharm: return true
-        }
-    }
+    var fallbackEmoji: String { "✨" }
+    /// 상점 판매가(재화 = 사용한 토큰).
+    var shopPrice: Int? { ShinyCharm.price }
 }
 
-/// 이상한 사탕 밸런스 상수.
-enum RareCandy {
-    /// 사용 시 현재 포켓몬에 주입하는 XP(토큰 환산). 2× 성장의 최소 임계는 62.5M 이지만,
-    /// 기본 난이도·첫 부화에서는 초과 이월(<100M)이 다음 임계(125M)보다 작아 최대 1단계만 올린다.
-    /// 낮은 난이도나 반복 부화 보너스에서는 여러 단계를 진행할 수 있다.
-    static let xp = 100_000_000
-    /// 주간 한도 100% 도달 시 지급 개수(세션급은 1개).
-    static let weeklyGrant = 5
-    /// 상점 구매가(재화 = 사용한 토큰: usedSinceInstall − spentTokens). XP 값어치(100M)의 5배.
-    /// 토큰이 "성장 미터 + 상점 지갑"으로 이중 사용되는 구조라, 가격을 XP 와 같게 두면 구매가 사실상
-    /// 공짜 추가성장(150M 써서 250M 성장)이 된다. 500M 로 두면 그 값 모으는 500M 패시브 성장 + 사탕
-    /// 100M = 실질 보너스 +20% 로 억제된다. 무료 획득(한도 100% 보상)이 항상 이득이도록 값어치보다 비싸게.
-    static let price = 500_000_000
-}
-
-/// 민트 밸런스 상수.
-enum Mint {
-    /// 상점 구매가. 성격 변경은 순수 코스메틱(성장·능력치 무관)이라 밸런스 근거가 없어 "느낌" 값 —
-    /// 사탕(500M)의 1/5로 싸게 둬서 성격을 마음에 들 때까지 굴려보는 가벼운 재미. 성장을 안 줘서
-    /// 이중계산 이슈도 없음(가격 = 순수 소비).
-    static let price = 100_000_000
+/// #61 이전 세이브에 남은 민트·이상한사탕의 일회성 환불 단가(그때의 상점 기본가, 상점 난이도는 환불 때 곱한다).
+/// 인벤토리는 rawValue 문자열 키라 `ItemKind` 에서 케이스가 사라져도 옛 세이브는 그대로 디코드된다.
+enum LegacyItemRefund {
+    static let mintKey = "mint"
+    static let mintPrice = 100_000_000
+    static let rareCandyKey = "rareCandy"
+    static let rareCandyPrice = 500_000_000
+    /// 개수가 손상돼 터무니없이 커도 곱셈이 넘치지 않게 거는 상한.
+    static let maxCount = 1_000_000
 }
 
 /// 이로치 부적 밸런스 상수 — 보유형(1회 구매·영구, 소비 안 됨).
 enum ShinyCharm {
-    /// 상점 구매가. 앞으로의 모든 부화에 적용되는 영구 럭 업그레이드라 프리미엄(레어 1마리 졸업분=3B).
-    static let price = 3_000_000_000
+    /// 상점 구매가(D22: 100억). 앞으로의 모든 부화에 적용되는 영구 럭 업그레이드라 프리미엄.
+    static let price = 10_000_000_000
     /// 보유 시 이로치 부화 확률 분모 — 1/64 → 1/48 (+33%). 본가 '반짝이 부적'(이로치 확률↑) 오마주.
     /// ×2(1/32)는 과해 절제. 이미 부화한 개체엔 소급 없음(이로치는 부화 순간 확정).
     static let shinyDenominator: UInt64 = 48
+}
+
+/// 추가 박스 밸런스 상수(D27·D32). 첫 박스(30칸)는 무료라 `maxBoxes` 는 그것까지 센 총 개수다.
+enum ExtraBox {
+    static let maxBoxes = 10
+    /// 난이도 1.0 기준 가격표(순서대로 20/25/40/60/80억, 이후 100억 고정).
+    private static let prices = [2_000_000_000, 2_500_000_000, 4_000_000_000, 6_000_000_000, 8_000_000_000]
+    private static let capPrice = 10_000_000_000
+    /// 지금까지 산 추가 박스 수(`forPurchased`)에 따른 다음 박스의 기본가.
+    static func price(forPurchased purchased: Int) -> Int {
+        let index = max(0, purchased)
+        return index < prices.count ? prices[index] : capPrice
+    }
 }
 
 /// 새 알(리롤) 밸런스 상수 — 상점 구매 시 현재 포켓몬을 폐기하고 새 알로 되돌린다.
@@ -265,31 +240,29 @@ enum FreshEgg {
 
     /// 알의 가격. 등급 보증 알을 팔지 않으므로 항상 `price` — 인자는 호출부(`ShopEntry`·시나리오) 시그니처 유지용.
     static func price(guaranteeing tier: Rarity?) -> Int { price }
+
+    /// 포켓몬(알 제외)을 이만큼 내보낼 때마다 무료 알 1개(D17).
+    static let releasesPerFreeEgg = 5
 }
 
-/// 상점 표시 한 줄 — 판매 아이템(ItemKind) 또는 알 리롤(즉시 액션이라 ItemKind 가 아님).
+/// 상점 표시 한 줄 — 판매 아이템(ItemKind), 알, 추가 박스(즉시 액션이라 ItemKind 가 아님).
 /// `egg` 의 연관값은 **보증 등급 하한**(nil = 보증 없는 기존 알).
-/// CompanionStore.shopEntries 가 이 둘을 가격 오름차순으로 병합해 뷰가 단일 목록으로 그린다.
+/// CompanionStore.shopEntries 가 이들을 가격 오름차순으로 병합해 뷰가 단일 목록으로 그린다.
 enum ShopEntry: Hashable, Sendable {
     case item(ItemKind)
     case egg(Rarity?)
-
-    var price: Int {
-        switch self {
-        case .item(let kind): return kind.shopPrice ?? 0
-        case .egg(let tier): return FreshEgg.price(guaranteeing: tier)
-        }
-    }
+    case extraBox
 }
 
-/// 사탕 지급 대상 한도 창의 분류 — session=1개·weekly=weeklyGrant.
+/// 한도 창의 분류 — session(≈5h)·weekly(7d). 창 리셋 판정(`isNewEpoch`)의 최소 전진 폭이 다르다.
 enum WindowClass: Sendable { case session, weekly }
 
-/// 사탕 지급 판정 입력 — 프로바이더 무관 한도 창 1개. (UsageStore.candyEligibleWindows 가 생성)
+/// 한도 100% 도달 감지 입력 — 프로바이더 무관 한도 창 1개. (UsageStore.candyEligibleWindows 가 생성)
+/// 사탕 보상은 #61 에서 없앴다. 감지는 D24(특수 진화)가 다시 쓰려고 남겼다.
 struct CandyWindow: Sendable {
     let key: String          // 안정 식별자(tier 추적) — resets_at 등 휘발 필드는 key 에 넣지 않는다
     let name: String         // 표시용(알림 "왜 받는지")
-    let kind: WindowClass    // session=1개 · weekly=5개
+    let kind: WindowClass    // session · weekly
     let utilization: Double  // 0~100+
     /// 창 epoch (`resets_at` / reset unix). key 는 안정, epoch 가 바뀌면 새 창 → 재무장(#326).
     /// nil 이면 100% 미만 관측으로만 재무장한다(Codex — credits 로 100% 를 넘겨 쓴다).
@@ -304,11 +277,10 @@ struct CandyWindow: Sendable {
     }
 }
 
-/// 사탕 지급 1건(순수 판정 결과) — 부수효과(인벤토리·알림)와 분리해 테스트 가능하게.
+/// 한도 100% 새 도달 1건(순수 판정 결과) — 부수효과와 분리해 테스트 가능하게. 지금은 아무것도 지급하지 않는다.
 struct CandyGrant: Equatable, Sendable {
     let windowKey: String
-    let windowName: String   // 알림 "왜 받는지"
-    let count: Int
+    let windowName: String
 }
 
 /// 현재 서비스가 제공하는 움직이는 포켓몬 스프라이트 범위.
@@ -628,9 +600,12 @@ struct CompanionState: Codable, Sendable {
     // 토큰: 설치 이후만 측정
     var installBaselineSet = false
     var usedSinceInstall = 0
-    // 상점에서 쓴 토큰 누적(재화 지출 원장). 쓸 수 있는 재화 = usedSinceInstall − spentTokens.
+    // 상점에서 쓴 토큰 누적(재화 지출 원장). 쓸 수 있는 재화 = usedSinceInstall − spentTokens (+ refundedTokens).
     // 성장 미터(usedSinceInstall)는 불변 — 구매는 이 값만 올려 잔액을 깎는다(성장 되감김 없음).
     var spentTokens = 0
+    // 일회성 환불로 받은 토큰(#61: 없앤 민트·이상한사탕, D39). 쓸 수 있는 재화 = usedSinceInstall − spentTokens + refundedTokens.
+    // spentTokens 를 음수로 만들지 않으려고 따로 둔다(신뢰경계가 spentTokens 를 0 이상으로 자른다).
+    var refundedTokens = 0
     // Egg state (incubation tokens, tier guarantee, pre-rolled species/form, prayers) lives on each egg
     // slot (`EggState`). `eggUsage`/`eggTier`/`pendingHatchID`/`pendingForm`/`eggPrayers` are accessors
     // for the representative egg (see PartyBox.swift).
@@ -671,6 +646,8 @@ struct CompanionState: Codable, Sendable {
     var notifiedDexCompletions: Set<String> = []
     // 완성 추적 첫 실행 시드 완료 — 기능 출시 전 이미 완성한 세대에 알림 폭주를 막는다(candyFeatureSeeded 패턴).
     var dexCompletionsSeeded = false
+    // 내보낸 포켓몬 수(알 제외) — 5마리마다 무료 알(D17). 이 필드 이전 세이브는 0부터 센다.
+    var releasedMonCount = 0
 
     /// Keys of the v1 structure that no longer exist as stored properties.
     private enum LegacyKeys: String, CodingKey { case active }
@@ -687,6 +664,7 @@ struct CompanionState: Codable, Sendable {
         installBaselineSet = c.lenient(Bool.self, forKey: .installBaselineSet, default: false)
         usedSinceInstall   = c.lenient(Int.self, forKey: .usedSinceInstall, default: 0)
         spentTokens        = c.lenient(Int.self, forKey: .spentTokens, default: 0)
+        refundedTokens     = c.lenient(Int.self, forKey: .refundedTokens, default: 0)
         if c.contains(.claimedTodayTokensByProvider) {
             claimedTodayTokensByProvider = c.lenient([String: Int].self,
                                                       forKey: .claimedTodayTokensByProvider,
@@ -720,6 +698,7 @@ struct CompanionState: Codable, Sendable {
         candyFeatureSeeded = c.lenient(Bool.self, forKey: .candyFeatureSeeded, default: false)
         notifiedDexCompletions = c.lenient(Set<String>.self, forKey: .notifiedDexCompletions, default: [])
         dexCompletionsSeeded = c.lenient(Bool.self, forKey: .dexCompletionsSeeded, default: false)
+        releasedMonCount   = max(0, c.lenient(Int.self, forKey: .releasedMonCount, default: 0))
     }
 
     /// Files from before per-egg state keep the single egg's fields at the top level: move them onto the

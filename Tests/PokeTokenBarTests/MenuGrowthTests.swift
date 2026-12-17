@@ -28,7 +28,6 @@ final class MenuGrowthTests: XCTestCase {
         }
         var state = CompanionState()
         state.language = .en
-        state.inventory[ItemKind.rareCandy.rawValue] = 1
         let file = directory.appendingPathComponent("companion.json")
         try JSONEncoder().encode(state).write(to: file)
         let line = EvoLine(baseID: 1,
@@ -116,11 +115,11 @@ final class MenuGrowthTests: XCTestCase {
         }
     }
 
-    func testCandyDifficultyLanguageAndToggleInvalidateMenuWithoutUsageRefresh() async throws {
+    func testUsageDifficultyLanguageAndToggleInvalidateMenuWithoutUsageRefresh() async throws {
         try await fixture { usage, companion in
             await companion.hatch(baseID: 1)
             let candy = observe(usage, companion)
-            XCTAssertEqual(companion.useRareCandy(), .progressed)
+            companion.applyUsage(100_000_000)
             XCTAssertTrue(candy.changed)
             XCTAssertEqual(companion.menuGrowthText, "Growth 56%", "100M at 39M a level: 22M into Lv.7")
             let difficulty = observe(usage, companion)

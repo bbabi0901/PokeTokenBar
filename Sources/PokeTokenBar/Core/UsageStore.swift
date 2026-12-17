@@ -773,7 +773,7 @@ final class UsageStore {
         return utils.max()
     }
 
-    /// 사탕 지급 대상 한도 창 — 세션급(≈5h)=1개, 주간급=5개, 전 프로바이더. 공식 한도 신호가 없는
+    /// 100% 도달 감지 대상 한도 창(#61 부터 사탕 보상은 없다) — 전 프로바이더. 공식 한도 신호가 없는
     /// 프로바이더(Gemini·OpenCode·Hermes·Cursor·Grok)는 자연히 빠진다(창 목록에 없음).
     /// 지급 제외: Opus/Sonnet 주간·scoped·Codex 개인 spend
     /// limit(헤드라인 창의 하위/중복 → 이중지급 방지). 알림(checkLimitAlerts)보다 좁은 지급 전용.
@@ -848,9 +848,9 @@ final class UsageStore {
         return windows
     }
 
-    /// Candy keys of additional accounts once seen below 100%. The first-run seed only covers the
+    /// Window keys of additional accounts once seen below 100%. The first-run seed only covers the
     /// windows known at first launch: an account found later, already at its limit, would otherwise
-    /// earn candy for a limit reached before the app knew about it.
+    /// register a limit reached before the app knew about it.
     private var armedCandyWindows: Set<String>
     static let armedCandyWindowsKey = "claudeAccountCandyArmed"
 
