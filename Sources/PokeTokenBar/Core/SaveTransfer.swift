@@ -178,7 +178,7 @@ enum SaveTransfer {
         }
         func sanitizeMon(_ active: inout MonState) {
             active.usedAtStage = clampToken(active.usedAtStage)
-            // totalForms 는 `kk * (kk + 1)` 형태로 쓰여(PokemonBalance.phaseThreshold) 큰 값이 그 자체로 트랩이다.
+            // totalForms 는 곱셈 인자로 쓰일 수 있어 큰 값이 그 자체로 트랩이다.
             active.totalForms = min(max(1, active.totalForms), 12)
             active.stageIndex = min(max(0, active.stageIndex), max(0, active.pathIDs.count - 1))
             let currentID = active.currentID

@@ -267,16 +267,18 @@ extension CompanionState {
 }
 
 extension MonState {
-    /// A graduation record revived as a boxed individual: final form, growth at the limit.
+    /// A graduation record revived as a boxed individual: final form, Lv.100.
     init(graduated e: DexEntry) {
         let chain = e.chainOrder.isEmpty ? [e.finalID] : e.chainOrder
         var profile = e.profile ?? PokemonProfile.generate(
             seed: PokemonProfileMigration.seed("dex:\(e.id):\(e.finalID)"), instanceID: e.id)
-        profile.advanceGrowth(to: PokemonBalance.graduationTotal(e.rarity), rarity: e.rarity)
+        profile.level = PokemonBalance.maxLevel
+        profile.experienceTokens = max(profile.experienceTokens ?? 0, PokemonBalance.cumulativeAtStart(
+            of: PokemonBalance.maxLevel, group: SpeciesGrowth.group(of: chain.last ?? e.finalID)))
+        profile.evolutionCheckedLevel = PokemonBalance.maxLevel
         self.init(baseID: e.baseID, pathIDs: chain, plannedPathIDs: chain, stageIndex: chain.count - 1,
                   usedAtStage: 0, rarity: e.rarity, totalForms: min(12, chain.count),
                   isShiny: e.isShiny, nature: e.nature, profile: profile, form: e.form, prayers: e.prayers)
-        usedAtStage = phaseThreshold
         caughtAt = e.caughtAt
         names = e.names
         namesVersion = e.namesVersion

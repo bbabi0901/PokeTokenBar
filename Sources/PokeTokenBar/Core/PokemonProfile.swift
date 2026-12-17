@@ -97,13 +97,16 @@ struct PokemonProfile: Codable, Sendable, Equatable {
     var abilitySlot: Int?
     var abilityName: String?
     var abilityIsHidden: Bool
+    /// The single level source. It never goes down: a harder difficulty keeps the level already earned.
     var level: Int
-    /// Earned growth in standard-balance units, independent of difficulty and repeat boosts.
-    var growthTokens: Int
+    /// Raw tokens this individual received as experience. Nil = a save from before levels (#59), migrated once by the store.
+    var experienceTokens: Int?
+    /// The level at which evolution was last evaluated. A level above it is a level-up the evolution check has not seen yet;
+    /// the migration and a difficulty change move `level` without it, so those never evolve on their own.
+    var evolutionCheckedLevel: Int?
     var moves: [PokemonKnownMove]
 
-    static func generate(seed: UInt64, growthTokens: Int = 0,
-                         instanceID: String = UUID().uuidString) -> PokemonProfile {
+    static func generate(seed: UInt64, instanceID: String = UUID().uuidString) -> PokemonProfile {
         var random = ProfileRNG(seed: seed)
         let ivs = PokemonIVs(
             hp: Int(random.next() % 32),
@@ -120,23 +123,20 @@ struct PokemonProfile: Codable, Sendable, Equatable {
             abilitySlot: nil,
             abilityName: nil,
             abilityIsHidden: false,
-            level: 5,
-            growthTokens: max(0, growthTokens),
+            level: PokemonBalance.hatchLevel,
+            experienceTokens: 0,
+            evolutionCheckedLevel: PokemonBalance.hatchLevel,
             moves: [])
     }
 
     /// Ditto's disguise is a different species identity, not an evolution. Keep the individual
     /// values, but reroll every species-dependent field once Ditto's own metadata is available.
-    mutating func rebaseForSpeciesIdentity(from oldRarity: Rarity, to rarity: Rarity) {
-        let fraction = min(1, Double(max(0, growthTokens)) / Double(PokemonBalance.graduationTotal(oldRarity)))
-        let rebasedGrowth = Int((fraction * Double(PokemonBalance.graduationTotal(rarity))).rounded(.down))
+    mutating func rebaseForSpeciesIdentity() {
         gender = nil
         abilitySlot = nil
         abilityName = nil
         abilityIsHidden = false
         moves = []
-        self.growthTokens = rebasedGrowth
-        advanceGrowth(to: rebasedGrowth, rarity: rarity)
     }
 
     mutating func enrich(with details: PokemonDetails) {
@@ -175,21 +175,25 @@ struct PokemonProfile: Codable, Sendable, Equatable {
         moves = Array(details.levelUpMoves(through: level).suffix(4))
     }
 
-    mutating func applyGrowth(_ delta: Int, rarity: Rarity) {
-        advanceGrowth(to: growthTokens + max(0, delta), rarity: rarity)
+    /// Take `delta` tokens of experience and raise the level to what the total buys. Lv.100 takes nothing more,
+    /// and a level already earned is never lowered (difficulty changes, imports).
+    mutating func receiveExperience(_ delta: Int, group: ExperienceGroup, difficulty: Double, growthMultiplier: Int) {
+        guard level < PokemonBalance.maxLevel else { return }
+        let total = (experienceTokens ?? 0) + max(0, delta)
+        experienceTokens = min(SaveTransfer.maxTokenValue, total)
+        raiseLevel(group: group, difficulty: difficulty, growthMultiplier: growthMultiplier)
     }
 
-    /// Difficulty changes and imports cannot undo an already-earned level.
-    mutating func advanceGrowth(to candidate: Int, rarity: Rarity) {
-        growthTokens = min(SaveTransfer.maxTokenValue, max(growthTokens, max(0, candidate)))
-        let total = max(1, PokemonBalance.graduationTotal(rarity))
-        let progress = min(1, Double(growthTokens) / Double(total))
-        level = min(100, max(level, max(5, 5 + Int((progress * 95).rounded(.down)))))
+    /// Raise the level to what the experience already received buys (never lower it).
+    mutating func raiseLevel(group: ExperienceGroup, difficulty: Double, growthMultiplier: Int) {
+        level = max(level, PokemonBalance.level(cumulative: experienceTokens ?? 0, group: group,
+                                                difficulty: difficulty, growthMultiplier: growthMultiplier))
     }
 
     mutating func sanitize() {
-        level = min(100, max(5, level))
-        growthTokens = min(SaveTransfer.maxTokenValue, max(0, growthTokens))
+        level = min(PokemonBalance.maxLevel, max(PokemonBalance.hatchLevel, level))
+        experienceTokens = experienceTokens.map { min(SaveTransfer.maxTokenValue, max(0, $0)) }
+        evolutionCheckedLevel = evolutionCheckedLevel.map { min(PokemonBalance.maxLevel, max(PokemonBalance.hatchLevel, $0)) }
         ivs.hp = min(31, max(0, ivs.hp))
         ivs.attack = min(31, max(0, ivs.attack))
         ivs.defense = min(31, max(0, ivs.defense))

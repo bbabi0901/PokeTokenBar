@@ -102,32 +102,36 @@ enum Rarity: String, Codable, Sendable {
 }
 
 /// 토큰 경제 — 실측 평균(~253M/일) 기준.
-/// 졸업 총량 T 는 같은 희귀도면 진화 단계 수와 무관하게 동일.
-/// 형태 k개 라인에서 i번째 형태 성장 비용 = T·i / (k(k+1)/2) → 합 = T, 단계↑일수록 비용↑.
+/// 성장은 레벨이다(#59): Lv.1당 토큰은 종의 경험치 그룹이 정하고(`ExperienceGroup`), 난이도를 곱하고 반복 보정으로 나눈다.
 enum PokemonBalance {
     /// With no token usage for this long the companion turns its back (`CompanionStateKind.sulk`).
     static let sulkAfterIdle: TimeInterval = 3 * 3600
     /// 알 부화 임계 — 이만큼 토큰을 써야 알이 깨진다(즉시 부화 대신 기대감). 초과분은 부화체 성장에 이월.
     static let eggHatchThreshold = 5_000_000
     static let repeatGrowthMultiplier = 2
+    /// 부화 직후 레벨과 상한. 상한에 닿은 개체는 경험치를 더 받지 않는다.
+    static let hatchLevel = 5
+    static let maxLevel = 100
 
-    static func graduationTotal(_ rarity: Rarity) -> Int {
-        switch rarity {
-        case .common:    return    750_000_000
-        case .uncommon:  return  1_875_000_000
-        case .rare:      return  3_000_000_000
-        case .legendary: return  6_000_000_000
-        }
-    }
-    /// stageIndex(0-based)에서 다음 단계/졸업까지 필요한 토큰.
-    static func phaseThreshold(rarity: Rarity, totalForms k: Int, stageIndex: Int,
+    /// 한 레벨에 필요한 토큰 — 그룹 기본값 × 난이도 ÷ 반복 보정, 반올림, 최소 1.
+    static func tokensPerLevel(group: ExperienceGroup, difficulty: Double = defaultDifficulty,
                                growthMultiplier: Int = 1) -> Int {
-        let kk = max(1, k)
-        let i = stageIndex + 1                         // 1-based
-        let total = Double(graduationTotal(rarity))
-        let denom = Double(kk * (kk + 1)) / 2.0
-        let standardThreshold = Int((total * Double(i) / denom).rounded())
-        return max(1, Int((Double(standardThreshold) / Double(max(1, growthMultiplier))).rounded()))
+        let tokens = Double(group.tokensPerLevel) * clampDifficulty(difficulty) / Double(max(1, growthMultiplier))
+        return max(1, Int(tokens.rounded()))
+    }
+
+    /// 받은 누적 토큰으로 정해지는 레벨: min(100, 5 + ⌊누적 ÷ Lv.1당 토큰⌋).
+    static func level(cumulative: Int, group: ExperienceGroup, difficulty: Double = defaultDifficulty,
+                      growthMultiplier: Int = 1) -> Int {
+        let perLevel = tokensPerLevel(group: group, difficulty: difficulty, growthMultiplier: growthMultiplier)
+        return min(maxLevel, max(hatchLevel, hatchLevel + max(0, cumulative) / perLevel))
+    }
+
+    /// 그 레벨이 시작되는 누적 토큰(`level` 의 역).
+    static func cumulativeAtStart(of level: Int, group: ExperienceGroup, difficulty: Double = defaultDifficulty,
+                                  growthMultiplier: Int = 1) -> Int {
+        let perLevel = tokensPerLevel(group: group, difficulty: difficulty, growthMultiplier: growthMultiplier)
+        return (min(maxLevel, max(hatchLevel, level)) - hatchLevel) * perLevel
     }
 
     // MARK: 난이도 배율 (설정 슬라이더)
@@ -144,9 +148,8 @@ enum PokemonBalance {
         return min(max(value, difficultyRange.lowerBound), difficultyRange.upperBound)
     }
 
-    /// 기본값 × 난이도 — 임계·가격 공통. **상수표 자체는 스케일하지 않는다**: 등급 알 가격이
-    /// `graduationTotal` 의 *비율*로 파생되므로(FreshEgg.price), 표를 건드리면 성장 배율이 상점
-    /// 가격까지 끌고 간다. 소비 지점에서만 곱해 두 배율을 서로 독립으로 유지한다.
+    /// 기본값 × 난이도 — 알 임계·가격 공통. **상수표 자체는 스케일하지 않는다**: 소비 지점에서만 곱해
+    /// 성장 배율과 상점 배율을 서로 독립으로 유지한다.
     static func scaled(_ base: Int, by difficulty: Double) -> Int {
         Int((Double(base) * clampDifficulty(difficulty)).rounded())
     }
@@ -434,7 +437,8 @@ struct MonState: Codable, Sendable {
     var pathIDs: [Int]      // 실제 진화 경로(분기 선택 반영)
     var plannedPathIDs: [Int] // 사전에 선택한 전체 진화 경로
     var stageIndex: Int     // pathIDs 내 현재 위치
-    var usedAtStage: Int    // 현재 형태에서 누적 사용량
+    /// Legacy (before #59): usage in the current form. Kept so saves keep decoding; growth reads `profile.experienceTokens`.
+    var usedAtStage: Int
     var rarity: Rarity
     var totalForms: Int
     var isShiny = false             // 부화 시 확정, 진화해도 유지
@@ -458,13 +462,6 @@ struct MonState: Codable, Sendable {
     var displaysShiny: Bool { isShiny && (dittoDisguise == nil || dittoRevealed) }
     // pathIDs 가 비면(손상된 상태 파일) baseID 로 폴백 — 렌더마다 읽히므로 out-of-bounds 크래시 방지.
     var currentID: Int { pathIDs.isEmpty ? baseID : pathIDs[min(stageIndex, pathIDs.count - 1)] }
-    var phaseThreshold: Int {
-        PokemonBalance.phaseThreshold(
-            rarity: rarity,
-            totalForms: totalForms,
-            stageIndex: stageIndex,
-            growthMultiplier: hasGrowthBoost ? PokemonBalance.repeatGrowthMultiplier : 1)
-    }
 
     init(baseID: Int, pathIDs: [Int], plannedPathIDs: [Int]? = nil, stageIndex: Int, usedAtStage: Int,
          rarity: Rarity, totalForms: Int, isShiny: Bool = false, nature: PokemonNature? = nil,

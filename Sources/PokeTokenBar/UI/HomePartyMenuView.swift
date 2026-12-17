@@ -66,11 +66,10 @@ struct HomePartyMenuView<LeadSprite: View>: View {
             if let level = lead.level { Text("Lv.\(level)").font(.caption.weight(.medium)).foregroundStyle(.secondary) }
             leadSprite.frame(maxWidth: .infinity)
             if lead.kind == .mon {
+                let levelTokens = store.state.active.map(store.levelProgressTokens(of:)) ?? (used: 0, total: 1)
                 LabeledProgressBar(value: lead.progress,
-                                   label: CompanionHeader.progressDetail(used: store.state.active?.usedAtStage ?? 0,
-                                                                         total: store.threshold))
-                let caption = HomeProgressCaption.make(store: store)
-                if caption != .toNextEvolution(0), let text = caption.text(l) {
+                                   label: CompanionHeader.progressDetail(used: levelTokens.used, total: levelTokens.total))
+                if let text = HomeProgressCaption.make(store: store).text(l) {
                     Text(text).font(.caption2).foregroundStyle(.tertiary).fixedSize(horizontal: false, vertical: true)
                 }
                 if !lead.types.isEmpty { TypeBadges(types: lead.types, language: store.language) }

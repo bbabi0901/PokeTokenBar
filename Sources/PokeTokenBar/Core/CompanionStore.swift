@@ -121,6 +121,7 @@ final class CompanionStore {
         shopDifficulty = PokemonBalance.clampDifficulty(
             defaults.object(forKey: "shopDifficulty") as? Double ?? PokemonBalance.defaultDifficulty)
         load()
+        migrateExperienceIfNeeded()
         if previousGrowth != growthDifficulty {
             rescaleBankedGrowth(from: previousGrowth, to: growthDifficulty)
             save()
@@ -150,7 +151,7 @@ final class CompanionStore {
 
     // MARK: 난이도 — 저장할 때만 적용
 
-    /// Keep the earned fraction of this egg/stage. These are progression credits,
+    /// Keep the earned fraction of every egg and the earned level of every individual. These are progression credits,
     /// not actual usage: lifetime tokens, provider ledgers and wallet never change here.
     func setGrowthDifficulty(_ value: Double) {
         let clamped = PokemonBalance.clampDifficulty(value)
@@ -174,9 +175,12 @@ final class CompanionStore {
         }
         // Every cell that carries progress — not only the representative: a slot taken off the
         // representative keeps its credits, and so do boxed individuals and eggs.
+        // An individual keeps the experience it received; an easier difficulty can only raise its level (no evolution here).
         func mon(_ m: MonState) -> MonState {
             var m = m
-            m.usedAtStage = rescaled(m.usedAtStage, base: m.phaseThreshold)
+            let group = SpeciesGrowth.group(of: m.currentID)
+            let multiplier = m.hasGrowthBoost ? PokemonBalance.repeatGrowthMultiplier : 1
+            m.profile?.raiseLevel(group: group, difficulty: new, growthMultiplier: multiplier)
             return m
         }
         func egg(_ e: EggState) -> EggState {
@@ -207,10 +211,49 @@ final class CompanionStore {
         PokemonBalance.scaled(PokemonBalance.eggHatchThreshold, by: growthDifficulty)
     }
 
-    /// 난이도를 반영한 단계 임계. **`PokemonBalance.phaseThreshold` 를 직접 부르지 않는다** —
-    /// 배율을 빠뜨린 호출부가 생기면 그 경로만 조용히 기본 난이도로 돌아간다.
-    private func stageThreshold(for mon: MonState) -> Int {
-        PokemonBalance.scaled(mon.phaseThreshold, by: growthDifficulty)
+    // MARK: 레벨 (#59) — 경험치 그룹·난이도·반복 보정은 이 헬퍼들만 거친다
+
+    private func group(of mon: MonState) -> ExperienceGroup { SpeciesGrowth.group(of: mon.currentID) }
+    private func growthMultiplier(of mon: MonState) -> Int { mon.hasGrowthBoost ? PokemonBalance.repeatGrowthMultiplier : 1 }
+    func level(of mon: MonState) -> Int { mon.profile?.level ?? PokemonBalance.hatchLevel }
+    private func experience(of mon: MonState) -> Int { mon.profile?.experienceTokens ?? 0 }
+
+    /// Tokens one level costs this individual (group x difficulty / repeat boost).
+    private func tokensPerLevel(of mon: MonState) -> Int {
+        PokemonBalance.tokensPerLevel(group: group(of: mon), difficulty: growthDifficulty, growthMultiplier: growthMultiplier(of: mon))
+    }
+    private func experienceAtStart(of level: Int, for mon: MonState) -> Int {
+        PokemonBalance.cumulativeAtStart(of: level, group: group(of: mon), difficulty: growthDifficulty,
+                                         growthMultiplier: growthMultiplier(of: mon))
+    }
+    /// Tokens still to receive before the individual reaches `level` (0 once there).
+    func tokens(toLevel level: Int, of mon: MonState) -> Int {
+        max(0, experienceAtStart(of: level, for: mon) - experience(of: mon))
+    }
+
+    /// The bar's numbers: experience inside the current level and what the level costs. Lv.100 is a full bar.
+    func levelProgressTokens(of mon: MonState) -> (used: Int, total: Int) {
+        let total = tokensPerLevel(of: mon)
+        guard level(of: mon) < PokemonBalance.maxLevel else { return (total, total) }
+        return (min(total, max(0, experience(of: mon) - experienceAtStart(of: level(of: mon), for: mon))), total)
+    }
+
+    /// The level at which the individual evolves next by level-up (the planned path's child), nil when it never does.
+    /// Past that level already (migrated saves), the evolution comes with the next level-up.
+    func nextLevelEvolutionLevel(of mon: MonState) -> Int? {
+        let next = mon.plannedPathIDs.indices.contains(mon.stageIndex + 1) ? mon.plannedPathIDs[mon.stageIndex + 1] : nil
+        guard let next, let evolution = SpeciesGrowth.levelEvolutions(from: mon.currentID).first(where: { $0.to == next })
+        else { return nil }
+        return max(evolution.minLevel, level(of: mon) + 1)
+    }
+
+    /// The level a disguised Ditto shows its true self: its disguise's first level evolution (Lv.20 when it has none).
+    private func dittoRevealLevel(of mon: MonState) -> Int {
+        SpeciesGrowth.levelEvolutions(from: mon.currentID).map(\.minLevel).min() ?? 20
+    }
+    private func dittoRevealDue(_ mon: MonState) -> Bool {
+        mon.dittoDisguise != nil && !mon.dittoRevealed && level(of: mon) >= dittoRevealLevel(of: mon)
+            && level(of: mon) > (mon.profile?.evolutionCheckedLevel ?? level(of: mon))
     }
 
     /// 상점 표시·결제에 쓰는 실제 가격 — 기본가 × 상점 난이도. 미판매면 nil.
@@ -298,27 +341,22 @@ final class CompanionStore {
         guard let a = state.active else { return "" }
         return isFinalStage ? l.finalForm : l.stage(a.stageIndex + 1, a.totalForms)
     }
-    var threshold: Int {
-        guard let a = state.active else { return 1 }
-        return stageThreshold(for: a)
-    }
     var progress: Double { state.active.map(growthProgress(of:)) ?? 0 }
-    /// Growth-bar fraction of any party mon (not only the representative), difficulty-scaled like `progress`.
+    /// Growth-bar fraction of any party mon (not only the representative): progress inside its current level.
     func growthProgress(of mon: MonState) -> Double {
-        let total = stageThreshold(for: mon)
-        guard total > 0 else { return 0 }
-        return min(1, max(0, Double(mon.usedAtStage) / Double(total)))
+        let (used, total) = levelProgressTokens(of: mon)
+        return min(1, max(0, Double(used) / Double(max(1, total))))
     }
     /// Follow the companion being raised, even when a Pokédex representative is pinned.
     var menuGrowthText: String {
-        let total = isEgg ? eggHatchThreshold : threshold
-        let credits = isEgg ? state.eggUsage : (state.active?.usedAtStage ?? 0)
+        let progress = state.active.map(levelProgressTokens(of:))
+        let total = isEgg ? eggHatchThreshold : progress?.total ?? 1
+        let credits = isEgg ? state.eggUsage : progress?.used ?? 0
         let used = min(max(0, credits), total)
         // Match Home's integer flooring without losing exact boundaries to Double rounding.
         let percent = total > 0 ? used * 100 / total : 0
         return l.menuGrowthProgress(percent, isEgg: isEgg)
     }
-    var tokensToNext: Int { guard let a = state.active else { return 0 }; return max(0, threshold - a.usedAtStage) }
 
     /// 도감에는 영구 보존된 졸업 개체와 현재 키우는 포켓몬을 함께 표시한다.
     /// 현재 개체는 영속 dex 에 중복 저장하지 않고 화면용 항목으로 합성한다. 졸업 시 active 가 사라지고
@@ -854,10 +892,8 @@ final class CompanionStore {
         if state.active != nil, currentLine == nil, !isHatching {
             Task { await loadCurrentLine() }
         }
-        // 위장 메타몽이 첫 진화 임계 도달 → 리빌(재시작 등 applyUsage 킥을 못 탄 경우 백업 트리거)
-        if let a = state.active, a.dittoDisguise != nil, !a.dittoRevealed, currentLine != nil,
-           !isHatching, !isRevealingDitto,
-           a.usedAtStage >= stageThreshold(for: a) {
+        // 위장 메타몽이 첫 진화 레벨 도달 → 리빌(재시작 등 applyUsage 킥을 못 탄 경우 백업 트리거)
+        if let a = state.active, currentLine != nil, !isHatching, !isRevealingDitto, dittoRevealDue(a) {
             Task { await revealDitto() }
         }
         displayState = computeState(burnTier: burnTier, limitWarning: limitWarning,
@@ -868,67 +904,79 @@ final class CompanionStore {
         autoSnapshotIfNeeded()
     }
 
-    /// 토큰 증분을 현재 포켓몬에 적용 — 임계 도달 시 진화/졸업.
+    /// 토큰 증분을 현재 포켓몬에 경험치로 적용 — 레벨이 오르면 레벨 진화.
     /// 라인 미로딩(재시작 직후·오프라인)이어도 사용량은 항상 적립한다 — 여기서 드롭하면
-    /// 프로바이더별 ledger 는 이미 전진해 델타가 영구 유실된다. 진화 판정만 라인 로드 후로 미룬다.
+    /// 프로바이더별 ledger 는 이미 전진해 델타가 영구 유실된다. 진화 판정만 라인 로드 후로 미룬다
+    /// (`evolutionCheckedLevel` 이 판정이 못 본 레벨업을 기억한다).
     func applyUsage(_ delta: Int) {
-        guard state.active != nil else { return }
-        state.active!.usedAtStage += delta
-        reconcileActiveProfileGrowth()
+        guard var a = state.active else { return }
+        let (group, multiplier) = (group(of: a), growthMultiplier(of: a))
+        if let profile = a.profile { a.profile?.evolutionCheckedLevel = profile.evolutionCheckedLevel ?? profile.level }
+        a.profile?.receiveExperience(delta, group: group, difficulty: growthDifficulty, growthMultiplier: multiplier)
+        if let details = pokemonDetailsByID[a.currentID] { a.profile?.enrich(with: details) }
+        state.active = a
         guard let line = currentLine else { save(); return }
+        evolveByLevel(in: line)
+        save()
+    }
+
+    /// Evolve along the planned path while the level has reached the next level evolution's minimum. Only a level-up
+    /// the check has not seen yet starts it (a migrated save already past its level waits for the next one), and one
+    /// update may pass several evolution levels (Lv.5 -> Lv.40 Bulbasaur is Venusaur). Evolutions that are not level-ups
+    /// are not in the table, so those species only gain levels.
+    private func evolveByLevel(in line: EvoLine) {
+        guard let start = state.active, let profile = start.profile else { return }
+        let level = profile.level
+        var armed = level > (profile.evolutionCheckedLevel ?? level)
         var guardCount = 0
-        while state.active != nil, guardCount < 50 {
+        while armed, let a = state.active, guardCount < 50 {
             guardCount += 1
-            let a = state.active!
-            let thr = stageThreshold(for: a)
-            guard a.usedAtStage >= thr else { break }
-            guard let node = line.tree.node(withID: a.currentID) else { break }
             // 위장체는 부화 때는 다형태지만, 에셋 정규화/마이그레이션 뒤 leaf가 될 수 있다.
-            // 따라서 terminal 졸업보다 먼저 리빌해야 위장 종이 도감으로 잘못 졸업하지 않는다.
+            // 따라서 위장 종은 진화 대신 먼저 리빌한다(리빌이 확정되면 판정 레벨을 그쪽에서 올린다).
             if a.dittoDisguise != nil, !a.dittoRevealed {
-                if !isRevealingDitto { Task { await revealDitto() } }
+                if dittoRevealDue(a) {
+                    if !isRevealingDitto { Task { await revealDitto() } }
+                    return
+                }
                 break
             }
-            if node.children.isEmpty {
-                reachGrowthLimit(); break
+            let due = SpeciesGrowth.levelEvolutions(from: a.currentID).filter { level >= $0.minLevel }
+            guard !due.isEmpty, let node = line.tree.node(withID: a.currentID), !node.children.isEmpty else { break }
+            let next: EvoNode
+            if a.plannedPathIDs.indices.contains(a.stageIndex + 1),
+               let planned = node.children.first(where: { $0.speciesID == a.plannedPathIDs[a.stageIndex + 1] }) {
+                next = planned
             } else {
-                let nextIndex = a.stageIndex + 1
-                let next: EvoNode
-                if a.plannedPathIDs.indices.contains(nextIndex),
-                   let planned = node.children.first(where: { $0.speciesID == a.plannedPathIDs[nextIndex] }) {
-                    next = planned
-                } else {
-                    next = pickPlannedChild(node, baseID: a.baseID)
-                    let fallbackRoute = [node.speciesID] + makeEvolutionPlan(from: next, baseID: a.baseID)
-                    let repaired = Self.repairedPlan(realizedPath: a.pathIDs, stageIndex: a.stageIndex,
-                                                     fallbackRoute: fallbackRoute)
-                    state.active!.plannedPathIDs = repaired
-                    state.active!.totalForms = repaired.count
-                    AppLog.write("evolve: repaired invalid planned path for base \(a.baseID)")
-                }
-                state.active!.pathIDs = Array(a.pathIDs.prefix(a.stageIndex + 1)) + [next.speciesID]
-                state.active!.stageIndex += 1
-                state.active!.usedAtStage = a.usedAtStage - thr   // 초과분 이월
-                if let details = pokemonDetailsByID[next.speciesID] {
-                    state.active!.profile?.enrich(with: details)
-                } else if detailProvider != nil {
-                    Task { await self.loadPokemonDetails(speciesID: next.speciesID) }
-                }
-                let oldName = formDisplayName(line.localizedName(a.currentID, state.language),
-                                              speciesID: a.currentID, form: a.form)
-                let newName = formDisplayName(line.localizedName(next.speciesID, state.language),
-                                              speciesID: next.speciesID, form: a.form)
-                justEvolvedTo = newName
-                fireCelebration(.evolve)
-                // 짧은 levelUp 창 — 진화 순간 "…(으)로 진화했어요" 문구 노출(hatch/graduate 와 동일 패턴).
-                // 이게 없으면 computeState 가 .levelUp 을 안 내 statusEvolved 가 도달 불가(dead code)였다.
-                eventUntil = clock().addingTimeInterval(4)
-                showRepresentativeOnPet()
-                notifyCompanionEvent(l.notifEvolveTitle, l.notifEvolveBody(from: oldName, to: newName))
+                next = pickPlannedChild(node, baseID: a.baseID)
+                let fallbackRoute = [node.speciesID] + makeEvolutionPlan(from: next, baseID: a.baseID)
+                let repaired = Self.repairedPlan(realizedPath: a.pathIDs, stageIndex: a.stageIndex,
+                                                 fallbackRoute: fallbackRoute)
+                state.active!.plannedPathIDs = repaired
+                state.active!.totalForms = repaired.count
+                AppLog.write("evolve: repaired invalid planned path for base \(a.baseID)")
             }
+            guard due.contains(where: { $0.to == next.speciesID }) else { break }
+            state.active!.pathIDs = Array(a.pathIDs.prefix(a.stageIndex + 1)) + [next.speciesID]
+            state.active!.stageIndex += 1
+            if let details = pokemonDetailsByID[next.speciesID] {
+                state.active!.profile?.enrich(with: details)
+            } else if detailProvider != nil {
+                Task { await self.loadPokemonDetails(speciesID: next.speciesID) }
+            }
+            let oldName = formDisplayName(line.localizedName(a.currentID, state.language),
+                                          speciesID: a.currentID, form: a.form)
+            let newName = formDisplayName(line.localizedName(next.speciesID, state.language),
+                                          speciesID: next.speciesID, form: a.form)
+            justEvolvedTo = newName
+            fireCelebration(.evolve)
+            // 짧은 levelUp 창 — 진화 순간 "…(으)로 진화했어요" 문구 노출(hatch/graduate 와 동일 패턴).
+            // 이게 없으면 computeState 가 .levelUp 을 안 내 statusEvolved 가 도달 불가(dead code)였다.
+            eventUntil = clock().addingTimeInterval(4)
+            showRepresentativeOnPet()
+            notifyCompanionEvent(l.notifEvolveTitle, l.notifEvolveBody(from: oldName, to: newName))
         }
-        reconcileActiveProfileGrowth()
-        save()
+        state.active?.profile?.evolutionCheckedLevel = level
+        if level >= PokemonBalance.maxLevel { reachMaxLevel() }
     }
 
     private func pickPlannedChild(_ node: EvoNode, baseID: Int) -> EvoNode {
@@ -993,14 +1041,10 @@ final class CompanionStore {
         return normalized
     }
 
-    /// Final form at its growth limit: the individual stays in the party (no graduation, no new egg).
-    /// XP beyond the limit is discarded; the tokens still count toward `usedSinceInstall` (balance).
-    private func reachGrowthLimit() {
-        guard var a = state.active else { return }
-        a.usedAtStage = stageThreshold(for: a)
-        a.profile?.advanceGrowth(to: PokemonBalance.graduationTotal(a.rarity), rarity: a.rarity)
-        if let details = pokemonDetailsByID[a.currentID] { a.profile?.enrich(with: details) }
-        state.active = a
+    /// Lv.100: the individual stays in the party (no graduation, no new egg) and receives no more experience.
+    /// The tokens still count toward `usedSinceInstall` (the wallet). The line counts as collected (repeat boost, odds).
+    private func reachMaxLevel() {
+        guard let a = state.active else { return }
         state.collectedFinals.insert("\(a.baseID):\(a.currentID)")
     }
 
@@ -1023,22 +1067,16 @@ final class CompanionStore {
     /// 라인 미로딩(재시작 직후·오프라인)이면 비활성 — 사탕이 진화 없이 적립만 되는 것 방지.
     var canUseRareCandy: Bool { maxRareCandyUseCount > 0 }
 
-    /// Use the same rounded, difficulty-adjusted thresholds as actual growth.
-    /// Preview the apparent evolution path so hidden identities cannot change the picker.
-    private var rareCandyStageCosts: [Int] {
-        guard var mon = state.active, currentLine != nil else { return [] }
-        if mon.dittoDisguise != nil && !mon.dittoRevealed && mon.usedAtStage >= stageThreshold(for: mon) {
-            // The accepted batch is already saved. Wait for the reveal before accepting another.
-            return []
-        }
-        return (mon.stageIndex..<mon.totalForms).map { stage in
-            mon.stageIndex = stage
-            return stageThreshold(for: mon)
-        }
+    /// Candy XP goes where tokens go: experience toward Lv.100, so the count that can still do something is
+    /// the experience missing to Lv.100. A disguised Ditto past its reveal level waits for the reveal first.
+    private var rareCandyRemainingXP: Int {
+        guard let mon = state.active, currentLine != nil else { return 0 }
+        if dittoRevealDue(mon) { return 0 }   // The accepted batch is already saved. Wait for the reveal before accepting another.
+        return tokens(toLevel: PokemonBalance.maxLevel, of: mon)
     }
 
     var maxRareCandyUseCount: Int {
-        let remaining = max(0, rareCandyStageCosts.reduce(0, +) - (state.active?.usedAtStage ?? 0))
+        let remaining = rareCandyRemainingXP
         let needed = remaining / RareCandy.xp + (remaining % RareCandy.xp == 0 ? 0 : 1)
         return min(rareCandyCount, needed)
     }
@@ -1052,30 +1090,31 @@ final class CompanionStore {
         let discardedXP: Int
     }
 
+    /// What `count` candies would do: `graduates` = reaches Lv.100 (the XP beyond it is discarded), `evolves` = passes the
+    /// next level evolution, `carryoverXP` = experience inside the level it would end on.
     func planRareCandyUse(count requested: Int) -> RareCandyUsePlan? {
         let count = min(max(0, requested), maxRareCandyUseCount)
         guard count > 0, let mon = state.active else { return nil }
-        let costs = rareCandyStageCosts
-        var remaining = mon.usedAtStage + count * RareCandy.xp
-        var evolves = false
-        for (index, cost) in costs.enumerated() {
-            guard remaining >= cost else { break }
-            remaining -= cost
-            if index == costs.count - 1 {
-                return RareCandyUsePlan(count: count, evolves: evolves, graduates: true,
-                                       carryoverXP: 0, discardedXP: remaining)
-            }
-            evolves = true
+        let toMax = tokens(toLevel: PokemonBalance.maxLevel, of: mon)
+        let xp = count * RareCandy.xp
+        let newExperience = experience(of: mon) + xp
+        let newLevel = max(level(of: mon), PokemonBalance.level(
+            cumulative: newExperience, group: group(of: mon), difficulty: growthDifficulty,
+            growthMultiplier: growthMultiplier(of: mon)))
+        let evolves = nextLevelEvolutionLevel(of: mon).map { $0 <= newLevel } ?? false
+        if xp >= toMax {
+            return RareCandyUsePlan(count: count, evolves: evolves, graduates: true, carryoverXP: 0, discardedXP: xp - toMax)
         }
         return RareCandyUsePlan(count: count, evolves: evolves, graduates: false,
-                               carryoverXP: evolves ? remaining : 0, discardedXP: 0)
+                               carryoverXP: evolves ? max(0, newExperience - experienceAtStart(of: newLevel, for: mon)) : 0,
+                               discardedXP: 0)
     }
 
     /// 사탕 사용 결과 — UI 피드백 분기용.
     enum CandyUseResult: Equatable { case evolved, graduated, progressed, unavailable }
 
     /// Spend only the candies needed by the current growth plan, preserving unused inventory.
-    /// 사탕 XP 는 usedAtStage(진화 진행)에만 반영 — usedSinceInstall/오늘 토큰(실사용 통계)엔 안 잡힌다.
+    /// 사탕 XP 는 경험치에만 반영 — usedSinceInstall/오늘 토큰(실사용 통계)엔 안 잡힌다.
     @discardableResult
     func useRareCandy(count: Int = 1) -> CandyUseResult {
         guard let preview = planRareCandyUse(count: count) else { return .unavailable }
@@ -1083,7 +1122,7 @@ final class CompanionStore {
         if let mon = state.active, mon.dittoDisguise != nil && !mon.dittoRevealed {
             // Keep the picker indistinguishable from the apparent Pokémon, but preserve whole
             // candies beyond the surprise reveal. Only the last consumed candy's XP carries over.
-            let remaining = max(0, stageThreshold(for: mon) - mon.usedAtStage)
+            let remaining = tokens(toLevel: dittoRevealLevel(of: mon), of: mon)
             let needed = remaining / RareCandy.xp + (remaining % RareCandy.xp == 0 ? 0 : 1)
             consumed = min(consumed, needed)
         }
@@ -1692,13 +1731,12 @@ final class CompanionStore {
         if detailProvider != nil { Task { await self.loadPokemonDetails(speciesID: line.baseID) } }
     }
 
-    /// 위장 → 리빌: 진화 못 하는 메타몽이 "첫 진화 임계"에서 진화 대신 정체를 드러내는 순간.
-    /// Ditto 라인 로드 후 상태 변환(rare·단일형태·초과분 이월, isShiny/nature 유지) + 연출·알림.
+    /// 위장 → 리빌: 진화 못 하는 메타몽이 "첫 진화 레벨"에서 진화 대신 정체를 드러내는 순간.
+    /// Ditto 라인 로드 후 상태 변환(단일형태, 레벨·레벨 안 진행도 유지, isShiny/nature 유지) + 연출·알림.
     private func revealDitto() async {
         guard let a = state.active, a.dittoDisguise != nil, !a.dittoRevealed, !isRevealingDitto else { return }
         let generation = activeGeneration
-        let firstEvoThr = stageThreshold(for: a)
-        guard a.usedAtStage >= firstEvoThr else { return }   // 임계 미달 방어
+        guard level(of: a) >= dittoRevealLevel(of: a) else { return }   // 레벨 미달 방어
         isRevealingDitto = true
         defer { isRevealingDitto = false }
         guard let dittoLine = try? await provider.line(baseSpeciesID: PokemonOdds.dittoSpeciesID) else {
@@ -1706,12 +1744,10 @@ final class CompanionStore {
         }
         guard activeGeneration == generation,
               var m = state.active, m.dittoDisguise != nil, !m.dittoRevealed else { return }
-        let latestFirstEvoThr = stageThreshold(for: m)
-        guard m.usedAtStage >= latestFirstEvoThr else { return }
+        guard level(of: m) >= dittoRevealLevel(of: m) else { return }
         let disguiseName = currentLine?.localizedName(m.baseID, state.language) ?? "#\(m.baseID)"
-        let carryOver = max(0, m.usedAtStage - latestFirstEvoThr)   // 위장체 첫 진화 초과분 → 메타몽 성장 이월
+        let levelFraction = growthProgress(of: m)   // 레벨 안 진행도는 메타몽의 Lv.1당 토큰으로 옮겨 유지
         // 메타몽으로 전환 — rarity/forms 는 로드한 라인에서, isShiny/nature/dittoDisguise 는 유지.
-        let previousRarity = m.rarity
         m.baseID = dittoLine.baseID
         let evolutionPlan = makeEvolutionPlan(from: dittoLine.tree, baseID: dittoLine.baseID)
         m.pathIDs = [dittoLine.baseID]
@@ -1719,12 +1755,17 @@ final class CompanionStore {
         m.stageIndex = 0
         m.rarity = dittoLine.rarity
         m.totalForms = evolutionPlan.count
-        m.usedAtStage = carryOver
         m.dittoRevealed = true
         m.form = nil
         // The hatch boost came from the disguise's line; from now on only a repeat Ditto earns it.
         m.hasGrowthBoost = state.hasCollectedFinal(forBaseID: dittoLine.baseID)
-        m.profile?.rebaseForSpeciesIdentity(from: previousRarity, to: dittoLine.rarity)
+        m.profile?.rebaseForSpeciesIdentity()
+        if m.profile != nil, level(of: m) < PokemonBalance.maxLevel {
+            let carried = experienceAtStart(of: level(of: m), for: m) + Int(Double(tokensPerLevel(of: m)) * levelFraction)
+            m.profile?.experienceTokens = carried
+        }
+        let revealedLevel = level(of: m)
+        m.profile?.evolutionCheckedLevel = revealedLevel
         if let details = pokemonDetailsByID[dittoLine.baseID] {
             m.profile?.enrich(with: details)
         }
@@ -1739,7 +1780,6 @@ final class CompanionStore {
         notifyCompanionEvent(shiny ? l.notifShinyDittoRevealTitle : l.notifDittoRevealTitle,
                              shiny ? l.notifShinyDittoRevealBody(disguiseName) : l.notifDittoRevealBody(disguiseName))
         save()
-        applyUsage(0)   // 이월분으로 메타몽 졸업 재평가(rare 3B라 보통 즉시 졸업 아님)
         isRevealingDitto = false   // Details are enrichment, not part of the reveal transaction.
         if detailProvider != nil {
             await loadPokemonDetails(speciesID: PokemonOdds.dittoSpeciesID)
@@ -1908,6 +1948,7 @@ final class CompanionStore {
         candyFeedbackAmount = 0
         mintFeedbackNature = nil
         displayState = state.active != nil ? .idle : .egg
+        migrateExperienceIfNeeded(backUp: false)
         migratePokemonProfilesIfNeeded()
         seedDexCompletionsIfNeeded()
         save()
@@ -2108,38 +2149,24 @@ final class CompanionStore {
         var changed = false
         if var active = state.active, active.profile == nil {
             let key = "active:\(active.baseID):\(active.pathIDs.map(String.init).joined(separator: ",")):\(state.lastDate)"
-            active.profile = PokemonProfile.generate(seed: PokemonProfileMigration.seed(key))
+            active.profile = rebuiltProfile(seed: PokemonProfileMigration.seed(key), instanceID: UUID().uuidString,
+                                            reached: Array(active.pathIDs.prefix(active.stageIndex + 1)),
+                                            boosted: active.hasGrowthBoost)
             state.active = active
             changed = true
         }
         for index in state.dex.indices {
             let entry = state.dex[index]
             if entry.profile == nil {
-                let graduated = !entry.isReleased
-                // Released entries only persisted their reached `chainOrder`, not the originally
-                // planned form count. Treating that count as `totalForms` is the best recoverable
-                // estimate, but it is an upper bound when release happened before the planned final.
-                let growth = graduated
-                    ? PokemonBalance.graduationTotal(entry.rarity)
-                    : Self.reconstructedGrowthTokens(
-                        rarity: entry.rarity, totalForms: max(1, entry.chainOrder.count),
-                        completedStages: max(0, entry.chainOrder.count - 1), currentStageUsage: 0)
-                var profile = PokemonProfile.generate(
-                    seed: PokemonProfileMigration.seed("dex:\(entry.id):\(entry.finalID)"),
-                    growthTokens: growth,
-                    instanceID: entry.id)
-                profile.applyGrowth(0, rarity: entry.rarity)
-                state.dex[index].profile = profile
+                // A graduate was fully grown; a released record only kept its reached forms.
+                state.dex[index].profile = rebuiltProfile(
+                    seed: PokemonProfileMigration.seed("dex:\(entry.id):\(entry.finalID)"), instanceID: entry.id,
+                    reached: entry.chainOrder, boosted: false, fullyGrown: !entry.isReleased)
                 changed = true
             }
         }
         if recoverMissingProfilesOfStoredMons() { changed = true }
-        let before = state.active?.profile
-        reconcileActiveProfileGrowth()
-        if !changed {
-            if before != state.active?.profile { save() }
-            return
-        }
+        if !changed { return }
 
         // One recoverable snapshot before the first format expansion. Never overwrite it.
         let backup = fileURL.deletingLastPathComponent()
@@ -2156,13 +2183,8 @@ final class CompanionStore {
     /// the party slot id (kept in sync) or a deterministic box position id so a re-read yields the same id.
     private func recoverMissingProfilesOfStoredMons() -> Bool {
         func profile(for mon: MonState, key: String, instanceID: String) -> PokemonProfile {
-            let growth = Self.reconstructedGrowthTokens(
-                rarity: mon.rarity, totalForms: mon.totalForms, completedStages: mon.stageIndex,
-                currentStageUsage: mon.usedAtStage)
-            let seed = PokemonProfileMigration.seed(key)
-            var profile = PokemonProfile.generate(seed: seed, growthTokens: growth, instanceID: instanceID)
-            profile.applyGrowth(0, rarity: mon.rarity)
-            return profile
+            rebuiltProfile(seed: PokemonProfileMigration.seed(key), instanceID: instanceID,
+                           reached: Array(mon.pathIDs.prefix(mon.stageIndex + 1)), boosted: mon.hasGrowthBoost)
         }
         var changed = false
         let representative = state.party.firstIndex { $0.id == state.representativeID } ?? 0
@@ -2184,33 +2206,44 @@ final class CompanionStore {
         return changed
     }
 
-    /// Completed phases retain their earned credit. Only the current raw phase is repriced
-    /// by difficulty/repeat boost; its profile high-water mark prevents level loss.
-    private func reconcileActiveProfileGrowth() {
-        guard var active = state.active, var profile = active.profile else { return }
-        let completed = Self.reconstructedGrowthTokens(
-            rarity: active.rarity, totalForms: active.totalForms,
-            completedStages: active.stageIndex, currentStageUsage: 0)
-        let standardPhase = PokemonBalance.phaseThreshold(
-            rarity: active.rarity, totalForms: active.totalForms, stageIndex: active.stageIndex)
-        let fraction = min(1, max(0, Double(active.usedAtStage) / Double(max(1, stageThreshold(for: active)))))
-        let candidate = min(PokemonBalance.graduationTotal(active.rarity),
-                            completed + Int((Double(standardPhase) * fraction).rounded(.down)))
-        profile.advanceGrowth(to: candidate, rarity: active.rarity)
-        if let details = pokemonDetailsByID[active.currentID] { profile.enrich(with: details) }
-        active.profile = profile
-        state.active = active
+    /// A profile for an individual whose own was lost (decode failure, pre-profile saves): the level is what the forms it
+    /// reached demand (the highest evolution level on the way, else the hatch level), Lv.100 for a graduate.
+    private func rebuiltProfile(seed: UInt64, instanceID: String, reached chain: [Int], boosted: Bool,
+                                fullyGrown: Bool = false) -> PokemonProfile {
+        var profile = PokemonProfile.generate(seed: seed, instanceID: instanceID)
+        let evolutionLevels = zip(chain, chain.dropFirst()).compactMap { from, to in
+            SpeciesGrowth.levelEvolutions(from: from).first { $0.to == to }?.minLevel
+        }
+        profile.level = fullyGrown ? PokemonBalance.maxLevel : evolutionLevels.max() ?? PokemonBalance.hatchLevel
+        profile.experienceTokens = PokemonBalance.cumulativeAtStart(
+            of: profile.level, group: SpeciesGrowth.group(of: chain.last ?? 0), difficulty: growthDifficulty,
+            growthMultiplier: boosted ? PokemonBalance.repeatGrowthMultiplier : 1)
+        profile.evolutionCheckedLevel = profile.level
+        return profile
     }
 
-    static func reconstructedGrowthTokens(rarity: Rarity, totalForms: Int,
-                                          completedStages: Int, currentStageUsage: Int) -> Int {
-        let forms = max(1, totalForms)
-        let completed = min(max(0, completedStages), forms)
-        let completedGrowth = (0..<completed).reduce(0) { total, stage in
-            total + PokemonBalance.phaseThreshold(rarity: rarity, totalForms: forms, stageIndex: stage)
+    /// One-time migration of a pre-levels save (#59): keep every individual's level and start its experience where
+    /// that level starts, (level - 5) x the species' tokens per level. It never evolves anyone: a mon already past its
+    /// evolution level evolves with its next level-up (`evolutionCheckedLevel` = the kept level). The file is copied
+    /// next to the save first and never overwritten (same scheme as `pre-profiles-v1`).
+    /// An imported save skips the copy: `backupStateBeforeImport` already kept what it replaces, and the file on disk
+    /// is not the state being migrated.
+    private func migrateExperienceIfNeeded(backUp: Bool = true) {
+        var needed = false
+        state.updateEveryMon { if $0.profile?.experienceTokens == nil, $0.profile != nil { needed = true } }
+        guard needed else { return }
+        let backup = fileURL.deletingLastPathComponent().appendingPathComponent("companion-state.pre-levels-v1.json")
+        if backUp, FileManager.default.fileExists(atPath: fileURL.path), !FileManager.default.fileExists(atPath: backup.path) {
+            try? FileManager.default.copyItem(at: fileURL, to: backup)
         }
-        return min(SaveTransfer.maxTokenValue,
-                   completedGrowth + min(SaveTransfer.maxTokenValue, max(0, currentStageUsage)))
+        state.updateEveryMon { mon in
+            guard mon.profile?.experienceTokens == nil, let level = mon.profile?.level else { return }
+            let start = experienceAtStart(of: level, for: mon)
+            mon.profile?.experienceTokens = start
+            mon.profile?.evolutionCheckedLevel = level
+        }
+        save()
+        AppLog.write("experience migration complete — previous state kept as \(backup.lastPathComponent)")
     }
 
     // MARK: 영속
