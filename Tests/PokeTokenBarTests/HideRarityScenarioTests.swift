@@ -32,11 +32,14 @@ private let hrEpoch = Date(timeIntervalSince1970: 1_700_000_000)
 /// Rarity words of all 8 languages, written out here (not read from `L`) so deleting the `L` vars cannot
 /// break this file. Order of languages: ko en ja es fr pt de ru.
 private let rarityWords: [String] = [
-    "일반", "Common", "ノーマル", "Común", "Commun", "Comum", "Gewöhnlich", "Обычный",
-    "고급", "Uncommon", "アンコモン", "Poco común", "Peu commun", "Incomum", "Ungewöhnlich", "Необычный",
-    "희귀", "Rare", "レア", "Raro", "Selten", "Редкий",
-    "전설", "Legendary", "伝説", "Legendario", "Légendaire", "Lendário", "Legendär", "Легендарный",
-]
+    "일반", "common", "ノーマル", "común", "commun", "comum", "gewöhnlich", "обычн",
+    "고급", "uncommon", "アンコモン", "poco común", "peu commun", "incomum", "ungewöhnlich", "необычн",
+    "희귀", "rare", "レア", "raro", "selten", "редк",
+    "전설", "legendary", "伝説", "legendario", "légendaire", "lendário", "legendär", "легендарн",
+].map { $0.lowercased() }
+
+/// Case-insensitive: `rarityWords` is lowercased, so the text is too.
+private func mentionsRarity(_ text: String, _ word: String) -> Bool { text.lowercased().contains(word) }
 
 private func hrNode(_ id: Int) -> EvoNode { EvoNode(speciesID: id, children: []) }
 
@@ -284,7 +287,7 @@ final class HideRarityScenarioTests: XCTestCase {
                 let text = dexCellTooltip(sp, formCount: formCount, formTotal: 4, l: l)
                 XCTAssertTrue(text.contains("#\(sp.id) \(sp.name)"), "\(language): keeps the number and name: \(text)")
                 for word in rarityWords {
-                    XCTAssertFalse(text.contains(word), "\(language): tooltip of \(sp.name) must not contain '\(word)': \(text)")
+                    XCTAssertFalse(mentionsRarity(text, word), "\(language): tooltip of \(sp.name) must not contain '\(word)': \(text)")
                 }
             }
         }
@@ -330,7 +333,7 @@ final class HideRarityScenarioTests: XCTestCase {
             let labels = CompanionStore.DexSortOption.allCases.map { l.label(for: $0) }
             XCTAssertEqual(Set(labels).count, labels.count, "\(language)")
             for label in labels {
-                for word in rarityWords { XCTAssertFalse(label.contains(word), "\(language): \(label)") }
+                for word in rarityWords { XCTAssertFalse(mentionsRarity(label, word), "\(language): \(label)") }
             }
         }
     }
@@ -351,7 +354,7 @@ final class HideRarityScenarioTests: XCTestCase {
             let l = L(language)
             for text in [l.eggName(nil), l.eggDescription(nil)] {
                 XCTAssertFalse(text.isEmpty)
-                for word in rarityWords { XCTAssertFalse(text.contains(word), "\(language): '\(text)' contains '\(word)'") }
+                for word in rarityWords { XCTAssertFalse(mentionsRarity(text, word), "\(language): '\(text)' contains '\(word)'") }
             }
         }
     }
@@ -434,12 +437,12 @@ final class HideRarityScenarioTests: XCTestCase {
                 for text in [l.prayerQuip(n), l.prayerHoverLine(n)] {
                     XCTAssertFalse(text.isEmpty, "\(language) bucket \(bucket)")
                     for word in rarityWords {
-                        XCTAssertFalse(text.contains(word), "\(language) bucket \(bucket): '\(text)' contains '\(word)'")
+                        XCTAssertFalse(mentionsRarity(text, word), "\(language) bucket \(bucket): '\(text)' contains '\(word)'")
                     }
                 }
             }
             let beyond = l.prayerQuip(10_000)
-            for word in rarityWords { XCTAssertFalse(beyond.contains(word), "\(language) 10000: '\(beyond)' contains '\(word)'") }
+            for word in rarityWords { XCTAssertFalse(mentionsRarity(beyond, word), "\(language) 10000: '\(beyond)' contains '\(word)'") }
         }
     }
 
@@ -453,7 +456,7 @@ final class HideRarityScenarioTests: XCTestCase {
                 XCTAssertEqual(legendary.replacingOccurrences(of: "Mewtwo", with: "<name>"),
                                common.replacingOccurrences(of: "Bulbasaur", with: "<name>"),
                                "\(language) shiny=\(shiny)")
-                for word in rarityWords { XCTAssertFalse(legendary.contains(word), "\(language): \(legendary)") }
+                for word in rarityWords { XCTAssertFalse(mentionsRarity(legendary, word), "\(language): \(legendary)") }
             }
         }
     }
