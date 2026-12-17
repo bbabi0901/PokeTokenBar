@@ -9,8 +9,15 @@ import UserNotifications
 final class CompanionStore {
     private(set) var state = CompanionState()
     /// The Exp. Share glue (`ExpShare.swift`) edits the save through this: `state` is only settable in this file.
+    /// Edits `state` in place and does NOT save: callers must call `save()` themselves (never use it to skip persistence).
     func mutateState(_ body: (inout CompanionState) -> Void) { body(&state) }
-    var isSharingPartyProgress = false   // one share pass (egg hatch / slot evolution) at a time
+    private(set) var isSharingPartyProgress = false   // one share pass (egg hatch / slot evolution) at a time
+    func setSharingPartyProgress(_ on: Bool) { isSharingPartyProgress = on }
+    /// Draws from the injected generator for the Exp. Share hatch (`ExpShare.swift`); `rng` itself is not settable there.
+    func nextRandom() -> UInt64 { rng.next() }
+    var now: Date { clock() }
+    /// Ready shared eggs whose species roll / line fetch failed: slot id -> earliest next attempt (like `isHatchRetryDelayed`).
+    var sharedHatchRetryAfter: [String: Date] = [:]
     private(set) var displayState: CompanionStateKind = .egg
     /// Time since the last token usage while `displayState == .sulk`, else 0.
     private(set) var sulkIdle: TimeInterval = 0
@@ -52,7 +59,7 @@ final class CompanionStore {
     private let detailProvider: (any PokemonDetailProviding)?
     private let clock: () -> Date
     private let fileURL: URL
-    var rng: any RandomNumberGenerator
+    private(set) var rng: any RandomNumberGenerator
     let dittoDisguiseRollingEnabled: Bool
     private(set) var pokemonDetailsByID: [Int: PokemonDetails] = [:]
     private(set) var loadingPokemonDetailIDs: Set<Int> = []

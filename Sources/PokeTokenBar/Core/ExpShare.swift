@@ -35,8 +35,8 @@ extension CompanionStore {
     /// level. Anything that needs a line the provider cannot give right now simply waits for a later tick.
     func settleSharedParty() async {
         guard !isSharingPartyProgress else { return }
-        isSharingPartyProgress = true
-        defer { isSharingPartyProgress = false }
+        setSharingPartyProgress(true)
+        defer { setSharingPartyProgress(false) }
         for id in sharedSlotIDs() { await hatchPartyEgg(id: id) }
         for id in sharedSlotIDs() { await evolvePartyMon(id: id) }
     }
@@ -54,33 +54,37 @@ extension CompanionStore {
 
     private func hatchPartyEgg(id: String) async {
         guard let i = sharedIndex(of: id), let egg = state.party[i].egg, egg.usage >= eggHatchThreshold else { return }
+        if let after = sharedHatchRetryAfter[id], now < after { return }
+        sharedHatchRetryAfter[id] = nil
+        let backOff = { self.sharedHatchRetryAfter[id] = self.now.addingTimeInterval(30) }
         var base = egg.pendingHatchID
         if base == nil {
-            guard let rolled = await chooseBase(tier: egg.tier) else { return }
+            guard let rolled = await chooseBase(tier: egg.tier) else { backOff(); return }
             guard let j = sharedIndex(of: id), state.party[j].egg?.pendingHatchID == nil else { return }
             let form = rollLineForm(baseID: rolled)
             mutateState { $0.party[j].egg?.pendingHatchID = rolled; $0.party[j].egg?.pendingForm = form }
             save()
             base = rolled
         }
-        guard let base, let line = try? await provider.line(baseSpeciesID: base) else { return }
+        guard let base, let line = try? await provider.line(baseSpeciesID: base) else { backOff(); return }
         guard let j = sharedIndex(of: id), let current = state.party[j].egg,
               current.pendingHatchID == base, current.usage >= eggHatchThreshold else { return }
         if let tier = current.tier, line.rarity.sortRank < tier.sortRank {
             // Same last gate as the representative's hatch: keep the egg, re-roll on a later tick.
             mutateState { $0.party[j].egg?.pendingHatchID = nil; $0.party[j].egg?.pendingForm = nil }
             save()
+            backOff()
             return
         }
         let overflow = max(0, current.usage - eggHatchThreshold)
         var (mon, showShiny, odds) = makeHatchling(line: line, pendingForm: current.pendingForm, prayers: current.prayers)
-        // The overflow is real usage: it becomes experience; an evolution it unlocks happens on the next pass.
+        // The overflow is real usage: it becomes experience; the evolution it unlocks happens in the same pass (`settleSharedParty` re-reads `sharedSlotIDs()`).
         let (grp, multiplier) = (group(of: mon), growthMultiplier(of: mon))
         mon.profile?.receiveExperience(overflow, group: grp, difficulty: growthDifficulty, growthMultiplier: multiplier)
         let slotID = mon.profile?.instanceID ?? id
         mutateState { $0.party[j] = PartySlot(id: slotID, mon: mon) }
         let (title, body) = hatchAnnouncement(line: line, mon: mon, showShiny: showShiny, shinyOdds: odds)
-        notifyCompanionEvent(title, body)
+        notifyCompanionEvent(title, body, showsOnPet: false)
         save()
     }
 
@@ -110,7 +114,7 @@ extension CompanionStore {
             if level >= PokemonBalance.maxLevel, isFinal { $0.collectedFinals.insert("\(a.baseID):\(a.currentID)") }
         }
         save()
-        for step in evolved { notifyCompanionEvent(l.notifEvolveTitle, l.notifEvolveBody(from: step.from, to: step.to)) }
+        for step in evolved { notifyCompanionEvent(l.notifEvolveTitle, l.notifEvolveBody(from: step.from, to: step.to), showsOnPet: false) }
     }
 
     /// A disguised Ditto reveals instead of evolving, and only the representative can reveal, so it is left alone.
@@ -126,17 +130,17 @@ extension CompanionStore {
         // 개체 롤 — shiny(1/64, 부적 1/48)·성격(25종)은 부화 순간 확정, 진화해도 유지.
         // 알림 문구는 이 판정과 같은 분모를 보여준다.
         let shinyOdds = shinyDenominator
-        let isShiny = Self.rollsShiny(roll: rng.next(), charmOwned: ownsShinyCharm)
-        let nature = PokemonNature.allCases[Int(rng.next() % UInt64(PokemonNature.allCases.count))]
+        let isShiny = Self.rollsShiny(roll: nextRandom(), charmOwned: ownsShinyCharm)
+        let nature = PokemonNature.allCases[Int(nextRandom() % UInt64(PokemonNature.allCases.count))]
         // 메타몽 위장 롤 — common·≥2형태에 한해 1/128. .app 게이트(&& 단락 → 비앱에선 rng 미소비로
         // 기존 테스트 RNG 시퀀스 무영향). 위장/리빌 로직은 상태 기반으로 별도 테스트한다.
         var dittoDisguise: Int?
         if dittoDisguiseRollingEnabled,
-           Self.dittoDisguiseHit(rarity: line.rarity, totalForms: line.totalForms, roll: rng.next()) {
+           Self.dittoDisguiseHit(rarity: line.rarity, totalForms: line.totalForms, roll: nextRandom()) {
             dittoDisguise = line.baseID
         }
         let evolutionPlan = makeEvolutionPlan(from: line.tree, baseID: line.baseID)
-        var profile = PokemonProfile.generate(seed: rng.next())
+        var profile = PokemonProfile.generate(seed: nextRandom())
         if let details = pokemonDetailsByID[line.baseID] { profile.enrich(with: details) }
         let hasGrowthBoost = state.hasCollectedFinal(forBaseID: line.baseID)
         let form = pendingForm ?? rollLineForm(baseID: line.baseID)
