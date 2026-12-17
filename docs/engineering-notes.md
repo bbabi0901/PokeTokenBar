@@ -39,3 +39,8 @@ guards live in `docs/reference/defect-log.md`.
   last evaluated. Evolve only when the level is above it (then chain while the next minimum is also met). The
   migration and an easier difficulty move `level` without it. A rule based on `level >= minLevel` alone
   evolves every migrated mon at launch; one based on "level before this call" loses the offline level-up.
+
+OCR tests: capture at an explicit 2x (`NSBitmapImageRep` with `pixelsWide = width * 2`, `size = bounds.size`), not
+`bitmapImageRepForCachingDisplay`. CI's 1x backing scale makes Vision misjudge text orientation and read whole
+screens upside down; mirroring or rotating the image afterwards does not recover it. Details in
+`docs/reference/defect-log.md` ("Low-density OCR reads upright text upside down").

@@ -388,54 +388,57 @@ final class HomePartyMenuScenarioTests: XCTestCase {
         return host
     }
 
-    private func capture(_ host: NSView) throws -> CGImage {
+    /// Captures at a fixed 2x, whatever the runner's backing scale. CI drew this Home at its 1x backing scale and Vision
+    /// then read every line upside down ("Lv.60" as "09'17", "Ivysaur" as "JnesAAl"): at low pixel density its text
+    /// orientation guess flips (a local 1x downsample already reads "evolution" as "шопп ола"; 2x reads it upright).
+    /// Same explicit density as ZeroUsageHomeRenderingTests (defect log, "OCR output is an interpretation of rendered pixels").
+    private func capture(_ host: NSView) throws -> NSBitmapImageRep {
         host.layoutSubtreeIfNeeded()
-        let bitmap = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
-        host.cacheDisplay(in: host.bounds, to: bitmap)
-        return try XCTUnwrap(bitmap.cgImage)
+        let bounds = host.bounds
+        let bitmap = try XCTUnwrap(NSBitmapImageRep(
+            bitmapDataPlanes: nil, pixelsWide: Int((bounds.width * 2).rounded(.up)), pixelsHigh: Int((bounds.height * 2).rounded(.up)),
+            bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+            colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
+        bitmap.size = bounds.size
+        host.cacheDisplay(in: bounds, to: bitmap)
+        return bitmap
     }
 
-    private func recognize(_ image: CGImage) throws -> [[String]] {
+    private func read(_ host: NSView) throws -> (Seen, NSBitmapImageRep) {
+        let bitmap = try capture(host)
         let request = VNRecognizeTextRequest()
         request.recognitionLevel = .accurate
         request.recognitionLanguages = ["en-US"]
-        return try TestOCR.perform(request, on: image).map { $0.topCandidates(10).map(\.string) }
+        let results = try TestOCR.perform(request, on: XCTUnwrap(bitmap.cgImage))
+        return (Seen(readings: results.map { $0.topCandidates(10).map(\.string) }), bitmap)
     }
 
-    /// The same picture mirrored left to right. CI captured this layout mirrored once (every glyph reversed: POISON read
-    /// "NOSiOd", Lv.60 "09'17", Ivysaur "JnesAAl"), while the run before it read the same Home upright. Nothing in the
-    /// production layout mirrors, a local run never shows it, and a half-turn is not it (Vision reads rotated text fine; the
-    /// left-right mirror of the same capture reproduces the garbage). Reading both ways keeps the check on the words.
-    private func mirroredLeftToRight(_ image: CGImage) throws -> CGImage {
-        let context = try XCTUnwrap(CGContext(data: nil, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: 0,
-                                              space: CGColorSpaceCreateDeviceRGB(),
-                                              bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
-        context.translateBy(x: CGFloat(image.width), y: 0)
-        context.scaleBy(x: -1, y: 1)
-        context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
-        return try XCTUnwrap(context.makeImage())
-    }
-
-    private func read(_ host: NSView, needing groups: [[String]]) throws -> Seen {
-        let image = try capture(host)
-        var seen = Seen(readings: try recognize(image))
-        if !groups.allSatisfy({ seen.containsAny($0) }) {
-            seen = Seen(readings: seen.readings + (try recognize(mirroredLeftToRight(image))))
-        }
-        return seen
+    /// On a timeout the last capture goes into CI's native-render artifact (`PTB_SNAPSHOT_SCREENSHOT_DIR`), so a failure
+    /// can be checked against the pixels. Returns where it was written.
+    private func saveForDiagnosis(_ bitmap: NSBitmapImageRep) -> String {
+        guard let root = ProcessInfo.processInfo.environment["PTB_SNAPSHOT_SCREENSHOT_DIR"] else { return "not saved" }
+        let dir = URL(fileURLWithPath: root, isDirectory: true).appendingPathComponent("diagnostics/HomePartyMenu", isDirectory: true)
+        let file = dir.appendingPathComponent(name.filter { $0.isLetter || $0.isNumber } + ".png")
+        do {
+            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            try XCTUnwrap(bitmap.representation(using: .png, properties: [:])).write(to: file)
+            return file.path
+        } catch { return "not saved: \(error)" }
     }
 
     /// Polls up to 8s until every group of needles has a hit somewhere in the drawn text; returns the last reading.
     private func waitForAll(_ groups: [[String]], in host: NSView, file: StaticString = #filePath, line: UInt = #line) async throws -> Seen {
         let deadline = ContinuousClock.now + .seconds(8)
         var last = Seen(readings: [])
+        var bitmap: NSBitmapImageRep?
         while ContinuousClock.now < deadline {
-            last = try read(host, needing: groups)
+            (last, bitmap) = try read(host)
             if groups.allSatisfy({ last.containsAny($0) }) { return last }
             try await Task.sleep(for: .milliseconds(100))
         }
         let missing = groups.filter { !last.containsAny($0) }
-        XCTFail("timed out waiting for \(missing); last OCR: \(last.top)", file: file, line: line)
+        let capture = bitmap.map { "\($0.pixelsWide)x\($0.pixelsHigh) px, \(saveForDiagnosis($0))" } ?? "none"
+        XCTFail("timed out waiting for \(missing); last OCR: \(last.top); capture: \(capture)", file: file, line: line)
         return last
     }
 

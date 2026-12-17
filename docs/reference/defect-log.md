@@ -1606,3 +1606,13 @@ read_when:
   imported/UserDefaults Double reaches an Int conversion or division (the store's own difficulty keys are
   already clamped in `init`). Guard: the import-clamp scenarios in `ExperienceLevelScenarioTests`. Any new
   envelope field must be normalized in `decode` in the same change.
+- **Low-density OCR reads upright text upside down.** `HomePartyMenuScenarioTests` (#59) failed on CI with every
+  line reversed (`Lv.60` → `09'17`, `Ivysaur` → `JnesAAl`, `evolution` → `noitulove`). The capture was not
+  flipped: it came from `bitmapImageRepForCachingDisplay`, i.e. the runner's 1x backing scale, and Vision's
+  text-orientation guess flips at that density (locally a 1x downsample of the same Home reads `evolution` as
+  `шопп ола`; at 2x every line, and a 180°-rotated copy, read correctly). A left-right mirror fallback (b3b1f8d)
+  only produced a second, vertically flipped garbage reading. Fix: capture at a fixed 2x (as
+  `ZeroUsageHomeRenderingTests` already does) and write the last capture to
+  `$PTB_SNAPSHOT_SCREENSHOT_DIR/diagnostics/HomePartyMenu/` on a timeout, with its pixel size in the message.
+  Sweep: 11 other OCR test files still capture at the runner's scale and pass on CI; move them to fixed 2x
+  when one flakes. New OCR captures should use explicit 2x density.
