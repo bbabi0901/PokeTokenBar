@@ -5,20 +5,24 @@
 //   medium -> mediumFast, medium-slow -> mediumSlow, slow -> slow, fast -> fast,
 //   slow-then-very-fast -> erratic, fast-then-very-slow -> fluctuating. Every species 1...1025 is present.
 // levelEvolutionTable: evolution-chain/{id} for every chain; walk each node's evolves_to[] and keep an edge
-//   (from -> to, both in 1...1025) when some evolution_details[] entry has trigger == level-up and a min_level and NO other
+//   (from -> to, both in 1...1025) when some evolution_details[] entry has trigger == level-up (or in-battle-level-up, Tandemaus only) and a min_level and NO other
 //   condition: gender, held_item, item, known_move, known_move_type, location, min_happiness, min_beauty, min_affection,
 //   near_special_rock, needs_multiplayer, needs_overworld_rain, party_species, party_type, relative_physical_stats,
 //   time_of_day, trade_species, turn_upside_down, region, used_move, min_move_count, min_steps, min_damage_taken,
-//   allowed_natures all null/empty/false. Three special cases, all decided here and nowhere else:
+//   allowed_natures all null/empty/false. Four special cases, all decided here and nowhere else:
 //   - version_group and is_default are metadata and ignored.
 //   - condition_expression is ignored: its only users are the personality-value rolls (Wurmple -> Silcoon / Cascoon,
 //     Lv.7), which the hatch-time evolution plan already decides.
+//   - gender / allowed_natures are ignored when the edge's level-up + min_level entries are all split by them and together
+//     cover every case (both genders, or two or more nature sets): they only choose the evolved form (Espurr -> Meowstic,
+//     Lechonk -> Oinkologne, Toxel -> Toxtricity). A lone gender entry (Combee -> Vespiquen, Salandit -> Salazzle, Burmy ->
+//     Wormadam / Mothim) is a real condition and the edge is left out.
 //   - required_pokemon_form / evolved_pokemon_form are ignored (Shellos -> Gastrodon, Deerling -> Sawsbuck, Scatterbug ->
 //     Spewpa -> Vivillon, Flabebe -> Floette: every cosmetic form evolves alike), EXCEPT edges into a regional-only
 //     evolution (#862-867, #899-904, #980: Perrserker, Cursola, Mr. Rime, Clodsire here), which need the regional form
 //     of the piece that adds regional forms (D14) and are left out.
-//   The smallest qualifying min_level wins; children of one species are ordered by species number. 320 species have an
-//   entry (322 edges). Species without an entry only evolve by other means (stone, trade, friendship, ...) or not at
+//   The smallest qualifying min_level wins; children of one species are ordered by species number. 324 species have an
+//   entry (326 edges). Species without an entry only evolve by other means (stone, trade, friendship, ...) or not at
 //   all, so they never evolve by level.
 // Numbers outside the range are not in either table (see SpeciesGrowth.group(of:) / levelEvolutions(from:)).
 
@@ -445,6 +449,7 @@ enum SpeciesGrowth {
         667: [LevelEvolution(to: 668, minLevel: 35)],
         669: [LevelEvolution(to: 670, minLevel: 19)],
         672: [LevelEvolution(to: 673, minLevel: 32)],
+        677: [LevelEvolution(to: 678, minLevel: 25)],
         679: [LevelEvolution(to: 680, minLevel: 35)],
         688: [LevelEvolution(to: 689, minLevel: 39)],
         690: [LevelEvolution(to: 691, minLevel: 48)],
@@ -494,6 +499,7 @@ enum SpeciesGrowth {
         838: [LevelEvolution(to: 839, minLevel: 34)],
         843: [LevelEvolution(to: 844, minLevel: 36)],
         846: [LevelEvolution(to: 847, minLevel: 26)],
+        848: [LevelEvolution(to: 849, minLevel: 30)],
         850: [LevelEvolution(to: 851, minLevel: 28)],
         856: [LevelEvolution(to: 857, minLevel: 32)],
         857: [LevelEvolution(to: 858, minLevel: 42)],
@@ -508,9 +514,11 @@ enum SpeciesGrowth {
         910: [LevelEvolution(to: 911, minLevel: 36)],
         912: [LevelEvolution(to: 913, minLevel: 16)],
         913: [LevelEvolution(to: 914, minLevel: 36)],
+        915: [LevelEvolution(to: 916, minLevel: 18)],
         917: [LevelEvolution(to: 918, minLevel: 15)],
         919: [LevelEvolution(to: 920, minLevel: 24)],
         921: [LevelEvolution(to: 922, minLevel: 18)],
+        924: [LevelEvolution(to: 925, minLevel: 25)],
         926: [LevelEvolution(to: 927, minLevel: 26)],
         928: [LevelEvolution(to: 929, minLevel: 25)],
         929: [LevelEvolution(to: 930, minLevel: 35)],
