@@ -10,7 +10,8 @@
 //       known_move               -> minLevel = the level-up level of that move in the species' learnset (pokemon/{id}), taken from the
 //                                   latest main-series version group that has it (Legends titles left out), at least 2 (a move known from
 //                                   Lv.1 evolves on the first level-up). Girafarig (twin-beam) and Dunsparce (hyper-drill) are fixed at
-//                                   Lv.32 (D24). Dipplin -> Hydrapple (dragon-cheer) has no level-up learn level (TM only) and is left out.
+//                                   Lv.32 (D24). Dipplin -> Hydrapple (dragon-cheer) has no level-up learn level (TM only) and
+//                                   is fixed at Lv.32 like them (D42).
 //       party_species            -> partySpecies (Mantyke: Remoraid)
 //       party_type + min_level   -> partyType (Pancham: dark)
 //       relative_physical_stats  -> stats (1 attack > defense, -1 defense > attack, 0 equal; Tyrogue)
@@ -68,6 +69,7 @@ extension HiddenEvolutions {
         852: [HiddenEvolution(to: 853, minLevel: 35, move: "taunt")],
         872: [HiddenEvolution(to: 873, friendship: true, timeOfDay: .night)],
         971: [HiddenEvolution(to: 972, minLevel: 30, timeOfDay: .night)],
+        1011: [HiddenEvolution(to: 1019, minLevel: 32, move: "dragon-cheer")],
     ]
 
     /// Trade evolutions: from -> evolved species (#1-1025). Not applied by the app yet (trading arrives with local trade, a later piece);
