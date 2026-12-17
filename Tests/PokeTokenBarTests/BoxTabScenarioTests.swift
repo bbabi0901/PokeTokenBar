@@ -447,7 +447,7 @@ final class BoxTabScenarioTests: XCTestCase {
     /// Recognized text, as Vision's candidate readings per observation (spaces ignored).
     private struct Seen {
         let readings: [[String]]
-        private static func squash(_ s: String) -> String { s.replacingOccurrences(of: " ", with: "") }
+        private static func squash(_ s: String) -> String { s.replacingOccurrences(of: " ", with: "").replacingOccurrences(of: ",", with: "") }
         func contains(_ text: String) -> Bool {
             readings.contains { $0.contains { Seen.squash($0).contains(text) } }
         }

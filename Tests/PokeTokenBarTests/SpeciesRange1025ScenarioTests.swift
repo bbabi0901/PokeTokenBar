@@ -1,5 +1,7 @@
 import AppKit
+import ImageIO
 import SwiftUI
+import UniformTypeIdentifiers
 import Vision
 import XCTest
 @testable import PokeTokenBar
@@ -105,17 +107,69 @@ private final class GraphQLStubProtocol: URLProtocol, @unchecked Sendable {
     }
 }
 
-/// Stands in for raw.githubusercontent.com sprites: every GIF fails, every PNG answers with `png`.
+/// Stands in for pokeapi.co REST `pokemon-species/{id}`: every id is a base species with capture rate 45 (#1025: 3)
+/// except `evolved`; ids in `failing` fail with a network error. Records every requested id.
+private final class RESTStubProtocol: URLProtocol, @unchecked Sendable {
+    final class State: @unchecked Sendable {
+        private let lock = NSLock()
+        private var failing = Set<Int>()
+        private var evolved = Set<Int>()
+        private var ids: [Int] = []
+        func configure(failing: Set<Int> = [], evolved: Set<Int> = [2, 3]) {
+            lock.withLock { self.failing = failing; self.evolved = evolved; ids = [] }
+        }
+        func receive(_ id: Int) -> (fails: Bool, evolved: Bool) {
+            lock.withLock { ids.append(id); return (failing.contains(id), evolved.contains(id)) }
+        }
+        var requested: [Int] { lock.withLock { ids } }
+    }
+    static let state = State()
+    override class func canInit(with request: URLRequest) -> Bool {
+        request.url?.host == "pokeapi.co" && request.url?.path.hasPrefix("/api/v2/pokemon-species/") == true
+    }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func startLoading() {
+        guard let url = request.url, let id = Int(url.lastPathComponent) else { return }
+        let (fails, evolved) = Self.state.receive(id)
+        if fails {
+            client?.urlProtocol(self, didFailWithError: URLError(.notConnectedToInternet))
+            return
+        }
+        let from = evolved ? #"{"name":"prior","url":"https://pokeapi.co/api/v2/pokemon-species/1/"}"# : "null"
+        let rate = id == 1025 ? 3 : 45
+        let json = #"{"capture_rate":\#(rate),"is_legendary":false,"is_mythical":false,"names":[],"#
+            + #""evolution_chain":{"url":"https://pokeapi.co/api/v2/evolution-chain/1/"},"evolves_from_species":\#(from)}"#
+        let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil,
+                                       headerFields: ["Content-Type": "application/json"])!
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Data(json.utf8))
+        client?.urlProtocolDidFinishLoading(self)
+    }
+    override func stopLoading() {}
+}
+
+/// How one GIF request is answered (default: a network error). The PNGs always answer with `png`.
+private enum GifReply { case fail, status(Int), gif(Data) }
+
+/// Stands in for raw.githubusercontent.com sprites: GIFs follow `gifPlan`, every PNG answers with `png`.
 private final class SpriteStubProtocol: URLProtocol, @unchecked Sendable {
     final class State: @unchecked Sendable {
         private let lock = NSLock()
         private var urls: [URL] = []
         private var png = Data()
         private var pngFails = false
-        func configure(png: Data, pngFails: Bool = false) {
-            lock.withLock { urls = []; self.png = png; self.pngFails = pngFails }
+        private var plan: @Sendable (URL, Int) -> GifReply = { _, _ in .fail }
+        /// `gifPlan(url, n)`: the answer to the n-th (0-based) request of that exact URL.
+        func configure(png: Data, pngFails: Bool = false, gifPlan: @escaping @Sendable (URL, Int) -> GifReply = { _, _ in .fail }) {
+            lock.withLock { urls = []; self.png = png; self.pngFails = pngFails; plan = gifPlan }
         }
-        func receive(_ url: URL) -> (Data, Bool) { lock.withLock { urls.append(url); return (png, pngFails) } }
+        func receive(_ url: URL) -> (Data, Bool, GifReply) {
+            lock.withLock {
+                let attempt = urls.filter { $0 == url }.count
+                urls.append(url)
+                return (png, pngFails, url.pathExtension == "gif" ? plan(url, attempt) : .fail)
+            }
+        }
         var requests: [URL] { lock.withLock { urls } }
     }
     static let state = State()
@@ -123,15 +177,24 @@ private final class SpriteStubProtocol: URLProtocol, @unchecked Sendable {
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
     override func startLoading() {
         guard let url = request.url else { return }
-        let (png, pngFails) = Self.state.receive(url)
-        if url.pathExtension == "gif" || pngFails {
+        let (png, pngFails, gifReply) = Self.state.receive(url)
+        var status = 200, body = png, type = "image/png"
+        if url.pathExtension == "gif" {
+            switch gifReply {
+            case .fail:
+                client?.urlProtocol(self, didFailWithError: URLError(.notConnectedToInternet))
+                return
+            case .status(let code): status = code; body = Data()
+            case .gif(let data): body = data; type = "image/gif"
+            }
+        } else if pngFails {
             client?.urlProtocol(self, didFailWithError: URLError(.notConnectedToInternet))
             return
         }
-        let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil,
-                                       headerFields: ["Content-Type": "image/png"])!
+        let response = HTTPURLResponse(url: url, statusCode: status, httpVersion: nil,
+                                       headerFields: ["Content-Type": type])!
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
-        client?.urlProtocol(self, didLoad: png)
+        client?.urlProtocol(self, didLoad: body)
         client?.urlProtocolDidFinishLoading(self)
     }
     override func stopLoading() {}
@@ -147,10 +210,13 @@ final class SpeciesRange1025ScenarioTests: XCTestCase {
         SpriteStubProtocol.state.configure(png: Data())
         URLProtocol.registerClass(GraphQLStubProtocol.self)
         URLProtocol.registerClass(SpriteStubProtocol.self)
+        RESTStubProtocol.state.configure()
+        URLProtocol.registerClass(RESTStubProtocol.self)
     }
     override func tearDown() {
         URLProtocol.unregisterClass(GraphQLStubProtocol.self)
         URLProtocol.unregisterClass(SpriteStubProtocol.self)
+        URLProtocol.unregisterClass(RESTStubProtocol.self)
         GraphQLStubProtocol.state.configure(.failing)
         SpriteStubProtocol.state.configure(png: Data())
         super.tearDown()
@@ -711,6 +777,159 @@ final class SpeciesRange1025ScenarioTests: XCTestCase {
         XCTAssertEqual(bodies.count, 8)
     }
 
+    // MARK: AC6 sprites without a front GIF (404) are not retried
+
+    private func gifFixture() throws -> Data {
+        func pixels(_ red: CGFloat, _ green: CGFloat) throws -> CGImage {
+            let context = try XCTUnwrap(CGContext(data: nil, width: 4, height: 4,
+                bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+            context.setFillColor(CGColor(red: red, green: green, blue: 0, alpha: 1))
+            context.fill(CGRect(x: 0, y: 0, width: 4, height: 4))
+            return try XCTUnwrap(context.makeImage())
+        }
+        let data = NSMutableData()
+        let destination = try XCTUnwrap(CGImageDestinationCreateWithData(data, UTType.gif.identifier as CFString, 2, nil))
+        for (red, green) in [(CGFloat(1), CGFloat(0)), (CGFloat(0), CGFloat(1))] {
+            CGImageDestinationAddImage(destination, try pixels(red, green),
+                [kCGImagePropertyGIFDictionary: [kCGImagePropertyGIFDelayTime: 0.1]] as CFDictionary)
+        }
+        XCTAssertTrue(CGImageDestinationFinalize(destination))
+        return data as Data
+    }
+
+    private final class Waits: @unchecked Sendable {
+        private let lock = NSLock()
+        private var values: [Duration] = []
+        func add(_ d: Duration) -> Int { lock.withLock { values.append(d); return values.count } }
+        var all: [Duration] { lock.withLock { values } }
+    }
+
+    /// Runs the production recovery loop. Backoff sleeps return at once (the clock "advances" past every interval) and are
+    /// recorded; after 6 waits (2+4+8+16+30+30 s) the loop is cancelled so a runaway retry ends the test instead of hanging.
+    private func recover(_ id: Int, shiny: Bool, waits: Waits) async -> (frames: Int, fallback: NSImage?, fallbackCalls: Int) {
+        let store = SpriteStore(directory: tempFile("sprites").deletingLastPathComponent().appendingPathComponent("sprites-\(UUID())"))
+        var fallback: NSImage?
+        var calls = 0
+        let frames = await SpriteLoader.recoveringAnimationFrames(
+            speciesID: id, shiny: shiny, store: store,
+            waitBeforeRetry: { d in if waits.add(d) >= 6 { throw CancellationError() } },
+            onUnavailable: { calls += 1; fallback = await SpriteLoader.image(speciesID: id, shiny: shiny, store: store) })
+        SpriteLoader.imageCache.removeAllObjects()
+        return (frames.count, fallback, calls)
+    }
+
+    private func gifRequests(_ id: Int, shiny: Bool? = nil) -> Int {
+        SpriteStubProtocol.state.requests.filter {
+            $0.pathExtension == "gif" && $0.lastPathComponent == "\(id).gif" && (shiny == nil || $0.path.contains("/shiny/") == shiny)
+        }.count
+    }
+
+    func test_GivenTheFrontGifOf716Is404AndTheStaticExists_WhenTheAnimatedSpriteIsRequestedAndTimePassesPastTheBackoff_ThenTheStaticSpriteIsShownAndTheGifWasRequestedOnce() async throws {
+        SpriteStubProtocol.state.configure(png: try pngData(), gifPlan: { _, _ in .status(404) })
+        let waits = Waits()
+        let result = await recover(716, shiny: false, waits: waits)
+        XCTAssertEqual(result.frames, 0)
+        XCTAssertNotNil(result.fallback, "the static sprite of #716 is shown")
+        XCTAssertEqual(result.fallbackCalls, 1)
+        XCTAssertEqual(gifRequests(716), 1, "a 404 front GIF is final: no retry")
+        XCTAssertEqual(waits.all, [], "no backoff wait for a sprite the server says does not exist")
+    }
+
+    func test_GivenTheShinyAndPlainFrontGifsOf716Are404_WhenTheShinyAnimatedSpriteIsRequestedAndTimePasses_ThenTheStaticSpriteIsShownAndEachGifWasRequestedOnce() async throws {
+        SpriteStubProtocol.state.configure(png: try pngData(), gifPlan: { _, _ in .status(404) })
+        let waits = Waits()
+        let result = await recover(716, shiny: true, waits: waits)
+        XCTAssertEqual(result.frames, 0)
+        XCTAssertNotNil(result.fallback, "the static (shiny) sprite of #716 is shown")
+        XCTAssertEqual(gifRequests(716, shiny: true), 1)
+        XCTAssertEqual(gifRequests(716, shiny: false), 1)
+        XCTAssertEqual(waits.all, [], "no backoff wait")
+    }
+
+    func test_GivenOnlyTheShinyFrontGifOf716Is404AndThePlainOneExists_WhenTheShinyAnimatedSpriteIsRequested_ThenThePlainGifPlaysWithoutWaiting() async throws {
+        let gif = try gifFixture()
+        SpriteStubProtocol.state.configure(png: try pngData(), gifPlan: { url, _ in
+            url.path.contains("/shiny/") ? .status(404) : .gif(gif)
+        })
+        let waits = Waits()
+        let result = await recover(716, shiny: true, waits: waits)
+        XCTAssertEqual(result.frames, 2)
+        XCTAssertEqual(result.fallbackCalls, 0)
+        XCTAssertEqual(waits.all, [])
+        XCTAssertEqual(gifRequests(716, shiny: true), 1)
+    }
+
+    func test_GivenTheGifOf700FailsOnceWithHttp500_WhenRecoveringAnimationFrames_ThenItIsRetriedAfterTwoSecondsAndTheGifPlays() async throws {
+        let gif = try gifFixture()
+        SpriteStubProtocol.state.configure(png: try pngData(), gifPlan: { _, attempt in attempt == 0 ? .status(500) : .gif(gif) })
+        let waits = Waits()
+        let result = await recover(700, shiny: false, waits: waits)
+        XCTAssertEqual(result.frames, 2, "a transient server error still recovers")
+        XCTAssertEqual(result.fallbackCalls, 1)
+        XCTAssertEqual(gifRequests(700), 2)
+        XCTAssertEqual(waits.all, [.seconds(2)])
+    }
+
+    func test_GivenTheGifOf700TimesOutTwice_WhenRecoveringAnimationFrames_ThenItIsRetriedWithGrowingBackoffAndTheGifPlays() async throws {
+        let gif = try gifFixture()
+        SpriteStubProtocol.state.configure(png: try pngData(), gifPlan: { _, attempt in attempt < 2 ? .fail : .gif(gif) })
+        let waits = Waits()
+        let result = await recover(700, shiny: false, waits: waits)
+        XCTAssertEqual(result.frames, 2)
+        XCTAssertEqual(gifRequests(700), 3)
+        XCTAssertEqual(waits.all, [.seconds(2), .seconds(4)])
+    }
+
+    // MARK: AC4 REST index fallback
+
+    private func restFallbackClient() -> (PokeAPIClient, URL) {
+        let file = tempFile("base-index.json")
+        GraphQLStubProtocol.state.configure(.failing)
+        return (PokeAPIClient(baseIndexFile: file), file)
+    }
+
+    /// Rule pinned: the REST build covers #1...1025 (every id is requested) and, when no request failed, the result is written
+    /// with the current-range marker, so a later client uses the file without asking GraphQL or REST again.
+    func test_GivenGraphQLDownAndEveryRestSpeciesAnswers_WhenTheRestIndexIsBuilt_ThenItCoversUpTo1025AndALaterClientUsesTheFile() async throws {
+        RESTStubProtocol.state.configure(evolved: [2, 3])
+        let (client, file) = restFallbackClient()
+        await client.buildBaseIndexViaREST()
+        let index = try await client.baseSpeciesIndex()
+        let ids = index.map(\.id)
+        XCTAssertEqual(ids.max(), 1025, "species above 649 are candidates")
+        XCTAssertTrue(ids.contains(650))
+        XCTAssertEqual(index.first { $0.id == 1025 }?.captureRate, 3)
+        XCTAssertFalse(ids.contains(2), "an evolved species is not a candidate")
+        XCTAssertFalse(ids.contains(132), "Ditto stays out of the pool")
+        XCTAssertEqual(ids.count, 1025 - 2 - 1)
+        let requestsAfterBuild = RESTStubProtocol.state.requested.count
+        XCTAssertEqual(Set(RESTStubProtocol.state.requested).max(), 1025)
+
+        let later = try await PokeAPIClient(baseIndexFile: file).baseSpeciesIndex()
+        XCTAssertEqual(later.map(\.id), ids, "the complete REST index was written with the current marker")
+        XCTAssertEqual(RESTStubProtocol.state.requested.count, requestsAfterBuild)
+    }
+
+    /// Rule pinned: a REST-built index is written with the current-range marker only when no species request failed
+    /// (a nil "evolved" answer is not a failure, a thrown error is). A partial build (here #700...705 failed, 1019 bases
+    /// answered, well above the old 150 floor) is still used for the rest of this session, but a later client does not
+    /// trust the file: it asks GraphQL again.
+    func test_GivenGraphQLDownAndSomeRestBatchesFail_WhenTheRestIndexIsBuilt_ThenThisSessionHatchesFromItAndALaterClientRefetches() async throws {
+        RESTStubProtocol.state.configure(failing: Set(700...705), evolved: [2, 3])
+        let (client, file) = restFallbackClient()
+        await client.buildBaseIndexViaREST()
+        let session = try await client.baseSpeciesIndex()
+        XCTAssertTrue(session.map(\.id).contains(650), "hatching works this session")
+        XCTAssertTrue(session.map(\.id).contains(1025))
+        XCTAssertFalse(session.map(\.id).contains(702), "a failed species is not invented")
+
+        GraphQLStubProtocol.state.configure(.success([(800, 45), (900, 190)]))
+        let later = try await PokeAPIClient(baseIndexFile: file).baseSpeciesIndex()
+        XCTAssertEqual(later.map(\.id), [800, 900], "the partial file is not trusted as a complete 1025 index")
+        XCTAssertEqual(GraphQLStubProtocol.state.requests.count, 1)
+    }
+
     // MARK: No 649 as a range bound (source scan)
 
     /// Rule: in the non-comment lines of every `Sources/**/*.swift`, the literal `649` must not be a range bound. A line
@@ -777,15 +996,16 @@ final class SpeciesRange1025ScenarioTests: XCTestCase {
         return (hosting, navigation)
     }
 
-    /// Recognized text, as Vision's top readings per observation.
+    /// Recognized text, as Vision's top readings per observation. Spaces and thousands separators are stripped
+    /// ("1,023" reads as "1023"), because the UI draws "1,025" and OCR may or may not keep the comma.
     private struct Seen {
         let readings: [[String]]
         func contains(_ text: String) -> Bool {
-            readings.contains { $0.contains { $0.replacingOccurrences(of: " ", with: "").contains(text) } }
+            readings.contains { $0.contains { $0.replacingOccurrences(of: " ", with: "").replacingOccurrences(of: ",", with: "").contains(text) } }
         }
         /// First candidate only, for absence checks (lower candidates are partial misreads).
         func containsTop(_ text: String) -> Bool {
-            readings.contains { $0.first?.replacingOccurrences(of: " ", with: "").contains(text) == true }
+            readings.contains { $0.first?.replacingOccurrences(of: " ", with: "").replacingOccurrences(of: ",", with: "").contains(text) == true }
         }
     }
 

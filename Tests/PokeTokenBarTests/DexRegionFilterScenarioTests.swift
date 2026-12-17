@@ -138,17 +138,17 @@ final class DexRegionFilterScenarioTests: XCTestCase {
     private struct Seen {
         let readings: [[String]]
         func contains(_ text: String) -> Bool {
-            readings.contains { $0.contains { $0.replacingOccurrences(of: " ", with: "").contains(text) } }
+            readings.contains { $0.contains { $0.replacingOccurrences(of: " ", with: "").replacingOccurrences(of: ",", with: "").contains(text) } }
         }
         /// First candidate only, for absence checks (lower candidates are partial misreads).
         func showsTop(_ text: String) -> Bool {
-            readings.contains { $0.first?.replacingOccurrences(of: " ", with: "") == text }
+            readings.contains { $0.first?.replacingOccurrences(of: " ", with: "").replacingOccurrences(of: ",", with: "") == text }
         }
         func containsTop(_ text: String) -> Bool {
-            readings.contains { $0.first?.replacingOccurrences(of: " ", with: "").contains(text) == true }
+            readings.contains { $0.first?.replacingOccurrences(of: " ", with: "").replacingOccurrences(of: ",", with: "").contains(text) == true }
         }
         func shows(_ text: String) -> Bool {
-            readings.contains { $0.contains { $0.replacingOccurrences(of: " ", with: "") == text } }
+            readings.contains { $0.contains { $0.replacingOccurrences(of: " ", with: "").replacingOccurrences(of: ",", with: "") == text } }
         }
     }
 

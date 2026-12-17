@@ -243,8 +243,8 @@ final class PokedexOwnedFilterScenarioTests: XCTestCase {
     func test_GivenOwned1And201TwoFormsAnd1026_WhenRenderedWithoutFilter_ThenChipsReadOwned2AndNotOwned1023() async throws {
         let (root, _) = try mount(dex: [entry(1, "Maple"), entry(201, "Unown", form: .b),
                                         entry(201, "Unown", form: .q), entry(1026, "Obstagoon")])
-        try await waitUntil("Owned 2 and 1,023 chips, no 3/4/646", in: root) {
-            $0.contains("Owned2") && ($0.contains("1,023") || $0.contains("1023"))
+        try await waitUntil("Owned 2 and 1023 chips (OCR commas are stripped), no 3/4/646", in: root) {
+            $0.contains("Owned2") && $0.contains("1023")
                 && !$0.contains("Owned3") && !$0.contains("Owned4") && !$0.contains("646")
         }
     }
@@ -309,15 +309,15 @@ final class PokedexOwnedFilterScenarioTests: XCTestCase {
     private struct Seen {
         let readings: [[String]]
         func contains(_ text: String) -> Bool {
-            readings.contains { $0.contains { $0.replacingOccurrences(of: " ", with: "").contains(text) } }
+            readings.contains { $0.contains { $0.replacingOccurrences(of: " ", with: "").replacingOccurrences(of: ",", with: "").contains(text) } }
         }
         func shows(_ text: String) -> Bool {
-            readings.contains { $0.contains { $0.replacingOccurrences(of: " ", with: "") == text } }
+            readings.contains { $0.contains { $0.replacingOccurrences(of: " ", with: "").replacingOccurrences(of: ",", with: "") == text } }
         }
         /// Only each observation's first candidate: lower candidates are partial misreads (#152 also reads "#2"),
         /// so absence checks must not look at them.
         func showsTop(_ text: String) -> Bool {
-            readings.contains { $0.first?.replacingOccurrences(of: " ", with: "") == text }
+            readings.contains { $0.first?.replacingOccurrences(of: " ", with: "").replacingOccurrences(of: ",", with: "") == text }
         }
     }
 
