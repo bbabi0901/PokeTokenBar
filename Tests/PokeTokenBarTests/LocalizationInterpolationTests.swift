@@ -91,7 +91,6 @@ final class LocalizationInterpolationTests: XCTestCase {
             expect(lang, "reportMailBody", l.reportMailBody(version: a, os: b), a, b)
 
             // Companion progress & status / 컴패니언 진행 · 상태
-            expect(lang, "stage", l.stage(4242, 1717), "4242", "1717")
             expect(lang, "eggToHatch", l.eggToHatch(a), a)
             expect(lang, "eggFirstRunHint", l.eggFirstRunHint(a), a)
             expect(lang, "toLevelEvolution", l.toLevelEvolution(4242, a), a, "4242")

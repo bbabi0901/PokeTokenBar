@@ -342,10 +342,6 @@ final class CompanionStore {
         guard let a = state.active, let line = currentLine else { return false }
         return line.tree.node(withID: a.currentID)?.children.isEmpty ?? true
     }
-    var stageText: String {
-        guard let a = state.active else { return "" }
-        return isFinalStage ? l.finalForm : l.stage(a.stageIndex + 1, a.totalForms)
-    }
     var progress: Double { state.active.map(growthProgress(of:)) ?? 0 }
     /// Growth-bar fraction of any party mon (not only the representative): progress inside its current level.
     func growthProgress(of mon: MonState) -> Double {

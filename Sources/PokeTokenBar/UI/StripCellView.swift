@@ -5,6 +5,8 @@ import SwiftUI
 @MainActor
 struct StripCellView: View {
     static let size: CGFloat = 48
+    /// The sprite is drawn this big and clipped to the cell: GIF sprites carry wide transparent margins.
+    static let spriteDrawSize: CGFloat = 58
 
     let cell: PartyStripCell
     let selected: Bool
@@ -45,8 +47,8 @@ struct StripCellView: View {
     private var sprite: some View {
         switch cell.kind {
         case .mon(let id, let shiny, let form):
-            SpriteView(speciesID: id, size: 40, shiny: shiny, spriteStore: spriteStore, form: form)
-                .frame(width: 40, height: 40)
+            SpriteView(speciesID: id, size: Self.spriteDrawSize, shiny: shiny, spriteStore: spriteStore, form: form)
+                .frame(width: Self.size, height: Self.size)
         case .egg, .empty:
             SpriteView(speciesID: nil, size: 32, spriteStore: spriteStore).frame(width: 40, height: 40)
         }
