@@ -77,9 +77,9 @@ struct HomePartyMenuView<LeadSprite: View>: View {
                     Text(l.defaultFormDataNote).font(.caption2).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                let nature = store.currentNature.map { " · \($0.name(store.language))" } ?? ""
-                Text(store.stageText + nature).font(.caption2).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                let caption = HomePartyMenu.leadCaption(store: store)
+                if !caption.isEmpty { Text(caption).font(.caption2).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true) }
                 if let multiplier = store.growthMultiplier { Badge(l.growthBoost(multiplier), tint: .orange, style: .tinted).fixedSize() }
             } else {
                 // Egg incubation: progress to hatching; the label and colour switch when it is imminent.
@@ -109,7 +109,11 @@ struct HomePartyMenuView<LeadSprite: View>: View {
 
     // MARK: member rows
 
-    private var rowHeight: CGFloat { 34 }
+    static var rowHeight: CGFloat { 34 }
+    /// Sprites are drawn bigger than the row and clipped to it (transparent GIF margins).
+    static var rowSpriteDrawSize: CGFloat { 44 }
+    static var eggRowSpriteDrawSize: CGFloat { 30 }
+    private var rowHeight: CGFloat { Self.rowHeight }
 
     @ViewBuilder
     private func memberRow(_ row: HomePartyRow) -> some View {
@@ -122,9 +126,9 @@ struct HomePartyMenuView<LeadSprite: View>: View {
             let selected = row.slotID == controller.selectedSlotID
             Button { controller.select(row.slotID) } label: {
                 HStack(spacing: 6) {
-                    SpriteView(speciesID: row.speciesID, size: row.kind == .egg ? 24 : 28, shiny: row.isShiny,
-                               spriteStore: spriteStore, form: row.form)
-                        .frame(width: 30, height: 30)
+                    SpriteView(speciesID: row.speciesID, size: row.kind == .egg ? Self.eggRowSpriteDrawSize : Self.rowSpriteDrawSize,
+                               shiny: row.isShiny, spriteStore: spriteStore, form: row.form)
+                        .frame(width: 30, height: 30).clipped()
                     VStack(alignment: .leading, spacing: 3) {
                         HStack(spacing: 4) {
                             Text(row.name).font(.caption.weight(.semibold)).lineLimit(1).truncationMode(.tail)
@@ -172,9 +176,6 @@ struct HomePartyMenuView<LeadSprite: View>: View {
                 HStack(spacing: 6) {
                     VStack(alignment: .leading, spacing: 1) {
                         Text(slotName).font(.caption.weight(.semibold)).lineLimit(1).truncationMode(.tail)
-                        if let mon = slot.mon {
-                            Text(l.stage(mon.stageIndex + 1, mon.totalForms)).font(.caption2).foregroundStyle(.tertiary).lineLimit(1)
-                        }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     ForEach(actions, id: \.kind) { action in

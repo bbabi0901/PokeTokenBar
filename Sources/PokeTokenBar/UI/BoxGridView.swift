@@ -121,10 +121,6 @@ struct BoxGridView: View {
                 HStack(spacing: 6) {
                     VStack(alignment: .leading, spacing: 1) {
                         Text(shownName).font(.caption.weight(.semibold)).lineLimit(1).truncationMode(.tail)
-                        if let mon = store.state.boxes.lazy.flatMap(\.mons).first(where: { $0.profile?.instanceID == id }) {
-                            Text(l.stage(mon.stageIndex + 1, mon.totalForms))
-                                .font(.caption2).foregroundStyle(.tertiary).lineLimit(1)
-                        }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     ForEach(actions, id: \.kind) { action in

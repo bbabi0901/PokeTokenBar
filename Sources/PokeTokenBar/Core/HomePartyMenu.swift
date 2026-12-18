@@ -27,6 +27,11 @@ struct HomePartyRow: Equatable {
 enum HomePartyMenu {
     static let listSize = CompanionState.maxPartySize - 1
 
+    /// The lead card's small caption: the nature name only; "" without one.
+    static func leadCaption(store: CompanionStore) -> String {
+        store.currentNature?.name(store.language) ?? ""
+    }
+
     static func lead(store: CompanionStore) -> HomePartyRow {
         row(store.state.party.first { $0.id == store.state.representativeID }, store: store, isLead: true)
     }
