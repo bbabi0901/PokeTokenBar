@@ -65,26 +65,26 @@ extension CompanionStore {
             start = state.tokenSegmentStart ?? at
             heavy = Double(state.tokenSegmentTokens) >= Double(Self.heavySegmentTokens) * growthDifficulty
         }
-        let key = "t:\(Int((start ?? at).timeIntervalSince1970))"
+        let segmentStart = start ?? at
+        let key = "t:\(Int(segmentStart.timeIntervalSince1970))"
         guard var mon = state.active else { return }
-        let usage = Self.advance(last: mon.usageSegmentKey, to: key, start: start, fromWindow: fromWindow, eligible: true)
+        let usage = Self.advance(last: mon.usageSegmentKey, to: key, start: segmentStart, fromWindow: fromWindow, eligible: true)
         mon.usageSegmentKey = usage.key
         if usage.counted { mon.usageSegments = Self.saturatingAdd(mon.usageSegments, 1) }
-        let heavyStep = Self.advance(last: mon.heavySegmentKey, to: key, start: start, fromWindow: fromWindow, eligible: heavy)
+        let heavyStep = Self.advance(last: mon.heavySegmentKey, to: key, start: segmentStart, fromWindow: fromWindow, eligible: heavy)
         mon.heavySegmentKey = heavyStep.key
         if heavyStep.counted { mon.heavySegments = Self.saturatingAdd(mon.heavySegments, 1) }
         mutateState { $0.active = mon }
     }
 
-    /// Whether a segment `key` (starting at `start`) is a new one after `last`, and the key to remember. Only a window-derived start
-    /// gets the tolerance; a fallback start must be a full 5h after the last counted start. In the same segment a real window's
-    /// start replaces the remembered one, so a fallback segment lines up with the window that later appears.
-    private static func advance(last: String?, to key: String, start: Date?, fromWindow: Bool, eligible: Bool) -> (key: String?, counted: Bool) {
-        guard let start, let lastStart = parseKeyStart(last) else {
-            return eligible ? (key, true) : (last, false)
-        }
+    /// Whether a segment `key` (starting at `start`) is a new one after `last`, and the key to remember. No remembered start means
+    /// new. Only a window-derived start gets the tolerance; a fallback start must be a full 5h after the last counted start. A new but
+    /// ineligible segment keeps `last`, so a later eligible update in it still counts. In the same segment a real window's start
+    /// replaces the remembered one, so a fallback segment lines up with the window that later appears.
+    private static func advance(last: String?, to key: String, start: Date, fromWindow: Bool, eligible: Bool) -> (key: String?, counted: Bool) {
         let slack = fromWindow ? segmentTolerance : 0
-        if start >= lastStart.addingTimeInterval(segmentLength - slack) { return eligible ? (key, true) : (last, false) }
+        let isNew = parseKeyStart(last).map { start >= $0.addingTimeInterval(segmentLength - slack) } ?? true
+        if isNew { return eligible ? (key, true) : (last, false) }
         return (fromWindow ? key : last, false)
     }
 
