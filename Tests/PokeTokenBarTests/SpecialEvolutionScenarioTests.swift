@@ -450,6 +450,47 @@ final class SpecialEvolutionScenarioTests: XCTestCase {
         XCTAssertEqual(s.usageSegments(of: "r"), 1)
     }
 
+    func test_Given_APrimeapeWithNoCountedSegmentYet_When_ItsFirstWindowRisesFrom49To50AndTheNextWindowDoesTheSame_Then_EachWindowCountsOnceAtTheCrossing() async throws {
+        let c = clock()
+        let f = try open(save(party: [mon("r", path: primeape, level: 50)], rep: "r"), clock: c)
+        let s = f.store
+        await settle(s)
+        let steps: [(TimeInterval, CandyWindow, Int, Int, Int?)] = [
+            (60, win(t0, 49), 10, 0, 1),
+            (hour, win(t0, 50), 20, 1, nil),
+            (2 * hour, win(t0, 90), 30, 1, nil),
+            (5 * hour + 60, win(t0.addingTimeInterval(5 * hour), 49), 40, 1, 2),
+            (6 * hour, win(t0.addingTimeInterval(5 * hour), 50), 50, 2, 2),
+        ]
+        for (i, st) in steps.enumerated() {
+            c.date = t0.addingTimeInterval(st.0)
+            feed(s, [st.1])
+            push(s, st.2)
+            XCTAssertEqual(s.heavySegments(of: "r"), st.3, "step \(i) heavy")
+            if let u = st.4 { XCTAssertEqual(s.usageSegments(of: "r"), u, "step \(i) usage") }
+        }
+    }
+
+    func test_Given_APrimeapeInAKnown40PercentWindow_When_ARefreshCarriesOnlyAWeeklyWindowAnd120MTokensArriveBeforeItEnds_Then_TheKnownWindowDecidesAndNothingIsHeavy() async throws {
+        let c = clock()
+        let f = try open(primeapeSave(count: 5), clock: c)
+        let s = f.store
+        await settle(s)
+        feed(s, [win(t0, 40)])
+        push(s, 10)
+        XCTAssertEqual(s.heavySegments(of: "r"), 5)
+        c.date = t0.addingTimeInterval(4 * hour + 40 * 60)
+        feed(s, [weekly(t0, 10)])
+        push(s, 10 + 120_000_000)
+        XCTAssertEqual(s.heavySegments(of: "r"), 5, "the known window still decides; no token fallback")
+        XCTAssertEqual(s.usageSegments(of: "r"), 1)
+        c.date = t0.addingTimeInterval(5 * hour + 2 * 60)
+        feed(s, [win(t0.addingTimeInterval(5 * hour), 60)])
+        push(s, 20 + 120_000_000)
+        XCTAssertEqual(s.heavySegments(of: "r"), 6)
+        XCTAssertEqual(s.usageSegments(of: "r"), 2)
+    }
+
     func test_Given_RepPrimeapeAndNoLimitInfo_When_ASegmentUses120MThen90M_Then_OnlyThe120MSegmentCounts() async throws {
         let clock = ClockBox()
         clock.date = cal(2026, 12, 1, 9)
