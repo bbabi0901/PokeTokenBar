@@ -112,7 +112,7 @@ struct HomePartyMenuView<LeadSprite: View>: View {
     static var rowHeight: CGFloat { 34 }
     /// Sprites are drawn bigger than the row and clipped to it (transparent GIF margins).
     static var rowSpriteDrawSize: CGFloat { 44 }
-    static var eggRowSpriteDrawSize: CGFloat { 30 }
+    static var eggRowSpriteDrawSize: CGFloat { 24 }
     private var rowHeight: CGFloat { Self.rowHeight }
 
     @ViewBuilder
