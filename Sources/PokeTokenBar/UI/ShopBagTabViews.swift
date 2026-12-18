@@ -15,6 +15,7 @@ struct ShopTabPicker: View {
     }
 }
 
+@MainActor
 private struct GroupHeader: View {
     let title: String
     var body: some View {
