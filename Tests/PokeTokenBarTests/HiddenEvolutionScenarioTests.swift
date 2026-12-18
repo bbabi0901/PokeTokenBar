@@ -721,7 +721,7 @@ final class HiddenEvolutionScenarioTests: XCTestCase {
                 XCTAssertTrue((1...1025).contains(e.to), "\(from)->\(e.to)")
                 XCTAssertTrue((2...100).contains(e.minLevel ?? 2), "\(from)->\(e.to) level")
                 let hasCondition = e.friendship || e.timeOfDay != nil || e.move != nil || e.partySpecies != nil || e.partyType != nil
-                    || e.gender != nil || e.stats != nil || e.shed
+                    || e.gender != nil || e.stats != nil || e.shed || e.releasedCount != nil || e.usageSegments != nil || e.heavySegments != nil || e.peatBlock
                 XCTAssertTrue(hasCondition, "\(from)->\(e.to) would be a plain level evolution, which lives in SpeciesGrowth")
             }
         }
