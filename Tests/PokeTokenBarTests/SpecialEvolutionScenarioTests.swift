@@ -95,6 +95,8 @@ private func cal(_ y: Int, _ m: Int, _ d: Int, _ h: Int, _ min: Int = 0) -> Date
     Calendar.current.date(from: DateComponents(year: y, month: m, day: d, hour: h, minute: min))!
 }
 
+private func iso(_ date: Date) -> String { ISO8601DateFormatter().string(from: date) }
+
 private func start(_ level: Int, _ species: Int) -> Int {
     PokemonBalance.cumulativeAtStart(of: level, group: SpeciesGrowth.group(of: species), difficulty: 1, growthMultiplier: 1)
 }
@@ -151,23 +153,29 @@ final class SpecialEvolutionScenarioTests: XCTestCase {
         return dir
     }
 
-    private func launch(file: URL, clock: ClockBox = ClockBox(), shopDifficulty: Double? = nil) throws -> CompanionStore {
+    private func launch(file: URL, clock: ClockBox = ClockBox(), shopDifficulty: Double? = nil, growthDifficulty: Double? = nil) throws -> CompanionStore {
         let suite = "special-evo-\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         addTeardownBlock { defaults.removePersistentDomain(forName: suite) }
         if let shopDifficulty { defaults.set(shopDifficulty, forKey: "shopDifficulty") }
+        if let growthDifficulty { defaults.set(growthDifficulty, forKey: "growthDifficulty") }
         return CompanionStore(provider: Provider(), clock: { clock.date }, fileURL: file,
                               rng: SeededRNG(seed: 7), dittoDisguiseRollingEnabled: false, defaults: defaults)
     }
 
-    private func open(_ json: String, clock: ClockBox = ClockBox(), shopDifficulty: Double? = nil) throws -> (store: CompanionStore, file: URL) {
+    private func open(_ json: String, clock: ClockBox = ClockBox(), shopDifficulty: Double? = nil, growthDifficulty: Double? = nil) throws -> (store: CompanionStore, file: URL) {
         let file = try tempDir().appendingPathComponent("companion-state.json")
         try Data(json.utf8).write(to: file)
-        return (try launch(file: file, clock: clock, shopDifficulty: shopDifficulty), file)
+        return (try launch(file: file, clock: clock, shopDifficulty: shopDifficulty, growthDifficulty: growthDifficulty), file)
     }
 
     private func push(_ s: CompanionStore, _ total: Int) {
         s.update(todayTokensByProvider: ["t": total], todayDate: "d1", monthTotal: 0,
+                 burnTier: .idle, limitWarning: false, hasUsageData: true)
+    }
+
+    private func push(_ s: CompanionStore, _ total: Int, day: String) {
+        s.update(todayTokensByProvider: ["t": total], todayDate: day, monthTotal: 0,
                  burnTier: .idle, limitWarning: false, hasUsageData: true)
     }
 
@@ -828,5 +836,304 @@ final class SpecialEvolutionScenarioTests: XCTestCase {
         push(f.store, 5)
         let evolved = await waitUntil { self.rep(f.store) == 979 }
         XCTAssertTrue(evolved)
+    }
+
+    // MARK: Rework 1 — the same real five-hour window counts once (AC2 / AC3)
+
+    private let t0 = cal(2026, 12, 1, 9)
+
+    func test_Given_AStantlerCountedInWindowE_When_TheAppRelaunchesAndTheFirstUpdateComesBeforeAnyWindowIsRecorded_Then_EIsNotCountedAgain() async throws {
+        let clock = ClockBox(); clock.date = t0
+        let f = try open(stantlerSave(count: 5), clock: clock)
+        await settle(f.store)
+        feed(f.store, [session(iso(t0.addingTimeInterval(4 * 3600)), 10)])
+        push(f.store, 10)
+        XCTAssertEqual(f.store.usageSegments(of: "r"), 6)
+        let relaunched = try launch(file: f.file, clock: clock)
+        await settle(relaunched)
+        clock.date = t0.addingTimeInterval(600)
+        push(relaunched, 20)   // production order: update() runs before grantCandies
+        XCTAssertEqual(relaunched.usageSegments(of: "r"), 6, "no window known yet: the same real window is not a new segment")
+        feed(relaunched, [session(iso(t0.addingTimeInterval(4 * 3600)), 12)])
+        push(relaunched, 30)
+        XCTAssertEqual(relaunched.usageSegments(of: "r"), 6)
+        XCTAssertEqual(try launch(file: f.file, clock: clock).usageSegments(of: "r"), 6, "saved")
+    }
+
+    func test_Given_AStantlerCountedInWindowE_When_TheAppRelaunchesAndWindowEIsRecordedFirst_Then_EIsNotCountedAgainAndTheNextWindowIs() async throws {
+        let clock = ClockBox(); clock.date = t0
+        let e = iso(t0.addingTimeInterval(4 * 3600))
+        let f = try open(stantlerSave(count: 5), clock: clock)
+        await settle(f.store)
+        feed(f.store, [session(e, 10)])
+        push(f.store, 10)
+        let relaunched = try launch(file: f.file, clock: clock)
+        await settle(relaunched)
+        feed(relaunched, [session(e, 12)])
+        push(relaunched, 20)
+        XCTAssertEqual(relaunched.usageSegments(of: "r"), 6)
+        clock.date = t0.addingTimeInterval(5 * 3600 + 600)
+        feed(relaunched, [session(iso(t0.addingTimeInterval(9 * 3600)), 5)])
+        push(relaunched, 30)
+        XCTAssertEqual(relaunched.usageSegments(of: "r"), 7, "a real new window still counts after a relaunch")
+    }
+
+    func test_Given_APrimeapeCountedHeavyInWindowE_When_TheAppRelaunchesAndTheFirstUpdateComesBeforeTheWindow_Then_HeavyIsNotCountedAgain() async throws {
+        let clock = ClockBox(); clock.date = t0
+        let e = iso(t0.addingTimeInterval(4 * 3600))
+        let f = try open(primeapeSave(count: 5), clock: clock)
+        await settle(f.store)
+        feed(f.store, [session(e, 60)])
+        push(f.store, 10)
+        XCTAssertEqual(f.store.heavySegments(of: "r"), 6)
+        let relaunched = try launch(file: f.file, clock: clock)
+        await settle(relaunched)
+        push(relaunched, 200_000_000)   // enough tokens that the fallback would also call it heavy
+        feed(relaunched, [session(e, 62)])
+        push(relaunched, 300_000_000)
+        XCTAssertEqual(relaunched.heavySegments(of: "r"), 6)
+        XCTAssertEqual(relaunched.usageSegments(of: "r"), 1, "the plain counter is also counted once for that window")
+    }
+
+    func test_Given_ASessionWindowWhoseResetTimeDriftsAFewMinutesPerPoll_When_TokensArriveEveryPoll_Then_OneSegmentAndARealResetCountsOneMore() async throws {
+        let clock = ClockBox(); clock.date = t0
+        let f = try open(stantlerSave(count: 5), clock: clock)
+        let s = f.store
+        await settle(s)
+        let base = t0.addingTimeInterval(4 * 3600)
+        var total = 0
+        for (i, minutes) in [0, 4, 9, 15, 22].enumerated() {
+            feed(s, [session(iso(base.addingTimeInterval(Double(minutes) * 60)), 10)])
+            total += 10
+            push(s, total)
+            XCTAssertEqual(s.usageSegments(of: "r"), 6, "poll \(i): drift is not a new segment")
+        }
+        clock.date = t0.addingTimeInterval(5 * 3600 + 600)
+        feed(s, [session(iso(base.addingTimeInterval(5 * 3600)), 10)])
+        push(s, total + 10)
+        XCTAssertEqual(s.usageSegments(of: "r"), 7, "a reset 5 hours on is a new window")
+        feed(s, [session(iso(base.addingTimeInterval(5 * 3600 + 300)), 10)])
+        push(s, total + 20)
+        XCTAssertEqual(s.usageSegments(of: "r"), 7)
+    }
+
+    func test_Given_APrimeapeAndADriftingSessionWindow_When_UtilizationCrossesFiftyMidWindowAndTheWindowThenResets_Then_HeavyIsCountedOncePerRealWindow() async throws {
+        let clock = ClockBox(); clock.date = t0
+        let f = try open(primeapeSave(count: 5), clock: clock)
+        let s = f.store
+        await settle(s)
+        let base = t0.addingTimeInterval(4 * 3600)
+        feed(s, [session(iso(base), 40)])
+        push(s, 10)
+        XCTAssertEqual(s.heavySegments(of: "r"), 5)
+        feed(s, [session(iso(base.addingTimeInterval(4 * 60)), 60)])
+        push(s, 20)
+        XCTAssertEqual(s.heavySegments(of: "r"), 6)
+        feed(s, [session(iso(base.addingTimeInterval(9 * 60)), 70)])
+        push(s, 30)
+        XCTAssertEqual(s.heavySegments(of: "r"), 6, "drift does not count the same window again")
+        clock.date = t0.addingTimeInterval(5 * 3600 + 600)
+        feed(s, [session(iso(base.addingTimeInterval(5 * 3600)), 55)])
+        push(s, 40)
+        XCTAssertEqual(s.heavySegments(of: "r"), 7)
+    }
+
+    func test_Given_ATokenFallbackSegmentAndThenASessionWindowAppearsWithinTheSameFiveHours_When_TokensKeepComing_Then_TheRealWindowIsCountedOnce() async throws {
+        let clock = ClockBox(); clock.date = t0
+        let f = try open(stantlerSave(count: 5), clock: clock)
+        let s = f.store
+        await settle(s)
+        push(s, 10)
+        XCTAssertEqual(s.usageSegments(of: "r"), 6, "no window yet: the fallback segment")
+        clock.date = t0.addingTimeInterval(3600)
+        feed(s, [session(iso(t0.addingTimeInterval(4 * 3600)), 10)])
+        push(s, 20)
+        XCTAssertEqual(s.usageSegments(of: "r"), 6, "the window that appears is the same real 5 hours")
+        clock.date = t0.addingTimeInterval(2 * 3600)
+        push(s, 30)
+        XCTAssertEqual(s.usageSegments(of: "r"), 6)
+        clock.date = t0.addingTimeInterval(5 * 3600 + 1800)
+        feed(s, [session(iso(t0.addingTimeInterval(9 * 3600)), 10)])
+        push(s, 40)
+        XCTAssertEqual(s.usageSegments(of: "r"), 7)
+    }
+
+    func test_Given_APrimeapeWhoseFallbackSegmentWasHeavy_When_ASessionWindowAppearsInTheSameFiveHours_Then_HeavyIsCountedOnce() async throws {
+        let clock = ClockBox(); clock.date = t0
+        let f = try open(primeapeSave(count: 5), clock: clock)
+        let s = f.store
+        await settle(s)
+        push(s, 120_000_000)
+        XCTAssertEqual(s.heavySegments(of: "r"), 6)
+        clock.date = t0.addingTimeInterval(3600)
+        feed(s, [session(iso(t0.addingTimeInterval(4 * 3600)), 60)])
+        push(s, 130_000_000)
+        XCTAssertEqual(s.heavySegments(of: "r"), 6)
+    }
+
+    func test_Given_SessionWindowsThatStopArriving_When_TokensAreUsedMoreThanFiveHoursLater_Then_TheTokenFallbackCountsNewSegmentsInsteadOfFreezing() async throws {
+        let clock = ClockBox(); clock.date = t0
+        let f = try open(stantlerSave(count: 5), clock: clock)
+        let s = f.store
+        await settle(s)
+        feed(s, [session(iso(t0.addingTimeInterval(3 * 3600)), 10)])
+        push(s, 10)
+        XCTAssertEqual(s.usageSegments(of: "r"), 6)
+        clock.date = t0.addingTimeInterval(2 * 3600)
+        push(s, 20)
+        XCTAssertEqual(s.usageSegments(of: "r"), 6, "still inside window E")
+        clock.date = t0.addingTimeInterval(6 * 3600)
+        push(s, 30)
+        XCTAssertEqual(s.usageSegments(of: "r"), 7, "E ended 3h ago and nothing replaced it")
+        clock.date = t0.addingTimeInterval(7 * 3600)
+        push(s, 40)
+        XCTAssertEqual(s.usageSegments(of: "r"), 7)
+        clock.date = t0.addingTimeInterval(12 * 3600)
+        feed(s, [weekly("W1", 10)])
+        push(s, 50)
+        XCTAssertEqual(s.usageSegments(of: "r"), 8, "a weekly window does not revive the old session key")
+    }
+
+    func test_Given_ATokenSegmentStartInTheFuture_When_TokensAreUsedNowAndMoreThanFiveHoursLater_Then_ItIsClampedAndANewSegmentStarts() async throws {
+        let clock = ClockBox(); clock.date = t0
+        let future = t0.addingTimeInterval(30 * 86400).timeIntervalSinceReferenceDate
+        let f = try open(stantlerSave(count: 5, extraState: #","tokenSegmentStart":\#(future),"tokenSegmentTokens":5"#), clock: clock)
+        let s = f.store
+        await settle(s)
+        push(s, 10)
+        XCTAssertEqual(s.usageSegments(of: "r"), 6)
+        clock.date = t0.addingTimeInterval(2 * 3600)
+        push(s, 20)
+        XCTAssertEqual(s.usageSegments(of: "r"), 6)
+        clock.date = t0.addingTimeInterval(5 * 3600 + 60)
+        push(s, 30)
+        XCTAssertEqual(s.usageSegments(of: "r"), 7, "a start that is after now must not freeze the segment")
+    }
+
+    func test_Given_TheFirstTokenUpdateOfANewDay_When_ItArrives_Then_TheSegmentIsCountedOnTheDayRolloverPath() async throws {
+        let clock = ClockBox(); clock.date = t0
+        let st = try open(stantlerSave(count: 5), clock: clock)
+        await settle(st.store)
+        push(st.store, 10, day: "d2")
+        XCTAssertEqual(st.store.usageSegments(of: "r"), 6)
+        let pr = try open(primeapeSave(count: 5), clock: clock)
+        await settle(pr.store)
+        push(pr.store, 120_000_000, day: "d2")
+        XCTAssertEqual(pr.store.heavySegments(of: "r"), 6)
+        let light = try open(primeapeSave(count: 5), clock: clock)
+        await settle(light.store)
+        push(light.store, 90_000_000, day: "d2")
+        XCTAssertEqual(light.store.heavySegments(of: "r"), 5)
+    }
+
+    // MARK: Rework 1 — heavy threshold scales with the growth difficulty (AC3)
+
+    private func heavyAfter(tokens: Int, difficulty: Double) async throws -> Int {
+        let clock = ClockBox(); clock.date = t0
+        let f = try open(primeapeSave(count: 5), clock: clock, growthDifficulty: difficulty)
+        XCTAssertEqual(f.store.growthDifficulty, difficulty)
+        await settle(f.store)
+        push(f.store, tokens)
+        return f.store.heavySegments(of: "r")
+    }
+
+    func test_Given_GrowthDifficultyHalf_When_ASegmentUses60MAnd40M_Then_Only60MCounts() async throws {
+        let sixty = try await heavyAfter(tokens: 60_000_000, difficulty: 0.5)
+        let forty = try await heavyAfter(tokens: 40_000_000, difficulty: 0.5)
+        XCTAssertEqual(sixty, 6)
+        XCTAssertEqual(forty, 5)
+    }
+
+    func test_Given_GrowthDifficultyTwo_When_ASegmentUses150MAnd250M_Then_Only250MCounts() async throws {
+        let small = try await heavyAfter(tokens: 150_000_000, difficulty: 2.0)
+        let big = try await heavyAfter(tokens: 250_000_000, difficulty: 2.0)
+        XCTAssertEqual(small, 5)
+        XCTAssertEqual(big, 6)
+    }
+
+    func test_Given_DifficultyOne_When_ASegmentUsesExactly100MAnd99999999_Then_Only100MCounts() async throws {
+        let exact = try await heavyAfter(tokens: 100_000_000, difficulty: 1.0)
+        let below = try await heavyAfter(tokens: 99_999_999, difficulty: 1.0)
+        XCTAssertEqual(exact, 6)
+        XCTAssertEqual(below, 5)
+    }
+
+    // MARK: Rework 1 — the Peat Block row never evolves by level (AC4 / AC6)
+
+    func test_Given_UrsaringOnAFullMoonNightWithAndWithoutAPeatBlockInTheBag_When_ItLevelsUp_Then_ItNeverEvolves() async throws {
+        for peat in [0, 1] {
+            let clock = ClockBox(); clock.date = cal(2025, 1, 13, 22)
+            let f = try open(ursaringSave(peat: peat), clock: clock)
+            let s = f.store
+            await settle(s)
+            push(s, oneLevel(40, 217) + oneLevel(41, 217))
+            let leveled = await waitUntil { (s.state.party[0].mon?.profile?.level ?? 0) >= 42 }
+            XCTAssertTrue(leveled, "peat \(peat)")
+            await quiet()
+            XCTAssertEqual(rep(s), 217, "peat \(peat)")
+            XCTAssertEqual(s.itemCount(.peatBlock), peat)
+        }
+        let clock = ClockBox(); clock.date = cal(2025, 1, 13, 22)
+        let max = try open(save(party: [mon("u", path: ursaring, level: 100)], rep: "u", inventory: ["peat-block": 1]), clock: clock)
+        await settle(max.store)
+        push(max.store, 5)
+        await quiet()
+        XCTAssertEqual(rep(max.store), 217, "Lv.100 re-check does not use the Peat Block row")
+    }
+
+    // MARK: Rework 1 — progress (AC5)
+
+    func test_Given_OneBisharpAndTwoPichuReleased_When_ReadingBisharpsProgress_Then_OneOfThree() throws {
+        let f = try open(save(party: [mon("bi", path: bisharp, level: 5)], rep: "bi",
+                              boxMons: [monBody("ki", path: [624, 625, 983], level: 60), monBody("b1", path: bisharp, level: 5),
+                                        monBody("p1", path: [172], level: 5), monBody("p2", path: [172], level: 5)]))
+        let s = f.store
+        for id in ["b1", "p1", "p2"] { XCTAssertTrue(s.release(slotID: id)) }
+        XCTAssertEqual(s.evolutionProgress(of: "bi", toward: 983), EvolutionProgress(current: 1, goal: 3))
+    }
+
+    func test_Given_CountersPastTheirGoals_When_ReadingProgress_Then_NeverMoreThanTheGoal() throws {
+        let f = try open(save(party: [mon("bi", path: bisharp, level: 5), mon("st", path: stantler, level: 5, extra: #","usageSegments":25,"usageSegmentKey":"old""#),
+                                      mon("pr", path: primeape, level: 5, extra: #","heavySegments":30,"heavySegmentKey":"old""#)], rep: "bi",
+                              boxMons: [monBody("ki", path: [624, 625, 983], level: 60), monBody("wy", path: [234, 899], level: 50),
+                                        monBody("an", path: [56, 57, 979], level: 50)],
+                              extraState: #","releasedBySpecies":{"625":5}"#))
+        let s = f.store
+        XCTAssertEqual(s.evolutionProgress(of: "bi", toward: 983), EvolutionProgress(current: 3, goal: 3))
+        XCTAssertEqual(s.evolutionProgress(of: "st", toward: 899), EvolutionProgress(current: 20, goal: 20))
+        XCTAssertEqual(s.evolutionProgress(of: "pr", toward: 979), EvolutionProgress(current: 20, goal: 20))
+    }
+
+    // MARK: Rework 1 — the moon is the true full moon (AC4)
+
+    private func seoulNight(_ y: Int, _ m: Int, _ d: Int, _ h: Int = 22) -> (Date, Calendar) {
+        var c = Calendar(identifier: .gregorian)
+        c.timeZone = TimeZone(identifier: "Asia/Seoul")!
+        return (c.date(from: DateComponents(year: y, month: m, day: d, hour: h))!, c)
+    }
+
+    private func isFullMoonNightInSeoul(_ y: Int, _ m: Int, _ d: Int, _ h: Int = 22) -> Bool {
+        let (date, c) = seoulNight(y, m, d, h)
+        return MoonPhase.isFullMoonNight(date, calendar: c)
+    }
+
+    func test_Given_TrueFullMoon2026Jan3At1903KST_When_AskingNights_Then_Jan2To4AreFullMoonNightsAndJan1AndJan5AreNot() {
+        for d in [2, 3, 4] { XCTAssertTrue(isFullMoonNightInSeoul(2026, 1, d), "Jan \(d)") }
+        for d in [1, 5] { XCTAssertFalse(isFullMoonNightInSeoul(2026, 1, d), "Jan \(d)") }
+    }
+
+    func test_Given_TrueFullMoon2026Mar3At2037KST_When_AskingNights_Then_Mar2To4AreFullMoonNightsAndMar1AndMar5AreNot() {
+        for d in [2, 3, 4] { XCTAssertTrue(isFullMoonNightInSeoul(2026, 3, d), "Mar \(d)") }
+        for d in [1, 5] { XCTAssertFalse(isFullMoonNightInSeoul(2026, 3, d), "Mar \(d)") }
+    }
+
+    func test_Given_TrueFullMoon2026Dec24At0128UTC_When_AskingNights_Then_Dec23To25AreFullMoonNightsAndDec22AndDec26AreNot() {
+        for d in [23, 24, 25] { XCTAssertTrue(isFullMoonNightInSeoul(2026, 12, d), "Dec \(d)") }
+        for d in [22, 26] { XCTAssertFalse(isFullMoonNightInSeoul(2026, 12, d), "Dec \(d)") }
+    }
+
+    func test_Given_TrueFullMoon2026Sep27At0148KST_When_AskingNights_Then_Sep26To28AreFullMoonNightsAndSep25AndSep29AreNot() {
+        for d in [26, 27, 28] { XCTAssertTrue(isFullMoonNightInSeoul(2026, 9, d), "Sep \(d)") }
+        for d in [25, 29] { XCTAssertFalse(isFullMoonNightInSeoul(2026, 9, d), "Sep \(d)") }
     }
 }
