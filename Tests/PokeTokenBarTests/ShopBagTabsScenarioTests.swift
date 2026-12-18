@@ -18,6 +18,12 @@ import XCTest
 //     struct EvolutionItemSection: Equatable { let group: EvolutionItemGroup; let items: [EvolutionItem] }
 //     struct ExpandedItemRow: Equatable { var expanded: EvolutionItem?   // starts nil; at most one row is open
 //                                         mutating func tap(_ item: EvolutionItem) }   // opens `item`, closing any other row
+//     struct BagRowState: Equatable {                                    // rework 1: the bag's row state (one open row + the choosing flag)
+//         init()                                                          // nothing expanded, nobody choosing
+//         mutating func tap(_ item: EvolutionItem)                        // other row: it opens alone, the choice is cancelled; the open row: closes, choice cancelled
+//         mutating func startChoosing(_ item: EvolutionItem)              // [Use]/[Give]: `item` opens (alone) and its target list is shown
+//         func isExpanded(_ item: EvolutionItem) -> Bool
+//         func isChoosing(_ item: EvolutionItem) -> Bool }
 //   Core/CompanionStore.swift (an extension is fine)
 //     func shopEntries(for tab: ShopTab) -> [ShopEntry]                   // .basic: egg(s), shinyCharm / expShare (not owned), extraBox (< 10 boxes);
 //                                                                         // .evolutionItems: .evolutionItem(x) for all 26, nothing else.
@@ -146,6 +152,40 @@ final class ShopBagTabsScenarioTests: XCTestCase {
         XCTAssertEqual(rows.expanded, .fireStone)
     }
 
+    func test_GivenThunderAndFireStoneOwned_WhenUseIsPressedOnThunderThenFireStoneIsTapped_ThenOnlyFireStoneIsExpandedAndNotChoosing() {
+        var bag = BagRowState()
+        bag.startChoosing(.thunderStone)
+        XCTAssertTrue(bag.isExpanded(.thunderStone))
+        XCTAssertTrue(bag.isChoosing(.thunderStone))
+        XCTAssertFalse(bag.isExpanded(.fireStone))
+        bag.tap(.fireStone)
+        XCTAssertTrue(bag.isExpanded(.fireStone))
+        XCTAssertFalse(bag.isChoosing(.fireStone))
+        XCTAssertFalse(bag.isExpanded(.thunderStone), "thunder stone's description and target list must be gone")
+        XCTAssertFalse(bag.isChoosing(.thunderStone))
+    }
+
+    func test_GivenThunderStoneIsChoosingATarget_WhenItsRowIsTappedOnce_ThenItCollapsesAndTheChoiceIsCancelled() {
+        var bag = BagRowState()
+        bag.startChoosing(.thunderStone)
+        bag.tap(.thunderStone)
+        XCTAssertFalse(bag.isExpanded(.thunderStone))
+        XCTAssertFalse(bag.isChoosing(.thunderStone))
+        bag.tap(.thunderStone)
+        XCTAssertTrue(bag.isExpanded(.thunderStone), "a second tap opens it again")
+        XCTAssertFalse(bag.isChoosing(.thunderStone), "reopening does not resume the old choice")
+    }
+
+    func test_GivenFireStoneIsExpanded_WhenUseIsPressedOnThunderStone_ThenOnlyThunderStoneIsExpandedAndChoosing() {
+        var bag = BagRowState()
+        bag.tap(.fireStone)
+        bag.startChoosing(.thunderStone)
+        XCTAssertTrue(bag.isExpanded(.thunderStone))
+        XCTAssertTrue(bag.isChoosing(.thunderStone))
+        XCTAssertFalse(bag.isExpanded(.fireStone))
+        XCTAssertFalse(bag.isChoosing(.fireStone))
+    }
+
     // MARK: AC4 failure paths
 
     func test_GivenNoEvolutionItems_WhenTheBagEvolutionTabIsListed_ThenItIsEmptyAndTheTabTextExistsInAllLanguages() throws {
@@ -186,7 +226,8 @@ final class ShopBagTabsScenarioTests: XCTestCase {
     }
 
     /// Fixed 2x capture, OCR'd; polls up to 8 s until every anchor is read (one anchor can pass on a half-drawn frame).
-    private func screenText(_ host: NSHostingView<AnyView>, anchors: [String]) async throws -> String {
+    private func screenText(_ host: NSHostingView<AnyView>, anchors: [String],
+                            file: StaticString = #filePath, line: UInt = #line) async throws -> String {
         var text = ""
         for _ in 0..<16 {
             try await Task.sleep(for: .milliseconds(500))
@@ -205,6 +246,8 @@ final class ShopBagTabsScenarioTests: XCTestCase {
             text = results.compactMap { $0.topCandidates(1).first?.string }.joined(separator: "\n")
             if anchors.allSatisfy({ text.localizedCaseInsensitiveContains($0) }) { return text }
         }
+        let missing = anchors.filter { !text.localizedCaseInsensitiveContains($0) }
+        XCTFail("anchors never read: \(missing)\n\(text)", file: file, line: line)
         return text
     }
 
@@ -251,5 +294,101 @@ final class ShopBagTabsScenarioTests: XCTestCase {
         let words = empty.split(separator: " ").prefix(2).joined(separator: " ")
         let text = try await screenText(host, anchors: ["Basic", "Evolution", words])
         XCTAssertTrue(text.localizedCaseInsensitiveContains(words), "\(empty) / \(text)")
+    }
+
+    func test_GivenABag_WhenOpenedOnTheDefaultAndOnTheEvolutionTab_ThenTheBasicAndEvolutionItemsPickerShowsOnBoth() async throws {
+        let s = try store(inventory: ["shinyCharm": 1, "thunder-stone": 1])
+        let (basic, w1) = mount(BagView(store: s, nav: PopoverNavigation()))
+        defer { w1.close() }
+        let basicText = try await screenText(basic, anchors: ["Basic", "Evolution Items"])
+        XCTAssertTrue(basicText.localizedCaseInsensitiveContains("Basic"), basicText)
+        XCTAssertTrue(basicText.localizedCaseInsensitiveContains("Evolution Items"), basicText)
+
+        let (evo, w2) = mount(BagView(store: s, nav: PopoverNavigation(), initialTab: .evolutionItems))
+        defer { w2.close() }
+        let evoText = try await screenText(evo, anchors: ["Basic", "Evolution Items"])
+        XCTAssertTrue(evoText.localizedCaseInsensitiveContains("Basic"), evoText)
+        XCTAssertTrue(evoText.localizedCaseInsensitiveContains("Evolution Items"), evoText)
+    }
+
+    func test_GivenARazorClawHeldAndNoneInTheBag_WhenTheCollapsedEvolutionTabIsRendered_ThenHeldByAndTakeBackShowAndNoZeroCount() async throws {
+        let s = try store(held: [("fire", 4, .razorClaw)])
+        XCTAssertEqual(s.itemCount(.razorClaw), 0)
+        let (host, window) = mount(BagView(store: s, nav: PopoverNavigation(), initialTab: .evolutionItems))
+        defer { window.close() }
+        let held = s.l.bagHeldBy("").trimmingCharacters(in: .whitespaces)   // "Held by"
+        let text = try await screenText(host, anchors: ["Razor Claw", held, s.l.bagTakeBack])
+        XCTAssertTrue(text.localizedCaseInsensitiveContains(held), text)
+        XCTAssertTrue(text.localizedCaseInsensitiveContains(s.l.bagTakeBack), text)
+        XCTAssertFalse(text.contains("×0") || text.contains("x0") || text.contains("X0"), text)
+    }
+
+    func test_GivenThunderStoneChoosingATargetAndEverstoneOwned_WhenTheBagIsRendered_ThenOnlyThunderStonesDescriptionAndTargetsDraw() async throws {
+        let s = try store(inventory: ["thunder-stone": 1, "everstone": 1])
+        let (host, window) = mount(BagView(store: s, nav: PopoverNavigation(), initialTab: .evolutionItems,
+                                           initialChoosing: .thunderStone))
+        defer { window.close() }
+        let thunderWords = s.l.evolutionItemDescription(.thunderStone).split(separator: " ").prefix(3).joined(separator: " ")
+        let everstoneWords = s.l.evolutionItemDescription(.everstone).split(separator: " ").prefix(3).joined(separator: " ")
+        XCTAssertNotEqual(thunderWords, everstoneWords)
+        let text = try await screenText(host, anchors: ["Thunder", "Everstone", s.l.bagPickUseTarget])
+        XCTAssertTrue(text.localizedCaseInsensitiveContains(thunderWords), text)
+        XCTAssertFalse(text.localizedCaseInsensitiveContains(everstoneWords), text)
+    }
+
+    // MARK: Buy button enabled state, read from the pixels of the rendered shop rows
+    // (the SwiftUI accessibility tree is empty without an AX client, so a disabled label is told apart by its lighter ink)
+
+    private func tile(_ host: NSHostingView<AnyView>, y: CGFloat, height: CGFloat) throws -> NSBitmapImageRep {
+        let rect = NSRect(x: 0, y: y, width: host.bounds.width, height: min(height, host.bounds.height - y))
+        let bitmap = try XCTUnwrap(NSBitmapImageRep(
+            bitmapDataPlanes: nil, pixelsWide: Int(rect.width * 2), pixelsHigh: Int(rect.height * 2),
+            bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+            colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
+        bitmap.size = rect.size
+        host.cacheDisplay(in: rect, to: bitmap)
+        return bitmap
+    }
+
+    /// The darkest ink (0 = black, 1 = white) in the right-hand Buy button area of the row named `name`.
+    private func buyInk(_ host: NSHostingView<AnyView>, row name: String) throws -> Double {
+        host.layoutSubtreeIfNeeded()
+        var y: CGFloat = 0
+        while y < host.bounds.height {
+            let bitmap = try tile(host, y: y, height: 500)
+            let request = VNRecognizeTextRequest()
+            request.recognitionLevel = .accurate
+            request.recognitionLanguages = ["en-US"]
+            let results = try TestOCR.perform(request, on: try XCTUnwrap(bitmap.cgImage))
+            if let hit = results.first(where: { ($0.topCandidates(1).first?.string ?? "").localizedCaseInsensitiveContains(name) }) {
+                let midY = Int((1 - hit.boundingBox.midY) * CGFloat(bitmap.pixelsHigh))
+                let right = bitmap.pixelsWide - 2 * 14
+                var darkest = 1.0
+                for py in max(0, midY - 14)..<min(bitmap.pixelsHigh, midY + 14) {
+                    for px in (right - 2 * 40)..<right {
+                        let c = bitmap.colorAt(x: px, y: py)?.usingColorSpace(.deviceRGB)
+                        darkest = min(darkest, Double(c?.brightnessComponent ?? 1))
+                    }
+                }
+                return darkest
+            }
+            y += 400
+        }
+        XCTFail("row \(name) was never read")
+        return 1
+    }
+
+    func test_GivenOneAndTwoBillionTokens_WhenTheEvolutionShopRowsAreRendered_ThenThunderStonesBuyLabelIsGreyedOnlyWhenShort() async throws {
+        var ink: [Bool: Double] = [:]   // short? -> darkest Buy-label ink on Thunder Stone's row
+        for short in [true, false] {
+            let s = try store(used: short ? billion : 2 * billion)
+            XCTAssertEqual(!s.canBuy(.thunderStone), short)
+            let (host, window) = mount(VStack(spacing: 0) { ShopEvolutionList(store: s) }, height: 1600)
+            defer { window.close() }
+            try await Task.sleep(for: .milliseconds(1500))
+            ink[short] = try buyInk(host, row: "Thunder Stone")
+        }
+        let (grey, dark) = (try XCTUnwrap(ink[true]), try XCTUnwrap(ink[false]))
+        XCTAssertGreaterThan(grey, dark + 0.2, "1B: Buy greyed (ink \(grey)); 2B: Buy dark (ink \(dark))")
     }
 }
