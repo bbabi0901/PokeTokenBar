@@ -2044,7 +2044,7 @@ final class CompanionStore {
     }
 
     /// Additive migration for pre-profile saves. It never needs network and therefore cannot block launch.
-    /// Deferred fields (gender/ability/moves) are filled after the cached/detail fetch succeeds.
+    /// Deferred fields (gender/ability) are filled after the cached/detail fetch succeeds.
     private func migratePokemonProfilesIfNeeded() {
         var changed = false
         if var active = state.active, active.profile == nil {
@@ -2213,7 +2213,8 @@ final class CompanionStore {
     private func backUpBeforeMovesRemoval(_ data: Data) {
         guard data.range(of: Data("\"moves\"".utf8)) != nil else { return }
         let backup = fileURL.deletingLastPathComponent().appendingPathComponent("companion-state.pre-moves-removal-v1.json")
-        if !FileManager.default.fileExists(atPath: backup.path) { try? data.write(to: backup) }
+        guard !FileManager.default.fileExists(atPath: backup.path) else { return }
+        do { try data.write(to: backup) } catch { AppLog.write("moves-removal backup failed: \(error)") }
     }
 
     /// One recoverable copy of the pre-conversion file (same scheme as `pre-profiles-v1`). Never overwritten.
