@@ -5,25 +5,36 @@ import SwiftUI
 struct BagView: View {
     let store: CompanionStore
     let nav: PopoverNavigation
+    @State private var tab: ShopTab
+    private let initialExpanded: EvolutionItem?
+    private let initialChoosing: EvolutionItem?
+
+    init(store: CompanionStore, nav: PopoverNavigation, initialTab: ShopTab = .basic,
+         initialExpanded: EvolutionItem? = nil, initialChoosing: EvolutionItem? = nil) {
+        self.store = store
+        self.nav = nav
+        self.initialExpanded = initialExpanded
+        self.initialChoosing = initialChoosing
+        _tab = State(initialValue: initialTab)
+    }
 
     var body: some View {
-        if store.ownedItems.isEmpty && store.bagEvolutionItems.isEmpty {
-            emptyState
-        } else {
-            // 고정 높이 — 컬렉션과 동일(팝오버 재오픈 시 fitting size 축소 방지).
-            ScrollView {
-                VStack(alignment: .leading, spacing: 8) {
+        // 고정 높이 — 컬렉션과 동일(팝오버 재오픈 시 fitting size 축소 방지).
+        ScrollView {
+            VStack(alignment: .leading, spacing: 8) {
+                ShopTabPicker(language: store.language, tab: $tab)
+                if tab == .basic {
+                    if store.ownedItems.isEmpty { emptyState }
                     ForEach(store.ownedItems, id: \.kind) { item in
                         ItemCard(store: store, kind: item.kind)
                     }
-                    ForEach(store.bagEvolutionItems, id: \.self) { item in
-                        EvolutionItemCard(store: store, item: item)
-                    }
+                } else {
+                    BagEvolutionList(store: store, initialExpanded: initialExpanded, initialChoosing: initialChoosing)
                 }
-                .reservesScrollerLane()
             }
-            .frame(height: 520)
+            .reservesScrollerLane()
         }
+        .frame(height: 520)
     }
 
     /// 빈 가방 — 움직이는 잠만보(143) + 안내(특정 아이템명 미언급, 확장 대비).
@@ -80,43 +91,62 @@ private struct ItemCard: View {
     }
 }
 
-/// 진화 도구 1장 — 개수·설명, [쓰기]/[지니게 하기] → 인라인 대상 목록(파티 → 박스, 알 제외, 못 쓰는 개체는 비활성),
-/// 그리고 이 도구를 지닌 개체마다 한 줄 + [회수]. .sheet/.alert 금지(ShopView 주석의 결함 회피).
+/// 진화 도구 한 줄 — 아이콘·이름 ×개수·[쓰기]/[지니게 하기]. 줄을 누르면 설명이 펼쳐지고, 펼친 줄 안에
+/// 인라인 대상 목록(파티 → 박스, 알 제외, 못 쓰는 개체는 비활성)과 지닌 개체마다 한 줄 + [회수]가 있다.
+/// .sheet/.alert 금지(ShopView 주석의 결함 회피).
 @MainActor
-private struct EvolutionItemCard: View {
+struct EvolutionItemCard: View {
     let store: CompanionStore
     let item: EvolutionItem
-    @State private var choosing = false
+    let isExpanded: Bool
+    let toggle: () -> Void
+    @State private var choosing: Bool
+
+    init(store: CompanionStore, item: EvolutionItem, isExpanded: Bool, startChoosing: Bool = false, toggle: @escaping () -> Void) {
+        self.store = store
+        self.item = item
+        self.isExpanded = isExpanded
+        self.toggle = toggle
+        _choosing = State(initialValue: startChoosing)
+    }
 
     var body: some View {
         let l = store.l
         let count = store.itemCount(item)
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .top, spacing: 10) {
-                ItemIconView(item: item, size: 30)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("\(item.displayName(store.language)) ×\(count)").font(.callout.weight(.semibold))
-                    Text(l.evolutionItemDescription(item))
-                        .font(.caption).foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
+                HStack(spacing: 8) {
+                    ItemIconView(item: item, size: 22)
+                    Text("\(item.displayName(store.language)) ×\(count)").font(.callout.weight(.semibold)).lineLimit(1)
+                    Spacer(minLength: 0)
                 }
-                Spacer(minLength: 0)
-            }
-            if count > 0 { actions(l) }
-            ForEach(store.holders(of: item), id: \.self) { id in
-                HStack(spacing: 6) {
-                    Text(l.bagHeldBy(store.individualLabel(id))).font(.caption2.weight(.semibold)).lineLimit(1)
-                    Spacer()
-                    Button(l.bagTakeBack) { _ = store.takeBackItem(from: id) }
+                .contentShape(Rectangle())
+                .onTapGesture(perform: toggle)
+                if count > 0 && !choosing {
+                    Button(item.role == .use ? l.bagUseItem : l.bagGiveItem) { choosing = true }
                         .buttonStyle(.bordered).controlSize(.small)
+                }
+            }
+            if isExpanded || choosing {
+                Text(l.evolutionItemDescription(item)).font(.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                if count > 0 { actions(l) }
+                ForEach(store.holders(of: item), id: \.self) { id in
+                    HStack(spacing: 6) {
+                        Text(l.bagHeldBy(store.individualLabel(id))).font(.caption2.weight(.semibold)).lineLimit(1)
+                        Spacer()
+                        Button(l.bagTakeBack) { _ = store.takeBackItem(from: id) }
+                            .buttonStyle(.bordered).controlSize(.small)
+                    }
                 }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(10)
+        .padding(.horizontal, 10).padding(.vertical, 6)
         .background(Color.secondary.opacity(0.06))
         .clipShape(RoundedRectangle(cornerRadius: 10))
         .onChange(of: count) { _, newCount in if newCount == 0 { choosing = false } }   // a re-bought item opens closed
+        .onChange(of: isExpanded) { _, open in if !open { choosing = false } }
     }
 
     @ViewBuilder
@@ -142,12 +172,6 @@ private struct EvolutionItemCard: View {
                 .reservesScrollerLane()
             }
             .frame(maxHeight: 150)
-        } else {
-            HStack {
-                Spacer()
-                Button(item.role == .use ? l.bagUseItem : l.bagGiveItem) { choosing = true }
-                    .buttonStyle(.bordered).controlSize(.small)
-            }
         }
     }
 

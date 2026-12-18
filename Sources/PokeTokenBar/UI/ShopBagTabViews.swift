@@ -1,0 +1,119 @@
+import SwiftUI
+
+/// [Basic | Evolution Items] segmented control under the balance card (shop and bag share it, #76).
+@MainActor
+struct ShopTabPicker: View {
+    let language: AppLanguage
+    @Binding var tab: ShopTab
+
+    var body: some View {
+        Picker("", selection: $tab) {
+            ForEach(ShopTab.allCases, id: \.self) { Text($0.title(language)).tag($0) }
+        }
+        .pickerStyle(.segmented)
+        .labelsHidden()
+    }
+}
+
+private struct GroupHeader: View {
+    let title: String
+    var body: some View {
+        Text(title).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+            .frame(maxWidth: .infinity, alignment: .leading).padding(.top, 4)
+    }
+}
+
+/// Shop [Evolution Items]: three groups of compact rows; tapping a row opens its description, one at a time.
+@MainActor
+struct ShopEvolutionList: View {
+    let store: CompanionStore
+    @State private var rows: ExpandedItemRow
+
+    init(store: CompanionStore, initialExpanded: EvolutionItem? = nil) {
+        self.store = store
+        _rows = State(initialValue: ExpandedItemRow(expanded: initialExpanded))
+    }
+
+    var body: some View {
+        ForEach(store.shopEvolutionSections(), id: \.group) { section in
+            GroupHeader(title: section.group.title(store.language))
+            ForEach(section.items, id: \.self) { item in
+                ShopEvolutionRow(store: store, item: item, isExpanded: rows.expanded == item) { rows.tap(item) }
+            }
+        }
+    }
+}
+
+@MainActor
+private struct ShopEvolutionRow: View {
+    let store: CompanionStore
+    let item: EvolutionItem
+    let isExpanded: Bool
+    let toggle: () -> Void
+    @State private var confirming = false
+
+    var body: some View {
+        let l = store.l
+        let name = item.displayName(store.language)
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
+                HStack(spacing: 8) {
+                    ItemIconView(item: item, size: 22)
+                    Text(name).font(.callout.weight(.semibold)).lineLimit(1)
+                    Spacer(minLength: 0)
+                }
+                .contentShape(Rectangle())
+                .onTapGesture(perform: toggle)
+                if confirming {
+                    Button(l.buy) { confirming = false; _ = store.buy(item) }
+                        .buttonStyle(.borderedProminent).controlSize(.small)
+                    Button(l.cancel) { confirming = false }.buttonStyle(.borderless).controlSize(.small)
+                } else {
+                    Text(TokenFormatter.compact(store.price(of: item)))
+                        .font(.caption2).foregroundStyle(.tertiary).monospacedDigit()
+                    Button(l.buy) { confirming = true }
+                        .buttonStyle(.bordered).controlSize(.small).disabled(!store.canBuy(item))
+                }
+            }
+            if confirming { Text(l.buyConfirm(name)).font(.caption2).foregroundStyle(.secondary) }
+            if isExpanded {
+                Text(l.evolutionItemDescription(item)).font(.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(.horizontal, 10).padding(.vertical, 6)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.secondary.opacity(0.06))
+        .clipShape(RoundedRectangle(cornerRadius: 10))
+    }
+}
+
+/// Bag [Evolution Items]: owned or held items only, grouped; the empty text when there are none.
+@MainActor
+struct BagEvolutionList: View {
+    let store: CompanionStore
+    @State private var rows: ExpandedItemRow
+    private let initialChoosing: EvolutionItem?
+
+    init(store: CompanionStore, initialExpanded: EvolutionItem? = nil, initialChoosing: EvolutionItem? = nil) {
+        self.store = store
+        self.initialChoosing = initialChoosing
+        _rows = State(initialValue: ExpandedItemRow(expanded: initialExpanded ?? initialChoosing))
+    }
+
+    var body: some View {
+        let sections = store.bagEvolutionSections()
+        if sections.isEmpty {
+            Text(ShopTab.bagEvolutionEmptyText(store.language))
+                .font(.callout).foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity).padding(.vertical, 28)
+        }
+        ForEach(sections, id: \.group) { section in
+            GroupHeader(title: section.group.title(store.language))
+            ForEach(section.items, id: \.self) { item in
+                EvolutionItemCard(store: store, item: item, isExpanded: rows.expanded == item,
+                                  startChoosing: initialChoosing == item) { rows.tap(item) }
+            }
+        }
+    }
+}
