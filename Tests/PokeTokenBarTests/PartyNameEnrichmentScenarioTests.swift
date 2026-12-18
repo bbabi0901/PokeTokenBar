@@ -63,7 +63,7 @@ private actor DetailsProvider: PokemonDetailProviding {
         guard let ability = abilityBySpecies[speciesID] else { throw URLError(.badServerResponse) }
         return PokemonDetails(speciesID: speciesID, name: "p\(speciesID)", height: 3, weight: 35, baseExperience: 51,
                               genderRate: 4, types: ["normal"], baseStats: ["hp": 30],
-                              abilities: [PokemonAbilityOption(name: ability, slot: 1, isHidden: false)], moves: [])
+                              abilities: [PokemonAbilityOption(name: ability, slot: 1, isHidden: false)])
     }
 }
 

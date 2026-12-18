@@ -54,7 +54,7 @@ private struct HPMProvider: PokeProviding, PokemonDetailProviding {
     func pokemonDetails(speciesID: Int) async throws -> PokemonDetails {
         guard let t = types[speciesID] else { throw URLError(.badServerResponse) }
         return PokemonDetails(speciesID: speciesID, name: "p\(speciesID)", height: 3, weight: 35, baseExperience: 51,
-                              genderRate: 4, types: t, baseStats: ["hp": 30], abilities: [], moves: [])
+                              genderRate: 4, types: t, baseStats: ["hp": 30], abilities: [])
     }
 }
 
