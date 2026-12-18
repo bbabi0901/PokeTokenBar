@@ -38,28 +38,22 @@ extension CompanionStore {
     /// level-up check. A segment is identified by its START TIME, not by a string that can drift or vanish on relaunch: the latest
     /// session window that has not reset yet gives `reset - 5h`; without one, a fallback segment of 5 hours starts at the first use
     /// and again at the first use after it ends. The individual keeps the start of its last counted segment ("t:<unix>"); a use counts
-    /// when its segment starts at least 5h - 30min after that (the slack absorbs reset-time drift and fallback -> window alignment).
+    /// when its segment starts at least 5h - 30min after that for a window start (slack for reset-time drift) or a full 5h for a fallback start. A window reset more than 5h ahead is ignored.
     func countSegments(delta: Int) {
         let at = now
         var start: Date?
-        var legacyKey: String?   // a window whose epoch is not a date: identity falls back to the epoch string
         var fromWindow = false
         var heavy = false
-        if let window = latestSessionWindow {
-            if let reset = Self.parseEpoch(window.epoch) {
-                if reset > at {
-                    start = reset.addingTimeInterval(-Self.segmentLength)
-                    fromWindow = true
-                    heavy = window.utilization >= 50
-                } else {
-                    latestSessionWindow = nil   // reset already passed: the token fallback takes over
-                }
-            } else {
-                legacyKey = window.epoch ?? window.key
+        if let window = latestSessionWindow, let reset = Self.parseEpoch(window.epoch) {
+            if reset <= at {
+                latestSessionWindow = nil   // reset already passed: the token fallback takes over
+            } else if reset <= at.addingTimeInterval(Self.segmentLength) {   // a reset more than 5h ahead is impossible: ignored
+                start = reset.addingTimeInterval(-Self.segmentLength)
+                fromWindow = true
                 heavy = window.utilization >= 50
             }
         }
-        if start == nil, legacyKey == nil {
+        if start == nil {
             mutateState { s in
                 let running = s.tokenSegmentStart.map { $0 <= at && at < $0.addingTimeInterval(Self.segmentLength) } ?? false
                 if !running {
@@ -71,7 +65,7 @@ extension CompanionStore {
             start = state.tokenSegmentStart ?? at
             heavy = Double(state.tokenSegmentTokens) >= Double(Self.heavySegmentTokens) * growthDifficulty
         }
-        let key = legacyKey ?? "t:\(Int((start ?? at).timeIntervalSince1970))"
+        let key = "t:\(Int((start ?? at).timeIntervalSince1970))"
         guard var mon = state.active else { return }
         let usage = Self.advance(last: mon.usageSegmentKey, to: key, start: start, fromWindow: fromWindow, eligible: true)
         mon.usageSegmentKey = usage.key
@@ -82,14 +76,15 @@ extension CompanionStore {
         mutateState { $0.active = mon }
     }
 
-    /// Whether a segment `key` (starting at `start`) is a new one after `last`, and the key to remember. In the same segment a real
-    /// window's start replaces the remembered one, so a fallback segment lines up with the window that later appears.
+    /// Whether a segment `key` (starting at `start`) is a new one after `last`, and the key to remember. Only a window-derived start
+    /// gets the tolerance; a fallback start must be a full 5h after the last counted start. In the same segment a real window's
+    /// start replaces the remembered one, so a fallback segment lines up with the window that later appears.
     private static func advance(last: String?, to key: String, start: Date?, fromWindow: Bool, eligible: Bool) -> (key: String?, counted: Bool) {
         guard let start, let lastStart = parseKeyStart(last) else {
-            let counted = eligible && last != key
-            return (counted ? key : last, counted)
+            return eligible ? (key, true) : (last, false)
         }
-        if start >= lastStart.addingTimeInterval(segmentLength - segmentTolerance) { return eligible ? (key, true) : (last, false) }
+        let slack = fromWindow ? segmentTolerance : 0
+        if start >= lastStart.addingTimeInterval(segmentLength - slack) { return eligible ? (key, true) : (last, false) }
         return (fromWindow ? key : last, false)
     }
 
