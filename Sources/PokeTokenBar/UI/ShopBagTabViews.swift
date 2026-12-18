@@ -93,13 +93,11 @@ private struct ShopEvolutionRow: View {
 @MainActor
 struct BagEvolutionList: View {
     let store: CompanionStore
-    @State private var rows: ExpandedItemRow
-    private let initialChoosing: EvolutionItem?
+    @State private var rows: BagRowState
 
     init(store: CompanionStore, initialExpanded: EvolutionItem? = nil, initialChoosing: EvolutionItem? = nil) {
         self.store = store
-        self.initialChoosing = initialChoosing
-        _rows = State(initialValue: ExpandedItemRow(expanded: initialExpanded ?? initialChoosing))
+        _rows = State(initialValue: BagRowState(expanded: initialExpanded, choosing: initialChoosing))
     }
 
     var body: some View {
@@ -112,8 +110,7 @@ struct BagEvolutionList: View {
         ForEach(sections, id: \.group) { section in
             GroupHeader(title: section.group.title(store.language))
             ForEach(section.items, id: \.self) { item in
-                EvolutionItemCard(store: store, item: item, isExpanded: rows.expanded == item,
-                                  startChoosing: initialChoosing == item) { rows.tap(item) }
+                EvolutionItemCard(store: store, item: item, rows: $rows)
             }
         }
     }

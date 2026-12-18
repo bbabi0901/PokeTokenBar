@@ -59,6 +59,10 @@ final class ShopBagTabsScreenshotTests: XCTestCase {
                          to: "bag-evolution-targets.png", directory: dir)
         try await export(BagView(store: full, nav: nav, initialTab: .evolutionItems, initialExpanded: .razorClaw),
                          to: "bag-evolution-held.png", directory: dir)
+        try await export(BagView(store: full, nav: nav, initialTab: .evolutionItems),
+                         to: "bag-evolution-collapsed-holder.png", directory: dir)
+        let evoOnly = try makeStore(inventory: ["thunder-stone": 1], heldClaw: false)
+        try await export(BagView(store: evoOnly, nav: nav), to: "bag-basic-evolution-only.png", directory: dir)
         let empty = try makeStore(inventory: ["shinyCharm": 1], heldClaw: false)
         try await export(BagView(store: empty, nav: nav, initialTab: .evolutionItems), to: "bag-evolution-empty.png", directory: dir)
     }

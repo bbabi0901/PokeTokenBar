@@ -45,6 +45,27 @@ struct ExpandedItemRow: Equatable {
     mutating func tap(_ item: EvolutionItem) { expanded = expanded == item ? nil : item }
 }
 
+/// The bag's evolution list: one open row at a time plus which open row is picking a target.
+struct BagRowState: Equatable {
+    private(set) var expanded: EvolutionItem?
+    private(set) var choosing: EvolutionItem?
+
+    init(expanded: EvolutionItem? = nil, choosing: EvolutionItem? = nil) {
+        self.choosing = choosing
+        self.expanded = choosing ?? expanded
+    }
+
+    mutating func tap(_ item: EvolutionItem) {
+        expanded = expanded == item ? nil : item
+        choosing = nil
+    }
+
+    mutating func startChoosing(_ item: EvolutionItem) { expanded = item; choosing = item }
+    mutating func cancelChoosing() { choosing = nil }
+    func isExpanded(_ item: EvolutionItem) -> Bool { expanded == item }
+    func isChoosing(_ item: EvolutionItem) -> Bool { choosing == item }
+}
+
 extension CompanionStore {
     func shopEntries(for tab: ShopTab) -> [ShopEntry] {
         shopEntries.filter {

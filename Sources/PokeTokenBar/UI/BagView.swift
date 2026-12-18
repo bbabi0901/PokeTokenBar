@@ -24,7 +24,12 @@ struct BagView: View {
             VStack(alignment: .leading, spacing: 8) {
                 ShopTabPicker(language: store.language, tab: $tab)
                 if tab == .basic {
-                    if store.ownedItems.isEmpty { emptyState }
+                    if store.ownedItems.isEmpty {
+                        if store.bagEvolutionSections().isEmpty { emptyState } else {
+                            Text(store.l.bagBasicEmpty).font(.callout).foregroundStyle(.secondary)
+                                .frame(maxWidth: .infinity).padding(.vertical, 28)
+                        }
+                    }
                     ForEach(store.ownedItems, id: \.kind) { item in
                         ItemCard(store: store, kind: item.kind)
                     }
@@ -98,46 +103,43 @@ private struct ItemCard: View {
 struct EvolutionItemCard: View {
     let store: CompanionStore
     let item: EvolutionItem
-    let isExpanded: Bool
-    let toggle: () -> Void
-    @State private var choosing: Bool
+    @Binding var rows: BagRowState
 
-    init(store: CompanionStore, item: EvolutionItem, isExpanded: Bool, startChoosing: Bool = false, toggle: @escaping () -> Void) {
+    init(store: CompanionStore, item: EvolutionItem, rows: Binding<BagRowState>) {
         self.store = store
         self.item = item
-        self.isExpanded = isExpanded
-        self.toggle = toggle
-        _choosing = State(initialValue: startChoosing)
+        _rows = rows
     }
 
     var body: some View {
         let l = store.l
         let count = store.itemCount(item)
+        let choosing = rows.isChoosing(item)
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
                 HStack(spacing: 8) {
                     ItemIconView(item: item, size: 22)
-                    Text("\(item.displayName(store.language)) ×\(count)").font(.callout.weight(.semibold)).lineLimit(1)
+                    Text(count > 0 ? "\(item.displayName(store.language)) ×\(count)" : item.displayName(store.language)).font(.callout.weight(.semibold)).lineLimit(1)
                     Spacer(minLength: 0)
                 }
                 .contentShape(Rectangle())
-                .onTapGesture(perform: toggle)
+                .onTapGesture { rows.tap(item) }
                 if count > 0 && !choosing {
-                    Button(item.role == .use ? l.bagUseItem : l.bagGiveItem) { choosing = true }
+                    Button(item.role == .use ? l.bagUseItem : l.bagGiveItem) { rows.startChoosing(item) }
                         .buttonStyle(.bordered).controlSize(.small)
                 }
             }
-            if isExpanded || choosing {
+            if rows.isExpanded(item) {
                 Text(l.evolutionItemDescription(item)).font(.caption).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
-                if count > 0 { actions(l) }
-                ForEach(store.holders(of: item), id: \.self) { id in
-                    HStack(spacing: 6) {
-                        Text(l.bagHeldBy(store.individualLabel(id))).font(.caption2.weight(.semibold)).lineLimit(1)
-                        Spacer()
-                        Button(l.bagTakeBack) { _ = store.takeBackItem(from: id) }
-                            .buttonStyle(.bordered).controlSize(.small)
-                    }
+                if count > 0 && choosing { actions(l) }
+            }
+            ForEach(store.holders(of: item), id: \.self) { id in
+                HStack(spacing: 6) {
+                    Text(l.bagHeldBy(store.individualLabel(id))).font(.caption2.weight(.semibold)).lineLimit(1)
+                    Spacer()
+                    Button(l.bagTakeBack) { _ = store.takeBackItem(from: id) }
+                        .buttonStyle(.bordered).controlSize(.small)
                 }
             }
         }
@@ -145,18 +147,17 @@ struct EvolutionItemCard: View {
         .padding(.horizontal, 10).padding(.vertical, 6)
         .background(Color.secondary.opacity(0.06))
         .clipShape(RoundedRectangle(cornerRadius: 10))
-        .onChange(of: count) { _, newCount in if newCount == 0 { choosing = false } }   // a re-bought item opens closed
-        .onChange(of: isExpanded) { _, open in if !open { choosing = false } }
+        .onChange(of: count) { _, newCount in if newCount == 0 { rows.cancelChoosing() } }   // a re-bought item opens closed
     }
 
     @ViewBuilder
     private func actions(_ l: L) -> some View {
-        if choosing {
+        do {
             HStack {
                 Text(item.role == .use ? l.bagPickUseTarget : l.bagPickGiveTarget)
                     .font(.caption2).foregroundStyle(.secondary)
                 Spacer()
-                Button(l.cancel) { choosing = false }.buttonStyle(.borderless).controlSize(.small)
+                Button(l.cancel) { rows.cancelChoosing() }.buttonStyle(.borderless).controlSize(.small)
             }
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 4) {
@@ -176,7 +177,7 @@ struct EvolutionItemCard: View {
     }
 
     private func pick(_ id: String) {
-        choosing = false
+        rows.cancelChoosing()
         if item.role == .use { Task { _ = await store.useItem(item, on: id) } } else { _ = store.giveItem(item, to: id) }
     }
 }
