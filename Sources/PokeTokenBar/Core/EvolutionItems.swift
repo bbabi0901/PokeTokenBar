@@ -1,6 +1,6 @@
 import Foundation
 
-// Evolution items (#65, D8 / D18 / D22 / D23 / D41): the 21 "use" items, the three held level-up items and the Everstone.
+// Evolution items (#65, D8 / D18 / D22 / D23 / D41): the "use" items, the three held level-up items and the Everstone.
 // Item names come from PokéAPI `item/{name}` (fetched 2026-12-18); Portuguese and Russian are not in PokéAPI and fall back to English.
 // The evolution rows these items drive live in `ItemEvolutionTable.swift` (`ItemEvolutions`).
 
@@ -40,6 +40,8 @@ enum EvolutionItem: String, Codable, Sendable, CaseIterable, Hashable {
     case razorClaw = "razor-claw"
     case ovalStone = "oval-stone"
     case everstone
+    /// Used on a full-moon night on Ursaring (#70, D24). Has no row in `ItemEvolutions`: the moon gates it, not a species table.
+    case peatBlock = "peat-block"
 
     var role: EvolutionItemRole {
         switch self {
@@ -49,8 +51,8 @@ enum EvolutionItem: String, Codable, Sendable, CaseIterable, Hashable {
         }
     }
 
-    /// Price at shop difficulty 1.0 (D22): 1.5B for use items and the Everstone, 2B for held level-up items.
-    var basePrice: Int { role == .heldLevelUp ? 2_000_000_000 : 1_500_000_000 }
+    /// Price at shop difficulty 1.0 (D22): 1.5B for use items and the Everstone, 2B for held level-up items and the Peat Block.
+    var basePrice: Int { role == .heldLevelUp || self == .peatBlock ? 2_000_000_000 : 1_500_000_000 }
 
     var spriteName: String { rawValue }
     var fallbackEmoji: String { role == .use ? "💎" : "🪨" }
@@ -86,6 +88,7 @@ enum EvolutionItem: String, Codable, Sendable, CaseIterable, Hashable {
         .razorClaw: ["ko": "예리한손톱", "en": "Razor Claw", "ja": "するどいツメ", "es": "Garra Afilada", "fr": "Griffe Rasoir", "de": "Scharfklaue"],
         .ovalStone: ["ko": "동글동글돌", "en": "Oval Stone", "ja": "まんまるいし", "es": "Piedra Oval", "fr": "Pierre Ovale", "de": "Ovaler Stein"],
         .everstone: ["ko": "변함없는돌", "en": "Everstone", "ja": "かわらずのいし", "es": "Piedra Eterna", "fr": "Pierre Stase", "de": "Ewigstein"],
+        .peatBlock: ["ko": "피트블록", "en": "Peat Block", "ja": "ピートブロック", "es": "Bloque de Turba", "fr": "Bloc de Tourbe", "de": "Torfblock"],
     ]
 }
 

@@ -442,6 +442,12 @@ struct MonState: Codable, Sendable {
     var heldItem: EvolutionItem?
     /// Friendship with the player, 0...10 (#68). Grows on token days; 6 or more opens the friendship evolutions. Absent = 0.
     var friendship = 0
+    /// Five-hour segments this individual used tokens in as the representative (#70, Stantler), and the key of the last one counted.
+    var usageSegments = 0
+    var usageSegmentKey: String?
+    /// Five-hour segments with half the limit (or 100M x difficulty tokens without limit info) used as the representative (Primeape).
+    var heavySegments = 0
+    var heavySegmentKey: String?
     /// 화면에 이로치로 보여도 되는가 — 위장 중 메타몽은 리빌 전까지 숨긴다. 표시 경로는 전부 이것만 쓴다.
     var displaysShiny: Bool { isShiny && (dittoDisguise == nil || dittoRevealed) }
     // pathIDs 가 비면(손상된 상태 파일) baseID 로 폴백 — 렌더마다 읽히므로 out-of-bounds 크래시 방지.
@@ -505,6 +511,10 @@ struct MonState: Codable, Sendable {
         namesVersion = (try? c.decodeIfPresent(Int.self, forKey: .namesVersion)) ?? nil
         heldItem = c.lenientOptional(EvolutionItem.self, forKey: .heldItem)
         friendship = c.lenient(Int.self, forKey: .friendship, default: 0)   // out-of-range values are clamped by SaveTransfer.sanitized
+        usageSegments = c.lenient(Int.self, forKey: .usageSegments, default: 0)   // clamped by SaveTransfer.sanitized
+        usageSegmentKey = c.lenientOptional(String.self, forKey: .usageSegmentKey)
+        heavySegments = c.lenient(Int.self, forKey: .heavySegments, default: 0)
+        heavySegmentKey = c.lenientOptional(String.self, forKey: .heavySegmentKey)
         form = PokemonForm.resolved(baseID: baseID, form: PokemonForm.decoded(from: decoder, keys: "form", "unownForm"))
     }
 }
@@ -666,6 +676,12 @@ struct CompanionState: Codable, Sendable {
     var releasedMonCount = 0
     // The todayDate on which the day's friendship was granted (#68); nil = never. One grant per day.
     var friendshipDate: String?
+    /// Individuals released per species at the time of release, eggs excluded (#70, Bisharp). Only releases after this field existed count.
+    /// Saved with the species id as a string key.
+    var releasedBySpecies: [Int: Int] = [:]
+    /// The token fallback five-hour segment (no limit info, #70): when it started and the tokens used in it so far.
+    var tokenSegmentStart: Date?
+    var tokenSegmentTokens = 0
 
     /// Keys of the v1 structure that no longer exist as stored properties.
     private enum LegacyKeys: String, CodingKey { case active }
@@ -719,6 +735,13 @@ struct CompanionState: Codable, Sendable {
         dexCompletionsSeeded = c.lenient(Bool.self, forKey: .dexCompletionsSeeded, default: false)
         releasedMonCount   = max(0, c.lenient(Int.self, forKey: .releasedMonCount, default: 0))
         friendshipDate     = c.lenientOptional(String.self, forKey: .friendshipDate)
+        // One bad entry (a non-numeric key or value) costs only itself.
+        releasedBySpecies  = c.lenient([String: Lossy<Int>].self, forKey: .releasedBySpecies, default: [:])
+            .reduce(into: [:]) { result, entry in
+                if let id = Int(entry.key), let count = entry.value.value { result[id] = count }
+            }
+        tokenSegmentStart  = c.lenientOptional(Date.self, forKey: .tokenSegmentStart)
+        tokenSegmentTokens = c.lenient(Int.self, forKey: .tokenSegmentTokens, default: 0)
     }
 
     /// Files from before per-egg state keep the single egg's fields at the top level: move them onto the

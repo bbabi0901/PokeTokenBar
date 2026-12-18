@@ -154,6 +154,8 @@ enum SaveTransfer {
         s.spentTokens = clampToken(s.spentTokens)
         s.refundedTokens = clampToken(s.refundedTokens)
         s.releasedMonCount = clampToken(s.releasedMonCount)   // release() increments it
+        s.releasedBySpecies = s.releasedBySpecies.compactMapValues { $0 > 0 ? clampToken($0) : nil }   // release() increments it too
+        s.tokenSegmentTokens = clampToken(s.tokenSegmentTokens)
         s.claimedTodayTokensByProvider = s.claimedTodayTokensByProvider?.reduce(into: [:]) { result, entry in
             result[entry.key] = clampToken(entry.value)
         }
@@ -196,6 +198,8 @@ enum SaveTransfer {
             active.stageIndex = min(active.stageIndex, max(0, active.pathIDs.count - 1))
             active.profile?.sanitize()
             active.friendship = min(max(0, active.friendship), HiddenEvolution.friendshipMax)
+            active.usageSegments = clampToken(active.usageSegments)   // counted by +1 on a token update
+            active.heavySegments = clampToken(active.heavySegments)
         }
         for index in s.party.indices where s.party[index].mon != nil {
             sanitizeMon(&s.party[index].mon!)

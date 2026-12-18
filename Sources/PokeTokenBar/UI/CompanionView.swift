@@ -1323,7 +1323,7 @@ struct PokemonDetailView: View {
                     }
                     if let individual, let instanceID = individual.profile?.instanceID,
                        let section = store.evolutionSection(for: instanceID) {
-                        EvolutionSectionView(store: store, section: section, baseID: individual.baseID)
+                        EvolutionSectionView(store: store, section: section, instanceID: instanceID, baseID: individual.baseID)
                     }
                     if let details = store.pokemonDetailsByID[species.id] {
                         if let individual, let profile = individual.profile {
