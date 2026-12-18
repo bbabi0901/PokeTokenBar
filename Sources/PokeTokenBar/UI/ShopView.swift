@@ -7,6 +7,15 @@ import SwiftUI
 struct ShopView: View {
     let store: CompanionStore
     let nav: PopoverNavigation
+    @State private var tab: ShopTab
+    private let initialExpanded: EvolutionItem?
+
+    init(store: CompanionStore, nav: PopoverNavigation, initialTab: ShopTab = .basic, initialExpanded: EvolutionItem? = nil) {
+        self.store = store
+        self.nav = nav
+        self.initialExpanded = initialExpanded
+        _tab = State(initialValue: initialTab)
+    }
 
     var body: some View {
         let l = store.l
@@ -14,24 +23,27 @@ struct ShopView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 10) {
                 walletHeader(l)
-                // shopEntries = 알 · 이로치 부적(미보유) · 추가 박스(10개 미만)를 가격 오름차순으로 병합한 단일 목록.
-                // 알은 항상 포함되고(즉시 액션이라 ItemKind 가 아님), 살 수 없을 때는
-                // EggCard 가 사유를 보여주고 구매 버튼만 비활성으로 둔다.
-                ForEach(store.shopEntries, id: \.self) { entry in
-                    switch entry {
-                    case .item(let kind):
-                        ShopItemCard(store: store, icon: ItemIconView(kind: kind, size: 30), name: l.itemName(kind),
-                                     description: l.itemDescription(kind), price: store.price(of: kind) ?? 0,
-                                     canBuy: store.canBuy(kind)) { _ = store.buy(kind) }
-                    case .evolutionItem(let item):
-                        ShopItemCard(store: store, icon: ItemIconView(item: item, size: 30), name: item.displayName(store.language),
-                                     description: l.evolutionItemDescription(item), price: store.price(of: item),
-                                     canBuy: store.canBuy(item)) { _ = store.buy(item) }
-                    case .egg(let tier):
-                        EggCard(store: store, nav: nav, tier: tier)
-                    case .extraBox:
-                        ExtraBoxCard(store: store)
+                ShopTabPicker(language: store.language, tab: $tab)
+                if tab == .basic {
+                    // shopEntries = 알 · 이로치 부적(미보유) · 추가 박스(10개 미만)를 가격 오름차순으로 병합한 단일 목록.
+                    // 알은 항상 포함되고(즉시 액션이라 ItemKind 가 아님), 살 수 없을 때는
+                    // EggCard 가 사유를 보여주고 구매 버튼만 비활성으로 둔다.
+                    ForEach(store.shopEntries(for: .basic), id: \.self) { entry in
+                        switch entry {
+                        case .item(let kind):
+                            ShopItemCard(store: store, icon: ItemIconView(kind: kind, size: 30), name: l.itemName(kind),
+                                         description: l.itemDescription(kind), price: store.price(of: kind) ?? 0,
+                                         canBuy: store.canBuy(kind)) { _ = store.buy(kind) }
+                        case .evolutionItem:
+                            EmptyView()   // listed on the Evolution Items tab
+                        case .egg(let tier):
+                            EggCard(store: store, nav: nav, tier: tier)
+                        case .extraBox:
+                            ExtraBoxCard(store: store)
+                        }
                     }
+                } else {
+                    ShopEvolutionList(store: store, initialExpanded: initialExpanded)
                 }
             }
             .reservesScrollerLane()
