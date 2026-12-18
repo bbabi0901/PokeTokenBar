@@ -130,7 +130,7 @@ extension CompanionStore {
     }
 
     /// `mon` one step on, at `next`; the plan is rebuilt from there (the old plan may point down another branch).
-    private func evolvedByItem(_ mon: MonState, to next: EvoNode) -> MonState {
+    func evolvedByItem(_ mon: MonState, to next: EvoNode) -> MonState {
         var evolved = mon
         evolved.pathIDs = Array(mon.pathIDs.prefix(mon.stageIndex + 1)) + [next.speciesID]
         evolved.stageIndex = evolved.pathIDs.count - 1
@@ -140,7 +140,7 @@ extension CompanionStore {
         return evolved
     }
 
-    private func loadDetailsIfMissing(for speciesID: Int) {
+    func loadDetailsIfMissing(for speciesID: Int) {
         if pokemonDetailsByID[speciesID] == nil { Task { await self.loadPokemonDetails(speciesID: speciesID) } }
     }
 

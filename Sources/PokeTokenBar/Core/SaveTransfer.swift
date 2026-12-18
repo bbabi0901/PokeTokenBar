@@ -195,6 +195,7 @@ enum SaveTransfer {
             active.stageIndex = active.pathIDs.firstIndex(of: currentID) ?? active.stageIndex
             active.stageIndex = min(active.stageIndex, max(0, active.pathIDs.count - 1))
             active.profile?.sanitize()
+            active.friendship = min(max(0, active.friendship), HiddenEvolution.friendshipMax)
         }
         for index in s.party.indices where s.party[index].mon != nil {
             sanitizeMon(&s.party[index].mon!)
