@@ -31,9 +31,7 @@ private struct DittoTestProvider: PokeProviding, PokemonDetailProviding {
             genderRate: isDitto ? -1 : 1, types: [isDitto ? "normal" : "grass"],
             baseStats: ["hp": isDitto ? 48 : 45],
             abilities: [PokemonAbilityOption(name: isDitto ? "limber" : "overgrow",
-                                             slot: 1, isHidden: false)],
-            moves: [PokemonMoveOption(name: isDitto ? "transform" : "tackle",
-                                      learnMethods: [PokemonMoveLearnMethod(method: "level-up", level: 1)])])
+                                             slot: 1, isHidden: false)])
     }
 }
 
@@ -168,7 +166,6 @@ final class DittoRevealTests: XCTestCase {
         await s.loadPokemonDetails(speciesID: 1)
         XCTAssertNotEqual(s.state.active?.profile?.gender, .genderless)
         XCTAssertEqual(s.state.active?.profile?.abilityName, "overgrow")
-        XCTAssertEqual(s.state.active?.profile?.moves.map(\.name), ["tackle"])
 
         s.applyUsage(500_000_000)
         await drainReveal(s)
@@ -180,7 +177,6 @@ final class DittoRevealTests: XCTestCase {
         let profile = s.state.active?.profile
         XCTAssertEqual(profile?.gender, .genderless)
         XCTAssertEqual(profile?.abilityName, "limber")
-        XCTAssertEqual(profile?.moves.map(\.name), ["transform"])
         XCTAssertEqual(profile?.level, 17, "revealing Ditto preserves the earned level")
         XCTAssertEqual(profile?.experienceTokens, 12 * dittoGroup.tokensPerLevel + Int(Double(dittoGroup.tokensPerLevel) * (32.0 / 39.0)))
     }
@@ -210,7 +206,6 @@ final class DittoRevealTests: XCTestCase {
         XCTAssertEqual(revealed.profile?.ivs, initial.ivs)
         XCTAssertEqual(revealed.profile?.level, earnedLevel)
         XCTAssertEqual(revealed.profile?.gender, .genderless)
-        XCTAssertEqual(revealed.profile?.moves.map(\.name), ["transform"])
         s.applyUsage(s.tokensToMaxLevel)
         XCTAssertEqual(s.state.active?.profile?.level, 100)
     }

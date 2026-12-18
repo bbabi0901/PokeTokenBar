@@ -45,7 +45,7 @@ private struct Details: PokemonDetailProviding {
     func pokemonDetails(speciesID: Int) async throws -> PokemonDetails {
         PokemonDetails(speciesID: speciesID, name: "p", height: 3, weight: 35, baseExperience: 51, genderRate: 4,
                        types: ["normal"], baseStats: ["hp": 30],
-                       abilities: [PokemonAbilityOption(name: "run-away", slot: 1, isHidden: false)], moves: [])
+                       abilities: [PokemonAbilityOption(name: "run-away", slot: 1, isHidden: false)])
     }
 }
 

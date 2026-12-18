@@ -2201,11 +2201,19 @@ final class CompanionStore {
         // 극단값은 그대로 남아, 앱이 매 기동마다 같은 값을 읽어 산술 트랩으로 죽는 상태를 못 벗어난다
         // (디코드는 *성공*하므로 위의 .corrupt 복구도 발동하지 않는다). 여기서 걸면 자가 복구된다.
         state = SaveTransfer.sanitized(s)
+        backUpBeforeMovesRemoval(data)
         if CompanionState.isLegacyJSON(data) {
             legacyBackupPending = true
             convertedFromLegacy = true
             if ensureLegacyBackup() { legacyBackupPending = false }
         }
+    }
+
+    /// One-time copy of a save that still carries the removed `moves` key (#71), same scheme as `pre-profiles-v1`. Never overwritten.
+    private func backUpBeforeMovesRemoval(_ data: Data) {
+        guard data.range(of: Data("\"moves\"".utf8)) != nil else { return }
+        let backup = fileURL.deletingLastPathComponent().appendingPathComponent("companion-state.pre-moves-removal-v1.json")
+        if !FileManager.default.fileExists(atPath: backup.path) { try? data.write(to: backup) }
     }
 
     /// One recoverable copy of the pre-conversion file (same scheme as `pre-profiles-v1`). Never overwritten.

@@ -65,8 +65,7 @@ actor PokeAPIClient: PokeProviding, PokemonDetailProviding, PokedexEntryProvidin
                 baseStats: Dictionary(uniqueKeysWithValues: dto.stats.map { ($0.stat.name, $0.base_stat) }),
                 abilities: dto.abilities.map {
                     PokemonAbilityOption(name: $0.ability.name, slot: $0.slot, isHidden: $0.is_hidden)
-                }.sorted { $0.slot < $1.slot },
-                moves: Self.normalizedMoves(dto.moves))
+                }.sorted { $0.slot < $1.slot })
             detailsCache[speciesID] = details
             if let data = try? JSONEncoder().encode(DetailSnapshot(fetchedAt: Date(), details: details)) {
                 try? data.write(to: file, options: .atomic)
@@ -84,20 +83,6 @@ actor PokeAPIClient: PokeProviding, PokemonDetailProviding, PokedexEntryProvidin
     /// Every flavor text row of `pokemon-species/{id}`, in API order (rides the cached species response).
     func pokedexEntries(speciesID: Int) async throws -> [FlavorText] {
         PokedexEntryText.rows(from: try await species(speciesID).flavor_text_entries)
-    }
-
-    /// Reduce PokéAPI's cross-generation move history at the trust boundary, before it reaches
-    /// either memory or disk. Moves absent from the supported version group are omitted entirely.
-    static func normalizedMoves(_ moves: [PokemonMoveDTO]) -> [PokemonMoveOption] {
-        moves.compactMap { move in
-            let methods = move.version_group_details.compactMap { row -> PokemonMoveLearnMethod? in
-                guard row.version_group.name == PokemonDetails.preferredVersionGroup else { return nil }
-                return PokemonMoveLearnMethod(method: row.move_learn_method.name,
-                                              level: row.level_learned_at)
-            }
-            guard !methods.isEmpty else { return nil }
-            return PokemonMoveOption(name: move.move.name, learnMethods: methods)
-        }.sorted { $0.name < $1.name }
     }
 
     func line(baseSpeciesID: Int) async throws -> EvoLine {
@@ -333,7 +318,6 @@ struct PokemonDTO: Decodable, Sendable {
     let types: [PokemonTypeDTO]
     let abilities: [PokemonAbilityDTO]
     let stats: [PokemonStatDTO]
-    let moves: [PokemonMoveDTO]
 }
 struct PokemonTypeDTO: Decodable, Sendable { let slot: Int; let type: NamedRef }
 struct PokemonAbilityDTO: Decodable, Sendable {
@@ -342,12 +326,3 @@ struct PokemonAbilityDTO: Decodable, Sendable {
     let ability: NamedRef
 }
 struct PokemonStatDTO: Decodable, Sendable { let base_stat: Int; let stat: NamedRef }
-struct PokemonMoveDTO: Decodable, Sendable {
-    let move: NamedRef
-    let version_group_details: [PokemonMoveVersionDTO]
-}
-struct PokemonMoveVersionDTO: Decodable, Sendable {
-    let level_learned_at: Int
-    let move_learn_method: NamedRef
-    let version_group: NamedRef
-}
