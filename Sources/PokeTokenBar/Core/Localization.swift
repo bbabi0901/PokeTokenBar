@@ -1908,6 +1908,15 @@ struct L {
 extension L {
     func evolutionItemDescription(_ item: EvolutionItem) -> String {
         switch item.role {
+        case .use where item == .peatBlock:
+            return t("보름달 밤에 링곰에게 쓰면 바로 다투곰으로 진화해요.",
+                     "Use it on Ursaring on a full-moon night to evolve it into Ursaluna at once.",
+                     "満月の夜にリングマに使うと、すぐにガチグマに進化します。",
+                     "Úsalo en Ursaring en una noche de luna llena para evolucionarlo al instante en Ursaluna.",
+                     "Utilise-le sur Ursaring une nuit de pleine lune pour le faire évoluer aussitôt en Ursaluna.",
+                     "Use em Ursaring em uma noite de lua cheia para evoluí-lo na hora em Ursaluna.",
+                     "Bei Ursaring in einer Vollmondnacht anwenden: Es entwickelt sich sofort zu Ursaluna.",
+                     "Примените к Ursaring в полнолуние ночью: он сразу эволюционирует в Ursaluna.")
         case .use:
             return t("진화할 수 있는 포켓몬에게 쓰면 레벨과 상관없이 바로 진화해요.",
                      "Use it on a Pokémon that evolves with it to evolve it at once, at any level.",

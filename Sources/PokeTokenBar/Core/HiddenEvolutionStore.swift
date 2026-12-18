@@ -60,6 +60,7 @@ extension CompanionStore {
             if let type = edge.partyType, !others.contains(where: { SpeciesTypes.types(of: $0.currentID).contains(type) }) { return false }
             if let gender = edge.gender, mon.profile?.gender != gender { return false }
             if let stats = edge.stats, !holds(stats, for: mon, level: level) { return false }
+            if !specialConditionsHold(edge, for: mon) { return false }
             return true
         }
         let pick = holding.first { $0.partyType != nil || $0.partySpecies != nil } ?? holding.first

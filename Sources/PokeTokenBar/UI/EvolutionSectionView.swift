@@ -6,6 +6,8 @@ import SwiftUI
 struct EvolutionSectionView: View {
     let store: CompanionStore
     let section: EvolutionSection
+    /// The individual whose section this is: revealed counters ("12/20") read its progress.
+    let instanceID: String
     /// Base species of the individual's line: the names of the targets come from that line.
     let baseID: Int
     @State private var line: EvoLine?
@@ -18,7 +20,7 @@ struct EvolutionSectionView: View {
                     SpriteView(speciesID: row.speciesID, size: 32).frame(width: 32, height: 32)
                     VStack(alignment: .leading, spacing: 1) {
                         Text(line?.localizedName(row.speciesID, store.language) ?? "#\(row.speciesID)").font(.callout.weight(.semibold))
-                        conditionView(row.condition)
+                        conditionView(row)
                     }
                     Spacer(minLength: 0)
                 }
@@ -35,9 +37,9 @@ struct EvolutionSectionView: View {
     }
 
     @ViewBuilder
-    private func conditionView(_ condition: EvolutionCondition) -> some View {
+    private func conditionView(_ row: EvolutionRow) -> some View {
         let language = store.language
-        switch condition {
+        switch row.condition {
         case .level(let level):
             Text("Lv.\(level)").font(.caption).foregroundStyle(.secondary)
         case .item(let item, let inBag):
@@ -55,7 +57,8 @@ struct EvolutionSectionView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
         case .revealed(let edge):
-            Text(edge.conditionText(language)).font(.caption).foregroundStyle(.secondary)
+            let progress = store.evolutionProgress(of: instanceID, toward: row.speciesID).map { " (\($0.current)/\($0.goal))" } ?? ""
+            Text(edge.conditionText(language) + progress).font(.caption).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
     }

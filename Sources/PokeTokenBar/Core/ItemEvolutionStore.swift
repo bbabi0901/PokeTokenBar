@@ -80,17 +80,19 @@ extension CompanionStore {
         return "\(name) Lv.\(level(of: mon))"
     }
 
-    /// The edge a use item opens for this individual's current species: the gender must match when the row has one.
-    private func useEdge(_ item: EvolutionItem, for mon: MonState) -> ItemEvolution? {
-        ItemEvolutions.edges(from: mon.currentID).first {
+    /// The species a use item turns this individual's current species into, nil when it opens nothing: the gender must match
+    /// when the row has one; the Peat Block is gated by the moon instead of a table row (#70).
+    private func useTarget(_ item: EvolutionItem, for mon: MonState) -> Int? {
+        if item == .peatBlock { return peatBlockTarget(for: mon) }
+        return ItemEvolutions.edges(from: mon.currentID).first {
             $0.item == item && ($0.gender == nil || $0.gender == mon.profile?.gender)
-        }
+        }?.to
     }
 
     func canUseItem(_ item: EvolutionItem, on instanceID: String) -> Bool {
         guard item.role == .use, itemCount(item) >= 1, let mon = state.individual(id: instanceID),
               mon.heldItem != .everstone, mon.dittoDisguise == nil || mon.dittoRevealed else { return false }
-        return useEdge(item, for: mon) != nil
+        return useTarget(item, for: mon) != nil
     }
 
     // MARK: Use
@@ -103,8 +105,8 @@ extension CompanionStore {
               let line = try? await provider.line(baseSpeciesID: mon.baseID) else { return false }
         // The line fetch may have taken a while: look again before changing anything.
         guard canUseItem(item, on: instanceID), let current = state.individual(id: instanceID), current.currentID == mon.currentID,
-              let edge = useEdge(item, for: current), let node = line.tree.node(withID: current.currentID),
-              let next = node.children.first(where: { $0.speciesID == edge.to }) else { return false }
+              let target = useTarget(item, for: current), let node = line.tree.node(withID: current.currentID),
+              let next = node.children.first(where: { $0.speciesID == target }) else { return false }
         let evolved = evolvedByItem(current, to: next)
         let name = { (id: Int, form: PokemonForm?) in
             self.formDisplayName(line.localizedName(id, self.state.language), speciesID: id, form: form)
