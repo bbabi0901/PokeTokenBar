@@ -35,37 +35,77 @@ extension CompanionStore {
     }
 
     /// Counts the segment this token update falls in for the representative. Called on every update that added tokens, before the
-    /// level-up check. The segment is the latest session window (its epoch); without one, a fallback segment of 5 hours that starts
-    /// at the first use and again at the first use after it ends.
+    /// level-up check. A segment is identified by its START TIME, not by a string that can drift or vanish on relaunch: the latest
+    /// session window that has not reset yet gives `reset - 5h`; without one, a fallback segment of 5 hours starts at the first use
+    /// and again at the first use after it ends. The individual keeps the start of its last counted segment ("t:<unix>"); a use counts
+    /// when its segment starts at least 5h - 30min after that (the slack absorbs reset-time drift and fallback -> window alignment).
     func countSegments(delta: Int) {
-        let key: String
-        let heavy: Bool
+        let at = now
+        var start: Date?
+        var legacyKey: String?   // a window whose epoch is not a date: identity falls back to the epoch string
+        var fromWindow = false
+        var heavy = false
         if let window = latestSessionWindow {
-            key = "window:\(window.epoch ?? window.key)"
-            heavy = window.utilization >= 50
-        } else {
-            let at = now
+            if let reset = Self.parseEpoch(window.epoch) {
+                if reset > at {
+                    start = reset.addingTimeInterval(-Self.segmentLength)
+                    fromWindow = true
+                    heavy = window.utilization >= 50
+                } else {
+                    latestSessionWindow = nil   // reset already passed: the token fallback takes over
+                }
+            } else {
+                legacyKey = window.epoch ?? window.key
+                heavy = window.utilization >= 50
+            }
+        }
+        if start == nil, legacyKey == nil {
             mutateState { s in
-                let running = s.tokenSegmentStart.map { at < $0.addingTimeInterval(Self.segmentLength) } ?? false
+                let running = s.tokenSegmentStart.map { $0 <= at && at < $0.addingTimeInterval(Self.segmentLength) } ?? false
                 if !running {
                     s.tokenSegmentStart = at
                     s.tokenSegmentTokens = 0
                 }
                 s.tokenSegmentTokens = Self.saturatingAdd(s.tokenSegmentTokens, delta)
             }
-            key = "fallback:\(state.tokenSegmentStart?.timeIntervalSince1970 ?? 0)"
+            start = state.tokenSegmentStart ?? at
             heavy = Double(state.tokenSegmentTokens) >= Double(Self.heavySegmentTokens) * growthDifficulty
         }
+        let key = legacyKey ?? "t:\(Int((start ?? at).timeIntervalSince1970))"
         guard var mon = state.active else { return }
-        if mon.usageSegmentKey != key {
-            mon.usageSegments = Self.saturatingAdd(mon.usageSegments, 1)
-            mon.usageSegmentKey = key
-        }
-        if heavy, mon.heavySegmentKey != key {
-            mon.heavySegments = Self.saturatingAdd(mon.heavySegments, 1)
-            mon.heavySegmentKey = key
-        }
+        let usage = Self.advance(last: mon.usageSegmentKey, to: key, start: start, fromWindow: fromWindow, eligible: true)
+        mon.usageSegmentKey = usage.key
+        if usage.counted { mon.usageSegments = Self.saturatingAdd(mon.usageSegments, 1) }
+        let heavyStep = Self.advance(last: mon.heavySegmentKey, to: key, start: start, fromWindow: fromWindow, eligible: heavy)
+        mon.heavySegmentKey = heavyStep.key
+        if heavyStep.counted { mon.heavySegments = Self.saturatingAdd(mon.heavySegments, 1) }
         mutateState { $0.active = mon }
+    }
+
+    /// Whether a segment `key` (starting at `start`) is a new one after `last`, and the key to remember. In the same segment a real
+    /// window's start replaces the remembered one, so a fallback segment lines up with the window that later appears.
+    private static func advance(last: String?, to key: String, start: Date?, fromWindow: Bool, eligible: Bool) -> (key: String?, counted: Bool) {
+        guard let start, let lastStart = parseKeyStart(last) else {
+            let counted = eligible && last != key
+            return (counted ? key : last, counted)
+        }
+        if start >= lastStart.addingTimeInterval(segmentLength - segmentTolerance) { return eligible ? (key, true) : (last, false) }
+        return (fromWindow ? key : last, false)
+    }
+
+    private static let segmentTolerance: TimeInterval = 30 * 60
+
+    private static func parseKeyStart(_ key: String?) -> Date? {
+        guard let key, key.hasPrefix("t:"), let t = TimeInterval(key.dropFirst(2)) else { return nil }
+        return Date(timeIntervalSince1970: t)
+    }
+
+    private static func parseEpoch(_ epoch: String?) -> Date? {
+        guard let epoch else { return nil }
+        let f = ISO8601DateFormatter()
+        if let d = f.date(from: epoch) { return d }
+        f.formatOptions.insert(.withFractionalSeconds)
+        return f.date(from: epoch)
     }
 
     private static func saturatingAdd(_ value: Int, _ n: Int) -> Int {
