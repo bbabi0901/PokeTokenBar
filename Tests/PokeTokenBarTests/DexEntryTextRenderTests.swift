@@ -18,7 +18,7 @@ private struct RenderDetailProvider: PokemonDetailProviding {
         PokemonDetails(speciesID: speciesID, name: "pikachu", height: 4, weight: 60, baseExperience: 112,
                        genderRate: 4, types: ["electric"],
                        baseStats: ["hp": 35, "attack": 55, "defense": 40, "special-attack": 50, "special-defense": 50, "speed": 90],
-                       abilities: [PokemonAbilityOption(name: "static", slot: 1, isHidden: false)], moves: [])
+                       abilities: [PokemonAbilityOption(name: "static", slot: 1, isHidden: false)])
     }
 }
 

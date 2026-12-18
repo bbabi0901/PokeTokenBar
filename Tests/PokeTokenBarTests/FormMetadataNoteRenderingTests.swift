@@ -19,7 +19,7 @@ private struct FormMetadataProvider: PokeProviding, PokemonDetailProviding {
         return PokemonDetails(speciesID: speciesID, name: "shaymin", height: 2, weight: 21,
             baseExperience: 270, genderRate: -1, types: ["grass"],
             baseStats: Dictionary(uniqueKeysWithValues: PokemonStatCalculator.order.map { ($0, 100) }),
-            abilities: [PokemonAbilityOption(name: "natural-cure", slot: 1, isHidden: false)], moves: [])
+            abilities: [PokemonAbilityOption(name: "natural-cure", slot: 1, isHidden: false)])
     }
 }
 

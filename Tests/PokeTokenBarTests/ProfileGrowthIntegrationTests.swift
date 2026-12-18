@@ -15,9 +15,7 @@ private struct GrowthProfileProvider: PokeProviding, PokemonDetailProviding {
     func baseSpecies(id: Int) async throws -> BaseSpecies? { nil }
     func pokemonDetails(speciesID: Int) async throws -> PokemonDetails {
         PokemonDetails(speciesID: speciesID, name: "p", height: 1, weight: 1,
-                       baseExperience: nil, genderRate: -1, types: [], baseStats: [:], abilities: [],
-                       moves: [PokemonMoveOption(name: "final-\(speciesID)", learnMethods: [
-                        PokemonMoveLearnMethod(method: "level-up", level: 100)])])
+                       baseExperience: nil, genderRate: -1, types: [], baseStats: [:], abilities: [])
     }
 }
 
@@ -60,7 +58,6 @@ final class ProfileGrowthIntegrationTests: XCTestCase {
                     XCTAssertEqual(s.state.active?.profile?.experienceTokens,
                                    PokemonBalance.cumulativeAtStart(of: 100, group: .mediumSlow, difficulty: difficulty,
                                                                     growthMultiplier: repeated ? 2 : 1))
-                    XCTAssertEqual(s.state.active?.profile?.moves.map(\.name), ["final-\(forms)"])
                 }
             }
         }
@@ -159,6 +156,5 @@ final class ProfileGrowthIntegrationTests: XCTestCase {
         s.applyUsage(400_000_000)   // 400M against 370.5M to Lv.100 at 3.9M a level
         XCTAssertNotNil(s.state.active, "stays in the party at the limit")
         XCTAssertEqual(s.state.active?.profile?.level, 100)
-        XCTAssertEqual(s.state.active?.profile?.moves.map(\.name), ["final-3"])
     }
 }

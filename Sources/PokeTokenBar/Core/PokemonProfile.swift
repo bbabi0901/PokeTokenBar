@@ -12,46 +12,14 @@ struct PokemonDetails: Codable, Sendable, Equatable {
     let types: [String]
     let baseStats: [String: Int]
     let abilities: [PokemonAbilityOption]
-    let moves: [PokemonMoveOption]
 
     var baseStatTotal: Int { baseStats.values.reduce(0, +) }
-
-    /// Invariant: hatchable species are capped at Gen V by animated-sprite availability.
-    /// Keep this learnset selection in sync if that species bound is ever raised.
-    static let preferredVersionGroup = "black-2-white-2"
-
-    func levelUpMoves(through level: Int) -> [PokemonKnownMove] {
-        var bestByName: [String: Int] = [:]
-        for move in moves {
-            let matching = move.learnMethods.filter {
-                $0.method == "level-up" && $0.level <= level
-            }
-            guard let learnedAt = matching.map(\.level).min() else { continue }
-            bestByName[move.name] = min(bestByName[move.name] ?? learnedAt, learnedAt)
-        }
-        return bestByName.map { PokemonKnownMove(name: $0.key, learnedAtLevel: $0.value) }
-            .sorted {
-                if $0.learnedAtLevel != $1.learnedAtLevel { return $0.learnedAtLevel < $1.learnedAtLevel }
-                return $0.name < $1.name
-            }
-    }
 }
 
 struct PokemonAbilityOption: Codable, Sendable, Equatable {
     let name: String
     let slot: Int
     let isHidden: Bool
-}
-
-struct PokemonMoveOption: Codable, Sendable, Equatable, Identifiable {
-    var id: String { name }
-    let name: String
-    let learnMethods: [PokemonMoveLearnMethod]
-}
-
-struct PokemonMoveLearnMethod: Codable, Sendable, Equatable {
-    let method: String
-    let level: Int
 }
 
 enum PokemonGender: String, Codable, Sendable, CaseIterable {
@@ -81,12 +49,6 @@ struct PokemonIVs: Codable, Sendable, Equatable {
     }
 }
 
-struct PokemonKnownMove: Codable, Sendable, Equatable, Identifiable {
-    var id: String { name }
-    let name: String
-    let learnedAtLevel: Int
-}
-
 /// Values that make one caught Pokémon distinct from another.
 /// `seed` keeps deferred/offline enrichment deterministic; explicit results are persisted once resolved.
 struct PokemonProfile: Codable, Sendable, Equatable {
@@ -104,7 +66,6 @@ struct PokemonProfile: Codable, Sendable, Equatable {
     /// The level at which evolution was last evaluated. A level above it is a level-up the evolution check has not seen yet;
     /// the migration and a difficulty change move `level` without it, so those never evolve on their own.
     var evolutionCheckedLevel: Int?
-    var moves: [PokemonKnownMove]
 
     static func generate(seed: UInt64, instanceID: String = UUID().uuidString) -> PokemonProfile {
         var random = ProfileRNG(seed: seed)
@@ -125,8 +86,7 @@ struct PokemonProfile: Codable, Sendable, Equatable {
             abilityIsHidden: false,
             level: PokemonBalance.hatchLevel,
             experienceTokens: 0,
-            evolutionCheckedLevel: PokemonBalance.hatchLevel,
-            moves: [])
+            evolutionCheckedLevel: PokemonBalance.hatchLevel)
     }
 
     /// Ditto's disguise is a different species identity, not an evolution. Keep the individual
@@ -136,7 +96,6 @@ struct PokemonProfile: Codable, Sendable, Equatable {
         abilitySlot = nil
         abilityName = nil
         abilityIsHidden = false
-        moves = []
     }
 
     mutating func enrich(with details: PokemonDetails) {
@@ -170,9 +129,6 @@ struct PokemonProfile: Codable, Sendable, Equatable {
             ?? hidden.first
         abilityName = chosen?.name
         if let chosen { abilitySlot = chosen.slot; abilityIsHidden = chosen.isHidden }
-
-        // Automatic moveset: the four most recently learned legal level-up moves.
-        moves = Array(details.levelUpMoves(through: level).suffix(4))
     }
 
     /// Take `delta` tokens of experience and raise the level to what the total buys. Lv.100 takes nothing more,
@@ -208,9 +164,6 @@ struct PokemonProfile: Codable, Sendable, Equatable {
         ivs.specialAttack = min(31, max(0, ivs.specialAttack))
         ivs.specialDefense = min(31, max(0, ivs.specialDefense))
         ivs.speed = min(31, max(0, ivs.speed))
-        moves = Array(moves.prefix(4)).map {
-            PokemonKnownMove(name: String($0.name.prefix(80)), learnedAtLevel: min(100, max(0, $0.learnedAtLevel)))
-        }
         if instanceID.isEmpty { instanceID = UUID().uuidString }
     }
 }

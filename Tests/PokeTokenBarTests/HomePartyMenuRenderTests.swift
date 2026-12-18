@@ -30,7 +30,7 @@ final class HomePartyMenuRenderTests: XCTestCase {
             let types: [Int: [String]] = [2: ["grass", "poison"], 3: ["grass", "poison"], 5: ["fire"], 20: ["normal"],
                                           16: ["normal", "flying"], 25: ["electric"]]
             return PokemonDetails(speciesID: speciesID, name: "p\(speciesID)", height: 3, weight: 35, baseExperience: 51,
-                                  genderRate: 4, types: types[speciesID] ?? ["normal"], baseStats: ["hp": 30], abilities: [], moves: [])
+                                  genderRate: 4, types: types[speciesID] ?? ["normal"], baseStats: ["hp": 30], abilities: [])
         }
     }
 

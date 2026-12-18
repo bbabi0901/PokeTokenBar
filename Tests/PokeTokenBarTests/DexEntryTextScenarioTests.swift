@@ -63,9 +63,7 @@ private actor RecordingEntryProvider: PokeProviding, PokemonDetailProviding, Pok
     func pokemonDetails(speciesID: Int) async throws -> PokemonDetails {
         PokemonDetails(speciesID: speciesID, name: "pikachu", height: 4, weight: 60, baseExperience: 112,
                        genderRate: 4, types: ["electric"], baseStats: ["hp": 35, "speed": 90],
-                       abilities: [PokemonAbilityOption(name: "static", slot: 1, isHidden: false)],
-                       moves: [PokemonMoveOption(name: "thunder-shock",
-                                                 learnMethods: [PokemonMoveLearnMethod(method: "level-up", level: 1)])])
+                       abilities: [PokemonAbilityOption(name: "static", slot: 1, isHidden: false)])
     }
 }
 

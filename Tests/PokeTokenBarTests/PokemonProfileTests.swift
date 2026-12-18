@@ -13,27 +13,13 @@ private let profileDetails = PokemonDetails(
         "hp": 90, "attack": 65, "defense": 65,
         "special-attack": 40, "special-defense": 40, "speed": 15,
     ],
-    abilities: [PokemonAbilityOption(name: "oblivious", slot: 1, isHidden: false)],
-    moves: [
-        PokemonMoveOption(name: "tackle", learnMethods: [
-            PokemonMoveLearnMethod(method: "level-up", level: 1)]),
-        PokemonMoveOption(name: "curse", learnMethods: [
-            PokemonMoveLearnMethod(method: "level-up", level: 1)]),
-        PokemonMoveOption(name: "yawn", learnMethods: [
-            PokemonMoveLearnMethod(method: "level-up", level: 1)]),
-        PokemonMoveOption(name: "growl", learnMethods: [
-            PokemonMoveLearnMethod(method: "level-up", level: 5)]),
-        PokemonMoveOption(name: "water-gun", learnMethods: [
-            PokemonMoveLearnMethod(method: "level-up", level: 9)]),
-        PokemonMoveOption(name: "surf", learnMethods: [
-            PokemonMoveLearnMethod(method: "machine", level: 0)]),
-    ])
+    abilities: [PokemonAbilityOption(name: "oblivious", slot: 1, isHidden: false)])
 
 private func profileDetails(genderRate: Int,
                             abilities: [PokemonAbilityOption]) -> PokemonDetails {
     PokemonDetails(speciesID: 999, name: "test", height: 10, weight: 100,
                    baseExperience: nil, genderRate: genderRate, types: ["normal"],
-                   baseStats: ["hp": 50], abilities: abilities, moves: [])
+                   baseStats: ["hp": 50], abilities: abilities)
 }
 
 final class PokemonProfileLogicTests: XCTestCase {
@@ -47,7 +33,7 @@ final class PokemonProfileLogicTests: XCTestCase {
         }
     }
 
-    func testEnrichmentRollsPersistentIdentityAndFourLegalMoves() {
+    func testEnrichmentRollsPersistentIdentity() {
         var profile = PokemonProfile.generate(seed: 7, instanceID: "p")
         profile.level = 9
         profile.enrich(with: profileDetails)
@@ -55,9 +41,6 @@ final class PokemonProfileLogicTests: XCTestCase {
         XCTAssertEqual(profile.gender, .female)
         XCTAssertEqual(profile.abilityName, "oblivious")
         XCTAssertEqual(profile.abilitySlot, 1)
-        XCTAssertEqual(profile.moves.count, 4)
-        XCTAssertTrue(profile.moves.contains { $0.name == "water-gun" })
-        XCTAssertFalse(profile.moves.contains { $0.name == "surf" }, "TM moves are listed but not auto-equipped")
 
         let first = profile
         profile.enrich(with: profileDetails)
@@ -84,7 +67,7 @@ final class PokemonProfileLogicTests: XCTestCase {
             genderRate: -1, types: ["bug", "ghost"],
             baseStats: ["hp": 1, "attack": 90, "defense": 45,
                         "special-attack": 30, "special-defense": 30, "speed": 40],
-            abilities: [], moves: [])
+            abilities: [])
         for level in [1, 50, 100] {
             var profile = PokemonProfile.generate(seed: 3, instanceID: "shedinja")
             profile.level = level
@@ -97,7 +80,7 @@ final class PokemonProfileLogicTests: XCTestCase {
         other.level = 50
         let oneBase = PokemonDetails(
             speciesID: 999, name: "test", height: 1, weight: 1, baseExperience: nil,
-            genderRate: -1, types: ["normal"], baseStats: ["hp": 1], abilities: [], moves: [])
+            genderRate: -1, types: ["normal"], baseStats: ["hp": 1], abilities: [])
         XCTAssertEqual(PokemonStatCalculator.stats(details: oneBase, profile: other, nature: nil).first?.value,
                        ((2 + other.ivs.hp) * 50) / 100 + 60, "only Shedinja is special, not base HP 1")
     }
@@ -232,40 +215,13 @@ final class PokemonProfileLogicTests: XCTestCase {
         XCTAssertNil(profile.abilitySlot)
         XCTAssertNil(profile.abilityName)
         XCTAssertFalse(profile.abilityIsHidden)
-        XCTAssertTrue(profile.moves.isEmpty)
         XCTAssertEqual(profile.experienceTokens, 500_000_000, "the species identity changes, the individual's progress does not")
         XCTAssertEqual(profile.level, 17)
     }
 }
 
-final class PokemonDetailNormalizationTests: XCTestCase {
-    func testParserKeepsOnlySupportedVersionGroupBeforeCaching() {
-        let supported = PokemonMoveVersionDTO(
-            level_learned_at: 5,
-            move_learn_method: NamedRef(name: "level-up", url: nil),
-            version_group: NamedRef(name: PokemonDetails.preferredVersionGroup, url: nil))
-        let unsupported = PokemonMoveVersionDTO(
-            level_learned_at: 9,
-            move_learn_method: NamedRef(name: "level-up", url: nil),
-            version_group: NamedRef(name: "scarlet-violet", url: nil))
-        let moves = [
-            PokemonMoveDTO(move: NamedRef(name: "mixed", url: nil),
-                           version_group_details: [supported, unsupported]),
-            PokemonMoveDTO(move: NamedRef(name: "future-only", url: nil),
-                           version_group_details: [unsupported]),
-        ]
-
-        let normalized = PokeAPIClient.normalizedMoves(moves)
-
-        XCTAssertEqual(normalized.map(\.name), ["mixed"])
-        XCTAssertEqual(normalized[0].learnMethods,
-                       [PokemonMoveLearnMethod(method: "level-up", level: 5)])
-    }
-}
-
 /// 이식 세이브는 다른 기기에서 온 파일이고 `PokemonProfile` 은 합성 디코더라 파일이 말하는 값을 그대로
 /// 받는다. 즉 `SaveTransfer.sanitized` 가 손편집된 세이브와 상세 화면 사이의 유일한 관문이다.
-/// `moves` 도 저장·메모리·UI 경계에서 무제한 배열을 신뢰하지 않도록 클램프한다.
 /// active/dex 두 호출부를 각각 검증한다(한쪽만 통과하는 걸 구별하기 위해).
 final class PokemonProfileSanitizationTests: XCTestCase {
     private func hostileProfile() -> PokemonProfile {
@@ -276,10 +232,6 @@ final class PokemonProfileSanitizationTests: XCTestCase {
         profile.evolutionCheckedLevel = 9_999
         profile.ivs = PokemonIVs(hp: 999, attack: -5, defense: 31,
                                  specialAttack: 64, specialDefense: -1, speed: 500)
-        profile.moves = (0..<400).map {
-            PokemonKnownMove(name: "move-\($0)-" + String(repeating: "x", count: 200),
-                             learnedAtLevel: 900 + $0)
-        }
         return profile
     }
 
@@ -291,10 +243,6 @@ final class PokemonProfileSanitizationTests: XCTestCase {
         XCTAssertEqual([p.ivs.hp, p.ivs.attack, p.ivs.defense,
                         p.ivs.specialAttack, p.ivs.specialDefense, p.ivs.speed],
                        [31, 0, 31, 31, 0, 31], "\(label): IVs")
-        XCTAssertEqual(p.moves.count, 4, "\(label): unbounded imported move list")
-        XCTAssertTrue(p.moves.allSatisfy { $0.name.count <= 80 }, "\(label): move name length")
-        XCTAssertTrue(p.moves.allSatisfy { (0...100).contains($0.learnedAtLevel) },
-                      "\(label): move level")
         XCTAssertFalse(p.instanceID.isEmpty, "\(label): instanceID")
     }
 
@@ -359,7 +307,7 @@ private actor RecordingProfileProvider: PokeProviding, PokemonDetailProviding {
         requestedDetails.append(speciesID)
         return PokemonDetails(speciesID: speciesID, name: "test", height: 10, weight: 100,
                               baseExperience: nil, genderRate: -1, types: ["normal"],
-                              baseStats: ["hp": 50], abilities: [], moves: [])
+                              baseStats: ["hp": 50], abilities: [])
     }
     func detailIDs() -> [Int] { requestedDetails }
 }
@@ -502,7 +450,6 @@ final class PokemonProfileMigrationTests: XCTestCase {
 
         XCTAssertEqual(store.state.dex.compactMap(\.profile?.gender), [.female, .female])
         XCTAssertTrue(store.state.dex.allSatisfy { $0.profile?.abilityName == "oblivious" })
-        XCTAssertTrue(store.state.dex.allSatisfy { !($0.profile?.moves.isEmpty ?? true) })
     }
 
     func testDetailFetchFailureSetsRetryStateAndClearsLoadingState() async {
