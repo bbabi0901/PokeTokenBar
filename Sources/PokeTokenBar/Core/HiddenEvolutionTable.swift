@@ -22,12 +22,14 @@
 //   - trigger == trade (any held_item / trade_species): the trade table below (the detail view's "Trade" rows).
 // Left out: item / held-item rows (ItemEvolutionTable), plain level rows (SpeciesGrowth), every row whose required_pokemon_form,
 // evolved_pokemon_form or region is regional (-alola, -galar, -hisui, -paldea), edges into regional-only evolutions (#862-867,
-// #899-904, #980), the D42 species (Inkay, Pawmo, Bramblin, Rellor, Finizen, Sliggoo, Gimmighoul, Meltan) and the D24 next-piece
-// species (Primeape, Ursaring, Bisharp, Duraludon), Basculin (recoil damage). Edges of one species are ordered by evolved species number.
+// #899-904, #980), the D42 species (Inkay, Pawmo, Bramblin, Rellor, Finizen, Sliggoo, Gimmighoul, Meltan) and the D24 species of
+// later pieces (Duraludon), Basculin (recoil damage). The four special rows (#70, D24 / D43: Bisharp, Stantler, Primeape, Ursaring)
+// are written by hand: their conditions are not in PokéAPI. Edges of one species are ordered by evolved species number.
 
 extension HiddenEvolutions {
     static let table: [Int: [HiddenEvolution]] = [
         42: [HiddenEvolution(to: 169, friendship: true)],
+        57: [HiddenEvolution(to: 979, heavySegments: 20)],
         108: [HiddenEvolution(to: 463, minLevel: 6, move: "rollout")],
         113: [HiddenEvolution(to: 242, friendship: true)],
         114: [HiddenEvolution(to: 465, minLevel: 24, move: "ancient-power")],
@@ -40,7 +42,9 @@ extension HiddenEvolutions {
         193: [HiddenEvolution(to: 469, minLevel: 33, move: "ancient-power")],
         203: [HiddenEvolution(to: 981, minLevel: 32, move: "twin-beam")],
         206: [HiddenEvolution(to: 982, minLevel: 32, move: "hyper-drill")],
+        217: [HiddenEvolution(to: 901, peatBlock: true)],
         221: [HiddenEvolution(to: 473, minLevel: 2, move: "ancient-power")],
+        234: [HiddenEvolution(to: 899, usageSegments: 20)],
         236: [HiddenEvolution(to: 106, minLevel: 20, stats: .attackGreater), HiddenEvolution(to: 107, minLevel: 20, stats: .defenseGreater), HiddenEvolution(to: 237, minLevel: 20, stats: .equal)],
         290: [HiddenEvolution(to: 292, minLevel: 20, shed: true)],
         298: [HiddenEvolution(to: 183, friendship: true)],
@@ -56,6 +60,7 @@ extension HiddenEvolutions {
         458: [HiddenEvolution(to: 226, partySpecies: 223)],
         527: [HiddenEvolution(to: 528, friendship: true)],
         541: [HiddenEvolution(to: 542, friendship: true)],
+        625: [HiddenEvolution(to: 983, releasedCount: 3)],
         674: [HiddenEvolution(to: 675, minLevel: 32, partyType: .dark)],
         696: [HiddenEvolution(to: 697, minLevel: 39, timeOfDay: .day)],
         698: [HiddenEvolution(to: 699, minLevel: 39, timeOfDay: .night)],

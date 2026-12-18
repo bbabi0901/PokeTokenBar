@@ -18,6 +18,8 @@ final class CompanionStore {
     var now: Date { clock() }
     /// Ready shared eggs whose species roll / line fetch failed: slot id -> earliest next attempt (like `isHatchRetryDelayed`).
     var sharedHatchRetryAfter: [String: Date] = [:]
+    /// The latest five-hour (session) window the limit detection saw, with its epoch (#70 segments). Memory only: the next refresh sets it again.
+    @ObservationIgnored var latestSessionWindow: CandyWindow?
     private(set) var displayState: CompanionStateKind = .egg
     /// Time since the last token usage while `displayState == .sulk`, else 0.
     private(set) var sulkIdle: TimeInterval = 0
@@ -836,6 +838,7 @@ final class CompanionStore {
                     let delta = todayTokensByProvider.values.reduce(0, +)
                     if delta > 0 {
                         grantDailyFriendship(todayDate: todayDate)
+                        countSegments(delta: delta)   // before the level-up is judged (#70)
                         state.usedSinceInstall += delta
                         if state.active == nil {
                             state.eggUsage += delta
@@ -868,6 +871,7 @@ final class CompanionStore {
                     state.claimedTodayTokensByProvider = ledger
                     if delta > 0 {
                         grantDailyFriendship(todayDate: todayDate)
+                        countSegments(delta: delta)   // before the level-up is judged (#70)
                         state.usedSinceInstall += delta
                         if state.active == nil {
                             state.eggUsage += delta   // 알 인큐베이션 누적
@@ -1343,6 +1347,7 @@ final class CompanionStore {
     /// - limitsReady=false(한도 미로딩)면 시드/감지 모두 대기(다음 refresh 에 재시도).
     func grantCandies(from windows: [CandyWindow], limitsReady: Bool) {
         guard limitsReady else { return }
+        recordSessionWindow(from: windows)
         if !state.candyFeatureSeeded {
             // 한계(수용): 첫 refresh 에 한 프로바이더 한도만 로드되면 그 프로바이더 창만 시드된다.
             for w in windows where w.utilization >= 100 {

@@ -1623,3 +1623,15 @@ read_when:
   `$PTB_SNAPSHOT_SCREENSHOT_DIR/diagnostics/HomePartyMenu/` on a timeout, with its pixel size in the message.
   Sweep: 11 other OCR test files still capture at the runner's scale and pass on CI; move them to fixed 2x
   when one flakes. New OCR captures should use explicit 2x density.
+- **A limit window's reset string used as a counter's identity (repeat of the #375 class).** #70 counted the
+  "five-hour segments" for Wyrdeer and Annihilape by comparing `window:<epoch>` strings and kept the last window
+  in memory only. Antigravity's reset time drifts by minutes per poll, so every poll opened a new segment
+  (Wyrdeer in about 20 minutes), and after a relaunch the first token update counted a fallback key and the
+  next one the window key again. Why the tests missed it: the scenarios fed the window before the tokens, the
+  reverse of `onStoreRefreshed`, never relaunched the store, and never drifted the epoch. Fix: segments are
+  identified by their start time, persisted per individual; a use counts only when its segment starts at least
+  5 h − 30 min after the last counted one (drift and fallback→window alignment fall inside), an expired window
+  hands over to the token fallback, and `onStoreRefreshed` records the window before `update()`. Guard: the
+  relaunch / drift / fallback-switch / stale-window / future-start scenarios in
+  `SpecialEvolutionScenarioTests`. Any new counter keyed by a provider window must use `isNewEpoch` or a
+  time-based identity, and its scenario must run in production order and across a relaunch.

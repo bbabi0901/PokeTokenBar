@@ -1,8 +1,8 @@
 import Foundation
 
-/// The five groups a hidden evolution condition hides behind: the detail view shows one hint line per group (#68, D18).
+/// The six groups a hidden evolution condition hides behind: the detail view shows one hint line per group (#68, D18).
 enum HiddenEvolutionCategory: CaseIterable, Sendable {
-    case friendship, timeOfDay, move, party, genderStats
+    case friendship, timeOfDay, move, party, genderStats, special
 
     func hint(_ language: AppLanguage) -> String {
         let l = L(language)
@@ -12,6 +12,7 @@ enum HiddenEvolutionCategory: CaseIterable, Sendable {
         case .move: return l.hintMove
         case .party: return l.hintParty
         case .genderStats: return l.hintGenderStats
+        case .special: return l.hintSpecial
         }
     }
 }
@@ -39,12 +40,21 @@ struct HiddenEvolution: Equatable, Sendable {
     var stats: StatsComparison? = nil
     /// The extra Shedinja edge: spawns in an empty party slot when the main Nincada edge fires.
     var shed = false
+    /// Releases of the evolving species itself (save-wide) needed (Bisharp, #70).
+    var releasedCount: Int? = nil
+    /// Five-hour segments as the representative with tokens used (Stantler).
+    var usageSegments: Int? = nil
+    /// Five-hour segments as the representative with at least half of the limit used (Primeape).
+    var heavySegments: Int? = nil
+    /// Needs the Peat Block on a full-moon night (Ursaring); never a level-up condition.
+    var peatBlock = false
 
     static let friendshipNeeded = 6
     static let friendshipMax = 10
 
     /// Which hint hides this row.
     var category: HiddenEvolutionCategory {
+        if releasedCount != nil || usageSegments != nil || heavySegments != nil || peatBlock { return .special }
         if friendship { return .friendship }
         if move != nil { return .move }
         if partySpecies != nil || partyType != nil || shed { return .party }
@@ -65,6 +75,10 @@ struct HiddenEvolution: Equatable, Sendable {
         if let gender, gender != .genderless { parts.append(gender == .female ? l.condFemale : l.condMale) }
         if let stats { parts.append(l.condStats(stats)) }
         if shed { parts.append(l.condShed) }
+        if let releasedCount { parts.append(l.condReleased(releasedCount)) }
+        if let usageSegments { parts.append(l.condUsageSegments(usageSegments)) }
+        if let heavySegments { parts.append(l.condHeavySegments(heavySegments)) }
+        if peatBlock { parts.append(l.condPeatBlock) }
         return parts.joined(separator: " · ")
     }
 }

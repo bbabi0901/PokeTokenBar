@@ -647,8 +647,8 @@ final class HiddenEvolutionScenarioTests: XCTestCase {
     }
 
     func test_Given_TheFiveCategoriesAndEveryTableRow_When_ReadingHintsAndConditionTexts_Then_AllLanguagesAreFilledAndEnglishHintsDiffer() {
-        XCTAssertEqual(HiddenEvolutionCategory.allCases.count, 5)
-        XCTAssertEqual(Set(HiddenEvolutionCategory.allCases.map { $0.hint(.en) }).count, 5)
+        XCTAssertEqual(HiddenEvolutionCategory.allCases.count, 6)   // #70 adds .special
+        XCTAssertEqual(Set(HiddenEvolutionCategory.allCases.map { $0.hint(.en) }).count, 6)
         for category in HiddenEvolutionCategory.allCases {
             for language in AppLanguage.allCases { XCTAssertFalse(category.hint(language).isEmpty, "\(category) \(language)") }
         }
@@ -706,10 +706,10 @@ final class HiddenEvolutionScenarioTests: XCTestCase {
     }
 
     func test_Given_TheHiddenTable_When_LookingUpD42AndD24NextPieceSpecies_Then_NoEdgesAndNoTargets() {
-        let excluded = [922, 946, 953, 963, 999, 808, 686, 705, 625, 234, 57, 217]
+        let excluded = [922, 946, 953, 963, 999, 808, 686, 705]   // #70 took 625, 234, 57, 217 in
         for from in excluded { XCTAssertTrue(HiddenEvolutions.edges(from: from).isEmpty, "\(from)") }
         let targets = Set(HiddenEvolutions.table.values.flatMap { $0.map(\.to) })
-        for to in [923, 947, 954, 964, 1000, 809, 687, 706, 983, 899, 979, 901] { XCTAssertFalse(targets.contains(to), "\(to)") }
+        for to in [923, 947, 954, 964, 1000, 809, 687, 706] { XCTAssertFalse(targets.contains(to), "\(to)") }
     }
 
     func test_Given_TheHiddenTable_When_ScanningEveryRow_Then_IdsInRangeAndEveryRowHasAConditionAndLevelsAreSane() {
@@ -721,7 +721,7 @@ final class HiddenEvolutionScenarioTests: XCTestCase {
                 XCTAssertTrue((1...1025).contains(e.to), "\(from)->\(e.to)")
                 XCTAssertTrue((2...100).contains(e.minLevel ?? 2), "\(from)->\(e.to) level")
                 let hasCondition = e.friendship || e.timeOfDay != nil || e.move != nil || e.partySpecies != nil || e.partyType != nil
-                    || e.gender != nil || e.stats != nil || e.shed
+                    || e.gender != nil || e.stats != nil || e.shed || e.releasedCount != nil || e.usageSegments != nil || e.heavySegments != nil || e.peatBlock
                 XCTAssertTrue(hasCondition, "\(from)->\(e.to) would be a plain level evolution, which lives in SpeciesGrowth")
             }
         }

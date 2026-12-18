@@ -1,6 +1,6 @@
 import Foundation
 
-/// Strings of the hidden evolution conditions (#68): the five hints, the revealed condition parts, and the evolution section.
+/// Strings of the hidden evolution conditions (#68): the six hints, the revealed condition parts, and the evolution section.
 /// Portuguese and Russian type names fall back to English (PokéAPI has none); move names are shown as their PokéAPI identifier.
 extension L {
     var hintFriendship: String { t("서로 정이 들어야 할 것 같다…", "It seems to need a close bond…", "なかよくならないと進化しなさそう…", "Parece que necesita un fuerte vínculo…", "Il faut sans doute un lien fort…", "Parece que precisa de um vínculo forte…", "Dafür braucht es wohl ein enges Band…", "Похоже, нужна крепкая дружба…") }
@@ -8,6 +8,7 @@ extension L {
     var hintMove: String { t("어떤 기술이 열쇠인 것 같다…", "A certain move seems to be the key…", "ある技がカギになりそう…", "Parece que un movimiento es la clave…", "Une certaine capacité semble être la clé…", "Parece que um certo golpe é a chave…", "Eine bestimmte Attacke scheint der Schlüssel zu sein…", "Похоже, ключ — определённый приём…") }
     var hintParty: String { t("함께 있는 동료가 중요한 것 같다…", "The company it keeps seems to matter…", "いっしょにいる仲間が関係していそう…", "Parece que importa con quién va…", "Ses compagnons semblent compter…", "Parece que a companhia importa…", "Die Begleiter scheinen wichtig zu sein…", "Похоже, важны спутники в команде…") }
     var hintGenderStats: String { t("성별이나 능력치가 관계있는 것 같다…", "Its gender or stats seem to matter…", "性別や能力が関係していそう…", "Parece que importan el sexo o las estadísticas…", "Le sexe ou les stats semblent compter…", "Parece que o sexo ou os atributos importam…", "Geschlecht oder Werte scheinen wichtig zu sein…", "Похоже, важны пол или характеристики…") }
+    var hintSpecial: String { t("특별한 경험이 필요할 것 같다…", "It seems to need a special experience…", "特別な経験が必要そう…", "Parece que necesita una experiencia especial…", "Il faut sans doute une expérience particulière…", "Parece que precisa de uma experiência especial…", "Dafür braucht es wohl ein besonderes Erlebnis…", "Похоже, нужен особый опыт…") }
 
     func condFriendship(_ n: Int) -> String { t("친밀도 \(n) 이상", "Friendship \(n)+", "なかよし度 \(n) 以上", "Amistad \(n)+", "Amitié \(n)+", "Amizade \(n)+", "Freundschaft \(n)+", "Дружба \(n)+") }
     func condMove(_ move: String, level: Int) -> String {
@@ -27,6 +28,10 @@ extension L {
         }
     }
     var condShed: String { t("파티에 빈 칸이 있으면 껍질몬도 생긴다", "A free party slot also gets a Shedinja", "手持ちに空きがあればヌケニンも生まれる", "Con un hueco libre también nace un Shedinja", "Une place libre accueille aussi un Munja", "Com uma vaga livre também nasce um Shedinja", "Ein freier Platz bekommt zusätzlich ein Shedinja", "Свободное место получит ещё и Шединджа") }
+    func condReleased(_ n: Int) -> String { t("같은 종 \(n)마리 내보내기", "Release \(n) of the same species", "同じ種類を\(n)匹逃がす", "Liberar \(n) de la misma especie", "Relâcher \(n) de la même espèce", "Soltar \(n) da mesma espécie", "\(n) der gleichen Art freilassen", "Отпустить \(n) той же породы") }
+    func condUsageSegments(_ n: Int) -> String { t("대표로 토큰을 쓴 5시간 구간 \(n)개", "\(n) five-hour segments with tokens used as the representative", "代表でトークンを使った5時間区間が\(n)個", "\(n) tramos de 5 horas con tokens como representante", "\(n) tranches de 5 h avec des tokens comme représentant", "\(n) intervalos de 5 horas com tokens como representante", "\(n) Fünf-Stunden-Abschnitte mit Tokens als Repräsentant", "\(n) пятичасовых отрезков с токенами в роли главного") }
+    func condHeavySegments(_ n: Int) -> String { t("대표로 5시간 한도의 절반 이상을 쓴 구간 \(n)개", "\(n) five-hour segments with half the limit used as the representative", "代表で5時間の上限の半分以上を使った区間が\(n)個", "\(n) tramos de 5 horas con la mitad del límite usada como representante", "\(n) tranches de 5 h avec la moitié de la limite utilisée comme représentant", "\(n) intervalos de 5 horas com metade do limite usada como representante", "\(n) Fünf-Stunden-Abschnitte mit mindestens halbem Limit als Repräsentant", "\(n) пятичасовых отрезков с половиной лимита в роли главного") }
+    var condPeatBlock: String { t("보름달 밤에 피트블록", "Peat Block on a full-moon night", "満月の夜にピートブロック", "Bloque de Turba en una noche de luna llena", "Bloc de Tourbe une nuit de pleine lune", "Peat Block em uma noite de lua cheia", "Torfblock in einer Vollmondnacht", "Peat Block в полнолуние ночью") }
 
     /// The only species a condition names (Mantyke: Remoraid); anything else would read as its number.
     func speciesLabel(_ id: Int) -> String {

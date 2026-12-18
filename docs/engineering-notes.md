@@ -44,3 +44,9 @@ OCR tests: capture at an explicit 2x (`NSBitmapImageRep` with `pixelsWide = widt
 `bitmapImageRepForCachingDisplay`. CI's 1x backing scale makes Vision misjudge text orientation and read whole
 screens upside down; mirroring or rotating the image afterwards does not recover it. Details in
 `docs/reference/defect-log.md` ("Low-density OCR reads upright text upside down").
+
+One decision, one site: when two branches return the same expression (e.g. "new segment: count if eligible, else keep the
+old key" once for "no stored key" and once for "stored key, far enough apart"), scenarios usually reach only one of them and
+a mutant in the other survives. qa's mutation scripts replace the FIRST occurrence, so the survivor is the copy the scenarios
+never reach, not the one the report names. Fold the guard into the condition (`parseKeyStart(last).map { … } ?? true`) so the
+existing scenarios pin the single site (#70, `SpecialEvolutionStore.advance`).
