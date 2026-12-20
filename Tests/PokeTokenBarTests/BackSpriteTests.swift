@@ -34,8 +34,6 @@ final class BackSpriteTests: XCTestCase {
     func testViewIdentityKeysIncludeBack() {
         XCTAssertNotEqual(SpriteView.frameTaskID(speciesID: 25, shiny: false, floor: 0, back: true),
                           SpriteView.frameTaskID(speciesID: 25, shiny: false, floor: 0))
-        XCTAssertNotEqual(AppDelegate.menuSpriteKey(id: 25, shiny: false, floor: 0.4, back: true),
-                          AppDelegate.menuSpriteKey(id: 25, shiny: false, floor: 0.4))
         XCTAssertTrue(SpriteView.needsReload(loadedID: 25, loadedShiny: false, id: 25, shiny: false,
                                              loadedBack: false, back: true))
     }

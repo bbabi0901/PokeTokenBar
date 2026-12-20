@@ -282,8 +282,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
             monthTotal: store.monthTotalTokens,
             burnTier: store.burnTier,
             limitWarning: store.isLimitWarning,
-            hasUsageData: store.hasUsageData,
-            timeSinceLastUsage: store.timeSinceLastUsage())
+            hasUsageData: store.hasUsageData)
     }
 
     /// 매 refresh 완료 훅 — companion 갱신 + 사탕 지급(한도가 신선한 시점). 지급을 여기 묶는 이유는
@@ -504,11 +503,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     /// **하한(fps 설정)이 반드시 들어가야 한다.** 프레임은 하한에 맞춰 솎아낸 결과물이라, 키가
     /// 종·이로치만 담으면 설정을 바꿔도 다음 진화까지 옛 fps 로 계속 돈다(설계 시 확인된 함정).
     /// 순수·테스트용: `testIdentityKeysIncludeTheFrameFloor`.
-    static func menuSpriteKey(id: Int, shiny: Bool, floor: TimeInterval, form: PokemonForm? = nil,
-                              back: Bool = false) -> String {
+    static func menuSpriteKey(id: Int, shiny: Bool, floor: TimeInterval, form: PokemonForm? = nil) -> String {
         let form = PokemonForm.resolved(speciesID: id, form: form)
-        let key = "\(id)-\(shiny)-\(floor)-\(form?.rawValue ?? "")"
-        return back ? key + "-back" : key
+        return "\(id)-\(shiny)-\(floor)-\(form?.rawValue ?? "")"
     }
 
     // MARK: 프레임 합성 (22px)

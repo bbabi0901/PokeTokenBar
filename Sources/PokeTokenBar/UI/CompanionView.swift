@@ -1434,6 +1434,7 @@ struct PokemonDetailView: View {
                     .frame(width: 104, height: 104)
                 facingToggle
             }
+            // Prefetch the back PNG on open: its presence decides whether [Back view] is enabled.
             .task(id: DexSpriteFacing.back.cacheKey(speciesID: species.id, animated: false,
                                                     shiny: displayedShiny, form: species.form)) {
                 _ = await spriteStore.data(speciesID: species.id, animated: false, shiny: displayedShiny,
