@@ -108,7 +108,7 @@ final class NoSulkRenderTests: XCTestCase {
         now = now.addingTimeInterval(60)
         store.update(todayTokensByProvider: ["test": 0], todayDate: "d", monthTotal: 0, burnTier: .idle,
                      limitWarning: false, hasUsageData: true, timeSinceLastUsage: 3 * 86_400)
-        let host = mount(CompanionHeader(store: store, spriteStore: sprites), width: PopoverMetrics.contentWidth, height: 150)
+        let host = mount(CompanionHeader(store: store, spriteStore: sprites), width: PopoverMetrics.contentWidth, height: 420)
         try await snapshot(host, to: directory.appendingPathComponent("popover-home-after-3-days-idle.png"))
     }
 
