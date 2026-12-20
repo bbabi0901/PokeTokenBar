@@ -285,6 +285,152 @@ final class NoSulkScenarioTests: XCTestCase {
         XCTAssertTrue(ready, "front/back toggle labels not read; last OCR: \(last.compactMap(\.first))")
     }
 
+    // MARK: AC3 / AC4 drawn pixels (red front, blue back; species 25 has a back sprite, species 10 does not)
+
+    private struct DrawnDetail {
+        let host: NSHostingView<AnyView>
+        let sprites: SpriteStore
+    }
+
+    private func solidPNG(red: Bool) throws -> Data {
+        let rep = try XCTUnwrap(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 96, pixelsHigh: 96, bitsPerSample: 8,
+                                                 samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+                                                 colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
+        let color = NSColor(deviceRed: red ? 1 : 0, green: 0, blue: red ? 0 : 1, alpha: 1)
+        for y in 0..<96 { for x in 0..<96 { rep.setColor(color, atX: x, y: y) } }
+        return try XCTUnwrap(rep.representation(using: .png, properties: [:]))
+    }
+
+    /// Detail of `id` (25 or 10). Both have a red front PNG on disk; only 25 has a blue back PNG on disk,
+    /// and the stub answers 404 for every network sprite (10's back, every GIF), so 10's back is confirmed missing.
+    private func drawnDetail(id: Int, facing: DexSpriteFacing) async throws -> DrawnDetail {
+        URLProtocol.registerClass(BackSpriteStubProtocol.self)
+        addTeardownBlock { URLProtocol.unregisterClass(BackSpriteStubProtocol.self) }
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("nosulk-drawn-\(UUID())")
+        let spriteDir = dir.appendingPathComponent("sprites")
+        try FileManager.default.createDirectory(at: spriteDir, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: dir) }
+        for sid in [25, 10] { try solidPNG(red: true).write(to: spriteDir.appendingPathComponent("\(sid)-s.png")) }
+        try solidPNG(red: false).write(to: spriteDir.appendingPathComponent("25-back-s.png"))
+        var state = CompanionState()
+        state.language = .en
+        state.dex = [25, 10].map { sid in
+            DexEntry(baseID: sid, finalID: sid, chainOrder: [sid], rarity: .common,
+                     caughtAt: Date(timeIntervalSince1970: 1_700_000_000), names: [sid: ["en": "Mon\(sid)"]])
+        }
+        let file = dir.appendingPathComponent("save.json")
+        try JSONEncoder().encode(state).write(to: file)
+        let store = CompanionStore(provider: StubProvider(value: EvoLine(
+            baseID: id, tree: EvoNode(speciesID: id, children: []), rarity: .common, names: [:])),
+            fileURL: file, defaults: UserDefaults(suiteName: "nosulk-\(UUID())")!)
+        let species = try XCTUnwrap(store.dexSpecies.first { $0.id == id })
+        let sprites = SpriteStore(directory: spriteDir)
+        let size = NSSize(width: PopoverMetrics.contentWidth, height: 900)
+        let view = PokemonDetailView(store: store, species: species, onBack: {}, selectedShiny: false,
+                                     spriteStore: sprites, facing: facing)
+            .frame(width: size.width, height: size.height, alignment: .topLeading)
+            .background(Color.white)
+            .environment(\.colorScheme, .light)
+        let hosting = NSHostingView(rootView: AnyView(view))
+        hosting.frame = NSRect(origin: .zero, size: size)
+        let window = NSWindow(contentRect: NSRect(x: -10000, y: -10000, width: size.width, height: size.height),
+                              styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.appearance = NSAppearance(named: .aqua)
+        window.contentView = hosting
+        window.orderFront(nil)
+        addTeardownBlock { @MainActor in window.close(); SpriteLoader.imageCache.removeAllObjects() }
+        // Let the view's own back-availability task finish (it fetches the static back sprite once).
+        let deadline = ContinuousClock.now + .seconds(5)
+        let backExpected = id == 25
+        while ContinuousClock.now < deadline {
+            let known = await sprites.isBackAvailable(speciesID: id, shiny: false, form: nil)
+            if known == backExpected { break }
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        try await Task.sleep(for: .milliseconds(800))
+        return DrawnDetail(host: hosting, sprites: sprites)
+    }
+
+    private func bitmap(_ host: NSView) throws -> NSBitmapImageRep {
+        host.layoutSubtreeIfNeeded()
+        let bounds = host.bounds
+        let bitmap = try XCTUnwrap(NSBitmapImageRep(
+            bitmapDataPlanes: nil, pixelsWide: Int(bounds.width * 2), pixelsHigh: Int(bounds.height * 2),
+            bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+            colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
+        bitmap.size = bounds.size
+        host.cacheDisplay(in: bounds, to: bitmap)
+        return bitmap
+    }
+
+    /// (pure red pixels, pure blue pixels) of the whole 2x capture; the 104pt sprite is ~43k pixels.
+    private func redBlueCounts(_ b: NSBitmapImageRep) -> (red: Int, blue: Int) {
+        var red = 0, blue = 0
+        let data = b.bitmapData!
+        for y in 0..<b.pixelsHigh {
+            for x in 0..<b.pixelsWide {
+                let p = data + y * b.bytesPerRow + x * b.samplesPerPixel
+                let (r, g, bl) = (Int(p[0]), Int(p[1]), Int(p[2]))
+                if r > 180, g < 100, bl < 100 { red += 1 }
+                if bl > 180, r < 100, g < 100 { blue += 1 }
+            }
+        }
+        return (red, blue)
+    }
+
+    /// Darkest ink (0 black ... 1 white) inside the OCR box of the label containing `anchor`.
+    private func labelInk(_ b: NSBitmapImageRep, anchor: String) throws -> Double {
+        let request = VNRecognizeTextRequest()
+        request.recognitionLevel = .accurate
+        request.recognitionLanguages = ["en-US"]
+        let results = try TestOCR.perform(request, on: XCTUnwrap(b.cgImage))
+        let hit = try XCTUnwrap(results.first { r in
+            r.topCandidates(10).contains { $0.string.replacingOccurrences(of: " ", with: "").lowercased().contains(anchor) }
+        }, "label \(anchor) not read")
+        let box = hit.boundingBox
+        let x0 = Int(box.minX * CGFloat(b.pixelsWide)), x1 = Int(box.maxX * CGFloat(b.pixelsWide))
+        let y0 = Int((1 - box.maxY) * CGFloat(b.pixelsHigh)), y1 = Int((1 - box.minY) * CGFloat(b.pixelsHigh))
+        var darkest = 1.0
+        for y in y0..<y1 { for x in x0..<x1 {
+            let c = b.colorAt(x: x, y: y)?.usingColorSpace(.deviceRGB)
+            darkest = min(darkest, Double(c?.brightnessComponent ?? 1))
+        } }
+        return darkest
+    }
+
+    func test_GivenASpeciesWithAFrontAndABackSprite_WhenTheDetailRendersFrontAndBack_ThenTheBigSpriteIsRedThenBlue() async throws {
+        let front = try await drawnDetail(id: 25, facing: .initial)
+        let frontCounts = redBlueCounts(try bitmap(front.host))
+        XCTAssertGreaterThan(frontCounts.red, 20_000, "front facing draws the red front sprite: \(frontCounts)")
+        XCTAssertLessThan(frontCounts.blue, 100, "no blue back sprite when facing front: \(frontCounts)")
+
+        let back = try await drawnDetail(id: 25, facing: .back)
+        let backCounts = redBlueCounts(try bitmap(back.host))
+        XCTAssertGreaterThan(backCounts.blue, 20_000, "back facing draws the blue back sprite: \(backCounts)")
+        XCTAssertLessThan(backCounts.red, 100, "no red front sprite when facing back: \(backCounts)")
+    }
+
+    func test_GivenASpeciesWhoseBackSpriteIs404_WhenTheDetailRenders_ThenBackViewIsGreyedAndTheFrontSpriteIsDrawnEvenWhenBackIsRequested() async throws {
+        let withBack = try await drawnDetail(id: 25, facing: .initial)
+        let without = try await drawnDetail(id: 10, facing: .initial)
+        let missingRequested = try await drawnDetail(id: 10, facing: .back)
+        let availableCheck = await without.sprites.isBackAvailable(speciesID: 10, shiny: false, form: nil)
+        XCTAssertFalse(availableCheck, "precondition: species 10's back sprite is confirmed missing")
+
+        let inkWithBack = try labelInk(try bitmap(withBack.host), anchor: "backview")
+        let inkWithout = try labelInk(try bitmap(without.host), anchor: "backview")
+        XCTAssertGreaterThan(inkWithout, inkWithBack + 0.2,
+                             "Back view greyed when missing (ink \(inkWithout)), dark when available (ink \(inkWithBack))")
+        // the Front view control stays enabled in both: its ink matches
+        let frontInk = try labelInk(try bitmap(without.host), anchor: "frontview")
+        XCTAssertLessThan(frontInk, inkWithout - 0.2, "Front view stays dark next to the greyed Back view")
+
+        let counts = redBlueCounts(try bitmap(missingRequested.host))
+        XCTAssertGreaterThan(counts.red, 20_000, "back requested but missing: the red front sprite is drawn: \(counts)")
+        XCTAssertLessThan(counts.blue, 100, "\(counts)")
+    }
+
     private func has(_ readings: [[String]], _ anchor: String) -> Bool {
         readings.contains { $0.contains { $0.replacingOccurrences(of: " ", with: "").lowercased().contains(anchor) } }
     }
