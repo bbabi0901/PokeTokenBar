@@ -431,6 +431,145 @@ final class NoSulkScenarioTests: XCTestCase {
         XCTAssertLessThan(counts.blue, 100, "\(counts)")
     }
 
+    // MARK: AC3 shiny and form sprites in the detail (four distinct colours, nothing 404s except where stated)
+
+    private typealias RGB = (r: UInt8, g: UInt8, b: UInt8)
+    private let cRed: RGB = (255, 0, 0), cBlue: RGB = (0, 0, 255), cMagenta: RGB = (255, 0, 255), cCyan: RGB = (0, 255, 255)
+
+    private func solidPNG(_ c: RGB) throws -> Data {
+        let rep = try XCTUnwrap(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 96, pixelsHigh: 96, bitsPerSample: 8,
+                                                 samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+                                                 colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
+        let color = NSColor(deviceRed: CGFloat(c.r) / 255, green: CGFloat(c.g) / 255, blue: CGFloat(c.b) / 255, alpha: 1)
+        for y in 0..<96 { for x in 0..<96 { rep.setColor(color, atX: x, y: y) } }
+        return try XCTUnwrap(rep.representation(using: .png, properties: [:]))
+    }
+
+    private func count(_ b: NSBitmapImageRep, _ c: RGB) -> Int {
+        var n = 0
+        let data = b.bitmapData!
+        for y in 0..<b.pixelsHigh { for x in 0..<b.pixelsWide {
+            let p = data + y * b.bytesPerRow + x * b.samplesPerPixel
+            if abs(Int(p[0]) - Int(c.r)) < 55, abs(Int(p[1]) - Int(c.g)) < 55, abs(Int(p[2]) - Int(c.b)) < 55 { n += 1 }
+        } }
+        return n
+    }
+
+    /// Every network sprite is 404, so only the seeded files exist.
+    private final class AllMissingProtocol: URLProtocol, @unchecked Sendable {
+        override class func canInit(with request: URLRequest) -> Bool { request.url?.host == "raw.githubusercontent.com" }
+        override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+        override func startLoading() {
+            let response = HTTPURLResponse(url: request.url!, statusCode: 404, httpVersion: nil, headerFields: nil)!
+            client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+            client?.urlProtocol(self, didLoad: Data())
+            client?.urlProtocolDidFinishLoading(self)
+        }
+        override func stopLoading() {}
+    }
+
+    /// Detail of `speciesID` owning `entries`; `files` maps a cache file name (`25-shs`) to its colour.
+    private func drawnCustom(speciesID: Int, entries: [DexEntry], files: [String: RGB], selectedShiny: Bool,
+                             facing: DexSpriteFacing, shinyBackMissing: Bool) async throws -> NSHostingView<AnyView> {
+        URLProtocol.registerClass(AllMissingProtocol.self)
+        addTeardownBlock { URLProtocol.unregisterClass(AllMissingProtocol.self) }
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("nosulk-custom-\(UUID())")
+        let spriteDir = dir.appendingPathComponent("sprites")
+        try FileManager.default.createDirectory(at: spriteDir, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: dir) }
+        for (name, c) in files { try solidPNG(c).write(to: spriteDir.appendingPathComponent("\(name).png")) }
+        var state = CompanionState()
+        state.language = .en
+        state.dex = entries
+        let file = dir.appendingPathComponent("save.json")
+        try JSONEncoder().encode(state).write(to: file)
+        let store = CompanionStore(provider: StubProvider(value: EvoLine(
+            baseID: speciesID, tree: EvoNode(speciesID: speciesID, children: []), rarity: .common, names: [:])),
+            fileURL: file, defaults: UserDefaults(suiteName: "nosulk-\(UUID())")!)
+        let species = try XCTUnwrap(store.formSpecies(speciesID: speciesID).first ?? store.dexSpecies.first { $0.id == speciesID })
+        let sprites = SpriteStore(directory: spriteDir)
+        let size = NSSize(width: PopoverMetrics.contentWidth, height: 900)
+        let view = PokemonDetailView(store: store, species: species, onBack: {}, selectedShiny: selectedShiny,
+                                     spriteStore: sprites, facing: facing)
+            .frame(width: size.width, height: size.height, alignment: .topLeading)
+            .background(Color.white)
+            .environment(\.colorScheme, .light)
+        let hosting = NSHostingView(rootView: AnyView(view))
+        hosting.frame = NSRect(origin: .zero, size: size)
+        let window = NSWindow(contentRect: NSRect(x: -10000, y: -10000, width: size.width, height: size.height),
+                              styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.appearance = NSAppearance(named: .aqua)
+        window.contentView = hosting
+        window.orderFront(nil)
+        addTeardownBlock { @MainActor in window.close(); SpriteLoader.imageCache.removeAllObjects() }
+        if shinyBackMissing {
+            let deadline = ContinuousClock.now + .seconds(5)
+            while ContinuousClock.now < deadline {
+                if await !sprites.isBackAvailable(speciesID: speciesID, shiny: true, form: nil) { break }
+                try await Task.sleep(for: .milliseconds(50))
+            }
+        }
+        try await Task.sleep(for: .milliseconds(800))
+        return hosting
+    }
+
+    private func pikachuEntries() -> [DexEntry] {
+        [false, true].map { shiny in
+            DexEntry(baseID: 25, finalID: 25, chainOrder: [25], rarity: .common,
+                     caughtAt: Date(timeIntervalSince1970: 1_700_000_000), isShiny: shiny, names: [25: ["en": "Pikachu"]])
+        }
+    }
+
+    func test_GivenAShinyIndividualWithAllFourSprites_WhenTheDetailRendersFrontAndBack_ThenTheShinySpritesAreDrawn() async throws {
+        let files = ["25-s": cRed, "25-back-s": cBlue, "25-shs": cMagenta, "25-back-shs": cCyan]
+        let front = try bitmap(try await drawnCustom(speciesID: 25, entries: pikachuEntries(), files: files,
+                                                     selectedShiny: true, facing: .initial, shinyBackMissing: false))
+        XCTAssertGreaterThan(count(front, cMagenta), 20_000, "shiny front is magenta")
+        XCTAssertLessThan(count(front, cRed) + count(front, cBlue) + count(front, cCyan), 100)
+
+        let back = try bitmap(try await drawnCustom(speciesID: 25, entries: pikachuEntries(), files: files,
+                                                    selectedShiny: true, facing: .back, shinyBackMissing: false))
+        XCTAssertGreaterThan(count(back, cCyan), 20_000, "shiny back is cyan")
+        XCTAssertLessThan(count(back, cRed) + count(back, cBlue) + count(back, cMagenta), 100)
+
+        let normalBack = try bitmap(try await drawnCustom(speciesID: 25, entries: pikachuEntries(), files: files,
+                                                          selectedShiny: false, facing: .back, shinyBackMissing: false))
+        XCTAssertGreaterThan(count(normalBack, cBlue), 20_000, "normal back is blue")
+        XCTAssertLessThan(count(normalBack, cCyan) + count(normalBack, cMagenta), 100)
+    }
+
+    func test_GivenAFormIndividual_WhenTheDetailRendersFrontAndBack_ThenTheFormSpritesAreDrawnNotTheDefaultFormOnes() async throws {
+        // Shaymin Sky: files `492-sky-*`; the default Land form (`492-*`) gets other colours.
+        let entry = DexEntry(baseID: 492, finalID: 492, chainOrder: [492], rarity: .common,
+                             caughtAt: Date(timeIntervalSince1970: 1_700_000_000), form: PokemonForm("sky"))
+        let files = ["492-sky-s": cMagenta, "492-sky-back-s": cCyan, "492-s": cRed, "492-back-s": cBlue]
+        let front = try bitmap(try await drawnCustom(speciesID: 492, entries: [entry], files: files,
+                                                     selectedShiny: false, facing: .initial, shinyBackMissing: false))
+        XCTAssertGreaterThan(count(front, cMagenta), 20_000, "Sky front is magenta")
+        XCTAssertLessThan(count(front, cRed) + count(front, cBlue), 100)
+        let back = try bitmap(try await drawnCustom(speciesID: 492, entries: [entry], files: files,
+                                                    selectedShiny: false, facing: .back, shinyBackMissing: false))
+        XCTAssertGreaterThan(count(back, cCyan), 20_000, "Sky back is cyan")
+        XCTAssertLessThan(count(back, cRed) + count(back, cBlue), 100)
+    }
+
+    func test_GivenASpeciesWithANormalBackButNoShinyBack_WhenTheDetailRendersShinyAndNormal_ThenBackViewIsGreyedOnlyForShiny() async throws {
+        // 25-back-shs is absent (the stub 404s it): the shiny back is confirmed missing, the normal back is on disk.
+        let files = ["25-s": cRed, "25-back-s": cBlue, "25-shs": cMagenta]
+        let shinyHost = try await drawnCustom(speciesID: 25, entries: pikachuEntries(), files: files,
+                                              selectedShiny: true, facing: .back, shinyBackMissing: true)
+        let shiny = try bitmap(shinyHost)
+        XCTAssertGreaterThan(count(shiny, cMagenta), 20_000, "shiny back requested but missing: shiny front is drawn")
+        XCTAssertLessThan(count(shiny, cBlue) + count(shiny, cRed), 100)
+        let normal = try bitmap(try await drawnCustom(speciesID: 25, entries: pikachuEntries(), files: files,
+                                                      selectedShiny: false, facing: .initial, shinyBackMissing: false))
+        let inkShiny = try labelInk(shiny, anchor: "backview")
+        let inkNormal = try labelInk(normal, anchor: "backview")
+        XCTAssertGreaterThan(inkShiny, inkNormal + 0.2,
+                             "Back view greyed for the shiny (ink \(inkShiny)), enabled for the normal (ink \(inkNormal))")
+    }
+
     private func has(_ readings: [[String]], _ anchor: String) -> Bool {
         readings.contains { $0.contains { $0.replacingOccurrences(of: " ", with: "").lowercased().contains(anchor) } }
     }
