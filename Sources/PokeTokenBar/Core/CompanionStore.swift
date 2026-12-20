@@ -21,13 +21,26 @@ final class CompanionStore {
     /// The latest five-hour (session) window the limit detection saw, with its epoch (#70 segments). Memory only: the next refresh sets it again.
     @ObservationIgnored var latestSessionWindow: CandyWindow?
     private(set) var displayState: CompanionStateKind = .egg
-    /// Time since the last token usage while `displayState == .sulk`, else 0.
-    private(set) var sulkIdle: TimeInterval = 0
-    /// Mirror of `UsageStore.alwaysFacesBack` (set by `AppDelegate.updateCompanion`): a display preference.
-    var alwaysFacesBack = false
-    /// The companion shows its back sprite on every surface: while sulking, or always when asked to.
-    /// An egg has no back to show.
-    var facesBack: Bool { state.active != nil && (alwaysFacesBack || displayState == .sulk) }
+    /// Sprite cache key of the representative (always the front); nil for an egg.
+    func representativeSpriteCacheKey(animated: Bool) -> String? {
+        representativeSubject.speciesID.map {
+            SpriteStore.cacheKey(speciesID: $0, animated: animated, shiny: representativeSubject.isShiny,
+                                 form: representativeSubject.form, back: false)
+        }
+    }
+
+    /// The home status line for `displayState`.
+    func statusText(l: L) -> String {
+        switch displayState {
+        case .egg:     return l.statusEgg
+        case .idle:    return l.statusIdle
+        case .working: return l.statusWorking
+        case .focus:   return l.statusFocus
+        case .tired:   return l.statusTired
+        case .sleep:   return l.statusSleep
+        case .levelUp: return justEvolvedTo.map { l.statusEvolved($0) } ?? l.statusGrew
+        }
+    }
     private(set) var currentLine: EvoLine?
     private(set) var representativeSubject = RepresentativeSubject(speciesID: nil, isShiny: false)
     /// Mirror of `UsageStore.floatingPetDisplayMode`. Changing it re-picks at once.
@@ -773,7 +786,7 @@ final class CompanionStore {
 
     // MARK: 갱신 (AppDelegate 가 UsageStore 값으로 호출)
 
-    /// `timeSinceLastUsage`: nil when unknown (see `UsageStore.timeSinceLastUsage`); unknown never sulks.
+    /// `timeSinceLastUsage`: nil when unknown (see `UsageStore.timeSinceLastUsage`); unknown is never idle.
     /// It comes from the slower enrichment scan, so a rise in today's total seen here counts as usage at once.
     func update(todayTokensByProvider: [String: Int], todayDate: String, monthTotal: Int,
                 burnTier: BurnTier, limitWarning: Bool, hasUsageData: Bool,
@@ -907,7 +920,6 @@ final class CompanionStore {
         displayState = computeState(burnTier: burnTier, limitWarning: limitWarning,
                                     hasUsageData: hasUsageData, today: todayTokens,
                                     timeSinceLastUsage: idle)
-        sulkIdle = displayState == .sulk ? idle ?? 0 : 0
         save()
         autoSnapshotIfNeeded()
     }
@@ -1775,7 +1787,7 @@ final class CompanionStore {
 
     /// `timeSinceLastUsage`, capped by how long ago this store itself saw today's total rise.
     /// A new day or a first sighting only sets the baseline — it is not usage, so a midnight rollover
-    /// neither un-sulks nor sulks by itself. nil stays nil: unknown is never idle.
+    /// does not by itself change the idle time. nil stays nil: unknown is never idle.
     private func effectiveIdle(timeSinceLastUsage: TimeInterval?, todayDate: String, todayTokens: Int,
                                hasCurrentProviderData: Bool) -> TimeInterval? {
         if hasCurrentProviderData {
@@ -1794,9 +1806,6 @@ final class CompanionStore {
         if state.active == nil { return .egg }
         if justGraduated != nil || (eventUntil != nil && clock() < eventUntil!) { return .levelUp }
         if limitWarning { return .tired }
-        if hasUsageData, let idle = timeSinceLastUsage, idle >= PokemonBalance.sulkAfterIdle {
-            return .sulk
-        }
         if !hasUsageData || today == 0 { return .sleep }
         switch burnTier {
         case .idle: return .idle

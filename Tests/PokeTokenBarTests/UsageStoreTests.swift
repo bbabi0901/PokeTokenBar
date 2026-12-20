@@ -375,15 +375,6 @@ final class UsageStoreTests: XCTestCase {
         XCTAssertFalse(reloaded.floatingPetAgentActivity)
     }
 
-    /// Always facing back is a display preference: default off, persisted like the floating pet settings.
-    func testAlwaysFacesBackDefaultsOffAndPersists() {
-        let claude = FakeUsageProvider(id: "claude_code", displayName: "Claude Code", daily: todayDaily(1_000))
-        let store = makeStore(providers: [claude])
-        XCTAssertFalse(store.alwaysFacesBack)
-        store.alwaysFacesBack = true
-        XCTAssertTrue(makeStore(providers: [claude]).alwaysFacesBack, "persists across restarts")
-    }
-
     /// Bubble picker is pure: critical beats warn; within a tier higher utilization wins (stable choice).
     func testBubbleAlertPicksHighestSeverityThenUtilization() {
         let warnLow = UsageStore.LimitAlert(key: "a", window: "A", isCritical: false, utilization: 81)
@@ -1140,7 +1131,7 @@ final class UsageStoreTests: XCTestCase {
         XCTAssertTrue(store.snapshots.contains { $0.providerID == "codex" })
     }
 
-    /// Sulk input: unknown only before the first complete refresh; afterwards unreadable providers are
+    /// Idle input: unknown only before the first complete refresh; afterwards unreadable providers are
     /// ignored (not a veto) and the newest `lastUsage` among the rest decides.
     func testTimeSinceLastUsageIsUnknownOnlyBeforeTheFirstRefresh() async throws {
         let now = Date()
@@ -1164,14 +1155,13 @@ final class UsageStoreTests: XCTestCase {
         newer.enrichment = enrichment(lastUsage: nil, periodsOK: false)
         await store.refresh(scheduleEmptyRetry: false)
         XCTAssertEqual(try XCTUnwrap(store.timeSinceLastUsage(now: now)), 50 * 3600, accuracy: 1,
-                       "an unreadable provider does not veto sulking")
+                       "an unreadable provider does not veto idleness")
 
-        // One provider fails while the other reported 4 h ago: that is idle enough to sulk.
+        // One provider fails while the other reported 4 h ago: that is idle.
         older.enrichment = enrichment(lastUsage: now.addingTimeInterval(-4 * 3600))
         await store.refresh(scheduleEmptyRetry: false)
         let idle = try XCTUnwrap(store.timeSinceLastUsage(now: now))
         XCTAssertEqual(idle, 4 * 3600, accuracy: 1)
-        XCTAssertGreaterThanOrEqual(idle, PokemonBalance.sulkAfterIdle)
 
         // Every provider fails after the first refresh: nothing reports, so it is long idle.
         older.enrichment = enrichment(lastUsage: nil, periodsOK: false)

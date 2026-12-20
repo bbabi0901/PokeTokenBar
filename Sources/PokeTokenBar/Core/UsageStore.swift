@@ -179,10 +179,6 @@ final class UsageStore {
     var floatingPetEnabled: Bool {
         didSet { defaults.set(floatingPetEnabled, forKey: "floatingPetEnabled") }
     }
-    /// Always show the companion's back sprite, regardless of usage. A display preference only. Default off.
-    var alwaysFacesBack: Bool {
-        didSet { defaults.set(alwaysFacesBack, forKey: "alwaysFacesBack") }
-    }
     /// Which party member the floating pet shows (#41). The menu bar always shows the representative.
     var floatingPetDisplayMode: PetDisplayMode {
         didSet { defaults.set(floatingPetDisplayMode.rawValue, forKey: "floatingPetDisplayMode") }
@@ -970,7 +966,6 @@ final class UsageStore {
         updateNotificationsEnabled = d.object(forKey: "updateNotificationsEnabled") as? Bool ?? true
         statusChecksEnabled = d.object(forKey: "statusChecksEnabled") as? Bool ?? true
         floatingPetEnabled = d.object(forKey: "floatingPetEnabled") as? Bool ?? false
-        alwaysFacesBack = d.object(forKey: "alwaysFacesBack") as? Bool ?? false
         floatingPetDisplayMode = PetDisplayMode(rawValue: d.string(forKey: "floatingPetDisplayMode") ?? "") ?? .representative
         floatingPetSize = d.object(forKey: "floatingPetSize") as? Double ?? 96
         floatingPetBubbleAlerts = d.object(forKey: "floatingPetBubbleAlerts") as? Bool ?? true

@@ -151,7 +151,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         withObservationTracking {
             _ = MenuBarContent.lines(store: store, companion: companion)
             _ = store.menuToolTip
-            _ = store.alwaysFacesBack   // mirrored into the companion by `updateCompanion`
             _ = store.floatingPetDisplayMode   // likewise
             // The mode and thresholds can change the colors while the text stays the same.
             _ = store.menuLimitColorRuns()
@@ -176,7 +175,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     private func observeCompanionSprite() {
         withObservationTracking {
             _ = companion.representativeSubject
-            _ = companion.facesBack   // part of `menuSpriteKey`
             _ = store.animationQuality
         } onChange: { [weak self] in
             Task { @MainActor in
@@ -277,7 +275,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
 
     /// UsageStore 값 → CompanionStore (사용량 적립 + 표시 상태). 매 관찰 변경 시 호출.
     private func updateCompanion() {
-        companion.alwaysFacesBack = store.alwaysFacesBack
         companion.petDisplayMode = store.floatingPetDisplayMode
         companion.update(
             todayTokensByProvider: store.todayTokensByProvider,
@@ -329,8 +326,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         let id = subject.speciesID
         let shiny = subject.isShiny
         let form = subject.form
-        let back = companion.facesBack
-        let key = id.map { Self.menuSpriteKey(id: $0, shiny: shiny, floor: menuFrameFloor, form: form, back: back) }
+        let key = id.map { Self.menuSpriteKey(id: $0, shiny: shiny, floor: menuFrameFloor, form: form) }
         if key == menuSpriteKey, !menuFrames.isEmpty { return }   // 이미 이 개체로 애니메이션 중
         menuLoadTask?.cancel()
         menuLoadTask = nil
@@ -343,7 +339,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
             return
         }
         // Seed from the PNG cache immediately; a missing PNG must not delay the first GIF request.
-        let cached = SpriteLoader.cachedImage(speciesID: id, shiny: shiny, form: form, back: back)
+        let cached = SpriteLoader.cachedImage(speciesID: id, shiny: shiny, form: form)
         setMenuFrames(cached.map { Self.bobFrames(from: $0) } ?? Self.eggFrames())
 
         // One owned task applies its static fallback before retrying GIFs. A late PNG response
@@ -352,10 +348,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
             guard let self, gen == self.menuLoadGen else { return }
             defer { if gen == self.menuLoadGen { self.menuLoadTask = nil } }
             let raw = await SpriteLoader.recoveringAnimationFrames(
-                speciesID: id, shiny: shiny, form: form, back: back,
+                speciesID: id, shiny: shiny, form: form,
                 onUnavailable: {
                     guard cached == nil, !Task.isCancelled, gen == self.menuLoadGen else { return }
-                    let sprite = await SpriteLoader.image(speciesID: id, shiny: shiny, form: form, back: back)
+                    let sprite = await SpriteLoader.image(speciesID: id, shiny: shiny, form: form)
                     guard !Task.isCancelled, gen == self.menuLoadGen, let sprite else { return }
                     self.setMenuFrames(Self.bobFrames(from: sprite))
                 })
@@ -614,7 +610,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         let entries = StatusItemMenu.entries(
             l: companion.l, todayTokens: store.todayTotalTokens,
             todayCost: store.showsCost ? store.todayUsageCost : nil,
-            floatingPetEnabled: store.floatingPetEnabled, alwaysFacesBack: store.alwaysFacesBack)
+            floatingPetEnabled: store.floatingPetEnabled)
         // Attaching the menu only for this click keeps left click on the popover. performClick
         // tracks the menu synchronously, with the button highlighted like any other status menu.
         statusItem.menu = StatusItemMenu.build(entries, target: self, selector: #selector(handleStatusMenu(_:)))
@@ -628,7 +624,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         case .openDex: showPopover { $0.openRepresentativeDex() }
         case .openSettings: showPopover { $0.showSettings = true }
         case .toggleFloatingPet: store.floatingPetEnabled.toggle()
-        case .toggleBackView: store.alwaysFacesBack.toggle()
         case .quit: NSApp.terminate(nil)
         case nil: break
         }

@@ -70,6 +70,11 @@ actor SpriteStore {
                                                 form: form, back: back))
     }
 
+    /// False once the static back sprite was confirmed missing (404); never asked counts as available.
+    func isBackAvailable(speciesID: Int, shiny: Bool, form: PokemonForm?) -> Bool {
+        !isConfirmedMissing(speciesID: speciesID, animated: false, shiny: shiny, form: form, back: true)
+    }
+
     /// 아이템 스프라이트(정적 PNG, 이름 기반). 포켓몬과 같은 메모리/디스크 캐시 사용(키 "item-<name>",
     /// 포켓몬 파일 "<id>-..." 과 안 겹침). 미제공(404)/오프라인이면 nil → 뷰가 이모지로 폴백.
     func data(itemName: String) async -> Data? {

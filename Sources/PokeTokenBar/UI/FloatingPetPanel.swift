@@ -343,7 +343,6 @@ final class FloatingPetController: NSObject, NSWindowDelegate {
             _ = store.highestLimitUtilization
             _ = store.limitDisplayMode   // hover 툴팁 %가 파생되는 값 — 수동 관찰 표면은 파생 원천을 직접 추적(defect-log §표시·UI)
             _ = companion.language
-            _ = companion.sulkIdle   // hover tooltip suffix
             _ = companion.state.eggPrayers   // hover text shows the prayer count
             _ = companion.latestEvent        // hover text shows the latest hatch / evolution line
             _ = companion.petSubject
@@ -609,8 +608,6 @@ final class FloatingPetController: NSObject, NSWindowDelegate {
         hosting.onClick = { [weak self] in self?.petClicked() }
         hosting.onStroke = { [weak self] in self?.petWasStroked() }
         hosting.onHide = onHide
-        hosting.onToggleBackView = { [weak self] in self?.store.alwaysFacesBack.toggle() }
-        hosting.isBackViewOn = { [weak self] in self?.store.alwaysFacesBack ?? false }
         hosting.languageProvider = { [weak self] in self?.companion.language ?? .systemDefault }
         hosting.onHoverChange = { [weak self] hovering in
             self?.isHovering = hovering
@@ -697,7 +694,6 @@ final class FloatingPetController: NSObject, NSWindowDelegate {
             limitUtilization: store.highestLimitUtilization,
             mode: store.limitDisplayMode,
             l: L(companion.language),
-            sulkIdle: companion.sulkIdle,
             eventLine: eventPopText,
             prayers: companion.petSubject.speciesID == nil ? companion.state.eggPrayers?.count ?? 0 : 0)
     }
@@ -900,8 +896,6 @@ final class PetHostingView: NSHostingView<AnyView> {
     var strokeDistance: CGFloat = 14
     private var petting = PettingDetector()
     var onHide: (() -> Void)?
-    var onToggleBackView: (() -> Void)?
-    var isBackViewOn: () -> Bool = { false }
     var onHoverChange: ((Bool) -> Void)?
     var languageProvider: () -> AppLanguage = { .systemDefault }
 
@@ -994,17 +988,11 @@ final class PetHostingView: NSHostingView<AnyView> {
                                 action: #selector(handleHide(_:)), keyEquivalent: "")
         hide.target = self
         hide.isEnabled = true
-        let backView = menu.addItem(withTitle: l.backViewLabel,
-                                    action: #selector(handleToggleBackView(_:)), keyEquivalent: "")
-        backView.target = self
-        backView.isEnabled = true
-        backView.state = isBackViewOn() ? .on : .off
         NSMenu.popUpContextMenu(menu, with: event, for: self)
     }
 
     @objc func handleOpen(_ sender: Any?) { onOpenPopover?() }
     @objc func handleHide(_ sender: Any?) { onHide?() }
-    @objc func handleToggleBackView(_ sender: Any?) { onToggleBackView?() }
 }
 
 /// Agent state the controller pushes into the SwiftUI pet; already gated by the settings.
@@ -1041,7 +1029,7 @@ struct FloatingPetView: View {
             SpriteView(speciesID: subject.speciesID, size: size, animated: animated,
                        shiny: subject.isShiny,
                        minFrameDelay: store.animationQuality.frameFloor, spriteStore: spriteStore, form: subject.form,
-                       back: companion.facesBack, reportsVisibleTop: true)
+                       reportsVisibleTop: true)
                 // One-shot wobble per prayer; keyframes run once per trigger change, never in a loop.
                 .keyframeAnimator(initialValue: 0.0, trigger: burst.wobbleCount) { sprite, angle in
                     sprite.rotationEffect(.degrees(angle))
@@ -1082,19 +1070,14 @@ struct FloatingPetView: View {
                    value: hearts.isShowing)
     }
 
-    /// `sulkIdle` > 0 appends how long the companion has been sulking: hours below 48 h, days from there.
     static func hoverTooltip(todayTokens: Int, limitUtilization: Double?,
-                             mode: UsageStore.LimitDisplayMode, l: L, sulkIdle: TimeInterval = 0,
+                             mode: UsageStore.LimitDisplayMode, l: L,
                              eventLine: String? = nil, prayers: Int = 0) -> String {
         let usage = TokenFormatter.grouped(todayTokens)
         var base = l.floatingPetHoverTokensOnly(usage)
         if let pct = limitUtilization {
             let percent = TokenFormatter.percent(UsageStore.displayPercent(pct, mode: mode))
             base = l.floatingPetHoverWithLimit(usage, mode == .remaining ? l.percentRemaining(percent) : percent)
-        }
-        if sulkIdle > 0 {
-            let hours = Int(sulkIdle / 3600)
-            base += " · " + (hours < 48 ? l.floatingPetHoverSulkHours(hours) : l.floatingPetHoverSulkDays(hours / 24))
         }
         if let eventLine { base += "\n" + eventLine }
         return prayers > 0 ? base + "\n" + l.prayerHoverLine(prayers) : base

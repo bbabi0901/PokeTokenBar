@@ -1,9 +1,8 @@
 import Foundation
 
 /// 표시 상태 — 사용량/burn 으로 결정(스프라이트 모션 강도·상태 문구).
-/// `sulk`: no token usage for `PokemonBalance.sulkAfterIdle` — the companion turns its back.
 enum CompanionStateKind: String, Sendable {
-    case egg, idle, working, focus, tired, sleep, sulk, levelUp
+    case egg, idle, working, focus, tired, sleep, levelUp
 }
 
 /// 앱 언어. 포켓몬 이름은 PokéAPI 다국어 names 에서 가져온다.
@@ -104,8 +103,6 @@ enum Rarity: String, Codable, Sendable {
 /// 토큰 경제 — 실측 평균(~253M/일) 기준.
 /// 성장은 레벨이다(#59): Lv.1당 토큰은 종의 경험치 그룹이 정하고(`ExperienceGroup`), 난이도를 곱하고 반복 보정으로 나눈다.
 enum PokemonBalance {
-    /// With no token usage for this long the companion turns its back (`CompanionStateKind.sulk`).
-    static let sulkAfterIdle: TimeInterval = 3 * 3600
     /// 알 부화 임계 — 이만큼 토큰을 써야 알이 깨진다(즉시 부화 대신 기대감). 초과분은 부화체 성장에 이월.
     static let eggHatchThreshold = 5_000_000
     static let repeatGrowthMultiplier = 2
