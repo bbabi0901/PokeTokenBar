@@ -21,13 +21,26 @@ final class CompanionStore {
     /// The latest five-hour (session) window the limit detection saw, with its epoch (#70 segments). Memory only: the next refresh sets it again.
     @ObservationIgnored var latestSessionWindow: CandyWindow?
     private(set) var displayState: CompanionStateKind = .egg
-    /// Time since the last token usage while `displayState == .sulk`, else 0.
-    private(set) var sulkIdle: TimeInterval = 0
-    /// Mirror of `UsageStore.alwaysFacesBack` (set by `AppDelegate.updateCompanion`): a display preference.
-    var alwaysFacesBack = false
-    /// The companion shows its back sprite on every surface: while sulking, or always when asked to.
-    /// An egg has no back to show.
-    var facesBack: Bool { state.active != nil && (alwaysFacesBack || displayState == .sulk) }
+    /// Sprite cache key of the representative (always the front); nil for an egg.
+    func representativeSpriteCacheKey(animated: Bool) -> String? {
+        representativeSubject.speciesID.map {
+            SpriteStore.cacheKey(speciesID: $0, animated: animated, shiny: representativeSubject.isShiny,
+                                 form: representativeSubject.form, back: false)
+        }
+    }
+
+    /// The home status line for `displayState`.
+    func statusText(l: L) -> String {
+        switch displayState {
+        case .egg:     return l.statusEgg
+        case .idle:    return l.statusIdle
+        case .working: return l.statusWorking
+        case .focus:   return l.statusFocus
+        case .tired:   return l.statusTired
+        case .sleep:   return l.statusSleep
+        case .levelUp: return justEvolvedTo.map { l.statusEvolved($0) } ?? l.statusGrew
+        }
+    }
     private(set) var currentLine: EvoLine?
     private(set) var representativeSubject = RepresentativeSubject(speciesID: nil, isShiny: false)
     /// Mirror of `UsageStore.floatingPetDisplayMode`. Changing it re-picks at once.
@@ -773,8 +786,7 @@ final class CompanionStore {
 
     // MARK: 갱신 (AppDelegate 가 UsageStore 값으로 호출)
 
-    /// `timeSinceLastUsage`: nil when unknown (see `UsageStore.timeSinceLastUsage`); unknown never sulks.
-    /// It comes from the slower enrichment scan, so a rise in today's total seen here counts as usage at once.
+    /// `timeSinceLastUsage` is ignored (the companion no longer sulks); kept so existing callers compile.
     func update(todayTokensByProvider: [String: Int], todayDate: String, monthTotal: Int,
                 burnTier: BurnTier, limitWarning: Bool, hasUsageData: Bool,
                 timeSinceLastUsage: TimeInterval? = nil) {
@@ -783,8 +795,6 @@ final class CompanionStore {
         // provider 데이터만 담는다. stale snapshot이나 today == nil carrier만 있는 refresh는
         // ledger의 기준점을 움직일 수 있는 관측으로 취급하지 않는다.
         let hasCurrentProviderData = hasUsageData && !todayTokensByProvider.isEmpty
-        let idle = effectiveIdle(timeSinceLastUsage: timeSinceLastUsage, todayDate: todayDate,
-                                 todayTokens: todayTokens, hasCurrentProviderData: hasCurrentProviderData)
         if !state.installBaselineSet {
             // 설치 기준선 — 실제 데이터가 도착한 시점의 today 를 baseline 으로(이전 사용량 미카운트).
             // 데이터 도착 전(기동 직후 빈 새로고침)에는 잡지 않는다.
@@ -905,9 +915,7 @@ final class CompanionStore {
         }
         if isExpShareEnabled, !isSharingPartyProgress { Task { await settleSharedParty() } }
         displayState = computeState(burnTier: burnTier, limitWarning: limitWarning,
-                                    hasUsageData: hasUsageData, today: todayTokens,
-                                    timeSinceLastUsage: idle)
-        sulkIdle = displayState == .sulk ? idle ?? 0 : 0
+                                    hasUsageData: hasUsageData, today: todayTokens)
         save()
         autoSnapshotIfNeeded()
     }
@@ -1767,36 +1775,10 @@ final class CompanionStore {
         return nil
     }
 
-    /// Today's total at the previous refresh, and when a rise in it was last seen. The enrichment scan's
-    /// `lastUsage` lags a refresh behind, so without this the companion would keep its back turned for a
-    /// while after usage resumed. Not persisted: after a launch there is nothing to compare with.
-    private var lastSeenToday: (date: String, total: Int)?
-    private var lastObservedUsage: Date?
-
-    /// `timeSinceLastUsage`, capped by how long ago this store itself saw today's total rise.
-    /// A new day or a first sighting only sets the baseline — it is not usage, so a midnight rollover
-    /// neither un-sulks nor sulks by itself. nil stays nil: unknown is never idle.
-    private func effectiveIdle(timeSinceLastUsage: TimeInterval?, todayDate: String, todayTokens: Int,
-                               hasCurrentProviderData: Bool) -> TimeInterval? {
-        if hasCurrentProviderData {
-            if let seen = lastSeenToday, seen.date == todayDate, todayTokens > seen.total {
-                lastObservedUsage = clock()
-            }
-            lastSeenToday = (todayDate, todayTokens)
-        }
-        guard let reported = timeSinceLastUsage else { return nil }
-        guard let observed = lastObservedUsage else { return reported }
-        return min(reported, max(0, clock().timeIntervalSince(observed)))
-    }
-
-    private func computeState(burnTier: BurnTier, limitWarning: Bool, hasUsageData: Bool, today: Int,
-                              timeSinceLastUsage: TimeInterval? = nil) -> CompanionStateKind {
+    private func computeState(burnTier: BurnTier, limitWarning: Bool, hasUsageData: Bool, today: Int) -> CompanionStateKind {
         if state.active == nil { return .egg }
         if justGraduated != nil || (eventUntil != nil && clock() < eventUntil!) { return .levelUp }
         if limitWarning { return .tired }
-        if hasUsageData, let idle = timeSinceLastUsage, idle >= PokemonBalance.sulkAfterIdle {
-            return .sulk
-        }
         if !hasUsageData || today == 0 { return .sleep }
         switch burnTier {
         case .idle: return .idle

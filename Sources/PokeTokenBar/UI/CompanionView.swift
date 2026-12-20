@@ -462,8 +462,7 @@ struct CompanionHeader: View {
         VStack(alignment: .leading, spacing: 6) {
             HomePartyMenuView(store: store, controller: partyStrip, eggImminent: eggImminent, spriteStore: spriteStore) {
             SpriteView(speciesID: store.currentSpeciesID, size: 80, bob: true, animated: true,
-                       shiny: store.currentIsShiny, spriteStore: spriteStore, form: store.currentForm,
-                       back: store.facesBack)
+                       shiny: store.currentIsShiny, spriteStore: spriteStore, form: store.currentForm)
                 .frame(width: 80, height: 80)
                 .background(Color.secondary.opacity(0.06))
                 .clipShape(RoundedRectangle(cornerRadius: 12))
@@ -539,19 +538,7 @@ struct CompanionHeader: View {
         }
     }
 
-    private var statusLine: String {
-        let l = store.l
-        switch store.displayState {
-        case .egg:     return l.statusEgg
-        case .idle:    return l.statusIdle
-        case .working: return l.statusWorking
-        case .focus:   return l.statusFocus
-        case .tired:   return l.statusTired
-        case .sleep:   return l.statusSleep
-        case .sulk:    return l.statusSulk
-        case .levelUp: return store.justEvolvedTo.map { l.statusEvolved($0) } ?? l.statusGrew
-        }
-    }
+    private var statusLine: String { store.statusText(l: store.l) }
 }
 
 /// 보유 필터 칩 — "보유 N". 선택 모양은 지역 칩(RegionTally)과 같다.
@@ -1265,15 +1252,18 @@ struct PokemonDetailView: View {
     @State private var selectedInstanceID = ""
     @State private var selectedForm: PokemonForm?
     @State private var selectedShiny: Bool?
+    @State private var requestedFacing = DexSpriteFacing.initial
+    @State private var backAvailable = true
 
     init(store: CompanionStore, species: CompanionStore.DexSpecies,
          onBack: @escaping () -> Void, selectedShiny: Bool? = nil,
-         spriteStore: SpriteStore = .shared) {
+         spriteStore: SpriteStore = .shared, facing: DexSpriteFacing = .initial) {
         self.store = store
         self.species = species
         self.onBack = onBack
         self.spriteStore = spriteStore
         _selectedShiny = State(initialValue: selectedShiny)
+        _requestedFacing = State(initialValue: facing)   // tests/renders; the app always opens at `.initial`
     }
 
     private var formSpecies: [CompanionStore.DexSpecies] {
@@ -1413,12 +1403,45 @@ struct PokemonDetailView: View {
         .task(id: species.id) { await store.loadFormNames(PokemonForm.nameResources(speciesID: species.id)) }
     }
 
+    private var facing: DexSpriteFacing {
+        DexSpriteFacing.resolved(requested: requestedFacing, backAvailable: backAvailable)
+    }
+
+    private var facingToggle: some View {
+        HStack(spacing: 4) {
+            ForEach([DexSpriteFacing.front, .back], id: \.self) { side in
+                let label = side.isBack ? store.l.dexFacingBack : store.l.dexFacingFront
+                Button { requestedFacing = side } label: {
+                    Text(label).font(.caption2).lineLimit(1).minimumScaleFactor(0.7)
+                        .padding(.horizontal, 5).padding(.vertical, 2)
+                        .background(facing == side ? Color.accentColor.opacity(0.25) : Color.secondary.opacity(0.08),
+                                    in: RoundedRectangle(cornerRadius: 5))
+                }
+                .buttonStyle(.plain)
+                .disabled(side.isBack && !backAvailable)
+                .accessibilityAddTraits(facing == side ? .isSelected : [])
+            }
+        }
+    }
+
     private var identityHeader: some View {
         let species = displayedSpecies
         return HStack(spacing: 14) {
-            SpriteView(speciesID: species.id, size: 104, animated: true,
-                       shiny: displayedShiny, spriteStore: spriteStore, form: species.form)
-                .frame(width: 104, height: 104)
+            VStack(spacing: 6) {
+                SpriteView(speciesID: species.id, size: 104, animated: true,
+                           shiny: displayedShiny, spriteStore: spriteStore, form: species.form,
+                           back: facing.isBack)
+                    .frame(width: 104, height: 104)
+                facingToggle
+            }
+            // Prefetch the back PNG on open: its presence decides whether [Back view] is enabled.
+            .task(id: DexSpriteFacing.back.cacheKey(speciesID: species.id, animated: false,
+                                                    shiny: displayedShiny, form: species.form)) {
+                _ = await spriteStore.data(speciesID: species.id, animated: false, shiny: displayedShiny,
+                                           form: species.form, back: true)
+                backAvailable = await spriteStore.isBackAvailable(speciesID: species.id, shiny: displayedShiny,
+                                                                  form: species.form)
+            }
             VStack(alignment: .leading, spacing: 5) {
                 HStack(alignment: .firstTextBaseline) {
                     Text(species.name).font(.title3.weight(.bold))
