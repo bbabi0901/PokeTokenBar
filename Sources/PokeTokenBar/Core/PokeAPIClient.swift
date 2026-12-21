@@ -39,11 +39,12 @@ actor PokeAPIClient: PokeProviding, PokemonDetailProviding, PokedexEntryProvidin
     private var lineCache: [Int: EvoLine] = [:]   // 프리패칭 → 부화 순간 네트워크 0
     private var detailsCache: [Int: PokemonDetails] = [:]
 
-    private static let detailsDirectory: URL = {
+    /// Resolved per use (PTB_STATE_DIR can change in tests), never cached.
+    private static var detailsDirectory: URL {
         let dir = AppStatePaths.directory().appendingPathComponent("pokemon-details-v1", isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         return dir
-    }()
+    }
     private struct DetailSnapshot: Codable {
         let fetchedAt: Date
         let details: PokemonDetails
@@ -56,8 +57,7 @@ actor PokeAPIClient: PokeProviding, PokemonDetailProviding, PokedexEntryProvidin
     /// Battle metadata of the default form, or of a regional form's variety (cached by variety id, so the
     /// default's entry is never overwritten). Memory → 30-day disk cache → REST, with stale disk fallback offline.
     func pokemonDetails(speciesID: Int, form: PokemonForm?) async throws -> PokemonDetails {
-        let varietyID = PokemonForm.resolved(speciesID: speciesID, form: form)?.isRegional == true
-            ? PokemonForm.pokemonID(speciesID: speciesID, form: form) : speciesID
+        let varietyID = PokemonForm.detailsVarietyID(speciesID: speciesID, form: form)
         if let cached = detailsCache[varietyID] { return cached }
         let file = Self.detailsDirectory.appendingPathComponent("\(varietyID).json")
         let disk = (try? Data(contentsOf: file))

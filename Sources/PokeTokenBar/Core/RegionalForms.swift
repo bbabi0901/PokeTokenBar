@@ -89,6 +89,12 @@ extension PokemonForm {
         forms(speciesID: speciesID).filter(\.isRegional)
     }
 
+    /// Key of the details of this appearance: a regional form's variety id, else the species id.
+    static func detailsVarietyID(speciesID: Int, form: PokemonForm?) -> Int {
+        resolved(speciesID: speciesID, form: form)?.isRegional == true
+            ? pokemonID(speciesID: speciesID, form: form) : speciesID
+    }
+
     /// PokéAPI `pokemon` variety of the form this species shows: a regional form's own id, else the species id.
     static func pokemonID(speciesID: Int, form: PokemonForm?) -> Int {
         let resolved = resolved(speciesID: speciesID, form: form)

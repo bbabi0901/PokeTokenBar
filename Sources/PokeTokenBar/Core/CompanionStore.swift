@@ -1532,6 +1532,8 @@ final class CompanionStore {
             if roll % 5 == 0 { return regional[Int((roll / 5) % UInt64(regional.count))] }
         }
         let plain = forms.filter { !$0.isRegional }
+        // Only the line default left (Vulpix): no draw, so the random sequence matches a line without forms.
+        if plain.count <= 1 { return plain.first }
         return PokemonForm.roll(rng.next(), among: plain, collected: state.collectedLineForms(baseID: baseID))
     }
 
@@ -1950,8 +1952,7 @@ final class CompanionStore {
     /// Key of `pokemonDetailsByID`: the species id, or a regional form's PokéAPI variety id (never a species id),
     /// so a form's details never overwrite the default's.
     static func detailsKey(speciesID: Int, form: PokemonForm?) -> Int {
-        PokemonForm.resolved(speciesID: speciesID, form: form)?.isRegional == true
-            ? PokemonForm.pokemonID(speciesID: speciesID, form: form) : speciesID
+        PokemonForm.detailsVarietyID(speciesID: speciesID, form: form)
     }
 
     /// The individual's own appearance data: a regional form has its types and stats, other forms the species'.

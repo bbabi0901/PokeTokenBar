@@ -181,6 +181,7 @@ struct PokemonForm: RawRepresentable, Codable, Hashable, Sendable {
     static func displayName(_ name: String, speciesID: Int, form: PokemonForm?, label: String?) -> String {
         guard let form = resolved(speciesID: speciesID, form: form) else { return name }
         if speciesID == unownSpeciesID { return "\(name) [\(form.symbol)]" }
+        if form.isRegional { return label.flatMap { $0.isEmpty ? nil : $0 } ?? name }
         guard !isDefault(form, speciesID: speciesID), let label, !label.isEmpty else { return name }
         return "\(name) [\(label)]"
     }
@@ -221,7 +222,8 @@ extension PokemonForm {
     static func nameResource(speciesID: Int, form: PokemonForm?) -> PokemonNameResource? {
         guard speciesID != unownSpeciesID, !hasUnnamedDefault(speciesID: speciesID, form: form),
               let id = formID(speciesID: speciesID, form: form) else { return nil }
-        return PokemonNameResource(kind: .pokemonForm, name: String(id))
+        let isRegional = resolved(speciesID: speciesID, form: form)?.isRegional == true
+        return PokemonNameResource(kind: isRegional ? .regionalForm : .pokemonForm, name: String(id))
     }
 
     /// Every form of the species, for pickers that label all of them.
