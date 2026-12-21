@@ -139,6 +139,7 @@ private func gnode(_ id: Int, _ children: [EvoNode] = []) -> EvoNode { EvoNode(s
 private let glines: [Int: EvoLine] = [
     4: EvoLine(baseID: 4, tree: gnode(4, [gnode(5, [gnode(6)])]), rarity: .common,
                names: [4: ["en": "Charmander"], 5: ["en": "Charmeleon"], 6: ["en": "Charizard"]]),
+    52: EvoLine(baseID: 52, tree: gnode(52, [gnode(53)]), rarity: .common, names: [52: ["en": "Meowth"], 53: ["en": "Persian"]]),
     848: EvoLine(baseID: 848, tree: gnode(848, [gnode(849)]), rarity: .common,
                  names: [848: ["en": "Toxel"], 849: ["en": "Toxtricity"]]),
     133: EvoLine(baseID: 133, tree: gnode(133, [gnode(134), gnode(135), gnode(136)]), rarity: .common,
@@ -198,13 +199,17 @@ private func gmaxFormServer() -> @Sendable (URL) async throws -> Data {
 final class GigantamaxScenarioTests: XCTestCase {
     // MARK: Fixtures
 
-    private func mon(_ id: String, base: Int, path: [Int]? = nil, form: String? = nil, gmax: String? = nil,
-                     mega: String? = nil, shiny: Bool = false) -> MonState {
+    private func mon(_ id: String, base: Int, path: [Int]? = nil, planned: [Int]? = nil, form: String? = nil, gmax: String? = nil,
+                     mega: String? = nil, shiny: Bool = false, level: Int? = nil) -> MonState {
         let path = path ?? [base]
-        var m = MonState(baseID: base, pathIDs: path, plannedPathIDs: path, stageIndex: path.count - 1, usedAtStage: 0,
+        var m = MonState(baseID: base, pathIDs: path, plannedPathIDs: planned ?? path, stageIndex: path.count - 1, usedAtStage: 0,
                          rarity: .common, totalForms: path.count, isShiny: shiny, form: form.map { PokemonForm($0) })
         m.profile = PokemonProfile.generate(seed: 5, instanceID: id)
         m.profile?.experienceTokens = 0
+        if let level {
+            m.profile?.level = level
+            m.profile?.experienceTokens = tokensAt(level: level, species: path.last!)
+        }
         m.gmax = gmax
         m.mega = mega
         return m
@@ -860,6 +865,254 @@ final class GigantamaxScenarioTests: XCTestCase {
         XCTAssertEqual([old.currentID, s.state.usedSinceInstall, s.state.spentTokens], [6, 7, 3])
         XCTAssertNil(HomePartyMenu.lead(store: s).gmax)
         XCTAssertEqual(s.state.inventory, [:])
+    }
+
+    // MARK: Rework: evolution paths, dex picker, box fit, import
+
+    private func tokensAt(level: Int, species: Int) -> Int {
+        PokemonBalance.cumulativeAtStart(of: level, group: SpeciesGrowth.group(of: species), difficulty: 1, growthMultiplier: 1)
+    }
+
+    /// Enough raw tokens to carry a Lv.27 Meowth past Lv.28 whatever the growth multiplier.
+    private var threeLevels: Int { tokensAt(level: 30, species: 52) - tokensAt(level: 27, species: 52) }
+
+    private func waitFor(_ timeout: TimeInterval = 3, _ condition: @MainActor () -> Bool) async {
+        let deadline = Date().addingTimeInterval(timeout)
+        while !condition(), Date() < deadline { try? await Task.sleep(for: .milliseconds(20)) }
+    }
+
+    private func meowthRepresentative(gmax: String?) async throws -> CompanionStore {
+        let s = try store(makeState(rep: mon("rep", base: 52, planned: [52, 53], gmax: gmax, level: 27)))
+        s.update(todayTokensByProvider: ["test": 0], todayDate: "d1", monthTotal: 0, burnTier: .idle, limitWarning: false, hasUsageData: true)
+        await waitFor { s.currentLine != nil }
+        XCTAssertNotNil(s.currentLine)
+        XCTAssertEqual(s.state.active?.profile?.level, 27, "the fixture really is Lv.27")
+        return s
+    }
+
+    func test_Given_a_gmax_Meowth_and_a_plain_one_at_Lv27_When_a_level_up_passes_Lv28_Then_only_the_plain_one_evolves_to_Persian() async throws {
+        let plain = try await meowthRepresentative(gmax: nil)
+        plain.applyUsage(threeLevels)
+        XCTAssertGreaterThanOrEqual(plain.state.active?.profile?.level ?? 0, 28)
+        XCTAssertEqual(plain.state.active?.currentID, 53, "control: the same Given evolves without gmax")
+
+        let gmax = try await meowthRepresentative(gmax: "gmax")
+        gmax.applyUsage(threeLevels)
+        XCTAssertGreaterThanOrEqual(gmax.state.active?.profile?.level ?? 0, 28, "the level-up itself happened")
+        XCTAssertEqual(gmax.state.active?.currentID, 52, "a gmax does not evolve (D48)")
+        XCTAssertEqual(gmax.state.active?.gmax, "gmax")
+    }
+
+    func test_Given_Exp_Share_and_a_gmax_party_Meowth_and_a_plain_one_at_Lv27_When_shared_experience_passes_Lv28_Then_only_the_plain_one_evolves() async throws {
+        func shared(gmax: String?) async throws -> CompanionStore {
+            var st = makeState(party: [mon("mew", base: 52, planned: [52, 53], gmax: gmax, level: 27)], inventory: ["expShare": 1],
+                               rep: mon("rep", base: 4, path: [4, 5, 6]))
+            st.expShareEnabled = true
+            st.installBaselineSet = true
+            st.lastDate = "d1"
+            st.claimedTodayTokensByProvider = ["t": 0]
+            let s = try store(st)
+            s.update(todayTokensByProvider: ["t": 0], todayDate: "d1", monthTotal: 0, burnTier: .idle, limitWarning: false, hasUsageData: true)
+            await waitFor { s.currentLine != nil }
+            s.update(todayTokensByProvider: ["t": 2 * threeLevels], todayDate: "d1", monthTotal: 0, burnTier: .idle, limitWarning: false, hasUsageData: true)
+            await waitFor { (s.state.individual(id: "mew")?.profile?.level ?? 0) >= 28 }
+            try await Task.sleep(for: .milliseconds(400))   // the evolution pass runs after the experience lands
+            return s
+        }
+        let plain = try await shared(gmax: nil)
+        XCTAssertGreaterThanOrEqual(plain.state.individual(id: "mew")?.profile?.level ?? 0, 28)
+        XCTAssertEqual(plain.state.individual(id: "mew")?.currentID, 53, "control: the shared pass evolves it without gmax")
+
+        let gmax = try await shared(gmax: "gmax")
+        XCTAssertGreaterThanOrEqual(gmax.state.individual(id: "mew")?.profile?.level ?? 0, 28, "the shared experience landed")
+        XCTAssertEqual(gmax.state.individual(id: "mew")?.currentID, 52, "a gmax does not evolve on shared experience either")
+        XCTAssertEqual(gmax.state.individual(id: "mew")?.gmax, "gmax")
+    }
+
+    // The held level-up items (razor fang / claw, oval stone) have no edge from any species that has a gmax, so that
+    // path cannot be reached with a gmax individual and is not tested here.
+
+    func test_Given_seen_megas_and_gmax_When_listing_the_dex_slots_Then_megas_come_first_and_each_list_comes_from_its_own_seen_set() throws {
+        var both = makeState()
+        both.megaSeen = [10035, 10034]
+        both.gmaxSeen = [10196]
+        XCTAssertEqual(SpecialEntry.seen(speciesID: 6, in: both).map(\.pokemonID), [10034, 10035, 10196], "catalog order, megas then gmax")
+        var gmaxOnly = makeState()
+        gmaxOnly.gmaxSeen = [10196]
+        XCTAssertEqual(SpecialEntry.seen(speciesID: 6, in: gmaxOnly).map(\.pokemonID), [10196])
+        var megaOnly = makeState()
+        megaOnly.megaSeen = [10034]
+        XCTAssertEqual(SpecialEntry.seen(speciesID: 6, in: megaOnly).map(\.pokemonID), [10034])
+        XCTAssertEqual(SpecialEntry.seen(speciesID: 25, in: both), [], "another species has no slots")
+        var split = makeState()
+        split.gmaxSeen = [10228]
+        XCTAssertEqual(SpecialEntry.seen(speciesID: 849, in: split).map(\.pokemonID), [10228], "only the look that was seen")
+        let gmax = SpecialEntry.gmax(try gentry(10196)), mega = SpecialEntry.mega(try mentry(10034))
+        XCTAssertEqual(gmax.look, PokemonForm.gmaxLook("gmax"))
+        XCTAssertNotEqual(gmax.look, PokemonForm.megaLook("gmax"))
+        XCTAssertEqual(mega.look, PokemonForm.megaLook("mega-x"))
+        XCTAssertEqual(gmax.nameResource, Gigantamax.nameResource(try gentry(10196)))
+    }
+
+    func test_Given_the_gmax_slot_When_loading_its_details_Then_the_gmax_variety_is_asked_and_its_own_types_come_back() async throws {
+        let details = GmaxDetails()
+        let s = try store(makeState(), details: details)
+        let corviknight = SpecialEntry.gmax(try gentry(10212)), rapid = SpecialEntry.gmax(try gentry(10227))
+        XCTAssertNil(s.details(of: corviknight), "not loaded yet")
+        await s.loadDetails(of: corviknight)
+        await s.loadDetails(of: rapid)
+        XCTAssertEqual(s.details(of: corviknight)?.types, ["flying", "steel"])
+        XCTAssertEqual(s.details(of: rapid)?.types, ["fighting", "water"])
+        let asked = await details.requests
+        XCTAssertTrue(asked.contains("gmax:10212") && asked.contains("gmax:10227"), "\(asked)")
+        XCTAssertFalse(asked.contains { $0.hasPrefix("mega:") || $0.hasPrefix("species:") }, "never the mega or species lookup: \(asked)")
+    }
+
+    private func dexStore(gmaxSeen: Set<Int>, megaSeen: Set<Int> = [], details: GmaxDetails) throws -> CompanionStore {
+        var st = makeState()
+        st.dex = [DexEntry(baseID: 821, finalID: 823, chainOrder: [821, 822, 823], rarity: .common, caughtAt: gmaxEpoch)]
+        st.gmaxSeen = gmaxSeen
+        st.megaSeen = megaSeen
+        return try store(st, details: details)
+    }
+
+    func test_Given_a_seen_gmax_Corviknight_When_the_Pokedex_page_is_rendered_Then_the_picker_loads_its_gmax_details_and_the_selected_slot_shows_its_types() async throws {
+        let details = GmaxDetails()
+        let s = try dexStore(gmaxSeen: [10212], details: details)
+        let species = try XCTUnwrap(s.dexSpecies.first { $0.id == 823 })
+        let spritesStore = try sprites()
+        // The picker alone (nothing selected): the slot is there, so its details are requested.
+        _ = mount(PokemonDetailView(store: s, species: species, onBack: {}, spriteStore: spritesStore), height: 700)
+        var asked: [String] = []
+        for _ in 0..<40 where !asked.contains("gmax:10212") {
+            try await Task.sleep(for: .milliseconds(200))
+            asked = await details.requests
+        }
+        XCTAssertTrue(asked.contains("gmax:10212"), "the picker asked the gmax variety: \(asked)")
+        XCTAssertFalse(asked.contains { $0.hasPrefix("mega:") }, "\(asked)")
+        // The gmax slot selected: its own types show (Steel is not a Rookidee-line type, and the species fetch fails here).
+        let shown = mount(PokemonDetailView(store: s, species: species, onBack: {}, spriteStore: spritesStore, initialGmax: try gentry(10212)),
+                          height: 700)
+        let text = try await screenText(shown, anchors: ["Steel"])
+        XCTAssertTrue(text.localizedCaseInsensitiveContains("Flying"), text)
+    }
+
+    func test_Given_only_a_seen_mega_and_no_gmax_When_the_Pokedex_page_is_rendered_Then_no_gmax_variety_is_asked() async throws {
+        let details = GmaxDetails()
+        var st = makeState()
+        st.dex = [DexEntry(baseID: 4, finalID: 6, chainOrder: [4, 5, 6], rarity: .common, caughtAt: gmaxEpoch)]
+        st.megaSeen = [10034]
+        let s = try store(st, details: details)
+        let species = try XCTUnwrap(s.dexSpecies.first { $0.id == 6 })
+        _ = mount(PokemonDetailView(store: s, species: species, onBack: {}, spriteStore: try sprites()), height: 700)
+        try await Task.sleep(for: .seconds(2))
+        let asked = await details.requests
+        XCTAssertFalse(asked.contains { $0.hasPrefix("gmax:") }, "a mega slot never asks a gmax variety: \(asked)")
+    }
+
+    private final class LayoutBox: @unchecked Sendable { var layout: BoxGridLayout? }
+
+    func test_Given_a_gmax_Corviknight_with_a_247x144_sprite_When_the_box_is_rendered_Then_the_whole_sprite_is_visible_in_its_cell_with_its_aspect() async throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("gmax-fit-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: dir) }
+        let spriteStore = SpriteStore(directory: dir)
+        addTeardownBlock { @MainActor in SpriteLoader.imageCache.removeAllObjects() }
+        // A solid magenta 247x144 sprite under exactly the key the loader reads for the gmax look.
+        let rep = try XCTUnwrap(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 247, pixelsHigh: 144, bitsPerSample: 8,
+                                                 samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB,
+                                                 bytesPerRow: 0, bitsPerPixel: 0))
+        rep.size = NSSize(width: 247, height: 144)
+        for y in 0..<144 { for x in 0..<247 { rep.setColor(NSColor(deviceRed: 1, green: 0, blue: 1, alpha: 1), atX: x, y: y) } }
+        let key = SpriteStore.cacheKey(speciesID: 823, animated: false, shiny: false, form: PokemonForm.gmaxLook("gmax"), back: false)
+        try XCTUnwrap(rep.representation(using: .png, properties: [:])).write(to: dir.appendingPathComponent("\(key).png"))
+
+        let s = try store(makeState(box: [mon("c", base: 821, path: [821, 822, 823], gmax: "gmax")]))
+        let collected = LayoutBox()
+        let controller = BoxController(store: s)
+        let host = mount(BoxGridView(store: s, controller: controller, spriteStore: spriteStore) { collected.layout = $0 }, height: 420)
+
+        var box: (minX: Int, maxX: Int, minY: Int, maxY: Int)?
+        var cellRect = CGRect.zero
+        for _ in 0..<16 where box == nil {
+            try await Task.sleep(for: .milliseconds(500))
+            host.layoutSubtreeIfNeeded()
+            guard let cell = collected.layout?.cells.first else { continue }
+            cellRect = cell
+            let b = host.bounds
+            let bitmap = try XCTUnwrap(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(b.width * 2), pixelsHigh: Int(b.height * 2),
+                                                        bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+                                                        colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
+            bitmap.size = b.size
+            host.cacheDisplay(in: b, to: bitmap)
+            var found: (minX: Int, maxX: Int, minY: Int, maxY: Int)?
+            for y in Int(cell.minY * 2)..<min(bitmap.pixelsHigh, Int(cell.maxY * 2)) {
+                for x in Int(cell.minX * 2)..<min(bitmap.pixelsWide, Int(cell.maxX * 2)) {
+                    guard let c = bitmap.colorAt(x: x, y: y)?.usingColorSpace(.deviceRGB), c.redComponent > 0.8, c.greenComponent < 0.3,
+                          c.blueComponent > 0.8 else { continue }
+                    found = found.map { (min($0.minX, x), max($0.maxX, x), min($0.minY, y), max($0.maxY, y)) } ?? (x, x, y, y)
+                }
+            }
+            box = found
+        }
+        let seen = try XCTUnwrap(box, "the sprite never drew inside the first cell")
+        let width = Double(seen.maxX - seen.minX + 1) / 2, height = Double(seen.maxY - seen.minY + 1) / 2
+        XCTAssertEqual(cellRect.width, 48, accuracy: 0.5, "the fixture measured the 48pt cell")
+        XCTAssertEqual(width / height, 247.0 / 144.0, accuracy: 0.15, "not clipped: the full 247x144 shape is visible (\(width) x \(height))")
+        XCTAssertGreaterThan(width, 32, "still big enough to see")
+        XCTAssertLessThanOrEqual(width, cellRect.width, "inside the cell")
+        XCTAssertLessThanOrEqual(height, cellRect.height, "inside the cell")
+    }
+
+    func test_Given_a_gmax_individual_When_it_becomes_the_representative_Then_the_subject_and_sprite_form_carry_the_gmax_look() throws {
+        let s = try store(makeState(party: [mon("zard", base: 4, path: [4, 5, 6], gmax: "gmax"), mon("pika", base: 172, path: [172, 25], gmax: "gmax"),
+                                            mon("plain", base: 4, path: [4, 5, 6])]))
+        XCTAssertNil(s.representativeSubject.form)
+        XCTAssertTrue(s.setRepresentative(slotID: "zard"))
+        XCTAssertEqual(s.representativeSubject.speciesID, 6)
+        XCTAssertEqual(s.representativeSubject.form, PokemonForm.gmaxLook("gmax"))
+        XCTAssertEqual(s.currentSpriteForm, PokemonForm.gmaxLook("gmax"))
+        XCTAssertTrue(s.setRepresentative(slotID: "pika"))
+        XCTAssertEqual(s.representativeSubject.speciesID, 25)
+        XCTAssertEqual(s.representativeSubject.form, PokemonForm.gmaxLook("gmax"))
+        XCTAssertTrue(s.setRepresentative(slotID: "plain"))
+        XCTAssertNil(s.representativeSubject.form, "a plain Charizard draws no special look")
+        XCTAssertNil(s.currentSpriteForm)
+    }
+
+    func test_Given_an_imported_save_with_huge_soup_and_unknown_dex_slots_When_sanitizing_Then_the_count_is_bounded_and_only_catalog_ids_stay() {
+        var huge = makeState(inventory: [soup: Int.max])
+        huge.gmaxSeen = [10196, 10212, 99999, 10034, 0, -5]
+        let cleaned = SaveTransfer.sanitized(huge)
+        XCTAssertEqual(cleaned.inventory[soup], LegacyItemRefund.maxCount, "a soup count near Int.max would trap on the next purchase")
+        XCTAssertEqual(cleaned.gmaxSeen, [10196, 10212], "unknown ids and a mega's id are dropped")
+        XCTAssertEqual(SaveTransfer.sanitized(makeState(inventory: [soup: -4])).inventory[soup], 0)
+        XCTAssertEqual(SaveTransfer.sanitized(makeState(inventory: [soup: 7])).inventory[soup], 7, "a sane count is untouched")
+        XCTAssertNil(SaveTransfer.sanitized(makeState()).inventory[soup], "no soup key stays absent")
+    }
+
+    func test_Given_imported_individuals_with_both_mega_and_gmax_set_When_sanitizing_Then_mega_wins_and_gmax_is_cleared_everywhere() throws {
+        let both = { (id: String, base: Int, path: [Int], mega: String) in self.mon(id, base: base, path: path, gmax: "gmax", mega: mega) }
+        var st = makeState(party: [both("zard", 4, [4, 5, 6], "mega-x")], box: [both("boxed", 4, [4, 5, 6], "mega-y")],
+                           rep: both("rep", 4, [4, 5, 6], "mega-x"))
+        st.party.append(PartySlot(id: "only-gmax", mon: mon("only-gmax", base: 133, gmax: "gmax")))
+        st.party.append(PartySlot(id: "only-mega", mon: mon("only-mega", base: 4, path: [4, 5, 6], mega: "mega-x")))
+        let cleaned = SaveTransfer.sanitized(st)
+        for id in ["zard", "boxed", "rep"] {
+            let m = try XCTUnwrap(cleaned.individual(id: id), id)
+            XCTAssertNotNil(m.megaEntry, "\(id): the mega stays")
+            XCTAssertNil(m.gmax, "\(id): the gmax is cleared")
+            XCTAssertNil(m.gmaxEntry, id)
+        }
+        XCTAssertEqual(cleaned.individual(id: "boxed")?.mega, "mega-y")
+        XCTAssertEqual(cleaned.individual(id: "only-gmax")?.gmax, "gmax", "a lone gmax is untouched")
+        XCTAssertEqual(cleaned.individual(id: "only-mega")?.mega, "mega-x", "a lone mega is untouched")
+        // [Revert] on the cleaned individual leaves the plain look, not a gmax that cost no soup.
+        let s = try store(cleaned)
+        XCTAssertTrue(s.revertMega("zard"))
+        XCTAssertNil(s.state.individual(id: "zard")?.mega)
+        XCTAssertNil(s.state.individual(id: "zard")?.gmax)
+        XCTAssertEqual(s.maxSoupCount, 0)
     }
 
     // MARK: Rendered wiring
