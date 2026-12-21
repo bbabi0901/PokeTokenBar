@@ -232,18 +232,18 @@ final class EvolutionItemsScenarioTests: XCTestCase {
         XCTAssertEqual(s.price(of: ShopEntry.evolutionItem(.razorFang)), 4 * billion, "the entry price follows the shop difficulty")
     }
 
-    func test_Given_TheItemList_When_Listed_ThenItIsExactlyTheTwentySixNamedItemsAndNoTradeOrOtherItems() {
+    func test_Given_TheItemList_When_Listed_ThenItIsExactlyTheTwentyEightNamedItemsAndNoTradeOrOtherItems() {
         let expected: Set<String> = [
             "fire-stone", "water-stone", "thunder-stone", "leaf-stone", "moon-stone", "sun-stone", "shiny-stone", "dusk-stone",
             "dawn-stone", "ice-stone", "tart-apple", "sweet-apple", "syrupy-apple", "cracked-pot", "chipped-pot",
             "auspicious-armor", "malicious-armor", "metal-alloy", "unremarkable-teacup", "masterpiece-teacup", "black-augurite",
-            "razor-fang", "razor-claw", "oval-stone", "everstone", "peat-block"]   // #70 adds the Peat Block
+            "razor-fang", "razor-claw", "oval-stone", "everstone", "peat-block", "galarica-cuff", "galarica-wreath"]   // #70 adds the Peat Block, #84 the two Galarica items
         XCTAssertEqual(Set(EvolutionItem.allCases.map(\.rawValue)), expected)
-        XCTAssertEqual(EvolutionItem.allCases.count, 26)
-        for banned in ["metal-coat", "linking-cord", "kings-rock", "dragon-scale", "up-grade", "protector", "galarica-cuff"] {
+        XCTAssertEqual(EvolutionItem.allCases.count, 28)
+        for banned in ["metal-coat", "linking-cord", "kings-rock", "dragon-scale", "up-grade", "protector"] {
             XCTAssertNil(EvolutionItem(rawValue: banned), banned)
         }
-        XCTAssertEqual(EvolutionItem.allCases.filter { $0.role == .use }.count, 22)
+        XCTAssertEqual(EvolutionItem.allCases.filter { $0.role == .use }.count, 24)
         XCTAssertEqual(Set(EvolutionItem.allCases.filter { $0.role == .heldLevelUp }), [.razorFang, .razorClaw, .ovalStone])
         XCTAssertEqual(EvolutionItem.allCases.filter { $0.role == .preventsEvolution }, [.everstone])
     }
@@ -780,7 +780,7 @@ final class EvolutionItemsScenarioTests: XCTestCase {
         XCTAssertTrue(ItemEvolutions.edges(from: 64).isEmpty, "Kadabra -> Alakazam is trade / linking cord")
         XCTAssertEqual(ItemEvolutions.edges(from: 123).map(\.to), [900], "Scyther: Kleavor only, Scizor needs a trade")
         XCTAssertEqual(ItemEvolutions.edges(from: 61).map(\.to), [62], "Poliwhirl: Poliwrath by stone, Politoed needs a trade")
-        for item in EvolutionItem.allCases where item.role == .use && item != .peatBlock {   // the Peat Block is moon-gated (#70)
+        for item in EvolutionItem.allCases where item.role == .use && item != .peatBlock && item != .galaricaCuff && item != .galaricaWreath {   // the Peat Block is moon-gated (#70), the Galarica items live in RegionalEvolutions (#84)
             XCTAssertTrue(all.contains { $0.1.item == item }, "\(item) has at least one row")
         }
     }

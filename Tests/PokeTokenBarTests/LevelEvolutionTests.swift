@@ -35,13 +35,14 @@ final class LevelEvolutionTests: XCTestCase {
         return s
     }
 
-    func test_GivenWooperPlannedForARegionalOnlyEvolution_WhenItPassesLv20_ThenItStaysWooperBecauseThatEvolutionIsNotInTheLevelTable() async throws {
+    func test_GivenAPlainWooperPlannedForARegionalOnlyEvolution_WhenItPassesLv20_ThenItEvolvesIntoQuagsireAndThePlanIsRepaired() async throws {
+        // #84: Clodsire needs a Paldean Wooper; the plain Lv.20 row is Quagsire's.
         XCTAssertEqual(SpeciesGrowth.levelEvolutions(from: 194), [LevelEvolution(to: 195, minLevel: 20)])
         let s = try await store(planned: [194, 980])
         s.applyUsage(60 * SpeciesGrowth.group(of: 194).tokensPerLevel)
         XCTAssertEqual(s.activeLevel, 65)
-        XCTAssertEqual(s.currentSpeciesID, 194)
-        XCTAssertEqual(s.state.active?.plannedPathIDs, [194, 980], "the plan is left alone")
+        XCTAssertEqual(s.currentSpeciesID, 195)
+        XCTAssertEqual(s.state.active?.plannedPathIDs, [194, 195], "the plan is repaired to a branch the individual can take")
     }
 
     func test_GivenWooperPlannedForQuagsire_WhenItReachesLv20_ThenItEvolvesAndNotAtLv19() async throws {

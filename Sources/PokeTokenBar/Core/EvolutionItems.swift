@@ -42,6 +42,9 @@ enum EvolutionItem: String, Codable, Sendable, CaseIterable, Hashable {
     case everstone
     /// Used on a full-moon night on Ursaring (#70, D24). Has no row in `ItemEvolutions`: the moon gates it, not a species table.
     case peatBlock = "peat-block"
+    /// Galarian Slowpoke -> Slowbro / Slowking (#84). Their rows live in `RegionalEvolutions` only.
+    case galaricaCuff = "galarica-cuff"
+    case galaricaWreath = "galarica-wreath"
 
     var role: EvolutionItemRole {
         switch self {
@@ -88,6 +91,8 @@ enum EvolutionItem: String, Codable, Sendable, CaseIterable, Hashable {
         .razorClaw: ["ko": "예리한손톱", "en": "Razor Claw", "ja": "するどいツメ", "es": "Garra Afilada", "fr": "Griffe Rasoir", "de": "Scharfklaue"],
         .ovalStone: ["ko": "동글동글돌", "en": "Oval Stone", "ja": "まんまるいし", "es": "Piedra Oval", "fr": "Pierre Ovale", "de": "Ovaler Stein"],
         .everstone: ["ko": "변함없는돌", "en": "Everstone", "ja": "かわらずのいし", "es": "Piedra Eterna", "fr": "Pierre Stase", "de": "Ewigstein"],
+        .galaricaCuff: ["ko": "가라두구팔찌", "en": "Galarica Cuff", "ja": "ガラナツブレス", "es": "Brazal Galanuez", "fr": "Bracelet Galanoa", "de": "Galarnuss-Reif"],
+        .galaricaWreath: ["ko": "가라두구머리장식", "en": "Galarica Wreath", "ja": "ガラナツリース", "es": "Corona Galanuez", "fr": "Couronne Galanoa", "de": "Galarnuss-Kranz"],
         .peatBlock: ["ko": "피트블록", "en": "Peat Block", "ja": "ピートブロック", "es": "Bloque de Turba", "fr": "Bloc de Tourbe", "de": "Torfblock"],
     ]
 }

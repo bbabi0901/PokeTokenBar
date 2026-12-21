@@ -84,7 +84,7 @@ extension CompanionStore {
     /// when the row has one; the Peat Block is gated by the moon instead of a table row (#70).
     private func useTarget(_ item: EvolutionItem, for mon: MonState) -> Int? {
         if item == .peatBlock { return peatBlockTarget(for: mon) }
-        return ItemEvolutions.edges(from: mon.currentID).first {
+        return RegionalEvolutions.rules(for: mon).items.first {
             $0.item == item && ($0.gender == nil || $0.gender == mon.profile?.gender)
         }?.to
     }
@@ -111,7 +111,7 @@ extension CompanionStore {
         let name = { (id: Int, form: PokemonForm?) in
             self.formDisplayName(line.localizedName(id, self.state.language), speciesID: id, form: form)
         }
-        let (oldName, newName) = (name(current.currentID, current.form), name(next.speciesID, current.form))
+        let (oldName, newName) = (name(current.currentID, current.form), name(next.speciesID, evolved.form))
         let isRepresentative = instanceID == state.representativeID
         let remaining = itemCount(item) - 1
         mutateState {
@@ -136,8 +136,9 @@ extension CompanionStore {
         var evolved = mon
         evolved.pathIDs = Array(mon.pathIDs.prefix(mon.stageIndex + 1)) + [next.speciesID]
         evolved.stageIndex = evolved.pathIDs.count - 1
-        evolved.plannedPathIDs = evolved.pathIDs + makeEvolutionPlan(from: next, baseID: mon.baseID).dropFirst()
+        evolved.plannedPathIDs = evolved.pathIDs + makeEvolutionPlan(from: next, baseID: mon.baseID, form: mon.form).dropFirst()
         evolved.totalForms = evolved.plannedPathIDs.count
+        evolved.adoptFormOfEvolution(to: next.speciesID)
         if let details = pokemonDetailsByID[next.speciesID] { evolved.profile?.enrich(with: details) }
         return evolved
     }
@@ -184,7 +185,7 @@ extension CompanionStore {
         guard let a = state.active, let held = a.heldItem, held.role == .heldLevelUp,
               a.dittoDisguise == nil || a.dittoRevealed, let node = line.tree.node(withID: a.currentID) else { return }
         let time = EvolutionTimeOfDay.at(now)
-        guard let edge = ItemEvolutions.edges(from: a.currentID).first(where: { $0.item == held && $0.timeOfDay == time }),
+        guard let edge = RegionalEvolutions.rules(for: a).items.first(where: { $0.item == held && $0.timeOfDay == time }),
               let next = node.children.first(where: { $0.speciesID == edge.to }) else { return }
         var evolved = evolvedByItem(a, to: next)
         evolved.heldItem = nil

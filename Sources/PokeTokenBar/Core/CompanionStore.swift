@@ -20,6 +20,8 @@ final class CompanionStore {
     var sharedHatchRetryAfter: [String: Date] = [:]
     /// The latest five-hour (session) window the limit detection saw, with its epoch (#70 segments). Memory only: the next refresh sets it again.
     @ObservationIgnored var latestSessionWindow: CandyWindow?
+    /// The weekly window with the highest utilization the limit detection saw (#84, Runerigus). Memory only, like the session window.
+    @ObservationIgnored var latestWeeklyWindow: CandyWindow?
     private(set) var displayState: CompanionStateKind = .egg
     /// Sprite cache key of the representative (always the front); nil for an egg.
     func representativeSpriteCacheKey(animated: Bool) -> String? {
@@ -255,7 +257,7 @@ final class CompanionStore {
     /// Past that level already (migrated saves), the evolution comes with the next level-up.
     func nextLevelEvolutionLevel(of mon: MonState) -> Int? {
         let next = mon.plannedPathIDs.indices.contains(mon.stageIndex + 1) ? mon.plannedPathIDs[mon.stageIndex + 1] : nil
-        guard let next, let evolution = SpeciesGrowth.levelEvolutions(from: mon.currentID).first(where: { $0.to == next })
+        guard let next, let evolution = RegionalEvolutions.rules(for: mon).levels.first(where: { $0.to == next })
         else { return nil }
         return max(evolution.minLevel, level(of: mon) + 1)
     }
@@ -967,8 +969,6 @@ final class CompanionStore {
             guard let next else { break }
             let oldName = formDisplayName(line.localizedName(a.currentID, state.language),
                                           speciesID: a.currentID, form: a.form)
-            let newName = formDisplayName(line.localizedName(next.speciesID, state.language),
-                                          speciesID: next.speciesID, form: a.form)
             let shed = isHidden ? nil : shedEdge(from: a, level: level)
             if isHidden {
                 state.active = evolvedByHidden(a, to: next)
@@ -976,6 +976,7 @@ final class CompanionStore {
             } else {
                 state.active!.pathIDs = Array(a.pathIDs.prefix(a.stageIndex + 1)) + [next.speciesID]
                 state.active!.stageIndex += 1
+                state.active!.adoptFormOfEvolution(to: next.speciesID)
                 replanIfRedirected(&state.active!, at: next)
                 if let details = pokemonDetailsByID[next.speciesID] {
                     state.active!.profile?.enrich(with: details)
@@ -983,6 +984,8 @@ final class CompanionStore {
                     Task { await self.loadPokemonDetails(speciesID: next.speciesID) }
                 }
             }
+            let newName = formDisplayName(line.localizedName(next.speciesID, state.language),
+                                          speciesID: next.speciesID, form: state.active?.form)   // the evolved form (e.g. Basculegion female)
             celebrateRepresentativeEvolution(from: oldName, to: newName)
             if let shed { spawnShedinja(shed, from: a, level: level, sourceName: oldName) }
         }
@@ -995,15 +998,18 @@ final class CompanionStore {
     /// The child the planned path takes by a plain level evolution at `level`, nil when the planned child is not one.
     /// A planned child missing from the line is repaired first (the plan is rolled at hatch).
     private func plainLevelChild(of a: MonState, in node: EvoNode, level: Int) -> EvoNode? {
-        let due = SpeciesGrowth.levelEvolutions(from: a.currentID).filter { level >= $0.minLevel }
+        let due = RegionalEvolutions.rules(for: a).levels.filter { level >= $0.minLevel }
         guard !due.isEmpty else { return nil }
         var next: EvoNode
+        let takeable = takeableChildren(of: node, form: a.form)
         if a.plannedPathIDs.indices.contains(a.stageIndex + 1),
-           let planned = node.children.first(where: { $0.speciesID == a.plannedPathIDs[a.stageIndex + 1] }) {
+           let planned = takeable.first(where: { $0.speciesID == a.plannedPathIDs[a.stageIndex + 1] }) {
             next = planned
         } else {
-            next = pickPlannedChild(node, baseID: a.baseID)
-            let fallbackRoute = [node.speciesID] + makeEvolutionPlan(from: next, baseID: a.baseID)
+            // The plan is missing from the line, or points to a branch this individual cannot take (a regional / plain mix-up).
+            guard !takeable.isEmpty else { return nil }
+            next = pickPlannedChild(node, baseID: a.baseID, form: a.form)
+            let fallbackRoute = [node.speciesID] + makeEvolutionPlan(from: next, baseID: a.baseID, form: a.form)
             let repaired = Self.repairedPlan(realizedPath: a.pathIDs, stageIndex: a.stageIndex,
                                              fallbackRoute: fallbackRoute)
             state.active!.plannedPathIDs = repaired
@@ -1025,23 +1031,48 @@ final class CompanionStore {
         notifyCompanionEvent(l.notifEvolveTitle, l.notifEvolveBody(from: oldName, to: newName))
     }
 
-    func pickPlannedChild(_ node: EvoNode, baseID: Int) -> EvoNode {
-        let fresh = node.children.filter { ch in
+    /// The children of `node` an individual of `form` can take (`RegionalEvolutions.takeable`), in tree order.
+    func takeableChildren(of node: EvoNode, form: PokemonForm?) -> [EvoNode] {
+        let ids = RegionalEvolutions.takeable(node.children.map(\.speciesID), from: node.speciesID, form: form)
+        return node.children.filter { ids.contains($0.speciesID) }
+    }
+
+    /// Only call with a node that has takeable children.
+    func pickPlannedChild(_ node: EvoNode, baseID: Int, form: PokemonForm? = nil) -> EvoNode {
+        let children = takeableChildren(of: node, form: form)
+        let fresh = children.filter { ch in
             ch.finalIDs.contains { !state.collectedFinals.contains("\(baseID):\($0)") }
         }
-        let pool = fresh.isEmpty ? node.children : fresh
+        let pool = fresh.isEmpty ? children : fresh
         return pool[Int(rng.next() % UInt64(pool.count))]
     }
 
-    func makeEvolutionPlan(from root: EvoNode, baseID: Int) -> [Int] {
+    /// The plan stops where the individual has no child it can take (a plain Zigzagoon's Linoone, never Obstagoon).
+    func makeEvolutionPlan(from root: EvoNode, baseID: Int, form: PokemonForm? = nil) -> [Int] {
         var plan = [root.speciesID]
         var node = root
-        while !node.children.isEmpty {
-            let next = pickPlannedChild(node, baseID: baseID)
+        while !takeableChildren(of: node, form: form).isEmpty {
+            let next = pickPlannedChild(node, baseID: baseID, form: form)
             plan.append(next.speciesID)
             node = next
         }
         return plan
+    }
+
+    /// A plan rolled before the form was known (the hatch rolls keep their order), made to follow only branches `form` can take:
+    /// from the first step it cannot take, and where it stopped short of a branch only `form` can take, the rest is planned again.
+    func plan(_ plan: [Int], following form: PokemonForm?, in tree: EvoNode, baseID: Int) -> [Int] {
+        var node = tree
+        var out = [tree.speciesID]
+        for id in plan.dropFirst() {
+            guard let child = takeableChildren(of: node, form: form).first(where: { $0.speciesID == id }) else {
+                return out + makeEvolutionPlan(from: node, baseID: baseID, form: form).dropFirst()
+            }
+            out.append(id)
+            node = child
+        }
+        // The plan was rolled for a plain individual and stopped short of a branch only `form` can take (Obstagoon).
+        return takeableChildren(of: node, form: form).isEmpty ? out : out + makeEvolutionPlan(from: node, baseID: baseID, form: form).dropFirst()
     }
 
     static func repairedPlan(realizedPath: [Int], stageIndex: Int, fallbackRoute: [Int]) -> [Int] {
@@ -1069,15 +1100,14 @@ final class CompanionStore {
     func normalizedEvolutionState(_ saved: MonState, from root: EvoNode) -> MonState {
         var normalized = saved
         let realized = longestValidPath(saved.pathIDs, from: root)
-        let candidate = longestValidPath(saved.plannedPathIDs, from: root)
-        let canReusePlan = candidate.path == saved.plannedPathIDs
-            && candidate.path.starts(with: realized.path)
-            && candidate.lastNode.children.isEmpty
+        let canFollow = saved.plannedPathIDs.first == root.speciesID && saved.plannedPathIDs.starts(with: realized.path)
+        // A step this form cannot take (a plan saved before #84) is cut and the rest planned again; a stable plan uses no RNG.
+        let followed = canFollow ? plan(saved.plannedPathIDs, following: saved.form, in: root, baseID: saved.baseID) : []
         let plan: [Int]
-        if canReusePlan {
-            plan = candidate.path
+        if canFollow, followed.starts(with: realized.path) {
+            plan = followed
         } else {
-            let suffix = makeEvolutionPlan(from: realized.lastNode, baseID: saved.baseID)
+            let suffix = makeEvolutionPlan(from: realized.lastNode, baseID: saved.baseID, form: saved.form)
             plan = realized.path + suffix.dropFirst()
         }
         normalized.pathIDs = realized.path
@@ -1521,12 +1551,14 @@ final class CompanionStore {
     }
 
     /// Draws only for lines with forms, so other species keep their random sequence.
-    /// A base species with regional forms hatches one 20% of the time (split evenly, whatever is collected);
-    /// otherwise, and for the other 80%, the line's non-regional forms roll as before.
+    /// A line with regional forms hatches one 20% of the time (split evenly, whatever is collected). The base species may carry
+    /// the form itself or only a later species of the line (a hidden origin region, #84); otherwise, and for the other 80%,
+    /// the line's non-regional forms roll as before.
     func rollLineForm(baseID: Int) -> PokemonForm? {
-        let forms = PokemonForm.lineForms(baseID: baseID)
+        let forms = PokemonForm.lineForms(baseID: baseID).filter(\.isHatchable)
         guard !forms.isEmpty else { return nil }
-        let regional = PokemonForm.regionalForms(speciesID: baseID)
+        // A regional form anywhere in the line: the base itself carries it, or it is a hidden origin region (Pikachu -> Alolan Raichu, #84).
+        let regional = forms.filter(\.isRegional)
         if !regional.isEmpty {
             let roll = rng.next()
             if roll % 5 == 0 { return regional[Int((roll / 5) % UInt64(regional.count))] }

@@ -70,7 +70,8 @@ struct PokemonForm: RawRepresentable, Codable, Hashable, Sendable {
                   .init("fire", formID: 10046), .init("water", formID: 10056), .init("grass", formID: 10049),
                   .init("electric", formID: 10044), .init("psychic", formID: 10053), .init("ice", formID: 10051),
                   .init("dragon", formID: 10043), .init("dark", formID: 10042), .init("fairy", formID: 10085)],
-            550: [.init("red-striped", formID: 550), .init("blue-striped", formID: 10066, pokemonID: 10016)],
+            550: [.init("red-striped", formID: 550), .init("blue-striped", formID: 10066, pokemonID: 10016),
+                  .init("white-striped", formID: 10416, pokemonID: 10247)],
             555: [.init("standard", formID: 555), .init("zen", formID: 10067, pokemonID: 10017)],
             585: [.init("spring", formID: 585), .init("summer", formID: 10068),
                   .init("autumn", formID: 10069), .init("winter", formID: 10070)],
@@ -83,6 +84,8 @@ struct PokemonForm: RawRepresentable, Codable, Hashable, Sendable {
                   .init("white", formID: 10083, pokemonID: 10023)],
             647: [.init("ordinary", formID: 647), .init("resolute", formID: 10084, pokemonID: 10024)],
             648: [.init("aria", formID: 648), .init("pirouette", formID: 10074, pokemonID: 10018)],
+            // Basculegion's gender look: an evolution result (a white-striped Basculin becomes the form of its gender), never rolled at hatch.
+            902: [.init("male", formID: 902), .init("female", formID: 10417, pokemonID: 10248)],
             649: [.init("normal", formID: 649), .init("douse", formID: 10075), .init("shock", formID: 10076),
                   .init("burn", formID: 10077), .init("chill", formID: 10078)],
         ]
@@ -92,7 +95,7 @@ struct PokemonForm: RawRepresentable, Codable, Hashable, Sendable {
 
     /// Catalogued species whose line starts elsewhere. The individual's form is chosen at hatch,
     /// so Cherubi and Darumaka eggs already know which Cherrim or Darmanitan they will become.
-    private static let lineBaseIDs: [Int: Int] = [413: 412, 421: 420, 423: 422, 586: 585].merging(regionalLineBaseIDs) { $1 }
+    private static let lineBaseIDs: [Int: Int] = [413: 412, 421: 420, 423: 422, 586: 585, 902: 550].merging(regionalLineBaseIDs) { $1 }
 
     static func entries(speciesID: Int) -> [Entry] { catalog[speciesID] ?? [] }
 
@@ -152,13 +155,16 @@ struct PokemonForm: RawRepresentable, Codable, Hashable, Sendable {
 
     // MARK: Sprites and names
 
+    private static let lastAnimatedFormGeneration = 649
+
     /// Animated GIFs and cache files use `<id>-<form>`; the default keeps the plain `<id>` names
     /// (and so the cache keys of saves written before forms existed).
     static func assetName(speciesID: Int, form: PokemonForm?) -> String {
         guard let form = resolved(speciesID: speciesID, form: form), !isDefault(form, speciesID: speciesID) else {
             return String(speciesID)
         }
-        if form.isRegional { return String(pokemonID(speciesID: speciesID, form: form)) }
+        // Regional looks and every look of a species after Gen V (Basculegion's female) are separate PokéAPI varieties.
+        if form.isRegional || speciesID > Self.lastAnimatedFormGeneration { return String(pokemonID(speciesID: speciesID, form: form)) }
         return "\(speciesID)-\(form.rawValue)"
     }
 
@@ -181,7 +187,11 @@ struct PokemonForm: RawRepresentable, Codable, Hashable, Sendable {
     static func displayName(_ name: String, speciesID: Int, form: PokemonForm?, label: String?) -> String {
         guard let form = resolved(speciesID: speciesID, form: form) else { return name }
         if speciesID == unownSpeciesID { return "\(name) [\(form.symbol)]" }
-        if form.isRegional { return label.flatMap { $0.isEmpty ? nil : $0 } ?? name }
+        if form.isRegional {
+            // The full name ("Galarian Ponyta") once loaded; until then the bare identifier is only a label, so it stays "Name [Label]".
+            guard let label, !label.isEmpty else { return name }
+            return label == PokemonNameLocalization.identifier(form.rawValue) ? "\(name) [\(label)]" : label
+        }
         guard !isDefault(form, speciesID: speciesID), let label, !label.isEmpty else { return name }
         return "\(name) [\(label)]"
     }

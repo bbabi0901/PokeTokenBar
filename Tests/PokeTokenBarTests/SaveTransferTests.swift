@@ -572,11 +572,12 @@ final class SaveTransferTests: XCTestCase {
         // friendshipDate(#68) = 진행 — 개체의 친밀도(party/boxes 안)와 함께 가야 같은 날 두 번 오르지 않는다.
         // releasedBySpecies(#70) = 진행 — 내보낸 수는 세이브 전체의 기록이라 세이브와 함께 간다. tokenSegmentStart·tokenSegmentTokens(#70) =
         // 기기 장부 — 이 기기에서 토큰을 처음 쓴 시각의 5시간 구간이라 새 기기에서는 새로 시작해도 된다(개체의 구간 카운터는 개체와 함께 간다).
+        // recentDayTokens(#84) = 기기 장부 — 이 기기의 최근 7일 일별 토큰(주간 한도 100% 대체 기준)이라 같은 이유로 새로 시작해도 된다.
         let progress: Set<String> = ["usedSinceInstall", "spentTokens", "refundedTokens", "releasedMonCount", "releasedBySpecies", "saveVersion", "party", "boxes", "representativeID",
                                      "dex",
                                      "collectedFinals", "inventory", "expShareEnabled", "friendshipDate",
                                      "notifiedDexCompletions", "dexCompletionsSeeded"]
-        let deviceLedger: Set<String> = ["installBaselineSet", "claimedTodayTokensByProvider", "lastDate", "tokenSegmentStart", "tokenSegmentTokens"]
+        let deviceLedger: Set<String> = ["installBaselineSet", "claimedTodayTokensByProvider", "lastDate", "tokenSegmentStart", "tokenSegmentTokens", "recentDayTokens"]
         let accountLedger: Set<String> = ["candyGrantTier", "candyWindowEpoch", "candyFeatureSeeded"]
         let devicePreference: Set<String> = ["language"]
 
