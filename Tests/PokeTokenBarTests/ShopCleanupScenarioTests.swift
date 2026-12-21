@@ -84,7 +84,7 @@ final class ShopCleanupScenarioTests: XCTestCase {
 
     /// #65 lists every evolution item always; the #61 intent is about the remaining entries.
     private func nonEvolutionEntries(_ s: CompanionStore) -> [ShopEntry] {
-        s.shopEntries.filter { if case .evolutionItem = $0 { return false } else { return true } }
+        s.shopEntries.filter { if case .evolutionItem = $0 { return false } else { return $0 != .maxSoup } }
     }
 
     private func eggs(_ s: CompanionStore) -> [PartySlot] { s.state.allEggSlots }

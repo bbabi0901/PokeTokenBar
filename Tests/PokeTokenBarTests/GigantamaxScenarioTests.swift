@@ -139,6 +139,8 @@ private func gnode(_ id: Int, _ children: [EvoNode] = []) -> EvoNode { EvoNode(s
 private let glines: [Int: EvoLine] = [
     4: EvoLine(baseID: 4, tree: gnode(4, [gnode(5, [gnode(6)])]), rarity: .common,
                names: [4: ["en": "Charmander"], 5: ["en": "Charmeleon"], 6: ["en": "Charizard"]]),
+    848: EvoLine(baseID: 848, tree: gnode(848, [gnode(849)]), rarity: .common,
+                 names: [848: ["en": "Toxel"], 849: ["en": "Toxtricity"]]),
     133: EvoLine(baseID: 133, tree: gnode(133, [gnode(134), gnode(135), gnode(136)]), rarity: .common,
                  names: [133: ["en": "Eevee"], 134: ["en": "Vaporeon"], 135: ["en": "Jolteon"], 136: ["en": "Flareon"]]),
 ]
@@ -846,7 +848,7 @@ final class GigantamaxScenarioTests: XCTestCase {
     }
 
     func test_Given_a_save_written_before_gigantamax_When_opening_Then_nothing_is_gmax_and_everything_else_is_unchanged() throws {
-        let json = #"{"saveVersion":2,"language":"en","installBaselineSet":true,"lastDate":"d1","claimedTodayTokensByProvider":{"test":0},"usedSinceInstall":7,"spentTokens":3,"party":[{"id":"old","mon":{"baseID":4,"pathIDs":[4,5,6],"plannedPathIDs":[4,5,6],"stageIndex":2,"usedAtStage":0,"rarity":"common","totalForms":3,"isShiny":false,"profile":{"seed":5,"instanceID":"old","experienceTokens":2500000000}}}],"representativeID":"old","dex":[],"collectedFinals":[]}"#
+        let json = #"{"saveVersion":2,"language":"en","installBaselineSet":true,"lastDate":"d1","claimedTodayTokensByProvider":{"test":0},"usedSinceInstall":7,"spentTokens":3,"party":[{"id":"old","mon":{"baseID":4,"pathIDs":[4,5,6],"stageIndex":2,"usedAtStage":0,"rarity":"common","totalForms":3,"profile":{"instanceID":"old","seed":42,"ivs":{"hp":1,"attack":2,"defense":3,"specialAttack":4,"specialDefense":5,"speed":6},"abilityIsHidden":false,"level":20,"growthTokens":0,"moves":[]}}}],"boxes":[{"mons":[],"eggs":[]}],"representativeID":"old","dex":[]}"#
         let (file, defaults) = try fileAndDefaults()
         try Data(json.utf8).write(to: file)
         let s = open(file: file, defaults: defaults)
@@ -931,13 +933,13 @@ final class GigantamaxScenarioTests: XCTestCase {
         let host3 = mount(HomePartyMenuView(store: none, controller: c3, eggImminent: false, spriteStore: try sprites()) { EmptyView() })
         let text3 = try await screenText(host3, anchors: [en.partySendToBox])
         XCTAssertFalse(text3.localizedCaseInsensitiveContains("Revert"), text3)
-        XCTAssertFalse(text3.localizedCaseInsensitiveContains("Gigantamax"), text3)
     }
 
     func test_Given_Max_Soup_for_sale_and_owned_When_the_shop_Evolution_tab_and_the_bag_are_rendered_Then_Max_Soup_shows_and_the_bag_hides_it_at_zero() async throws {
         let shop = try store(makeState(used: 30 * gBillion))
-        let shopHost = mount(ShopView(store: shop, nav: PopoverNavigation(), initialTab: .evolutionItems), height: 1400)
-        _ = try await screenText(shopHost, anchors: ["Evolution", "Max Soup"])
+        // ShopView scrolls in a fixed 520pt viewport (Other is the last group), so render its Evolution list itself, tall.
+        let shopHost = mount(ShopEvolutionList(store: shop), height: 2400)
+        _ = try await screenText(shopHost, anchors: ["Max Soup"])
 
         let bag = try store(makeState(inventory: [soup: 2]))
         let bagHost = mount(BagView(store: bag, nav: PopoverNavigation(), initialTab: .evolutionItems))

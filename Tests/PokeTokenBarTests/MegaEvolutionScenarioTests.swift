@@ -428,14 +428,14 @@ final class MegaEvolutionScenarioTests: XCTestCase {
 
     func test_Given_no_Charizard_in_the_Pokedex_When_listing_the_shop_Then_no_mega_stone_shows() throws {
         let s = try store(makeState(used: 30 * megaBillion))
-        XCTAssertEqual(Set(s.shopEntries(for: .evolutionItems)), Set(EvolutionItem.allCases.map { ShopEntry.evolutionItem($0) }))
+        XCTAssertEqual(Set(s.shopEntries(for: .evolutionItems)), Set(EvolutionItem.allCases.map { ShopEntry.evolutionItem($0) } + [.maxSoup]))
         XCTAssertFalse(s.shopEntries.contains(.megaStone(zardX)))
         XCTAssertFalse(s.shopEntries.contains(.megaStone(MegaStone("raichunite-x"))), "a Pikachu is not a Raichu")
     }
 
     func test_Given_Charizard_registered_When_listing_the_shop_Then_only_its_two_stones_join_the_Evolution_tab() throws {
         let s = try store(makeState(dex: [dexEntry([4, 5, 6])], used: 30 * megaBillion))
-        let evolution = Set(EvolutionItem.allCases.map { ShopEntry.evolutionItem($0) })
+        let evolution = Set(EvolutionItem.allCases.map { ShopEntry.evolutionItem($0) } + [.maxSoup])
         XCTAssertEqual(Set(s.shopEntries(for: .evolutionItems)), evolution.union([.megaStone(zardX), .megaStone(zardY)]))
         XCTAssertFalse(s.shopEntries(for: .basic).contains(.megaStone(zardX)))
         XCTAssertFalse(s.shopEntries(for: .evolutionItems).contains(.megaStone(MegaStone("venusaurite"))))
