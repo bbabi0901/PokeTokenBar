@@ -1,3 +1,6 @@
+import AppKit
+import SwiftUI
+import Vision
 import XCTest
 @testable import PokeTokenBar
 
@@ -100,6 +103,27 @@ private actor RFDetails: PokemonDetailProviding {
     }
 }
 
+private final class Locked<T: Sendable>: @unchecked Sendable {
+    private let lock = NSLock()
+    private var stored: T
+    init(_ value: T) { stored = value }
+    var value: T { lock.lock(); defer { lock.unlock() }; return stored }
+    func append<E>(_ element: E) where T == [E] { lock.lock(); stored.append(element); lock.unlock() }
+}
+
+/// Every request fails: nothing may reach the network.
+private final class OfflineProtocol: URLProtocol {
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func startLoading() { client?.urlProtocol(self, didFailWithError: URLError(.notConnectedToInternet)) }
+    override func stopLoading() {}
+}
+
+private struct DetailSnap: Codable {   // mirrors PokeAPIClient.DetailSnapshot
+    let fetchedAt: Date
+    let details: PokemonDetails
+}
+
 /// Per-language names that depend on the resource, so a swapped resource shows.
 private struct RFNames: PokemonNameProviding {
     func names(for resource: PokemonNameResource) async throws -> [String: String] {
@@ -145,8 +169,19 @@ final class RegionalFormsScenarioTests: XCTestCase {
 
     /// A party slot with a one-line mon; `form` nil leaves the key out (a save written before forms).
     private func slot(_ id: String, base: Int, path: [Int], form: String?) -> String {
+        #"{"id":"\#(id)","mon":\#(monJSON(id, base: base, path: path, form: form))}"#
+    }
+
+    private func monJSON(_ id: String, base: Int, path: [Int], form: String?) -> String {
         let formField = form.map { #","form":"\#($0)""# } ?? ""
-        return #"{"id":"\#(id)","mon":{"baseID":\#(base),"pathIDs":\#(path),"stageIndex":\#(path.count - 1),"usedAtStage":0,"rarity":"common","totalForms":\#(path.count)\#(formField),"profile":{"instanceID":"\#(id)","seed":42,"ivs":{"hp":1,"attack":2,"defense":3,"specialAttack":4,"specialDefense":5,"speed":6},"abilityIsHidden":false,"level":20,"growthTokens":0,"moves":[]}}}"#
+        return #"{"baseID":\#(base),"pathIDs":\#(path),"stageIndex":\#(path.count - 1),"usedAtStage":0,"rarity":"common","totalForms":\#(path.count)\#(formField),"profile":{"instanceID":"\#(id)","seed":42,"ivs":{"hp":1,"attack":2,"defense":3,"specialAttack":4,"specialDefense":5,"speed":6},"abilityIsHidden":false,"level":20,"growthTokens":0,"moves":[]}}"#
+    }
+
+    /// Party of `partyMons` plus one box holding `boxMons`.
+    private func boxed(party partyMons: [String], box boxMons: [String], rep: String,
+                       details: (any PokemonDetailProviding)? = nil) throws -> CompanionStore {
+        let json = #"{"saveVersion":2,"language":"en","installBaselineSet":true,"lastDate":"d1","claimedTodayTokensByProvider":{"test":0},"usedSinceInstall":0,"spentTokens":0,"party":[\#(partyMons.joined(separator: ","))],"boxes":[{"mons":[\#(boxMons.joined(separator: ","))],"eggs":[]}],"representativeID":"\#(rep)","dex":[]}"#
+        return try store(try JSONDecoder().decode(CompanionState.self, from: Data(json.utf8)), details: details)
     }
 
     private func dexEntry(_ species: Int, form: PokemonForm?) -> DexEntry {
@@ -384,27 +419,62 @@ final class RegionalFormsScenarioTests: XCTestCase {
         XCTAssertEqual(s.pokemonDetails(speciesID: 37, form: nil)?.types, ["fire"])
     }
 
-    func test_Given_the_form_name_resources_When_labelling_each_language_Then_the_alolan_name_comes_from_the_alolan_form_resource() async throws {
-        let alolaResource = try XCTUnwrap(PokemonForm.nameResource(speciesID: 37, form: alola))
-        XCTAssertEqual(alolaResource, PokemonNameResource(kind: .pokemonForm, name: "10205"))
-        XCTAssertEqual(PokemonForm.nameResource(speciesID: 52, form: galar),
-                       PokemonNameResource(kind: .pokemonForm, name: "10320"))
-        XCTAssertEqual(PokemonForm.nameResource(speciesID: 52, form: alola),
-                       PokemonNameResource(kind: .pokemonForm, name: "10209"))
-        XCTAssertTrue(PokemonForm.nameResources(speciesID: 37).contains(alolaResource))
-
-        let store = PokemonNameDisplayStore()
-        let defaultResource = try XCTUnwrap(PokemonForm.nameResource(speciesID: 37, form: PokemonForm.forms(speciesID: 37)[0]))
-        for resource in [alolaResource, defaultResource] {
-            let loaded = await store.load(resource, provider: RFNames())
-            XCTAssertTrue(loaded)
+    /// PokéAPI `pokemon-form/{id}` as the name client decodes it: `names` holds the full name of a regional form,
+    /// `form_names` only the bare label ("Alolan"); a missing language falls back to English.
+    private func nameServer(_ requested: Locked<[String]>) -> @Sendable (URL) async throws -> Data {
+        { url in
+            requested.append(url.absoluteString)
+            func entries(_ byCode: [String: String]) -> String {
+                byCode.map { #"{"language":{"name":"\#($0.key)"},"name":"\#($0.value)"}"# }.joined(separator: ",")
+            }
+            let body: String
+            switch url.lastPathComponent {
+            case "10205":
+                body = #"{"names":[\#(entries(["en": "Alolan Vulpix", "ko": "알로라 식스테일", "ja-hrkt": "アローラ ロコン", "es": "Vulpix de Alola", "fr": "Goupix d'Alola", "pt-br": "Vulpix de Alola", "de": "Vulpix (Alola)"]))],"form_names":[\#(entries(["en": "Alolan", "ko": "알로라", "ja-hrkt": "アローラ", "es": "de Alola", "fr": "d'Alola", "pt-br": "de Alola", "de": "Alola", "ru": "Алола"]))]}"#
+            case "10034":
+                body = #"{"names":[\#(entries(["en": "Burmy Sandy Full", "ko": "도롱충이 사이드"]))],"form_names":[\#(entries(["en": "Sandy Cloak", "ko": "모래땅 도롱"]))]}"#
+            default: throw URLError(.fileDoesNotExist)
+            }
+            return Data(body.utf8)
         }
+    }
+
+    func test_Given_PokeAPI_form_names_When_labelling_an_Alolan_Vulpix_in_each_language_Then_the_full_name_comes_from_names_not_form_names() async throws {
+        let requested = Locked<[String]>([])
+        let client = PokemonNameClient(directory: nil, fetch: nameServer(requested))
+        let store = PokemonNameDisplayStore()
+        let alolaResource = try XCTUnwrap(PokemonForm.nameResource(speciesID: 37, form: alola))
+        XCTAssertEqual(PokemonForm.nameResource(speciesID: 52, form: galar)?.name, "10320")
+        XCTAssertEqual(PokemonForm.nameResource(speciesID: 52, form: alola)?.name, "10209")
+        XCTAssertEqual(alolaResource.name, "10205")
+        XCTAssertTrue(PokemonForm.nameResources(speciesID: 37).contains(alolaResource))
+        let loaded = await store.load(alolaResource, provider: client)
+        XCTAssertTrue(loaded)
+        XCTAssertTrue(requested.value.contains { $0.contains("pokemon-form/10205") }, "\(requested.value)")
+
+        let expected: [AppLanguage: String] = [
+            .en: "Alolan Vulpix", .ko: "알로라 식스테일", .ja: "アローラ ロコン", .es: "Vulpix de Alola",
+            .fr: "Goupix d'Alola", .pt: "Vulpix de Alola", .de: "Vulpix (Alola)",
+            .ru: "Alolan Vulpix",   // no ru entry: English
+        ]
         for language in AppLanguage.allCases {
             let label = PokemonForm.label(speciesID: 37, form: alola, language: language, names: store)
-            XCTAssertEqual(label, "10205-\(language.rawValue)", "\(language)")
             let shown = PokemonForm.displayName("Vulpix", speciesID: 37, form: alola, label: label)
-            XCTAssertTrue(shown.contains("10205-\(language.rawValue)") && shown.hasPrefix("Vulpix"), shown)
+            XCTAssertEqual(shown, expected[language], "\(language)")
         }
+    }
+
+    func test_Given_a_Sandy_Cloak_Burmy_When_labelling_Then_it_keeps_the_Name_bracket_Label_style_from_form_names() async throws {
+        let client = PokemonNameClient(directory: nil, fetch: nameServer(Locked([])))
+        let store = PokemonNameDisplayStore()
+        let sandy = PokemonForm("sandy")
+        let resource = try XCTUnwrap(PokemonForm.nameResource(speciesID: 412, form: sandy))
+        let loaded = await store.load(resource, provider: client)
+        XCTAssertTrue(loaded)
+        let en = PokemonForm.label(speciesID: 412, form: sandy, language: .en, names: store)
+        XCTAssertEqual(PokemonForm.displayName("Burmy", speciesID: 412, form: sandy, label: en), "Burmy [Sandy Cloak]")
+        let ko = PokemonForm.label(speciesID: 412, form: sandy, language: .ko, names: store)
+        XCTAssertEqual(PokemonForm.displayName("도롱충이", speciesID: 412, form: sandy, label: ko), "도롱충이 [모래땅 도롱]")
     }
 
     func test_Given_a_failing_details_fetch_When_loading_an_alolan_mon_Then_types_stay_empty_without_a_crash() async throws {
@@ -486,5 +556,109 @@ final class RegionalFormsScenarioTests: XCTestCase {
         // The same individual as Meowth still draws the Galarian sprite.
         XCTAssertEqual(SpriteStore.spriteURL(speciesID: 52, animated: true, shiny: false, form: galar).absoluteString,
                        "\(gifBase)/10161.gif")
+    }
+
+    func test_Given_cached_snapshots_for_Vulpix_and_Alolan_Vulpix_When_the_real_client_is_asked_offline_Then_each_form_reads_its_own_variety() async throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("rf-state-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        setenv("PTB_STATE_DIR", dir.path, 1)
+        URLProtocol.registerClass(OfflineProtocol.self)
+        addTeardownBlock {
+            URLProtocol.unregisterClass(OfflineProtocol.self)
+            unsetenv("PTB_STATE_DIR")
+            try? FileManager.default.removeItem(at: dir)
+        }
+        let cache = AppStatePaths.directory().appendingPathComponent("pokemon-details-v1", isDirectory: true)
+        try FileManager.default.createDirectory(at: cache, withIntermediateDirectories: true)
+        func seed(_ file: String, speciesID: Int, types: [String]) throws {
+            let details = PokemonDetails(speciesID: speciesID, name: file, height: 6, weight: 99, baseExperience: 60,
+                                         genderRate: 6, types: types, baseStats: ["hp": 38], abilities: [])
+            try JSONEncoder().encode(DetailSnap(fetchedAt: Date(), details: details))
+                .write(to: cache.appendingPathComponent("\(file).json"))
+        }
+        try seed("37", speciesID: 37, types: ["fire"])
+        try seed("10103", speciesID: 37, types: ["ice"])
+
+        let client = PokeAPIClient(baseIndexFile: dir.appendingPathComponent("base-index.json"))
+        let regional = try await client.pokemonDetails(speciesID: 37, form: alola)
+        XCTAssertEqual(regional.types, ["ice"], "the Alolan form reads the variety 10103 snapshot")
+        let plain = try await client.pokemonDetails(speciesID: 37, form: nil)
+        XCTAssertEqual(plain.types, ["fire"], "the default must not be overwritten by the Alolan entry")
+        let again = try await client.pokemonDetails(speciesID: 37, form: alola)
+        XCTAssertEqual(again.types, ["ice"])
+    }
+
+    // MARK: AC4/AC5 dex detail
+
+    private static func tokens(_ host: NSView) throws -> Set<String> {
+        host.layoutSubtreeIfNeeded()
+        let bounds = host.bounds
+        let bitmap = try XCTUnwrap(NSBitmapImageRep(
+            bitmapDataPlanes: nil, pixelsWide: Int(bounds.width * 2), pixelsHigh: Int(bounds.height * 2),
+            bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+            colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
+        bitmap.size = bounds.size
+        host.cacheDisplay(in: bounds, to: bitmap)
+        let request = VNRecognizeTextRequest()
+        request.recognitionLevel = .accurate
+        request.recognitionLanguages = ["en-US"]
+        let results = try TestOCR.perform(request, on: XCTUnwrap(bitmap.cgImage))
+        let text = results.compactMap { $0.topCandidates(1).first?.string }.joined(separator: " ").lowercased()
+        return Set(text.split { !$0.isLetter }.map(String.init))   // whole words only: "ice" is not "price"
+    }
+
+    /// The Pokédex opens a species from `dexSpecies` (form nil) and shows the first owned form.
+    private func openDetail(_ s: CompanionStore) async throws -> NSHostingView<some View> {
+        let species = try XCTUnwrap(s.dexSpecies.first { $0.id == 37 })
+        XCTAssertNil(species.form, "the main dex does not split forms")
+        let host = NSHostingView(rootView: PokemonDetailView(store: s, species: species, onBack: {})
+            .frame(width: PopoverMetrics.contentWidth, height: 560)
+            .background(Color.white).environment(\.colorScheme, .light))
+        host.frame = NSRect(x: 0, y: 0, width: PopoverMetrics.contentWidth, height: 560)
+        let window = NSWindow(contentRect: NSRect(x: -10000, y: -10000, width: host.frame.width, height: 560),
+                              styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.appearance = NSAppearance(named: .aqua)
+        window.contentView = host
+        window.orderFront(nil)
+        addTeardownBlock { window.close() }
+        return host
+    }
+
+    private func waitForWord(_ word: String, in host: NSView) async throws -> Set<String> {
+        let deadline = ContinuousClock.now + .seconds(6)
+        var seen = Set<String>()
+        repeat {
+            seen = try Self.tokens(host)
+            if seen.contains(word) { return seen }
+            try await Task.sleep(for: .milliseconds(100))
+        } while ContinuousClock.now < deadline
+        return seen
+    }
+
+    func test_Given_only_an_Alolan_Vulpix_in_the_box_When_opening_its_dex_detail_Then_the_Alolan_details_load_and_show_ice_not_fire() async throws {
+        let details = RFDetails()
+        let s = try boxed(party: [slot("bulb", base: 1, path: [1], form: nil)],
+                          box: [monJSON("alo", base: 37, path: [37], form: "alola")], rep: "bulb", details: details)
+        let host = try await openDetail(s)
+        let words = try await waitForWord("ice", in: host)
+        XCTAssertTrue(words.contains("ice"), "Alolan types shown: \(words.sorted())")
+        XCTAssertFalse(words.contains("fire"), "the default Vulpix's types must not show: \(words.sorted())")
+        let asked = await details.requests
+        XCTAssertTrue(asked.contains("37-alola"), "the displayed form's details are requested: \(asked)")
+        XCTAssertEqual(s.pokemonDetails(speciesID: 37, form: alola)?.types, ["ice"])
+    }
+
+    func test_Given_the_default_Vulpix_in_the_party_and_an_Alolan_one_in_the_box_When_opening_the_detail_Then_the_default_shows_fire_and_the_Alolan_one_is_still_ice_in_the_store() async throws {
+        let details = RFDetails()
+        let s = try boxed(party: [slot("def", base: 37, path: [37], form: nil)],
+                          box: [monJSON("alo", base: 37, path: [37], form: "alola")], rep: "def", details: details)
+        let host = try await openDetail(s)
+        let words = try await waitForWord("fire", in: host)
+        XCTAssertTrue(words.contains("fire"), "default types shown: \(words.sorted())")
+        XCTAssertFalse(words.contains("ice"), "\(words.sorted())")
+        await s.loadPokemonDetails(speciesID: 37, form: alola)   // what choosing the Alolan picker cell loads
+        XCTAssertEqual(s.pokemonDetails(speciesID: 37, form: alola)?.types, ["ice"])
+        XCTAssertEqual(s.pokemonDetails(speciesID: 37, form: nil)?.types, ["fire"])
     }
 }
