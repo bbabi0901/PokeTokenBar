@@ -226,6 +226,11 @@ extension CompanionState {
         if let item = gone?.heldItem { inventory[item.rawValue, default: 0] += 1 }   // a held item goes back to the bag
         if gone != nil { releasedMonCount += 1 }   // eggs and failed releases do not count (free egg, D17)
         if let mon = gone { releasedBySpecies[mon.currentID, default: 0] += 1 }   // by the species it is now (Bisharp, #70)
+        if gone != nil {   // every individual still in the party counts the release (Basculegion, #84); boxes and eggs do not
+            for i in party.indices where party[i].mon != nil {
+                party[i].mon!.partyReleases = min(SaveTransfer.maxTokenValue, party[i].mon!.partyReleases + 1)
+            }
+        }
         if let mon = gone, !dex.contains(where: { $0.id == slotID }) {
             var entry = DexEntry(mon, id: slotID)
             entry.caughtAt = date

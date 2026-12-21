@@ -10,6 +10,7 @@ struct EvolutionSectionView: View {
     let instanceID: String
     /// Base species of the individual's line: the names of the targets come from that line.
     let baseID: Int
+    var spriteStore: SpriteStore = .shared
     @State private var line: EvoLine?
 
     var body: some View {
@@ -17,9 +18,9 @@ struct EvolutionSectionView: View {
             Text(store.l.evolutionTitle).font(.callout.weight(.semibold)).foregroundStyle(.secondary)
             ForEach(Array(section.rows.enumerated()), id: \.offset) { _, row in
                 HStack(spacing: 8) {
-                    SpriteView(speciesID: row.speciesID, size: 32).frame(width: 32, height: 32)
+                    SpriteView(speciesID: row.speciesID, size: 32, spriteStore: spriteStore, form: row.form).frame(width: 32, height: 32)
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(line?.localizedName(row.speciesID, store.language) ?? "#\(row.speciesID)").font(.callout.weight(.semibold))
+                        Text(name(of: row)).font(.callout.weight(.semibold))
                         conditionView(row)
                     }
                     Spacer(minLength: 0)
@@ -33,7 +34,18 @@ struct EvolutionSectionView: View {
         .padding(9)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Color.secondary.opacity(0.07), in: RoundedRectangle(cornerRadius: 9))
-        .task(id: baseID) { line = try? await store.provider.line(baseSpeciesID: baseID) }
+        .task(id: baseID) {
+            line = try? await store.provider.line(baseSpeciesID: baseID)
+            await store.loadFormNames(section.rows.compactMap { row in
+                row.form.flatMap { PokemonForm.nameResource(speciesID: row.speciesID, form: $0) }
+            })
+        }
+    }
+
+    /// The target's name; a regional look (Alolan Ninetales) reads with its form, "Ninetales [Alola]" until the full name loads.
+    private func name(of row: EvolutionRow) -> String {
+        guard let name = line?.localizedName(row.speciesID, store.language) else { return "#\(row.speciesID)" }
+        return store.formDisplayName(name, speciesID: row.speciesID, form: row.form)
     }
 
     @ViewBuilder

@@ -48,13 +48,20 @@ struct HiddenEvolution: Equatable, Sendable {
     var heavySegments: Int? = nil
     /// Needs the Peat Block on a full-moon night (Ursaring); never a level-up condition.
     var peatBlock = false
+    /// Five-hour segments as the representative that reached 100% of the limit (Sirfetch'd, #84).
+    var fullSegments: Int? = nil
+    /// Weekly limit hits as the representative (Runerigus).
+    var fullWeeks: Int? = nil
+    /// Other individuals released while this one is in the party (Basculegion).
+    var partyReleases: Int? = nil
 
     static let friendshipNeeded = 6
     static let friendshipMax = 10
 
     /// Which hint hides this row.
     var category: HiddenEvolutionCategory {
-        if releasedCount != nil || usageSegments != nil || heavySegments != nil || peatBlock { return .special }
+        if releasedCount != nil || usageSegments != nil || heavySegments != nil || peatBlock
+            || fullSegments != nil || fullWeeks != nil || partyReleases != nil { return .special }
         if friendship { return .friendship }
         if move != nil { return .move }
         if partySpecies != nil || partyType != nil || shed { return .party }
@@ -79,6 +86,9 @@ struct HiddenEvolution: Equatable, Sendable {
         if let usageSegments { parts.append(l.condUsageSegments(usageSegments)) }
         if let heavySegments { parts.append(l.condHeavySegments(heavySegments)) }
         if peatBlock { parts.append(l.condPeatBlock) }
+        if let fullSegments { parts.append(l.condFullSegments(fullSegments)) }
+        if let fullWeeks { parts.append(l.condFullWeeks(fullWeeks)) }
+        if let partyReleases { parts.append(l.condPartyReleases(partyReleases)) }
         return parts.joined(separator: " · ")
     }
 }

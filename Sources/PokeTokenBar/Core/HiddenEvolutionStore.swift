@@ -4,6 +4,8 @@ import Foundation
 struct EvolutionRow: Equatable {
     let speciesID: Int
     let condition: EvolutionCondition
+    /// The regional form the evolved species shows for THIS individual (#84); nil when it shows its usual look.
+    var form: PokemonForm? = nil
 }
 
 enum EvolutionCondition: Equatable {
@@ -51,7 +53,7 @@ extension CompanionStore {
     func hiddenChild(of mon: MonState, in node: EvoNode, level: Int, isRepresentative: Bool) -> EvoNode? {
         let others = state.party.compactMap(\.mon).filter { $0.profile?.instanceID != mon.profile?.instanceID }
         let time = EvolutionTimeOfDay.at(now)
-        let holding = HiddenEvolutions.edges(from: mon.currentID).filter { edge in
+        let holding = RegionalEvolutions.rules(for: mon).hidden.filter { edge in
             guard !edge.shed, node.children.contains(where: { $0.speciesID == edge.to }) else { return false }
             if let minLevel = edge.minLevel, level < minLevel { return false }
             if edge.friendship, mon.friendship < HiddenEvolution.friendshipNeeded { return false }
@@ -102,8 +104,9 @@ extension CompanionStore {
     /// (`levelChild(instead:)` redirected it), plan again from `next` the way `evolvedByItem` does.
     func replanIfRedirected(_ mon: inout MonState, at next: EvoNode) {
         guard mon.plannedPathIDs.indices.contains(mon.stageIndex), mon.plannedPathIDs[mon.stageIndex] != next.speciesID else { return }
-        mon.plannedPathIDs = mon.pathIDs + makeEvolutionPlan(from: next, baseID: mon.baseID).dropFirst()
+        mon.plannedPathIDs = mon.pathIDs + makeEvolutionPlan(from: next, baseID: mon.baseID, form: mon.form).dropFirst()
         mon.totalForms = mon.plannedPathIDs.count
+        mon.adoptFormOfEvolution(to: next.speciesID)
     }
 
     /// `mon` one step on through a hidden condition. The plan is kept when it already agrees, else planned again from `next`.
@@ -113,6 +116,7 @@ extension CompanionStore {
             var evolved = mon
             evolved.pathIDs = Array(mon.pathIDs.prefix(mon.stageIndex + 1)) + [next.speciesID]
             evolved.stageIndex += 1
+            evolved.adoptFormOfEvolution(to: next.speciesID)
             if let details = pokemonDetailsByID[next.speciesID] { evolved.profile?.enrich(with: details) }
             return evolved
         }
@@ -152,15 +156,18 @@ extension CompanionStore {
     /// species without any next evolution (the view hides the section).
     func evolutionSection(for instanceID: String) -> EvolutionSection? {
         guard let mon = state.individual(id: instanceID) else { return nil }
-        let id = mon.currentID
-        var rows = SpeciesGrowth.levelEvolutions(from: id).map { EvolutionRow(speciesID: $0.to, condition: .level($0.minLevel)) }
-        rows += ItemEvolutions.edges(from: id).map {
-            EvolutionRow(speciesID: $0.to, condition: .item($0.item, inBag: itemCount($0.item) >= 1))
+        let rules = RegionalEvolutions.rules(for: mon)
+        // The form the evolved species shows for this individual, only when it is a regional look.
+        let form = { (to: Int) in RegionalEvolutions.regionalForm(speciesID: to, form: mon.form) }
+        var rows = rules.levels.map { EvolutionRow(speciesID: $0.to, condition: .level($0.minLevel), form: form($0.to)) }
+        rows += rules.items.map {
+            EvolutionRow(speciesID: $0.to, condition: .item($0.item, inBag: itemCount($0.item) >= 1), form: form($0.to))
         }
-        rows += HiddenEvolutions.tradeTargets(from: id).map { EvolutionRow(speciesID: $0, condition: .trade) }
+        rows += rules.trades.map { EvolutionRow(speciesID: $0, condition: .trade, form: form($0)) }
         var seenHidden = Set<Int>()
-        for edge in HiddenEvolutions.edges(from: id) where seenHidden.insert(edge.to).inserted {   // Rockruff: one row for day and night
-            rows.append(EvolutionRow(speciesID: edge.to, condition: state.ownsSpecies(edge.to) ? .revealed(edge) : .hidden(edge.category)))
+        for edge in rules.hidden where seenHidden.insert(edge.to).inserted {   // Rockruff: one row for day and night
+            rows.append(EvolutionRow(speciesID: edge.to, condition: state.ownsSpecies(edge.to) ? .revealed(edge) : .hidden(edge.category),
+                                     form: form(edge.to)))
         }
         guard !rows.isEmpty else { return nil }
         let sorted = rows.enumerated().sorted { ($0.element.speciesID, $0.offset) < ($1.element.speciesID, $1.offset) }.map(\.element)

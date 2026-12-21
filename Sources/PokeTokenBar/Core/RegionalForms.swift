@@ -79,10 +79,14 @@ extension PokemonForm {
     /// species is carried by the individual of the line's base, like Burmy's cloak.
     static let regionalLineBaseIDs: [Int: Int] = [20: 19, 26: 172, 28: 27, 38: 37, 51: 50, 53: 52, 59: 58, 75: 74, 76: 74, 78: 77, 80: 79, 89: 88, 101: 100, 103: 102, 105: 104, 110: 109, 122: 439, 157: 155, 199: 79, 264: 263, 503: 501, 549: 548, 555: 554, 571: 570, 628: 627, 705: 704, 706: 704, 713: 712, 724: 722]
 
-    /// Alola, Galar, Hisui and every Paldean breed. Never the species default.
+    /// Alola, Galar, Hisui and every Paldean breed, plus Basculin's white-striped form (it has no regional suffix but takes the
+    /// Hisuian evolution, #84). Never the species default.
     var isRegional: Bool {
-        rawValue == "alola" || rawValue == "galar" || rawValue == "hisui" || rawValue.hasPrefix("paldea")
+        rawValue == "alola" || rawValue == "galar" || rawValue == "hisui" || rawValue.hasPrefix("paldea") || rawValue == "white-striped"
     }
+
+    /// Basculegion's male / female look is the result of an evolution; nothing hatches with it.
+    var isHatchable: Bool { rawValue != "male" && rawValue != "female" }
 
     /// The species' regional forms in catalog order. Empty when it has none.
     static func regionalForms(speciesID: Int) -> [PokemonForm] {

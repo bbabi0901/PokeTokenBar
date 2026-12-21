@@ -445,6 +445,15 @@ struct MonState: Codable, Sendable {
     /// Five-hour segments with half the limit (or 100M x difficulty tokens without limit info) used as the representative (Primeape).
     var heavySegments = 0
     var heavySegmentKey: String?
+    /// Five-hour segments that reached 100% of the limit (200M x difficulty tokens without limit info) as the representative
+    /// (#84, Sirfetch'd), the key of the last one counted ("t:<unix>" like `heavySegmentKey`), and the weekly limit hits as the
+    /// representative (Runerigus) with the key of the last weekly window counted.
+    var fullSegments = 0
+    var fullSegmentKey: String?
+    var fullWeeks = 0
+    var fullWeekKey: String?
+    /// Other individuals released while this one was in the party (Basculegion).
+    var partyReleases = 0
     /// 화면에 이로치로 보여도 되는가 — 위장 중 메타몽은 리빌 전까지 숨긴다. 표시 경로는 전부 이것만 쓴다.
     var displaysShiny: Bool { isShiny && (dittoDisguise == nil || dittoRevealed) }
     // pathIDs 가 비면(손상된 상태 파일) baseID 로 폴백 — 렌더마다 읽히므로 out-of-bounds 크래시 방지.
@@ -512,6 +521,11 @@ struct MonState: Codable, Sendable {
         usageSegmentKey = c.lenientOptional(String.self, forKey: .usageSegmentKey)
         heavySegments = c.lenient(Int.self, forKey: .heavySegments, default: 0)
         heavySegmentKey = c.lenientOptional(String.self, forKey: .heavySegmentKey)
+        fullSegments = c.lenient(Int.self, forKey: .fullSegments, default: 0)   // clamped by SaveTransfer.sanitized
+        fullSegmentKey = c.lenientOptional(String.self, forKey: .fullSegmentKey)
+        fullWeeks = c.lenient(Int.self, forKey: .fullWeeks, default: 0)
+        fullWeekKey = c.lenientOptional(String.self, forKey: .fullWeekKey)
+        partyReleases = c.lenient(Int.self, forKey: .partyReleases, default: 0)
         form = PokemonForm.resolved(baseID: baseID, form: PokemonForm.decoded(from: decoder, keys: "form", "unownForm"))
     }
 }
@@ -679,6 +693,8 @@ struct CompanionState: Codable, Sendable {
     /// The token fallback five-hour segment (no limit info, #70): when it started and the tokens used in it so far.
     var tokenSegmentStart: Date?
     var tokenSegmentTokens = 0
+    /// Tokens used per local calendar day ("yyyy-MM-dd"), the last 7 days only (#84): the weekly-limit fallback without limit info.
+    var recentDayTokens: [String: Int] = [:]
 
     /// Keys of the v1 structure that no longer exist as stored properties.
     private enum LegacyKeys: String, CodingKey { case active }
@@ -739,6 +755,7 @@ struct CompanionState: Codable, Sendable {
             }
         tokenSegmentStart  = c.lenientOptional(Date.self, forKey: .tokenSegmentStart)
         tokenSegmentTokens = c.lenient(Int.self, forKey: .tokenSegmentTokens, default: 0)
+        recentDayTokens = c.lenient([String: Int].self, forKey: .recentDayTokens, default: [:])
     }
 
     /// Files from before per-egg state keep the single egg's fields at the top level: move them onto the

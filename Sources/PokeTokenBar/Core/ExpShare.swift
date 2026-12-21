@@ -101,10 +101,16 @@ extension CompanionStore {
         while evolved.count < 50, a.heldItem != .everstone,
               let node = line.tree.node(withID: a.currentID), !node.children.isEmpty {
             var next: EvoNode?
-            if armed, a.plannedPathIDs.indices.contains(a.stageIndex + 1),
-               let planned = node.children.first(where: { $0.speciesID == a.plannedPathIDs[a.stageIndex + 1] }) {
-                let child = levelChild(instead: planned, from: a.currentID, in: node, level: level)
-                if SpeciesGrowth.levelEvolutions(from: a.currentID).contains(where: { level >= $0.minLevel && $0.to == child.speciesID }) { next = child }
+            if armed, a.plannedPathIDs.indices.contains(a.stageIndex + 1) {
+                let due = RegionalEvolutions.rules(for: a).levels.filter { level >= $0.minLevel }
+                let takeable = takeableChildren(of: node, form: a.form)
+                // A plan that points to a branch this individual cannot take (stale, or a regional / plain mix-up) gives way to the due one.
+                let planned = takeable.first(where: { $0.speciesID == a.plannedPathIDs[a.stageIndex + 1] })
+                    ?? takeable.first(where: { child in due.contains { $0.to == child.speciesID } })
+                if let planned {
+                    let child = levelChild(instead: planned, from: a.currentID, in: node, level: level)
+                    if due.contains(where: { $0.to == child.speciesID }) { next = child }
+                }
             }
             let isHidden = next == nil
             if next == nil { next = hiddenChild(of: a, in: node, level: level, isRepresentative: false) }
@@ -118,6 +124,7 @@ extension CompanionStore {
             } else {
                 a.pathIDs = Array(a.pathIDs.prefix(a.stageIndex + 1)) + [next.speciesID]
                 a.stageIndex += 1
+                a.adoptFormOfEvolution(to: next.speciesID)
                 replanIfRedirected(&a, at: next)
                 if let details = pokemonDetailsByID[next.speciesID] { a.profile?.enrich(with: details) }
             }
@@ -140,7 +147,7 @@ extension CompanionStore {
     private func isAwaitingEvolutionCheck(_ mon: MonState) -> Bool {
         guard let profile = mon.profile else { return false }
         let levelUp = profile.level > (profile.evolutionCheckedLevel ?? profile.level)
-        let atMaxWithHidden = profile.level >= PokemonBalance.maxLevel && !HiddenEvolutions.edges(from: mon.currentID).isEmpty
+        let atMaxWithHidden = profile.level >= PokemonBalance.maxLevel && !RegionalEvolutions.rules(for: mon).hidden.isEmpty
         guard levelUp || atMaxWithHidden else { return false }
         return mon.dittoDisguise == nil || mon.dittoRevealed
     }
@@ -166,8 +173,9 @@ extension CompanionStore {
         if let details = pokemonDetailsByID[line.baseID] { profile.enrich(with: details) }
         let hasGrowthBoost = state.hasCollectedFinal(forBaseID: line.baseID)
         let form = pendingForm ?? rollLineForm(baseID: line.baseID)
-        let mon = MonState(baseID: line.baseID, pathIDs: [line.baseID], plannedPathIDs: evolutionPlan,
-                           stageIndex: 0, usedAtStage: 0, rarity: line.rarity, totalForms: evolutionPlan.count,
+        let formPlan = plan(evolutionPlan, following: form, in: line.tree, baseID: line.baseID)
+        let mon = MonState(baseID: line.baseID, pathIDs: [line.baseID], plannedPathIDs: formPlan,
+                           stageIndex: 0, usedAtStage: 0, rarity: line.rarity, totalForms: formPlan.count,
                            isShiny: isShiny, nature: nature, profile: profile, hasGrowthBoost: hasGrowthBoost,
                            dittoDisguise: dittoDisguise, form: form, prayers: prayers)
         // 위장 중엔 이로치를 숨긴다 — 부화 알림·연출도 일반체로(정체는 리빌 때 공개).
