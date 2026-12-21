@@ -53,7 +53,7 @@ enum HomePartyMenu {
                                 progress: min(1, max(0, hatch)), types: [], stripeType: nil, isShiny: false,
                                 speciesID: nil, form: nil)
         }
-        let types = store.pokemonDetailsByID[mon.currentID]?.types ?? []
+        let types = store.pokemonDetails(speciesID: mon.currentID, form: mon.form)?.types ?? []
         // The lead's line may not be loaded yet (`displayName` then reads "Token Egg"): fall back to the saved name.
         let name = isLead && store.currentLine != nil ? store.displayName
                                                        : PartyStrip.displayName(for: slot, language: store.language)

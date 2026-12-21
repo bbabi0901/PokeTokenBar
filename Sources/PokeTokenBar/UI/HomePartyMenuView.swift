@@ -45,13 +45,21 @@ struct HomePartyMenuView<LeadSprite: View>: View {
         // Types for the lead card and the stripes; cached after the first fetch.
         // Keyed by the set of species, not the party order: reordering ([Make lead]) must not cancel a
         // fetch in flight, which would leave that species' types neutral until the Home reopens.
-        .task(id: Set(([lead] + rows).compactMap(\.speciesID))) {
-            for id in Set(([lead] + rows).compactMap(\.speciesID)).sorted() {
+        .task(id: detailRequests([lead] + rows).map { "\($0.0)-\($0.1?.rawValue ?? "")" }) {
+            for (id, form) in detailRequests([lead] + rows) {
                 if Task.isCancelled { return }
-                await store.loadPokemonDetails(speciesID: id)
+                await store.loadPokemonDetails(speciesID: id, form: form)
             }
         }
         .task { await store.backfillMissingDexNames() }   // party mons' names must not wait for the collection tab (#9)
+    }
+
+    /// One details request per (species, appearance), so an Alolan and a plain Vulpix each get their own types.
+    private func detailRequests(_ rows: [HomePartyRow]) -> [(Int, PokemonForm?)] {
+        var seen = Set<String>()
+        return rows.compactMap { row in row.speciesID.map { ($0, row.form) } }
+            .filter { seen.insert("\($0.0)-\($0.1?.rawValue ?? "")").inserted }
+            .sorted { ($0.0, $0.1?.rawValue ?? "") < ($1.0, $1.1?.rawValue ?? "") }
     }
 
     // MARK: lead card
@@ -73,7 +81,8 @@ struct HomePartyMenuView<LeadSprite: View>: View {
                     Text(text).font(.caption2).foregroundStyle(.tertiary).fixedSize(horizontal: false, vertical: true)
                 }
                 if !lead.types.isEmpty { TypeBadges(types: lead.types, language: store.language) }
-                if let id = lead.speciesID, !lead.types.isEmpty, !PokemonForm.isDefault(store.currentForm, speciesID: id) {
+                if let id = lead.speciesID, !lead.types.isEmpty, !PokemonForm.isDefault(store.currentForm, speciesID: id),
+                   lead.form?.isRegional != true {   // a regional form's types are its own
                     Text(l.defaultFormDataNote).font(.caption2).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }

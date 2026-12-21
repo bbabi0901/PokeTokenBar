@@ -37,7 +37,12 @@ enum PokemonNameLocalization {
 }
 
 struct PokemonNameResource: Hashable, Sendable {
-    enum Kind: String, Sendable { case type, ability, move, pokemonForm = "pokemon-form" }
+    /// `pokemonForm` reads `form_names` (the bare label); `regionalForm` reads `names` (the full name,
+    /// "Alolan Vulpix") of the same `pokemon-form` resource, so it caches separately.
+    enum Kind: String, Sendable {
+        case type, ability, move, pokemonForm = "pokemon-form", regionalForm = "pokemon-form-full"
+        var path: String { self == .regionalForm ? "pokemon-form" : rawValue }
+    }
     let kind: Kind
     let name: String
 
@@ -93,7 +98,7 @@ actor PokemonNameClient: PokemonNameProviding {
             cache[resource] = previous
             return previous.names
         }
-        let url = URL(string: "https://pokeapi.co/api/v2/\(resource.kind.rawValue)/\(resource.name)/")!
+        let url = URL(string: "https://pokeapi.co/api/v2/\(resource.kind.path)/\(resource.name)/")!
         let fetch = self.fetch
         let clock = self.now
         let task = Task<Snapshot, Error> {
