@@ -553,6 +553,65 @@ final class RegionalEvolutionScenarioTests: XCTestCase {
         XCTAssertNil(s.evolutionSection(for: "p")?.rows.first?.form)
     }
 
+    // MARK: AC3 — hidden origin region at hatch (D46: a line base without a regional form of its own, whose line has one further on)
+
+    /// 20 seeds x 500 rolls of the hatch form roll, counted by label ("none" = no form value, "default" = a non-regional form).
+    private func originTally(baseID: Int) throws -> [String: Double] {
+        var counts: [String: Int] = [:]
+        for seed in UInt64(1)...20 {
+            let file = try tempDir().appendingPathComponent("companion-state.json")
+            try JSONEncoder().encode(CompanionState()).write(to: file)
+            let s = try launch(file: file, seed: seed)
+            for _ in 0..<500 {
+                let form = s.rollLineForm(baseID: baseID)
+                counts[form.map { $0.isRegional ? $0.rawValue : "default" } ?? "none", default: 0] += 1
+            }
+        }
+        return counts.mapValues { Double($0) / 10_000 }
+    }
+
+    func test_Given_10000PichuHatchRolls_When_Counting_Then_AboutTwentyPercentCarryAHiddenAlolaOrigin() throws {
+        let t = try originTally(baseID: 172)
+        XCTAssertEqual(t["alola"] ?? 0, 0.20, accuracy: 0.01, "\(t)")
+        XCTAssertEqual(t.keys.filter { !["alola", "none", "default"].contains($0) }, [], "only the Alolan region is in the line: \(t)")
+    }
+
+    func test_Given_10000CyndaquilHatchRolls_When_Counting_Then_AboutTwentyPercentCarryAHiddenHisuiOrigin() throws {
+        let t = try originTally(baseID: 155)
+        XCTAssertEqual(t["hisui"] ?? 0, 0.20, accuracy: 0.01, "\(t)")
+        XCTAssertEqual(t.keys.filter { !["hisui", "none", "default"].contains($0) }, [], "\(t)")
+    }
+
+    func test_Given_10000BulbasaurHatchRolls_When_Counting_Then_NoneCarryAnOrigin() throws {
+        XCTAssertEqual(try originTally(baseID: 1), ["none": 1.0], "no regional form anywhere in the line")
+    }
+
+    func test_Given_AnAlolanOriginPichu_When_ItShowsEvolvesToPikachuAndGetsAThunderStone_Then_DefaultPichuDefaultPikachuThenAlolanRaichu() async throws {
+        var origin: CompanionStore?
+        for seed in UInt64(1)...150 {
+            let file = try tempDir().appendingPathComponent("companion-state.json")
+            try JSONEncoder().encode(CompanionState()).write(to: file)
+            let s = try launch(file: file, seed: seed)
+            await s.hatch(baseID: 172)
+            if s.state.active?.form == alola { origin = s; break }
+        }
+        let hatched = try XCTUnwrap(origin, "about 30 of 150 Pichu hatch with an Alolan origin")
+        XCTAssertEqual(hatched.state.active?.form, alola)
+        XCTAssertEqual(PokemonForm.pokemonID(speciesID: 172, form: alola), 172, "Pichu has no Alolan form: it shows as the default Pichu")
+
+        // The same individual (form "alola") evolves by friendship: Pikachu has no Alolan form, so it stays the default Pikachu.
+        let s = try await levelUp(path: [172], planned: [172, 25, 26], form: "alola", level: 9, friendship: 6)
+        XCTAssertEqual(rep(s), 25)
+        XCTAssertEqual(party(s, 0)?.form, alola, "the origin is kept")
+        XCTAssertNil(resolved(party(s, 0)), "no Alolan Pikachu exists")
+        XCTAssertEqual(pokemonID(party(s, 0)), 25)
+
+        let (r, used) = try await useItem(.thunderStone, path: [172, 25], planned: [172, 25, 26], form: "alola", level: 20)
+        XCTAssertTrue(used)
+        XCTAssertEqual(party(r, 0)?.currentID, 26)
+        XCTAssertEqual(pokemonID(party(r, 0)), 10100, "Alolan Raichu")
+    }
+
     // MARK: AC4 — Sirfetch'd (five-hour limit 100% x3)
 
     private func farfetchd(count: Int, key: String = oldKey, form: String? = "galar", level: Int = 30, held: String? = nil) -> String {

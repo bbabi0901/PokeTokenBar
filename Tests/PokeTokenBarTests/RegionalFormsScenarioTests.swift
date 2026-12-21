@@ -299,11 +299,14 @@ final class RegionalFormsScenarioTests: XCTestCase {
         XCTAssertEqual(t["alola"] ?? 0, 0.20, accuracy: 0.01)
     }
 
-    func test_Given_lines_without_a_regional_base_When_rolling_Then_it_is_never_regional() throws {
-        // Bulbasaur: no forms. Exeggcute/Cubone/Cyndaquil/Oshawott: a later species has the regional form, the base does not.
-        for base in [1, 102, 104, 155, 501] {
+    func test_Given_lines_without_a_regional_base_When_rolling_Then_only_a_line_with_a_later_regional_form_rolls_a_hidden_origin() throws {
+        // #84 / D46: Bulbasaur has no regional form anywhere in its line: never. Exeggcute/Cubone/Cyndaquil/Oshawott: a later species has the
+        // regional form, the base does not: they roll that region as a hidden origin 20% of the time.
+        let origin = [102: "alola", 104: "alola", 155: "hisui", 501: "hisui"]
+        for (base, region) in origin {
             let t = try tally(baseID: base)
-            XCTAssertEqual(t.keys.filter { $0 != "none" && $0 != "default" }, [], "base \(base): \(t)")
+            XCTAssertEqual(t[region] ?? 0, 0.20, accuracy: 0.011, "base \(base): \(t)")
+            XCTAssertEqual(t.keys.filter { $0 != "none" && $0 != "default" && $0 != region }, [], "base \(base): \(t)")
         }
         XCTAssertEqual(try tally(baseID: 1), ["none": 1.0])
     }
