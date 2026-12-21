@@ -886,6 +886,111 @@ final class RegionalEvolutionScenarioTests: XCTestCase {
         XCTAssertEqual(half, 1, "550M >= 500M")
     }
 
+    // MARK: AC4 — Runerigus weekly counter boundaries (rework)
+
+    func test_Given_NoLimitInfo_When_TokensAreSixDaysOldVersusSevenDaysOld_Then_OnlyTheSixDayOldOnesCountTowardTheSevenDayTotal() async throws {
+        let sixDays = try await weeklyHits([(0, 600_000_000), (6, 450_000_000)])
+        let sevenDays = try await weeklyHits([(0, 600_000_000), (7, 450_000_000)])
+        XCTAssertEqual(sixDays, 1, "day 0 is still inside the last 7 days on day 6")
+        XCTAssertEqual(sevenDays, 0, "day 0 has dropped out on day 7")
+    }
+
+    func test_Given_AWeeklyWindowAt100_When_SeveralRefreshesAndUpdatesFallInTheSameWindow_Then_FullWeeksIsOne() async throws {
+        let clock = ClockBox(); clock.date = t0.addingTimeInterval(60)
+        let s = try open(yamask(), clock: clock).store
+        await settle(s)
+        feed(s, [weekly(t0, 100)])
+        push(s, 1)
+        clock.date = t0.addingTimeInterval(3 * hour)
+        feed(s, [weekly(t0, 100)])
+        push(s, 2)
+        clock.date = t0.addingTimeInterval(2 * day)
+        feed(s, [weekly(t0, 100)])
+        push(s, 3)
+        XCTAssertEqual(s.fullWeeks(of: "r"), 1)
+    }
+
+    func test_Given_AWeeklyWindowWhoseResetIsEightDaysAhead_When_TokensArrive_Then_ItIsIgnoredAndTheLedgerDecides() async throws {
+        let clock = ClockBox(); clock.date = t0.addingTimeInterval(60)
+        let s = try open(yamask(), clock: clock).store
+        await settle(s)
+        feed(s, [weekly(t0.addingTimeInterval(day), 100)])   // reset t0 + 8 days: not a weekly window
+        push(s, 5)
+        XCTAssertEqual(s.fullWeeks(of: "r"), 0, "a 100% window that cannot be a weekly one counts nothing")
+        push(s, 1_200_000_000)
+        XCTAssertEqual(s.fullWeeks(of: "r"), 1, "the 7-day token ledger decides instead")
+    }
+
+    func test_Given_AWeeklyHitCountedThenARelaunchWithoutAKnownWindow_When_1BTokensArriveInTheSameWeek_Then_StillOne() async throws {
+        let clock = ClockBox(); clock.date = t0.addingTimeInterval(60)
+        let f = try open(yamask(), clock: clock)
+        await settle(f.store)
+        feed(f.store, [weekly(t0, 100)])
+        push(f.store, 1)
+        XCTAssertEqual(f.store.fullWeeks(of: "r"), 1)
+        clock.date = t0.addingTimeInterval(3 * hour)
+        let again = try launch(file: f.file, clock: clock)
+        await settle(again)
+        XCTAssertEqual(again.fullWeeks(of: "r"), 1, "the count survives the relaunch")
+        push(again, 1_000_000_001)
+        XCTAssertEqual(again.fullWeeks(of: "r"), 1, "the same 7-day period is not counted again by the ledger")
+    }
+
+    func test_Given_NoLimitInfoAndUsageHoveringJustAbove1B_When_TheSumDipsBelowAndCrossesAgainOnConsecutiveDays_Then_CountedOnceNotDaily() async throws {
+        // 150M a day: the sum crosses 1B on day 6; each later rollover drops the oldest day (900M) and crosses again.
+        let steps = (0...9).map { (days: $0, tokens: 150_000_000) }
+        let hits = try await weeklyHits(steps)
+        XCTAssertEqual(hits, 1)
+        let early = try await weeklyHits(Array(steps.prefix(7)))
+        XCTAssertEqual(early, 1, "the first crossing still counts")
+    }
+
+    func test_Given_AnExpiredWeeklyWindowAndAValidOneFromAnotherAccount_When_2BTokensArrive_Then_TheValidWindowDecides() async throws {
+        let clock = ClockBox(); clock.date = t0.addingTimeInterval(60)
+        let valid60 = try open(yamask(), clock: clock).store
+        await settle(valid60)
+        feed(valid60, [weekly(t0.addingTimeInterval(-8 * day), 100), weekly(t0, 60)])   // first reset t0 - 1 day: passed
+        push(valid60, 2 * billion)
+        XCTAssertEqual(valid60.fullWeeks(of: "r"), 0, "the valid 60% window wins over the expired 100% one, so no token fallback")
+        let valid100 = try open(yamask(), clock: clock).store
+        await settle(valid100)
+        feed(valid100, [weekly(t0.addingTimeInterval(-8 * day), 30), weekly(t0, 100)])
+        push(valid100, 5)
+        XCTAssertEqual(valid100.fullWeeks(of: "r"), 1)
+    }
+
+    // MARK: Rework — evolution text and stale plans
+
+    func test_Given_RepFemaleWhiteStripedBasculinWithThreeReleases_When_ItEvolves_Then_TheEventNamesTheFemaleForm() async throws {
+        let s = try open(basculinSave(count: 3, gender: "female")).store
+        await settle(s)
+        let before = s.latestEvent?.seq ?? 0
+        push(s, oneLevel(30, 550))
+        let evolved = await waitUntil { self.rep(s) == 902 }
+        XCTAssertTrue(evolved)
+        let event = try XCTUnwrap(s.latestEvent)
+        XCTAssertGreaterThan(event.seq, before)
+        let plain = PokemonForm.displayName("P902", speciesID: 902, form: nil, language: s.state.language)
+        let female = PokemonForm.displayName("P902", speciesID: 902, form: PokemonForm("female"), language: s.state.language)
+        XCTAssertNotEqual(female, plain, "the female form has a bracket label of its own")
+        XCTAssertTrue(event.text.contains(female), "event text: \(event.text)")
+        let old = PokemonForm.displayName("P550", speciesID: 550, form: RegionalEvolutions.whiteStriped, language: s.state.language)
+        XCTAssertTrue(event.text.contains(old), "event text: \(event.text)")
+    }
+
+    func test_Given_APreRegionalSaveWithAPlainFarfetchdPlannedTo865AndAPlainLinoonePlannedTo862_When_Loaded_Then_PlansDropTheStepsTheFormCannotTake() async throws {
+        let farfetchdFile = try open(save(party: [mon("r", path: [83], planned: [83, 865], level: 10)], rep: "r"))
+        await settle(farfetchdFile.store)
+        let f = try XCTUnwrap(party(farfetchdFile.store, 0))
+        XCTAssertEqual(f.plannedPathIDs, [83])
+        XCTAssertEqual(f.totalForms, 1)
+        let linooneFile = try open(save(party: [mon("r", path: [263, 264], planned: [263, 264, 862], level: 25)], rep: "r"))
+        await settle(linooneFile.store)
+        let l = try XCTUnwrap(party(linooneFile.store, 0))
+        XCTAssertEqual(l.plannedPathIDs, [263, 264])
+        XCTAssertEqual(l.totalForms, 2)
+    }
+
     // MARK: AC4 — Basculegion (three releases while in the party)
 
     private func basculinSave(count: Int = 0, form: String? = "white-striped", gender: String = "male", asRep: Bool = true,
