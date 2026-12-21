@@ -245,8 +245,8 @@ final class RegionalFormsScenarioTests: XCTestCase {
             }
         }
         XCTAssertTrue(expectedIDs.isSubset(of: found), "missing \(expectedIDs.subtracting(found).sorted())")
-        XCTAssertTrue(found.subtracting(expectedIDs).isSubset(of: [10178]),
-                      "unexpected regional ids \(found.subtracting(expectedIDs).sorted())")
+        XCTAssertTrue(found.subtracting(expectedIDs).isSubset(of: [10178, 10247]),
+                      "unexpected regional ids (10247 = the white-striped Basculin may be listed, #84) \(found.subtracting(expectedIDs).sorted())")
     }
 
     func test_Given_Charizard_When_reading_the_catalog_Then_it_has_no_regional_form_and_no_mega_or_gigantamax_sprite() {
