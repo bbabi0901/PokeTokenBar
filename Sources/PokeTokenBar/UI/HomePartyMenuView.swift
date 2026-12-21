@@ -38,7 +38,8 @@ struct HomePartyMenuView<LeadSprite: View>: View {
                 }
                 .frame(maxWidth: .infinity)
             }
-            if let id = controller.selectedSlotID, let slot = store.state.party.first(where: { $0.id == id }) {
+            if let id = controller.selectedSlotID, let slot = store.state.party.first(where: { $0.id == id }),
+               !PartyStrip.actions(for: id, in: store.state).isEmpty {
                 actionRow(slot)
             }
         }
@@ -51,7 +52,23 @@ struct HomePartyMenuView<LeadSprite: View>: View {
                 await store.loadPokemonDetails(speciesID: id, form: form)
             }
         }
+        // The mega rows' own types and names (#86); each appearance is fetched once.
+        .task(id: megaEntries([lead] + rows).map(\.pokemonID)) {
+            let entries = megaEntries([lead] + rows)
+            for entry in entries {
+                if Task.isCancelled { return }
+                await store.loadMegaDetails(entry)
+            }
+            await store.loadFormNames(entries.map(MegaEvolutions.nameResource))
+        }
         .task { await store.backfillMissingDexNames() }   // party mons' names must not wait for the collection tab (#9)
+    }
+
+    private func megaEntries(_ rows: [HomePartyRow]) -> [MegaEntry] {
+        var seen = Set<Int>()
+        return rows.compactMap { row in
+            row.speciesID.flatMap { id in row.mega.flatMap { MegaEvolutions.entry(speciesID: id, value: $0) } }
+        }.filter { seen.insert($0.pokemonID).inserted }
     }
 
     /// One details request per (species, appearance), so an Alolan and a plain Vulpix each get their own types.
@@ -67,10 +84,18 @@ struct HomePartyMenuView<LeadSprite: View>: View {
     private func leadCard(_ lead: HomePartyRow) -> some View {
         let l = store.l
         return VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 4) {
-                Text(lead.name).font(.callout.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7)
-                if lead.isShiny { Text("✨").font(.system(size: 11)) }
+            // The lead is not a row, so a mega-capable lead opens its action row from its name (the only actions it has).
+            let leadHasActions = lead.slotID.map { !PartyStrip.actions(for: $0, in: store.state).isEmpty } ?? false
+            Button { controller.select(lead.slotID) } label: {
+                HStack(spacing: 4) {
+                    Text(lead.name).font(.callout.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7)
+                    if lead.isShiny { Text("✨").font(.system(size: 11)) }
+                    if leadHasActions { Image(systemName: "chevron.down.circle").font(.caption2).foregroundStyle(.secondary) }
+                }
+                .contentShape(Rectangle())
             }
+            .buttonStyle(.plain)
+            .disabled(!leadHasActions)
             if let level = lead.level { Text("Lv.\(level)").font(.caption.weight(.medium)).foregroundStyle(.secondary) }
             leadSprite.frame(maxWidth: .infinity)
             if lead.kind == .mon {
@@ -82,7 +107,7 @@ struct HomePartyMenuView<LeadSprite: View>: View {
                 }
                 if !lead.types.isEmpty { TypeBadges(types: lead.types, language: store.language) }
                 if let id = lead.speciesID, !lead.types.isEmpty, !PokemonForm.isDefault(store.currentForm, speciesID: id),
-                   lead.form?.isRegional != true {   // a regional form's types are its own
+                   lead.form?.isRegional != true, lead.mega == nil {   // a regional form's types are its own
                     Text(l.defaultFormDataNote).font(.caption2).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -136,7 +161,7 @@ struct HomePartyMenuView<LeadSprite: View>: View {
             Button { controller.select(row.slotID) } label: {
                 HStack(spacing: 6) {
                     SpriteView(speciesID: row.speciesID, size: row.kind == .egg ? Self.eggRowSpriteDrawSize : Self.rowSpriteDrawSize,
-                               shiny: row.isShiny, spriteStore: spriteStore, form: row.form)
+                               shiny: row.isShiny, spriteStore: spriteStore, form: row.mega.map(PokemonForm.megaLook) ?? row.form)
                         .frame(width: 30, height: 30).clipped()
                     VStack(alignment: .leading, spacing: 3) {
                         HStack(spacing: 4) {
@@ -187,11 +212,21 @@ struct HomePartyMenuView<LeadSprite: View>: View {
                         Text(slotName).font(.caption.weight(.semibold)).lineLimit(1).truncationMode(.tail)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    ForEach(actions, id: \.kind) { action in
+                    ForEach(actions.filter { !$0.kind.isMega }, id: \.kind) { action in
                         Button(title(action.kind, l)) { controller.perform(action.kind) }
                             .buttonStyle(.bordered).controlSize(.small).fixedSize()
                             .disabled(action.disabledReason != nil)
                             .help(action.disabledReason?.text(in: l) ?? title(action.kind, l))
+                    }
+                }
+                let megaActions = actions.filter { $0.kind.isMega }
+                if !megaActions.isEmpty {
+                    HStack(spacing: 6) {
+                        ForEach(megaActions, id: \.kind) { action in
+                            Button(title(action.kind, l)) { controller.perform(action.kind) }
+                                .buttonStyle(.bordered).controlSize(.small).fixedSize()
+                        }
+                        Spacer(minLength: 0)
                     }
                 }
                 if let reason = actions.compactMap(\.disabledReason).first {
@@ -209,6 +244,8 @@ struct HomePartyMenuView<LeadSprite: View>: View {
         case .makeRepresentative: l.partyMakeRepresentative
         case .sendToBox: l.partySendToBox
         case .release: l.partyRelease
+        case .megaEvolve(let pokemonID): MegaEvolutions.buttonTitle(pokemonID: pokemonID, language: store.language)
+        case .revertMega: l.partyRevertMega
         }
     }
 }

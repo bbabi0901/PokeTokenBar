@@ -21,10 +21,15 @@ protocol PokemonDetailProviding: Sendable {
     func pokemonDetails(speciesID: Int) async throws -> PokemonDetails
     /// The appearance's own data (types, stats): a regional form's `pokemon` variety. Other forms keep the species data.
     func pokemonDetails(speciesID: Int, form: PokemonForm?) async throws -> PokemonDetails
+    /// A Mega / Primal variety's own data (types, stats), cached by `megaPokemonID`.
+    func pokemonDetails(megaPokemonID: Int, speciesID: Int) async throws -> PokemonDetails
 }
 
 extension PokemonDetailProviding {
     func pokemonDetails(speciesID: Int, form: PokemonForm?) async throws -> PokemonDetails {
+        try await pokemonDetails(speciesID: speciesID)
+    }
+    func pokemonDetails(megaPokemonID: Int, speciesID: Int) async throws -> PokemonDetails {
         try await pokemonDetails(speciesID: speciesID)
     }
 }
@@ -57,7 +62,14 @@ actor PokeAPIClient: PokeProviding, PokemonDetailProviding, PokedexEntryProvidin
     /// Battle metadata of the default form, or of a regional form's variety (cached by variety id, so the
     /// default's entry is never overwritten). Memory → 30-day disk cache → REST, with stale disk fallback offline.
     func pokemonDetails(speciesID: Int, form: PokemonForm?) async throws -> PokemonDetails {
-        let varietyID = PokemonForm.detailsVarietyID(speciesID: speciesID, form: form)
+        try await details(varietyID: PokemonForm.detailsVarietyID(speciesID: speciesID, form: form), speciesID: speciesID)
+    }
+
+    func pokemonDetails(megaPokemonID: Int, speciesID: Int) async throws -> PokemonDetails {
+        try await details(varietyID: megaPokemonID, speciesID: speciesID)
+    }
+
+    private func details(varietyID: Int, speciesID: Int) async throws -> PokemonDetails {
         if let cached = detailsCache[varietyID] { return cached }
         let file = Self.detailsDirectory.appendingPathComponent("\(varietyID).json")
         let disk = (try? Data(contentsOf: file))

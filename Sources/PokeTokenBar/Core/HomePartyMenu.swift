@@ -20,6 +20,8 @@ struct HomePartyRow: Equatable {
     /// What the sprite draws (nil for an egg or an empty row).
     let speciesID: Int?
     let form: PokemonForm?
+    /// The valid `MonState.megaEntry` value; nil = its usual look. `speciesID` stays the base species (#86).
+    var mega: String? = nil
 }
 
 /// The Home's party menu: the representative's lead card and a fixed five-row list of everyone else.
@@ -53,7 +55,9 @@ enum HomePartyMenu {
                                 progress: min(1, max(0, hatch)), types: [], stripeType: nil, isShiny: false,
                                 speciesID: nil, form: nil)
         }
-        let types = store.pokemonDetails(speciesID: mon.currentID, form: mon.form)?.types ?? []
+        let megaEntry = mon.megaEntry
+        let types = megaEntry.map { store.megaDetails($0)?.types ?? [] }
+            ?? store.pokemonDetails(speciesID: mon.currentID, form: mon.form)?.types ?? []
         // The lead's line may not be loaded yet (`displayName` then reads "Token Egg"): fall back to the saved name.
         let name = isLead && store.currentLine != nil ? store.displayName
                                                        : PartyStrip.displayName(for: slot, language: store.language)
@@ -61,6 +65,6 @@ enum HomePartyMenu {
                             progress: store.growthProgress(of: mon), types: types,
                             stripeType: types.lazy.compactMap(PokemonType.init(apiName:)).first,
                             isShiny: mon.displaysShiny, speciesID: mon.currentID,
-                            form: PokemonForm.resolved(speciesID: mon.currentID, form: mon.form))
+                            form: PokemonForm.resolved(speciesID: mon.currentID, form: mon.form), mega: megaEntry?.value)
     }
 }

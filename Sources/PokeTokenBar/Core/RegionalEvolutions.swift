@@ -106,6 +106,7 @@ extension RegionalEvolutions {
 extension MonState {
     /// A white-striped Basculin becomes Basculegion of its gender; every other form carries on (and resolves per species).
     mutating func adoptFormOfEvolution(to speciesID: Int) {
+        mega = nil   // safety net: no evolution happens while mega (D47), and a mega never outlives its species
         guard form == RegionalEvolutions.whiteStriped, speciesID == RegionalEvolutions.basculegionSpecies else { return }
         form = PokemonForm(profile?.gender == .female ? "female" : "male")
     }

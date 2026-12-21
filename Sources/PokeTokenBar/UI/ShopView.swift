@@ -34,7 +34,7 @@ struct ShopView: View {
                             ShopItemCard(store: store, icon: ItemIconView(kind: kind, size: 30), name: l.itemName(kind),
                                          description: l.itemDescription(kind), price: store.price(of: kind) ?? 0,
                                          canBuy: store.canBuy(kind)) { _ = store.buy(kind) }
-                        case .evolutionItem:
+                        case .evolutionItem, .megaStone:
                             EmptyView()   // listed on the Evolution Items tab
                         case .egg(let tier):
                             EggCard(store: store, nav: nav, tier: tier)

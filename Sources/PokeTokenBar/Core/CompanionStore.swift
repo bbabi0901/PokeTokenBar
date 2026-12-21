@@ -283,6 +283,7 @@ final class CompanionStore {
         case .evolutionItem(let item): return price(of: item)
         case .egg(let tier): return PokemonBalance.scaled(FreshEgg.price(guaranteeing: tier), by: shopDifficulty)
         case .extraBox: return extraBoxPrice ?? 0
+        case .megaStone(let stone): return price(of: stone)
         }
     }
     /// 앱 전체 UI 문자열 — language 변경 시 자동 재렌더.
@@ -306,7 +307,7 @@ final class CompanionStore {
 
     /// 관련 상태가 바뀌어 저장되는 경계에서만 갱신한다. 파티 대표 칸(개체면 현재 종·이로치·폼, 알이면 종 없음)에서만 나온다.
     private func refreshRepresentativeSubject() {
-        let next = RepresentativeSubject(speciesID: currentSpeciesID, isShiny: currentIsShiny, form: currentForm)
+        let next = RepresentativeSubject(speciesID: currentSpeciesID, isShiny: currentIsShiny, form: currentSpriteForm)
         if representativeSubject != next { representativeSubject = next }
     }
 
@@ -329,7 +330,7 @@ final class CompanionStore {
         let next: RepresentativeSubject
         if shown.slotID != repID, let mon = state.party.first(where: { $0.id == shown.slotID })?.mon {
             next = RepresentativeSubject(speciesID: mon.currentID, isShiny: mon.displaysShiny,
-                                         form: PokemonForm.resolved(speciesID: mon.currentID, form: mon.form))
+                                         form: mon.megaLook ?? PokemonForm.resolved(speciesID: mon.currentID, form: mon.form))
         } else {
             next = representativeSubject   // representative (an egg included); the picker never picks a non-representative egg
         }
@@ -346,10 +347,13 @@ final class CompanionStore {
 
     var displayName: String {
         guard let a = state.active, let line = currentLine else { return "Token Egg" }
+        if let mega = a.megaEntry { return MegaEvolutions.label(mega, language: state.language) }
         return formDisplayName(line.localizedName(a.currentID, state.language),
                                speciesID: a.currentID, form: currentForm)
     }
     var currentSpeciesID: Int? { state.active?.currentID }
+    /// What the representative's sprite draws: the mega look while mega, else `currentForm`.
+    var currentSpriteForm: PokemonForm? { state.active?.megaLook ?? currentForm }
     var currentForm: PokemonForm? {
         PokemonForm.resolved(speciesID: currentSpeciesID ?? 0, form: state.active?.form)
     }
@@ -961,7 +965,7 @@ final class CompanionStore {
                 }
                 break
             }
-            if a.heldItem == .everstone { break }   // the Everstone keeps the individual as it is; the checked level still advances
+            if a.heldItem == .everstone || a.megaEntry != nil { break }   // mega individuals do not evolve (D47)   // the Everstone keeps the individual as it is; the checked level still advances
             guard let node = line.tree.node(withID: a.currentID), !node.children.isEmpty else { break }
             var next = armed ? plainLevelChild(of: a, in: node, level: level) : nil
             let isHidden = next == nil
@@ -1166,6 +1170,7 @@ final class CompanionStore {
         if !ownsExpShare { entries.append(.item(.expShare)) }
         if extraBoxPrice != nil { entries.append(.extraBox) }
         entries += EvolutionItem.allCases.map { ShopEntry.evolutionItem($0) }
+        entries += shopMegaStones.map { ShopEntry.megaStone($0) }
         return entries.enumerated()
             .sorted { (price(of: $0.element), $0.offset) < (price(of: $1.element), $1.offset) }
             .map(\.element)
@@ -2017,6 +2022,23 @@ final class CompanionStore {
         } catch {
             failedPokemonDetailIDs.insert(key)
             AppLog.write("pokemon details fetch failed id=\(key): \(error)")
+        }
+    }
+
+    func megaDetails(_ entry: MegaEntry) -> PokemonDetails? { pokemonDetailsByID[entry.pokemonID] }
+
+    /// The mega variety's own types and stats, cached per appearance (keyed by its variety id like a regional form's).
+    func loadMegaDetails(_ entry: MegaEntry) async {
+        let key = entry.pokemonID
+        guard pokemonDetailsByID[key] == nil, let detailProvider, !loadingPokemonDetailIDs.contains(key) else { return }
+        loadingPokemonDetailIDs.insert(key)
+        failedPokemonDetailIDs.remove(key)
+        defer { loadingPokemonDetailIDs.remove(key) }
+        do {
+            pokemonDetailsByID[key] = try await detailProvider.pokemonDetails(megaPokemonID: key, speciesID: entry.speciesID)
+        } catch {
+            failedPokemonDetailIDs.insert(key)
+            AppLog.write("mega details fetch failed id=\(key): \(error)")
         }
     }
 

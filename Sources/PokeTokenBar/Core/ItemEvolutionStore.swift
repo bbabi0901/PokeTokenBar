@@ -91,7 +91,7 @@ extension CompanionStore {
 
     func canUseItem(_ item: EvolutionItem, on instanceID: String) -> Bool {
         guard item.role == .use, itemCount(item) >= 1, let mon = state.individual(id: instanceID),
-              mon.heldItem != .everstone, mon.dittoDisguise == nil || mon.dittoRevealed else { return false }
+              mon.heldItem != .everstone, mon.megaEntry == nil, mon.dittoDisguise == nil || mon.dittoRevealed else { return false }
         return useTarget(item, for: mon) != nil
     }
 
@@ -182,7 +182,7 @@ extension CompanionStore {
     /// The representative holds a razor fang / razor claw / oval stone whose time of day is now: it evolves and the item is gone.
     /// Called by the level evolution once a level-up (or Lv.100) allows it; non-representatives never come here.
     func evolveByHeldItem(in line: EvoLine) {
-        guard let a = state.active, let held = a.heldItem, held.role == .heldLevelUp,
+        guard let a = state.active, a.megaEntry == nil, let held = a.heldItem, held.role == .heldLevelUp,
               a.dittoDisguise == nil || a.dittoRevealed, let node = line.tree.node(withID: a.currentID) else { return }
         let time = EvolutionTimeOfDay.at(now)
         guard let edge = RegionalEvolutions.rules(for: a).items.first(where: { $0.item == held && $0.timeOfDay == time }),

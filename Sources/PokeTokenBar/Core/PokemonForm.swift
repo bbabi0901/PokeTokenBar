@@ -88,6 +88,10 @@ struct PokemonForm: RawRepresentable, Codable, Hashable, Sendable {
             902: [.init("male", formID: 902), .init("female", formID: 10417, pokemonID: 10248)],
             649: [.init("normal", formID: 649), .init("douse", formID: 10075), .init("shock", formID: 10076),
                   .init("burn", formID: 10077), .init("chill", formID: 10078)],
+            // Looks the Mega entries are bound to (#86): Magearna's original color and Tatsugiri's three looks.
+            801: [.init("normal", formID: 801), .init("original", formID: 10266, pokemonID: 10147)],
+            978: [.init("curly", formID: 978), .init("droopy", formID: 10427, pokemonID: 10258),
+                  .init("stretchy", formID: 10428, pokemonID: 10259)],
         ]
         // Regional forms (RegionalForms.swift) append to a species' own list, or start its list.
         return catalog.merging(regionalCatalog) { $0 + $1.dropFirst() }
@@ -118,6 +122,7 @@ struct PokemonForm: RawRepresentable, Codable, Hashable, Sendable {
     /// The appearance of an individual at one species: its own form when that species has it,
     /// otherwise the species default. Nil for species without forms.
     static func resolved(speciesID: Int, form: PokemonForm?) -> PokemonForm? {
+        if let form, form.megaValue.flatMap({ MegaEvolutions.entry(speciesID: speciesID, value: $0) }) != nil { return form }
         let forms = forms(speciesID: speciesID)
         guard let first = forms.first else { return nil }
         return form.flatMap { forms.contains($0) ? $0 : nil } ?? first
@@ -160,6 +165,7 @@ struct PokemonForm: RawRepresentable, Codable, Hashable, Sendable {
     /// Animated GIFs and cache files use `<id>-<form>`; the default keeps the plain `<id>` names
     /// (and so the cache keys of saves written before forms existed).
     static func assetName(speciesID: Int, form: PokemonForm?) -> String {
+        if let entry = megaEntry(speciesID: speciesID, form: form) { return String(entry.pokemonID) }
         guard let form = resolved(speciesID: speciesID, form: form), !isDefault(form, speciesID: speciesID) else {
             return String(speciesID)
         }
@@ -170,6 +176,7 @@ struct PokemonForm: RawRepresentable, Codable, Hashable, Sendable {
 
     /// Static PNGs of forms that are separate PokéAPI varieties live under the variety id.
     static func staticAssetName(speciesID: Int, form: PokemonForm?) -> String {
+        if let entry = megaEntry(speciesID: speciesID, form: form) { return String(entry.pokemonID) }
         let resolved = resolved(speciesID: speciesID, form: form)
         if let pokemonID = entries(speciesID: speciesID).first(where: { $0.form == resolved })?.pokemonID {
             return String(pokemonID)
@@ -221,7 +228,7 @@ extension PokemonForm {
 extension PokemonForm {
     /// Castform, Rotom, Kyurem and Genesect have no official name for their usual look:
     /// PokéAPI only says "Forme de Motisma" or nothing at all.
-    private static let unnamedDefaultSpecies: Set<Int> = [351, 479, 646, 649]
+    private static let unnamedDefaultSpecies: Set<Int> = [351, 479, 646, 649, 801]
 
     private static func hasUnnamedDefault(speciesID: Int, form: PokemonForm?) -> Bool {
         unnamedDefaultSpecies.contains(speciesID) && isDefault(form, speciesID: speciesID)

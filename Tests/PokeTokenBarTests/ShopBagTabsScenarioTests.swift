@@ -78,7 +78,7 @@ final class ShopBagTabsScenarioTests: XCTestCase {
             case .item(.shinyCharm): .shinyCharm
             case .item(.expShare): .expShare
             case .extraBox: .extraBox
-            case .evolutionItem: .evolution
+            case .evolutionItem, .megaStone: .evolution
             }
         }
     }

@@ -123,11 +123,21 @@ struct BoxGridView: View {
                         Text(shownName).font(.caption.weight(.semibold)).lineLimit(1).truncationMode(.tail)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    ForEach(actions, id: \.kind) { action in
+                    ForEach(actions.filter { !$0.kind.isMega }, id: \.kind) { action in
                         Button(title(action.kind, l)) { controller.perform(action.kind) }
                             .buttonStyle(.bordered).controlSize(.small).fixedSize()
                             .disabled(action.disabledReason != nil)
                             .help(action.disabledReason?.text(in: l) ?? title(action.kind, l))
+                    }
+                }
+                let megaActions = actions.filter { $0.kind.isMega }
+                if !megaActions.isEmpty {
+                    HStack(spacing: 6) {
+                        ForEach(megaActions, id: \.kind) { action in
+                            Button(title(action.kind, l)) { controller.perform(action.kind) }
+                                .buttonStyle(.bordered).controlSize(.small).fixedSize()
+                        }
+                        Spacer(minLength: 0)
                     }
                 }
                 if let reason = actions.compactMap(\.disabledReason).first {
@@ -144,6 +154,8 @@ struct BoxGridView: View {
         switch kind {
         case .moveToParty: l.boxMoveToParty
         case .release: l.partyRelease
+        case .megaEvolve(let pokemonID): MegaEvolutions.buttonTitle(pokemonID: pokemonID, language: store.language)
+        case .revertMega: l.partyRevertMega
         }
     }
 }
