@@ -590,7 +590,8 @@ final class RegionalFormsScenarioTests: XCTestCase {
 
     // MARK: AC4/AC5 dex detail
 
-    private static func tokens(_ host: NSView) throws -> Set<String> {
+    /// `ignoringLinesWith`: drop OCR lines containing it (the evolution row prints "Fire Stone", not a type badge).
+    private static func tokens(_ host: NSView, ignoringLinesWith skip: String? = nil) throws -> Set<String> {
         host.layoutSubtreeIfNeeded()
         let bounds = host.bounds
         let bitmap = try XCTUnwrap(NSBitmapImageRep(
@@ -603,7 +604,8 @@ final class RegionalFormsScenarioTests: XCTestCase {
         request.recognitionLevel = .accurate
         request.recognitionLanguages = ["en-US"]
         let results = try TestOCR.perform(request, on: XCTUnwrap(bitmap.cgImage))
-        let text = results.compactMap { $0.topCandidates(1).first?.string }.joined(separator: " ").lowercased()
+        let text = results.compactMap { $0.topCandidates(1).first?.string.lowercased() }
+            .filter { skip.map($0.contains) != true }.joined(separator: " ")
         return Set(text.split { !$0.isLetter }.map(String.init))   // whole words only: "ice" is not "price"
     }
 
@@ -625,11 +627,11 @@ final class RegionalFormsScenarioTests: XCTestCase {
         return host
     }
 
-    private func waitForWord(_ word: String, in host: NSView) async throws -> Set<String> {
+    private func waitForWord(_ word: String, in host: NSView, ignoringLinesWith skip: String? = nil) async throws -> Set<String> {
         let deadline = ContinuousClock.now + .seconds(6)
         var seen = Set<String>()
         repeat {
-            seen = try Self.tokens(host)
+            seen = try Self.tokens(host, ignoringLinesWith: skip)
             if seen.contains(word) { return seen }
             try await Task.sleep(for: .milliseconds(100))
         } while ContinuousClock.now < deadline
@@ -641,7 +643,7 @@ final class RegionalFormsScenarioTests: XCTestCase {
         let s = try boxed(party: [slot("bulb", base: 1, path: [1], form: nil)],
                           box: [monJSON("alo", base: 37, path: [37], form: "alola")], rep: "bulb", details: details)
         let host = try await openDetail(s)
-        let words = try await waitForWord("ice", in: host)
+        let words = try await waitForWord("ice", in: host, ignoringLinesWith: "stone")
         XCTAssertTrue(words.contains("ice"), "Alolan types shown: \(words.sorted())")
         XCTAssertFalse(words.contains("fire"), "the default Vulpix's types must not show: \(words.sorted())")
         let asked = await details.requests
