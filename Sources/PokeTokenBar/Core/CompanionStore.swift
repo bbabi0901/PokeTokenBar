@@ -965,7 +965,7 @@ final class CompanionStore {
                 }
                 break
             }
-            if a.heldItem == .everstone { break }   // the Everstone keeps the individual as it is; the checked level still advances
+            if a.heldItem == .everstone || a.megaEntry != nil { break }   // mega individuals do not evolve (D47)   // the Everstone keeps the individual as it is; the checked level still advances
             guard let node = line.tree.node(withID: a.currentID), !node.children.isEmpty else { break }
             var next = armed ? plainLevelChild(of: a, in: node, level: level) : nil
             let isHidden = next == nil

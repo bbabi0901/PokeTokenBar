@@ -55,7 +55,7 @@ extension CompanionStore {
         }
         Task { await self.loadMegaDetails(entry); await self.loadFormNames([MegaEvolutions.nameResource(entry)]) }
         save()
-        announceMegaToggle(instanceID, before: before, after: MegaEvolutions.label(entry, language: language), body: { l.notifMegaBody(from: $0, to: $1) })
+        announceMegaToggle(instanceID, before: before, after: MegaEvolutions.label(entry, language: language), title: entry.isPrimal ? l.notifPrimalTitle : l.notifMegaTitle, body: { entry.isPrimal ? l.notifPrimalBody(from: $0, to: $1) : l.notifMegaBody(from: $0, to: $1) })
         return true
     }
 
@@ -66,7 +66,7 @@ extension CompanionStore {
         mon.mega = nil
         mutateState { $0.setIndividual(id: instanceID, mon) }
         save()
-        announceMegaToggle(instanceID, before: before, after: megaToggleName(instanceID, mon), body: { l.notifMegaRevertBody(from: $0, to: $1) })
+        announceMegaToggle(instanceID, before: before, after: megaToggleName(instanceID, mon), title: l.notifMegaTitle, body: { l.notifMegaRevertBody(from: $0, to: $1) })
         return true
     }
 
@@ -76,9 +76,9 @@ extension CompanionStore {
     }
 
     /// A light reuse of the evolution notice: the system notification always, the pet bubble only for the representative.
-    private func announceMegaToggle(_ instanceID: String, before: String, after: String, body: (String, String) -> String) {
+    private func announceMegaToggle(_ instanceID: String, before: String, after: String, title: String, body: (String, String) -> String) {
         let isRepresentative = instanceID == state.representativeID
         if isRepresentative { showRepresentativeOnPet() }
-        notifyCompanionEvent(l.notifMegaTitle, body(before, after), showsOnPet: isRepresentative)
+        notifyCompanionEvent(title, body(before, after), showsOnPet: isRepresentative)
     }
 }

@@ -30,6 +30,9 @@ struct MegaEntry: Equatable, Sendable {
     let baseForm: PokemonForm?
     /// Meowstic's male / female mega.
     let gender: PokemonGender?
+
+    /// Primal Reversion (Kyogre / Groudon) is worded differently from a Mega Evolution.
+    var isPrimal: Bool { [10077, 10078].contains(pokemonID) }
 }
 
 enum MegaEvolutions {
@@ -50,7 +53,9 @@ enum MegaEvolutions {
 
     /// Button title for one option: "Mega Evolve", and "Mega Evolve X" where one species has an X / Y / Z pair.
     static func buttonTitle(pokemonID: Int, language: AppLanguage) -> String {
-        let title = L(language).partyMegaEvolve
+        let l = L(language)
+        if entry(pokemonID: pokemonID)?.isPrimal == true { return l.partyPrimalReversion }
+        let title = l.partyMegaEvolve
         guard let entry = entry(pokemonID: pokemonID), entries(speciesID: entry.speciesID).count > 1,
               let letter = entry.value.split(separator: "-").last, letter.count == 1 else { return title }
         return "\(title) \(letter.uppercased())"
@@ -89,7 +94,9 @@ extension MonState {
     func fits(_ entry: MegaEntry) -> Bool {
         if let gender = entry.gender, profile?.gender != gender { return false }
         if let look = entry.baseForm { return form == look }
-        // A plain entry belongs to the looks that have no entry of their own (plain Magearna).
+        // A plain entry belongs to the species' default look only (a regional form never megas, D47) ...
+        guard PokemonForm.isDefault(form, speciesID: entry.speciesID) else { return false }
+        // ... and not to the looks that have an entry of their own (plain Magearna).
         return !MegaEvolutions.entries(speciesID: entry.speciesID).contains { $0.baseForm != nil && $0.baseForm == form }
     }
 
