@@ -1315,17 +1315,17 @@ struct PokemonDetailView: View {
                        let section = store.evolutionSection(for: instanceID) {
                         EvolutionSectionView(store: store, section: section, instanceID: instanceID, baseID: individual.baseID)
                     }
-                    if let details = store.pokemonDetailsByID[species.id] {
+                    if let details = store.pokemonDetails(speciesID: species.id, form: species.form) {
                         if let individual, let profile = individual.profile {
                             individualSection(entry: individual, profile: profile, details: details)
                         } else {
                             baseStatsSection(details)
                         }
                         speciesSection(details)
-                    } else if store.failedPokemonDetailIDs.contains(species.id) {
+                    } else if store.isPokemonDetailsFailed(speciesID: species.id, form: species.form) {
                         VStack(spacing: 8) {
                             Text(store.l.pokemonDetailsUnavailable).foregroundStyle(.secondary)
-                            Button(store.l.retry) { Task { await store.loadPokemonDetails(speciesID: species.id) } }
+                            Button(store.l.retry) { Task { await store.loadPokemonDetails(speciesID: species.id, form: species.form) } }
                         }
                         .frame(maxWidth: .infinity).padding(.vertical, 24)
                     } else {
@@ -1341,7 +1341,7 @@ struct PokemonDetailView: View {
             if selectedForm == nil { selectedForm = displayedSpecies.form }
             if selectedInstanceID.isEmpty { selectedInstanceID = individuals.first?.id ?? "" }
             async let entry: Void = store.loadPokedexEntry(speciesID: species.id)
-            await store.loadPokemonDetails(speciesID: species.id)
+            await store.loadPokemonDetails(speciesID: species.id, form: species.form)
             await entry
         }
     }
@@ -1446,10 +1446,10 @@ struct PokemonDetailView: View {
                 HStack(alignment: .firstTextBaseline) {
                     Text(species.name).font(.title3.weight(.bold))
                 }
-                if let details = store.pokemonDetailsByID[species.id] {
+                if let details = store.pokemonDetails(speciesID: species.id, form: species.form) {
                     TypeBadges(types: details.types, language: store.language, size: 11,
                                horizontalPadding: 7, verticalPadding: 2)
-                    if !PokemonForm.isDefault(species.form, speciesID: species.id) {
+                    if !PokemonForm.isDefault(species.form, speciesID: species.id), species.form?.isRegional != true {
                         Text(store.l.defaultFormDataNote)
                             .font(.caption2).foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)

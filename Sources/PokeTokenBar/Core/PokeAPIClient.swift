@@ -19,6 +19,14 @@ protocol PokeProviding: Sendable {
 /// Separate from `PokeProviding` so existing evolution-only test doubles stay small.
 protocol PokemonDetailProviding: Sendable {
     func pokemonDetails(speciesID: Int) async throws -> PokemonDetails
+    /// The appearance's own data (types, stats): a regional form's `pokemon` variety. Other forms keep the species data.
+    func pokemonDetails(speciesID: Int, form: PokemonForm?) async throws -> PokemonDetails
+}
+
+extension PokemonDetailProviding {
+    func pokemonDetails(speciesID: Int, form: PokemonForm?) async throws -> PokemonDetails {
+        try await pokemonDetails(speciesID: speciesID)
+    }
 }
 
 /// PokéAPI 클라이언트 — 종/진화체인을 런타임 fetch + 파싱. 포켓몬 데이터는 레포에 번들하지 않는다.
@@ -41,18 +49,25 @@ actor PokeAPIClient: PokeProviding, PokemonDetailProviding, PokedexEntryProvidin
         let details: PokemonDetails
     }
 
-    /// Default-form battle metadata. Memory → 30-day disk cache → REST, with stale disk fallback offline.
     func pokemonDetails(speciesID: Int) async throws -> PokemonDetails {
-        if let cached = detailsCache[speciesID] { return cached }
-        let file = Self.detailsDirectory.appendingPathComponent("\(speciesID).json")
+        try await pokemonDetails(speciesID: speciesID, form: nil)
+    }
+
+    /// Battle metadata of the default form, or of a regional form's variety (cached by variety id, so the
+    /// default's entry is never overwritten). Memory → 30-day disk cache → REST, with stale disk fallback offline.
+    func pokemonDetails(speciesID: Int, form: PokemonForm?) async throws -> PokemonDetails {
+        let varietyID = PokemonForm.resolved(speciesID: speciesID, form: form)?.isRegional == true
+            ? PokemonForm.pokemonID(speciesID: speciesID, form: form) : speciesID
+        if let cached = detailsCache[varietyID] { return cached }
+        let file = Self.detailsDirectory.appendingPathComponent("\(varietyID).json")
         let disk = (try? Data(contentsOf: file))
             .flatMap { try? JSONDecoder().decode(DetailSnapshot.self, from: $0) }
         if let disk, Date().timeIntervalSince(disk.fetchedAt) < 30 * 86400 {
-            detailsCache[speciesID] = disk.details
+            detailsCache[varietyID] = disk.details
             return disk.details
         }
         do {
-            let dto: PokemonDTO = try await get(base.appendingPathComponent("pokemon/\(speciesID)"))
+            let dto: PokemonDTO = try await get(base.appendingPathComponent("pokemon/\(varietyID)"))
             let speciesDTO = try await species(speciesID)
             let details = PokemonDetails(
                 speciesID: speciesID,
@@ -66,14 +81,14 @@ actor PokeAPIClient: PokeProviding, PokemonDetailProviding, PokedexEntryProvidin
                 abilities: dto.abilities.map {
                     PokemonAbilityOption(name: $0.ability.name, slot: $0.slot, isHidden: $0.is_hidden)
                 }.sorted { $0.slot < $1.slot })
-            detailsCache[speciesID] = details
+            detailsCache[varietyID] = details
             if let data = try? JSONEncoder().encode(DetailSnapshot(fetchedAt: Date(), details: details)) {
                 try? data.write(to: file, options: .atomic)
             }
             return details
         } catch {
             if let disk {
-                detailsCache[speciesID] = disk.details
+                detailsCache[varietyID] = disk.details
                 return disk.details
             }
             throw error

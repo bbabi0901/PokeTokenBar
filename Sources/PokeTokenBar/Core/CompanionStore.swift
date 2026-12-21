@@ -1521,10 +1521,18 @@ final class CompanionStore {
     }
 
     /// Draws only for lines with forms, so other species keep their random sequence.
+    /// A base species with regional forms hatches one 20% of the time (split evenly, whatever is collected);
+    /// otherwise, and for the other 80%, the line's non-regional forms roll as before.
     func rollLineForm(baseID: Int) -> PokemonForm? {
         let forms = PokemonForm.lineForms(baseID: baseID)
         guard !forms.isEmpty else { return nil }
-        return PokemonForm.roll(rng.next(), among: forms, collected: state.collectedLineForms(baseID: baseID))
+        let regional = PokemonForm.regionalForms(speciesID: baseID)
+        if !regional.isEmpty {
+            let roll = rng.next()
+            if roll % 5 == 0 { return regional[Int((roll / 5) % UInt64(regional.count))] }
+        }
+        let plain = forms.filter { !$0.isRegional }
+        return PokemonForm.roll(rng.next(), among: plain, collected: state.collectedLineForms(baseID: baseID))
     }
 
     /// Warms the localized names the hatch, evolution and graduation messages of this line show.
@@ -1939,23 +1947,43 @@ final class CompanionStore {
         }
     }
 
+    /// Key of `pokemonDetailsByID`: the species id, or a regional form's PokéAPI variety id (never a species id),
+    /// so a form's details never overwrite the default's.
+    static func detailsKey(speciesID: Int, form: PokemonForm?) -> Int {
+        PokemonForm.resolved(speciesID: speciesID, form: form)?.isRegional == true
+            ? PokemonForm.pokemonID(speciesID: speciesID, form: form) : speciesID
+    }
+
+    /// The individual's own appearance data: a regional form has its types and stats, other forms the species'.
+    func pokemonDetails(speciesID: Int, form: PokemonForm?) -> PokemonDetails? {
+        pokemonDetailsByID[Self.detailsKey(speciesID: speciesID, form: form)]
+    }
+
+    func isPokemonDetailsFailed(speciesID: Int, form: PokemonForm?) -> Bool {
+        failedPokemonDetailIDs.contains(Self.detailsKey(speciesID: speciesID, form: form))
+    }
+
+    func loadPokemonDetails(speciesID: Int) async { await loadPokemonDetails(speciesID: speciesID, form: nil) }
+
     /// Loads immutable PokéAPI metadata and persists any deferred profile fields exactly once.
-    func loadPokemonDetails(speciesID: Int) async {
-        if let details = pokemonDetailsByID[speciesID] {
-            enrichProfiles(for: speciesID, with: details)
+    /// A regional form's details only feed display; profiles are enriched from the species' own data.
+    func loadPokemonDetails(speciesID: Int, form: PokemonForm?) async {
+        let key = Self.detailsKey(speciesID: speciesID, form: form)
+        if let details = pokemonDetailsByID[key] {
+            if key == speciesID { enrichProfiles(for: speciesID, with: details) }
             return
         }
-        guard let detailProvider, !loadingPokemonDetailIDs.contains(speciesID) else { return }
-        loadingPokemonDetailIDs.insert(speciesID)
-        failedPokemonDetailIDs.remove(speciesID)
-        defer { loadingPokemonDetailIDs.remove(speciesID) }
+        guard let detailProvider, !loadingPokemonDetailIDs.contains(key) else { return }
+        loadingPokemonDetailIDs.insert(key)
+        failedPokemonDetailIDs.remove(key)
+        defer { loadingPokemonDetailIDs.remove(key) }
         do {
-            let details = try await detailProvider.pokemonDetails(speciesID: speciesID)
-            pokemonDetailsByID[speciesID] = details
-            enrichProfiles(for: speciesID, with: details)
+            let details = try await detailProvider.pokemonDetails(speciesID: speciesID, form: key == speciesID ? nil : form)
+            pokemonDetailsByID[key] = details
+            if key == speciesID { enrichProfiles(for: speciesID, with: details) }
         } catch {
-            failedPokemonDetailIDs.insert(speciesID)
-            AppLog.write("pokemon details fetch failed id=\(speciesID): \(error)")
+            failedPokemonDetailIDs.insert(key)
+            AppLog.write("pokemon details fetch failed id=\(key): \(error)")
         }
     }
 

@@ -47,7 +47,7 @@ struct PokemonForm: RawRepresentable, Codable, Hashable, Sendable {
         let unown = letters.enumerated().map { index, letter in
             Entry(letter, formID: index == 0 ? unownSpeciesID : 10000 + index)
         }
-        return [
+        let catalog: [Int: [Entry]] = [
             unownSpeciesID: unown,
             351: [.init("normal", formID: 351), .init("sunny", formID: 10028, pokemonID: 10013),
                   .init("rainy", formID: 10029, pokemonID: 10014), .init("snowy", formID: 10030, pokemonID: 10015)],
@@ -86,11 +86,13 @@ struct PokemonForm: RawRepresentable, Codable, Hashable, Sendable {
             649: [.init("normal", formID: 649), .init("douse", formID: 10075), .init("shock", formID: 10076),
                   .init("burn", formID: 10077), .init("chill", formID: 10078)],
         ]
+        // Regional forms (RegionalForms.swift) append to a species' own list, or start its list.
+        return catalog.merging(regionalCatalog) { $0 + $1.dropFirst() }
     }()
 
     /// Catalogued species whose line starts elsewhere. The individual's form is chosen at hatch,
     /// so Cherubi and Darumaka eggs already know which Cherrim or Darmanitan they will become.
-    private static let lineBaseIDs: [Int: Int] = [413: 412, 421: 420, 423: 422, 555: 554, 586: 585]
+    private static let lineBaseIDs: [Int: Int] = [413: 412, 421: 420, 423: 422, 586: 585].merging(regionalLineBaseIDs) { $1 }
 
     static func entries(speciesID: Int) -> [Entry] { catalog[speciesID] ?? [] }
 
@@ -123,6 +125,8 @@ struct PokemonForm: RawRepresentable, Codable, Hashable, Sendable {
     static func resolved(baseID: Int, form: PokemonForm?) -> PokemonForm? {
         let forms = lineForms(baseID: baseID)
         guard let first = forms.first else { return nil }
+        // A line that only gained regional forms keeps "no form" for older records: that is its default look.
+        if form == nil, first.rawValue == regionalDefault { return nil }
         return form.flatMap { forms.contains($0) ? $0 : nil } ?? first
     }
 
@@ -154,6 +158,7 @@ struct PokemonForm: RawRepresentable, Codable, Hashable, Sendable {
         guard let form = resolved(speciesID: speciesID, form: form), !isDefault(form, speciesID: speciesID) else {
             return String(speciesID)
         }
+        if form.isRegional { return String(pokemonID(speciesID: speciesID, form: form)) }
         return "\(speciesID)-\(form.rawValue)"
     }
 
@@ -231,7 +236,9 @@ extension PokemonForm {
                       names: PokemonNameDisplayStore = .shared) -> String? {
         guard let form = resolved(speciesID: speciesID, form: form) else { return nil }
         if speciesID == unownSpeciesID { return form.symbol }
-        if hasUnnamedDefault(speciesID: speciesID, form: form) { return L(language).normalForm }
+        if hasUnnamedDefault(speciesID: speciesID, form: form) || form.rawValue == Self.regionalDefault {
+            return L(language).normalForm
+        }
         let translations = nameResource(speciesID: speciesID, form: form).flatMap { names.names[$0] }
         return translations.flatMap(language.resolveName) ?? PokemonNameLocalization.identifier(form.rawValue)
     }
