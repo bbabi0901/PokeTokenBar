@@ -969,8 +969,6 @@ final class CompanionStore {
             guard let next else { break }
             let oldName = formDisplayName(line.localizedName(a.currentID, state.language),
                                           speciesID: a.currentID, form: a.form)
-            let newName = formDisplayName(line.localizedName(next.speciesID, state.language),
-                                          speciesID: next.speciesID, form: a.form)
             let shed = isHidden ? nil : shedEdge(from: a, level: level)
             if isHidden {
                 state.active = evolvedByHidden(a, to: next)
@@ -986,6 +984,8 @@ final class CompanionStore {
                     Task { await self.loadPokemonDetails(speciesID: next.speciesID) }
                 }
             }
+            let newName = formDisplayName(line.localizedName(next.speciesID, state.language),
+                                          speciesID: next.speciesID, form: state.active?.form)   // the evolved form (e.g. Basculegion female)
             celebrateRepresentativeEvolution(from: oldName, to: newName)
             if let shed { spawnShedinja(shed, from: a, level: level, sourceName: oldName) }
         }
@@ -1100,13 +1100,12 @@ final class CompanionStore {
     func normalizedEvolutionState(_ saved: MonState, from root: EvoNode) -> MonState {
         var normalized = saved
         let realized = longestValidPath(saved.pathIDs, from: root)
-        let candidate = longestValidPath(saved.plannedPathIDs, from: root)
-        let canReusePlan = candidate.path == saved.plannedPathIDs
-            && candidate.path.starts(with: realized.path)
-            && takeableChildren(of: candidate.lastNode, form: saved.form).isEmpty
+        let canFollow = saved.plannedPathIDs.first == root.speciesID && saved.plannedPathIDs.starts(with: realized.path)
+        // A step this form cannot take (a plan saved before #84) is cut and the rest planned again; a stable plan uses no RNG.
+        let followed = canFollow ? plan(saved.plannedPathIDs, following: saved.form, in: root, baseID: saved.baseID) : []
         let plan: [Int]
-        if canReusePlan {
-            plan = candidate.path
+        if canFollow, followed.starts(with: realized.path) {
+            plan = followed
         } else {
             let suffix = makeEvolutionPlan(from: realized.lastNode, baseID: saved.baseID, form: saved.form)
             plan = realized.path + suffix.dropFirst()

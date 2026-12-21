@@ -44,8 +44,9 @@ extension CompanionStore {
     /// The session window the limit detection just saw (the first one with an epoch); a call without one keeps the earlier window.
     /// The weekly window is the one with the highest utilization (any provider's weekly limit counts).
     func recordSessionWindow(from windows: [CandyWindow]) {
-        if let window = windows.first(where: { $0.kind == .session && $0.epoch != nil }) { latestSessionWindow = window }
-        if let window = windows.filter({ $0.kind == .weekly && $0.epoch != nil }).max(by: { $0.utilization < $1.utilization }) {
+        func live(_ w: CandyWindow) -> Bool { Self.parseEpoch(w.epoch).map { $0 > now } ?? false }   // an expired window is never picked
+        if let window = windows.first(where: { $0.kind == .session && live($0) }) { latestSessionWindow = window }
+        if let window = windows.filter({ $0.kind == .weekly && live($0) }).max(by: { $0.utilization < $1.utilization }) {
             latestWeeklyWindow = window
         }
     }
@@ -122,21 +123,24 @@ extension CompanionStore {
         return crossed
     }
 
-    /// Whether this update is a new weekly-limit hit for `mon`. With a weekly window known (its reset still ahead), one hit per
-    /// window start at utilization 100 or more, the token fallback off; without one, `crossedFallback` (D46).
+    /// Whether this update is a new weekly-limit hit for `mon`: a window at utilization 100 or more (reset still ahead, at most a week
+    /// away), or without one the token ledger crossing 1B. Either way a hit is identified by its period start ("t:<unix>", the window
+    /// start or the moment of the ledger crossing) and counts at most once per 7 days, also across a relaunch (D46, defect-log #72).
     private func countWeeklyHit(_ mon: inout MonState, crossedFallback: Bool) -> Bool {
+        var start = now, fromWindow = false, eligible = crossedFallback
         if let window = latestWeeklyWindow, let reset = Self.parseEpoch(window.epoch) {
             if reset <= now {
                 latestWeeklyWindow = nil
             } else if reset <= now.addingTimeInterval(Self.weekLength) {
-                let start = reset.addingTimeInterval(-Self.weekLength)
-                let step = Self.advance(last: mon.fullWeekKey, to: "t:\(Int(start.timeIntervalSince1970))", start: start,
-                                        fromWindow: true, eligible: window.utilization >= 100, length: Self.weekLength)
-                mon.fullWeekKey = step.key
-                return step.counted
+                start = reset.addingTimeInterval(-Self.weekLength)
+                fromWindow = true
+                eligible = window.utilization >= 100
             }
         }
-        return crossedFallback
+        let step = Self.advance(last: mon.fullWeekKey, to: "t:\(Int(start.timeIntervalSince1970))", start: start,
+                                fromWindow: fromWindow, eligible: eligible, length: Self.weekLength)
+        mon.fullWeekKey = step.key
+        return step.counted
     }
 
     /// Whether a segment `key` (starting at `start`) is a new one after `last`, and the key to remember. No remembered start means

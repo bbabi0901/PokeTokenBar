@@ -111,7 +111,7 @@ extension CompanionStore {
         let name = { (id: Int, form: PokemonForm?) in
             self.formDisplayName(line.localizedName(id, self.state.language), speciesID: id, form: form)
         }
-        let (oldName, newName) = (name(current.currentID, current.form), name(next.speciesID, current.form))
+        let (oldName, newName) = (name(current.currentID, current.form), name(next.speciesID, evolved.form))
         let isRepresentative = instanceID == state.representativeID
         let remaining = itemCount(item) - 1
         mutateState {

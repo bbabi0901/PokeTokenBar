@@ -116,7 +116,6 @@ extension CompanionStore {
             if next == nil { next = hiddenChild(of: a, in: node, level: level, isRepresentative: false) }
             guard let next else { break }
             let from = formDisplayName(line.localizedName(a.currentID, state.language), speciesID: a.currentID, form: a.form)
-            let to = formDisplayName(line.localizedName(next.speciesID, state.language), speciesID: next.speciesID, form: a.form)
             if let shed = isHidden ? nil : shedEdge(from: a, level: level) { sheds.append((shed, a, from)) }
             if isHidden {
                 a = evolvedByHidden(a, to: next)
@@ -128,6 +127,7 @@ extension CompanionStore {
                 replanIfRedirected(&a, at: next)
                 if let details = pokemonDetailsByID[next.speciesID] { a.profile?.enrich(with: details) }
             }
+            let to = formDisplayName(line.localizedName(next.speciesID, state.language), speciesID: next.speciesID, form: a.form)
             evolved.append((from, to))
         }
         if !armed, evolved.isEmpty { return }   // Lv.100 with nothing to do: nothing to record either
