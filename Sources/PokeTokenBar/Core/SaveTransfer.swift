@@ -205,7 +205,7 @@ enum SaveTransfer {
             active.fullWeeks = clampToken(active.fullWeeks)
             active.partyReleases = clampToken(active.partyReleases)   // release() adds 1 to every party individual
             if active.megaEntry == nil { active.mega = nil }   // unknown or mismatched (#86): the plain look
-            if active.gmaxEntry == nil { active.gmax = nil }   // likewise (#88)
+            if active.gmaxEntry == nil || active.mega != nil { active.gmax = nil }   // likewise (#88); mega wins over gmax
         }
         for index in s.party.indices where s.party[index].mon != nil {
             sanitizeMon(&s.party[index].mon!)

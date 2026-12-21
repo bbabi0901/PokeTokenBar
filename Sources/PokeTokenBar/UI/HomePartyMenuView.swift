@@ -175,7 +175,7 @@ struct HomePartyMenuView<LeadSprite: View>: View {
             let selected = row.slotID == controller.selectedSlotID
             Button { controller.select(row.slotID) } label: {
                 HStack(spacing: 6) {
-                    SpriteView(speciesID: row.speciesID, size: row.kind == .egg ? Self.eggRowSpriteDrawSize : Self.rowSpriteDrawSize,
+                    SpriteView(speciesID: row.speciesID, size: row.kind == .egg ? Self.eggRowSpriteDrawSize : row.gmax != nil ? 30 : Self.rowSpriteDrawSize,
                                shiny: row.isShiny, spriteStore: spriteStore, form: row.mega.map(PokemonForm.megaLook) ?? row.gmax.map(PokemonForm.gmaxLook) ?? row.form)
                         .frame(width: 30, height: 30).clipped()
                     VStack(alignment: .leading, spacing: 3) {
