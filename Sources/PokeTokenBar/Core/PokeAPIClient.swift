@@ -23,6 +23,8 @@ protocol PokemonDetailProviding: Sendable {
     func pokemonDetails(speciesID: Int, form: PokemonForm?) async throws -> PokemonDetails
     /// A Mega / Primal variety's own data (types, stats), cached by `megaPokemonID`.
     func pokemonDetails(megaPokemonID: Int, speciesID: Int) async throws -> PokemonDetails
+    /// A Gigantamax variety's own data (types, stats), cached by `gmaxPokemonID`.
+    func pokemonDetails(gmaxPokemonID: Int, speciesID: Int) async throws -> PokemonDetails
 }
 
 extension PokemonDetailProviding {
@@ -30,6 +32,9 @@ extension PokemonDetailProviding {
         try await pokemonDetails(speciesID: speciesID)
     }
     func pokemonDetails(megaPokemonID: Int, speciesID: Int) async throws -> PokemonDetails {
+        try await pokemonDetails(speciesID: speciesID)
+    }
+    func pokemonDetails(gmaxPokemonID: Int, speciesID: Int) async throws -> PokemonDetails {
         try await pokemonDetails(speciesID: speciesID)
     }
 }
@@ -67,6 +72,10 @@ actor PokeAPIClient: PokeProviding, PokemonDetailProviding, PokedexEntryProvidin
 
     func pokemonDetails(megaPokemonID: Int, speciesID: Int) async throws -> PokemonDetails {
         try await details(varietyID: megaPokemonID, speciesID: speciesID)
+    }
+
+    func pokemonDetails(gmaxPokemonID: Int, speciesID: Int) async throws -> PokemonDetails {
+        try await details(varietyID: gmaxPokemonID, speciesID: speciesID)
     }
 
     private func details(varietyID: Int, speciesID: Int) async throws -> PokemonDetails {

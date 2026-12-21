@@ -71,12 +71,12 @@ extension CompanionStore {
     }
 
     /// The individual's name as shown now (the mega's name while mega).
-    private func megaToggleName(_ instanceID: String, _ mon: MonState) -> String {
+    func megaToggleName(_ instanceID: String, _ mon: MonState) -> String {
         PartyStrip.displayName(for: PartySlot(id: instanceID, mon: mon), language: language)
     }
 
     /// A light reuse of the evolution notice: the system notification always, the pet bubble only for the representative.
-    private func announceMegaToggle(_ instanceID: String, before: String, after: String, title: String, body: (String, String) -> String) {
+    func announceMegaToggle(_ instanceID: String, before: String, after: String, title: String, body: (String, String) -> String) {
         let isRepresentative = instanceID == state.representativeID
         if isRepresentative { showRepresentativeOnPet() }
         notifyCompanionEvent(title, body(before, after), showsOnPet: isRepresentative)

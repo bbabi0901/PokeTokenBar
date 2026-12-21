@@ -92,6 +92,9 @@ struct PokemonForm: RawRepresentable, Codable, Hashable, Sendable {
             801: [.init("normal", formID: 801), .init("original", formID: 10266, pokemonID: 10147)],
             978: [.init("curly", formID: 978), .init("droopy", formID: 10427, pokemonID: 10258),
                   .init("stretchy", formID: 10428, pokemonID: 10259)],
+            // Looks the Gigantamax entries are bound to (#88): one Gigantamax each.
+            849: [.init("amped", formID: 849), .init("low-key", formID: 10343, pokemonID: 10184)],
+            892: [.init("single-strike", formID: 892), .init("rapid-strike", formID: 10360, pokemonID: 10191)],
         ]
         // Regional forms (RegionalForms.swift) append to a species' own list, or start its list.
         return catalog.merging(regionalCatalog) { $0 + $1.dropFirst() }
@@ -99,7 +102,7 @@ struct PokemonForm: RawRepresentable, Codable, Hashable, Sendable {
 
     /// Catalogued species whose line starts elsewhere. The individual's form is chosen at hatch,
     /// so Cherubi and Darumaka eggs already know which Cherrim or Darmanitan they will become.
-    private static let lineBaseIDs: [Int: Int] = [413: 412, 421: 420, 423: 422, 586: 585, 902: 550].merging(regionalLineBaseIDs) { $1 }
+    private static let lineBaseIDs: [Int: Int] = [413: 412, 421: 420, 423: 422, 586: 585, 902: 550, 849: 848, 892: 891].merging(regionalLineBaseIDs) { $1 }
 
     static func entries(speciesID: Int) -> [Entry] { catalog[speciesID] ?? [] }
 
@@ -122,7 +125,7 @@ struct PokemonForm: RawRepresentable, Codable, Hashable, Sendable {
     /// The appearance of an individual at one species: its own form when that species has it,
     /// otherwise the species default. Nil for species without forms.
     static func resolved(speciesID: Int, form: PokemonForm?) -> PokemonForm? {
-        if let form, form.megaValue.flatMap({ MegaEvolutions.entry(speciesID: speciesID, value: $0) }) != nil { return form }
+        if let form, megaEntry(speciesID: speciesID, form: form) != nil || gmaxEntry(speciesID: speciesID, form: form) != nil { return form }
         let forms = forms(speciesID: speciesID)
         guard let first = forms.first else { return nil }
         return form.flatMap { forms.contains($0) ? $0 : nil } ?? first
@@ -162,10 +165,15 @@ struct PokemonForm: RawRepresentable, Codable, Hashable, Sendable {
 
     private static let lastAnimatedFormGeneration = 649
 
+    /// The variety id of a mega or gmax look; nil for every other form.
+    private static func specialPokemonID(speciesID: Int, form: PokemonForm?) -> Int? {
+        megaEntry(speciesID: speciesID, form: form)?.pokemonID ?? gmaxEntry(speciesID: speciesID, form: form)?.pokemonID
+    }
+
     /// Animated GIFs and cache files use `<id>-<form>`; the default keeps the plain `<id>` names
     /// (and so the cache keys of saves written before forms existed).
     static func assetName(speciesID: Int, form: PokemonForm?) -> String {
-        if let entry = megaEntry(speciesID: speciesID, form: form) { return String(entry.pokemonID) }
+        if let id = specialPokemonID(speciesID: speciesID, form: form) { return String(id) }
         guard let form = resolved(speciesID: speciesID, form: form), !isDefault(form, speciesID: speciesID) else {
             return String(speciesID)
         }
@@ -176,7 +184,7 @@ struct PokemonForm: RawRepresentable, Codable, Hashable, Sendable {
 
     /// Static PNGs of forms that are separate PokéAPI varieties live under the variety id.
     static func staticAssetName(speciesID: Int, form: PokemonForm?) -> String {
-        if let entry = megaEntry(speciesID: speciesID, form: form) { return String(entry.pokemonID) }
+        if let id = specialPokemonID(speciesID: speciesID, form: form) { return String(id) }
         let resolved = resolved(speciesID: speciesID, form: form)
         if let pokemonID = entries(speciesID: speciesID).first(where: { $0.form == resolved })?.pokemonID {
             return String(pokemonID)

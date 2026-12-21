@@ -6,8 +6,8 @@ typealias BoxGridCell = PartyStripCell
 
 struct BoxGridAction: Equatable {
     enum Kind: Hashable {
-        case moveToParty, release, megaEvolve(Int), revertMega
-        var isMega: Bool { if case .megaEvolve = self { true } else { self == .revertMega } }
+        case moveToParty, release, megaEvolve(Int), revertMega, gigantamax, revertGigantamax
+        var isMega: Bool { if case .megaEvolve = self { true } else { [.revertMega, .gigantamax, .revertGigantamax].contains(self) } }
     }
     enum DisabledReason: Equatable {
         case partyFull
@@ -39,7 +39,14 @@ struct BoxGridLayout: Equatable {
 }
 
 private extension PartyStripAction.Kind {
-    var boxKind: BoxGridAction.Kind { if case .megaEvolve(let id) = self { .megaEvolve(id) } else { .revertMega } }
+    var boxKind: BoxGridAction.Kind {
+        switch self {
+        case .megaEvolve(let id): .megaEvolve(id)
+        case .gigantamax: .gigantamax
+        case .revertGigantamax: .revertGigantamax
+        default: .revertMega
+        }
+    }
 }
 
 enum BoxGrid {
@@ -48,7 +55,7 @@ enum BoxGrid {
         let source = state.boxes[index]
         let mons = source.mons.map {
             BoxGridCell(slotID: $0.profile?.instanceID,
-                        kind: .mon(speciesID: $0.currentID, isShiny: $0.displaysShiny, form: $0.megaLook ?? $0.form),
+                        kind: .mon(speciesID: $0.currentID, isShiny: $0.displaysShiny, form: $0.specialLook ?? $0.form),
                         isRepresentative: false)
         }
         let eggs = source.eggs.map { BoxGridCell(slotID: $0.id, kind: .egg, isRepresentative: false) }
@@ -122,6 +129,8 @@ final class BoxController {
         case .moveToParty: if store.moveToParty(slotID: id) { clear() }
         case .megaEvolve(let pokemonID): if let entry = MegaEvolutions.entry(pokemonID: pokemonID) { store.megaEvolve(id, to: entry) }
         case .revertMega: store.revertMega(id)
+        case .gigantamax: if let entry = store.state.gigantamaxOption(forIndividual: id) { store.gigantamax(id, to: entry) }
+        case .revertGigantamax: store.revertGigantamax(id)
         }
     }
 

@@ -574,9 +574,10 @@ final class SaveTransferTests: XCTestCase {
         // 기기 장부 — 이 기기에서 토큰을 처음 쓴 시각의 5시간 구간이라 새 기기에서는 새로 시작해도 된다(개체의 구간 카운터는 개체와 함께 간다).
         // recentDayTokens(#84) = 기기 장부 — 이 기기의 최근 7일 일별 토큰(주간 한도 100% 대체 기준)이라 같은 이유로 새로 시작해도 된다.
         // megaSeen(#86) = 진행 — 한 번이라도 메가가 된 폼의 도감 기록이라 도감과 함께 간다. 개체의 mega 값은 party/boxes 안이라 개체와 함께 간다.
+        // gmaxSeen(#88) = 진행 — megaSeen 과 같다. 개체의 gmax 값은 개체와 함께 가고, 다이스프는 inventory 에 있다.
         let progress: Set<String> = ["usedSinceInstall", "spentTokens", "refundedTokens", "releasedMonCount", "releasedBySpecies", "saveVersion", "party", "boxes", "representativeID",
                                      "dex",
-                                     "collectedFinals", "inventory", "expShareEnabled", "friendshipDate", "megaSeen",
+                                     "collectedFinals", "inventory", "expShareEnabled", "friendshipDate", "megaSeen", "gmaxSeen",
                                      "notifiedDexCompletions", "dexCompletionsSeeded"]
         let deviceLedger: Set<String> = ["installBaselineSet", "claimedTodayTokensByProvider", "lastDate", "tokenSegmentStart", "tokenSegmentTokens", "recentDayTokens"]
         let accountLedger: Set<String> = ["candyGrantTier", "candyWindowEpoch", "candyFeatureSeeded"]

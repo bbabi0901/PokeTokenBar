@@ -98,7 +98,7 @@ extension CompanionStore {
         let armed = level > (a.profile?.evolutionCheckedLevel ?? level)
         var evolved: [(from: String, to: String)] = []
         var sheds: [(edge: HiddenEvolution, source: MonState, name: String)] = []
-        while evolved.count < 50, a.heldItem != .everstone, a.megaEntry == nil,
+        while evolved.count < 50, a.heldItem != .everstone, !a.hasSpecialLook,
               let node = line.tree.node(withID: a.currentID), !node.children.isEmpty {
             var next: EvoNode?
             if armed, a.plannedPathIDs.indices.contains(a.stageIndex + 1) {

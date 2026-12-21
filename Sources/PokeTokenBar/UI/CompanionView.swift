@@ -1252,20 +1252,21 @@ struct PokemonDetailView: View {
     @State private var selectedInstanceID = ""
     @State private var selectedForm: PokemonForm?
     @State private var selectedShiny: Bool?
-    /// The mega slot shown instead of the plain page (#86, D47); nil = the species itself.
-    @State private var selectedMega: MegaEntry?
+    /// The mega / gmax slot shown instead of the plain page (#86, #88); nil = the species itself.
+    @State private var selectedMega: SpecialEntry?
     @State private var requestedFacing = DexSpriteFacing.initial
     @State private var backAvailable = true
 
     init(store: CompanionStore, species: CompanionStore.DexSpecies,
          onBack: @escaping () -> Void, selectedShiny: Bool? = nil,
-         spriteStore: SpriteStore = .shared, facing: DexSpriteFacing = .initial, initialMega: MegaEntry? = nil) {
+         spriteStore: SpriteStore = .shared, facing: DexSpriteFacing = .initial, initialMega: MegaEntry? = nil,
+         initialGmax: GigantamaxEntry? = nil) {
         self.store = store
         self.species = species
         self.onBack = onBack
         self.spriteStore = spriteStore
         _selectedShiny = State(initialValue: selectedShiny)
-        _selectedMega = State(initialValue: initialMega)   // tests/renders
+        _selectedMega = State(initialValue: initialMega.map(SpecialEntry.mega) ?? initialGmax.map(SpecialEntry.gmax))   // tests/renders
         _requestedFacing = State(initialValue: facing)   // tests/renders; the app always opens at `.initial`
     }
 
@@ -1352,10 +1353,8 @@ struct PokemonDetailView: View {
         }
     }
 
-    /// Megas an individual has been in at least once: the picker's mega slots.
-    private var seenMegas: [MegaEntry] {
-        MegaEvolutions.entries(speciesID: species.id).filter { store.state.megaSeen.contains($0.pokemonID) }
-    }
+    /// Megas and gmax an individual has been in at least once: the picker's special slots.
+    private var seenMegas: [SpecialEntry] { SpecialEntry.seen(speciesID: species.id, in: store.state) }
 
     private var megaPicker: some View {
         HStack(spacing: 4) {
@@ -1363,17 +1362,16 @@ struct PokemonDetailView: View {
             ForEach(seenMegas, id: \.pokemonID) { megaTile($0) }
         }
         .task(id: seenMegas.map(\.pokemonID)) {
-            for entry in seenMegas { await store.loadMegaDetails(entry) }
-            await store.loadFormNames(seenMegas.map(MegaEvolutions.nameResource))
+            for entry in seenMegas { await store.loadDetails(of: entry) }
+            await store.loadFormNames(seenMegas.map(\.nameResource))
         }
     }
 
-    private func megaTile(_ entry: MegaEntry?) -> some View {
-        let label = entry.map { MegaEvolutions.label($0, language: store.language) } ?? species.name
+    private func megaTile(_ entry: SpecialEntry?) -> some View {
+        let label = entry?.label(language: store.language, speciesName: species.name) ?? species.name
         return Button { selectedMega = entry } label: {
             VStack(spacing: 0) {
-                SpriteView(speciesID: species.id, size: 36, spriteStore: spriteStore,
-                           form: entry.map { PokemonForm.megaLook($0.value) })
+                SpriteView(speciesID: species.id, size: 36, spriteStore: spriteStore, form: entry?.look)
                     .frame(width: 36, height: 36)
                 Text(label).font(.system(size: 11, weight: .semibold)).multilineTextAlignment(.center)
                     .lineLimit(2, reservesSpace: true).minimumScaleFactor(0.6).padding(.horizontal, 2)
@@ -1389,14 +1387,13 @@ struct PokemonDetailView: View {
         .accessibilityAddTraits(selectedMega == entry ? .isSelected : [])
     }
 
-    private func megaHeader(_ entry: MegaEntry) -> some View {
+    private func megaHeader(_ entry: SpecialEntry) -> some View {
         HStack(spacing: 14) {
-            SpriteView(speciesID: species.id, size: 104, animated: true, spriteStore: spriteStore,
-                       form: PokemonForm.megaLook(entry.value))
+            SpriteView(speciesID: species.id, size: 104, animated: true, spriteStore: spriteStore, form: entry.look)
                 .frame(width: 104, height: 104)
             VStack(alignment: .leading, spacing: 5) {
-                Text(MegaEvolutions.label(entry, language: store.language)).font(.title3.weight(.bold))
-                if let details = store.megaDetails(entry) {
+                Text(entry.label(language: store.language, speciesName: species.name)).font(.title3.weight(.bold))
+                if let details = store.details(of: entry) {
                     TypeBadges(types: details.types, language: store.language, size: 11,
                                horizontalPadding: 7, verticalPadding: 2)
                 }

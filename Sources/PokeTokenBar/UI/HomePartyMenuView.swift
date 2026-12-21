@@ -61,6 +61,14 @@ struct HomePartyMenuView<LeadSprite: View>: View {
             }
             await store.loadFormNames(entries.map(MegaEvolutions.nameResource))
         }
+        .task(id: gmaxEntries([lead] + rows).map(\.pokemonID)) {
+            let entries = gmaxEntries([lead] + rows)
+            for entry in entries {
+                if Task.isCancelled { return }
+                await store.loadGigantamaxDetails(entry)
+            }
+            await store.loadFormNames(entries.map(Gigantamax.nameResource))
+        }
         .task { await store.backfillMissingDexNames() }   // party mons' names must not wait for the collection tab (#9)
     }
 
@@ -68,6 +76,13 @@ struct HomePartyMenuView<LeadSprite: View>: View {
         var seen = Set<Int>()
         return rows.compactMap { row in
             row.speciesID.flatMap { id in row.mega.flatMap { MegaEvolutions.entry(speciesID: id, value: $0) } }
+        }.filter { seen.insert($0.pokemonID).inserted }
+    }
+
+    private func gmaxEntries(_ rows: [HomePartyRow]) -> [GigantamaxEntry] {
+        var seen = Set<Int>()
+        return rows.compactMap { row in
+            row.speciesID.flatMap { id in row.gmax.flatMap { Gigantamax.entry(speciesID: id, value: $0) } }
         }.filter { seen.insert($0.pokemonID).inserted }
     }
 
@@ -107,7 +122,7 @@ struct HomePartyMenuView<LeadSprite: View>: View {
                 }
                 if !lead.types.isEmpty { TypeBadges(types: lead.types, language: store.language) }
                 if let id = lead.speciesID, !lead.types.isEmpty, !PokemonForm.isDefault(store.currentForm, speciesID: id),
-                   lead.form?.isRegional != true, lead.mega == nil {   // a regional form's types are its own
+                   lead.form?.isRegional != true, lead.mega == nil, lead.gmax == nil {   // a regional form's types are its own
                     Text(l.defaultFormDataNote).font(.caption2).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -161,7 +176,7 @@ struct HomePartyMenuView<LeadSprite: View>: View {
             Button { controller.select(row.slotID) } label: {
                 HStack(spacing: 6) {
                     SpriteView(speciesID: row.speciesID, size: row.kind == .egg ? Self.eggRowSpriteDrawSize : Self.rowSpriteDrawSize,
-                               shiny: row.isShiny, spriteStore: spriteStore, form: row.mega.map(PokemonForm.megaLook) ?? row.form)
+                               shiny: row.isShiny, spriteStore: spriteStore, form: row.mega.map(PokemonForm.megaLook) ?? row.gmax.map(PokemonForm.gmaxLook) ?? row.form)
                         .frame(width: 30, height: 30).clipped()
                     VStack(alignment: .leading, spacing: 3) {
                         HStack(spacing: 4) {
@@ -245,7 +260,8 @@ struct HomePartyMenuView<LeadSprite: View>: View {
         case .sendToBox: l.partySendToBox
         case .release: l.partyRelease
         case .megaEvolve(let pokemonID): MegaEvolutions.buttonTitle(pokemonID: pokemonID, language: store.language)
-        case .revertMega: l.partyRevertMega
+        case .revertMega, .revertGigantamax: l.partyRevertMega
+        case .gigantamax: l.partyGigantamax
         }
     }
 }

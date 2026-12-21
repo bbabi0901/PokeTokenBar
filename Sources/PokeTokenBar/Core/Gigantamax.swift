@@ -1,0 +1,99 @@
+import Foundation
+
+// Gigantamax (#88, D7 / D22 / D48). The catalog data lives in `GigantamaxTable.swift`.
+
+/// One Gigantamax variety. `value` is the species-relative PokeAPI suffix, saved as `MonState.gmax`.
+struct GigantamaxEntry: Equatable, Sendable {
+    let speciesID: Int
+    let value: String
+    let pokemonID: Int
+    let formID: Int
+    /// The look the individual must have where one species has a Gigantamax per look (Toxtricity, Urshifu); else nil.
+    let baseForm: PokemonForm?
+}
+
+enum Gigantamax {
+    /// PokeAPI has no Max Soup item: the key, price, icon and the 8 names are written by hand (D48).
+    static let soupItemName = "max-soup"
+    static let soupBasePrice = 2_500_000_000   // D22; the shop multiplies by the difficulty
+    static let soupSpriteName = "max-mushrooms"
+
+    static func soupName(_ language: AppLanguage) -> String {
+        L(language).t("다이스프", "Max Soup", "ダイスープ", "Maxisopa", "Maxi Soupe", "Maxissopa", "Dyna-Suppe", "Макс-суп")
+    }
+
+    static func entries(speciesID: Int) -> [GigantamaxEntry] { catalog.filter { $0.speciesID == speciesID } }
+    static func entry(pokemonID: Int) -> GigantamaxEntry? { catalog.first { $0.pokemonID == pokemonID } }
+    static func entry(speciesID: Int, value: String) -> GigantamaxEntry? {
+        catalog.first { $0.speciesID == speciesID && $0.value == value }
+    }
+
+    /// `pokemon-form` of the variety: `names` first, `form_names` for the languages `names` lacks.
+    static func nameResource(_ entry: GigantamaxEntry) -> PokemonNameResource {
+        PokemonNameResource(kind: .gmaxForm, name: String(entry.formID))
+    }
+
+    /// "Gigantamax Charizard" in the app language. PokeAPI has no ko / ja full name, so those compose the word and
+    /// `speciesName` ("거다이맥스 리자몽", "キョダイマックスリザードン"). Until the names load: the identifier and the species ("Gmax #6").
+    @MainActor
+    static func label(_ entry: GigantamaxEntry, language: AppLanguage, speciesName: String? = nil,
+                      names: PokemonNameDisplayStore = .shared) -> String {
+        let loaded = names.names[nameResource(entry)]
+        if let loaded, let own = language.apiCodes.lazy.compactMap({ loaded[PokemonNameLocalization.languageCode($0)] }).first {
+            return own
+        }
+        let word = L(language).partyGigantamax
+        let species = speciesName ?? "#\(entry.speciesID)"
+        switch language {
+        case .ko: return "\(word) \(species)"
+        case .ja: return "\(word)\(species)"
+        default: return loaded.flatMap(language.resolveName) ?? "\(PokemonNameLocalization.identifier(entry.value)) \(species)"
+        }
+    }
+}
+
+extension MonState {
+    /// Whether this individual's species and look fit the entry (a regional form never takes the plain entry, D48).
+    func fits(_ entry: GigantamaxEntry) -> Bool {
+        guard entry.speciesID == currentID else { return false }
+        if let look = entry.baseForm { return PokemonForm.resolved(speciesID: currentID, form: form) == look }
+        return PokemonForm.isDefault(form, speciesID: currentID)
+    }
+
+    /// What `gmax` names for this individual; nil for unknown or foreign values.
+    var gmaxEntry: GigantamaxEntry? {
+        guard let gmax, let entry = Gigantamax.entry(speciesID: currentID, value: gmax), fits(entry) else { return nil }
+        return entry
+    }
+
+    /// What the sprite loaders take as `form` while gmax (see `PokemonForm.gmaxLook`); nil when not gmax.
+    var gmaxLook: PokemonForm? { gmaxEntry.map { PokemonForm.gmaxLook($0.value) } }
+
+    /// The mega or gmax look of the sprite loaders' `form` slot; nil in the usual look.
+    var specialLook: PokemonForm? { megaLook ?? gmaxLook }
+    /// Mega and Gigantamax individuals do not evolve (D47, D48).
+    var hasSpecialLook: Bool { megaEntry != nil || gmaxEntry != nil }
+}
+
+extension PokemonForm {
+    private static let gmaxPrefix = "gmax:"
+
+    /// Travels through the sprite loaders in the `form` slot like `megaLook`; never saved, never part of `catalog`.
+    static func gmaxLook(_ value: String) -> PokemonForm { PokemonForm(gmaxPrefix + value) }
+
+    var gmaxValue: String? { rawValue.hasPrefix(Self.gmaxPrefix) ? String(rawValue.dropFirst(Self.gmaxPrefix.count)) : nil }
+
+    static func gmaxEntry(speciesID: Int, form: PokemonForm?) -> GigantamaxEntry? {
+        form?.gmaxValue.flatMap { Gigantamax.entry(speciesID: speciesID, value: $0) }
+    }
+}
+
+extension CompanionState {
+    var maxSoupCount: Int { inventory[Gigantamax.soupItemName] ?? 0 }
+
+    /// What the individual can turn into now: a soup in the bag, not gmax or mega, and an entry that fits its look.
+    func gigantamaxOption(forIndividual id: String) -> GigantamaxEntry? {
+        guard maxSoupCount >= 1, let mon = individual(id: id), !mon.hasSpecialLook else { return nil }
+        return Gigantamax.entries(speciesID: mon.currentID).first(where: mon.fits)
+    }
+}

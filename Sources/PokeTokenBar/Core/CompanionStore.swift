@@ -284,6 +284,7 @@ final class CompanionStore {
         case .egg(let tier): return PokemonBalance.scaled(FreshEgg.price(guaranteeing: tier), by: shopDifficulty)
         case .extraBox: return extraBoxPrice ?? 0
         case .megaStone(let stone): return price(of: stone)
+        case .maxSoup: return maxSoupPrice
         }
     }
     /// 앱 전체 UI 문자열 — language 변경 시 자동 재렌더.
@@ -330,7 +331,7 @@ final class CompanionStore {
         let next: RepresentativeSubject
         if shown.slotID != repID, let mon = state.party.first(where: { $0.id == shown.slotID })?.mon {
             next = RepresentativeSubject(speciesID: mon.currentID, isShiny: mon.displaysShiny,
-                                         form: mon.megaLook ?? PokemonForm.resolved(speciesID: mon.currentID, form: mon.form))
+                                         form: mon.specialLook ?? PokemonForm.resolved(speciesID: mon.currentID, form: mon.form))
         } else {
             next = representativeSubject   // representative (an egg included); the picker never picks a non-representative egg
         }
@@ -348,12 +349,15 @@ final class CompanionStore {
     var displayName: String {
         guard let a = state.active, let line = currentLine else { return "Token Egg" }
         if let mega = a.megaEntry { return MegaEvolutions.label(mega, language: state.language) }
+        if let gmax = a.gmaxEntry {
+            return Gigantamax.label(gmax, language: state.language, speciesName: line.localizedName(a.currentID, state.language))
+        }
         return formDisplayName(line.localizedName(a.currentID, state.language),
                                speciesID: a.currentID, form: currentForm)
     }
     var currentSpeciesID: Int? { state.active?.currentID }
-    /// What the representative's sprite draws: the mega look while mega, else `currentForm`.
-    var currentSpriteForm: PokemonForm? { state.active?.megaLook ?? currentForm }
+    /// What the representative's sprite draws: the mega / gmax look while it has one, else `currentForm`.
+    var currentSpriteForm: PokemonForm? { state.active?.specialLook ?? currentForm }
     var currentForm: PokemonForm? {
         PokemonForm.resolved(speciesID: currentSpeciesID ?? 0, form: state.active?.form)
     }
@@ -965,7 +969,7 @@ final class CompanionStore {
                 }
                 break
             }
-            if a.heldItem == .everstone || a.megaEntry != nil { break }   // mega individuals do not evolve (D47)   // the Everstone keeps the individual as it is; the checked level still advances
+            if a.heldItem == .everstone || a.hasSpecialLook { break }   // mega and gmax individuals do not evolve (D47, D48)   // the Everstone keeps the individual as it is; the checked level still advances
             guard let node = line.tree.node(withID: a.currentID), !node.children.isEmpty else { break }
             var next = armed ? plainLevelChild(of: a, in: node, level: level) : nil
             let isHidden = next == nil
@@ -1171,6 +1175,7 @@ final class CompanionStore {
         if extraBoxPrice != nil { entries.append(.extraBox) }
         entries += EvolutionItem.allCases.map { ShopEntry.evolutionItem($0) }
         entries += shopMegaStones.map { ShopEntry.megaStone($0) }
+        entries.append(.maxSoup)
         return entries.enumerated()
             .sorted { (price(of: $0.element), $0.offset) < (price(of: $1.element), $1.offset) }
             .map(\.element)
@@ -2039,6 +2044,23 @@ final class CompanionStore {
         } catch {
             failedPokemonDetailIDs.insert(key)
             AppLog.write("mega details fetch failed id=\(key): \(error)")
+        }
+    }
+
+    func gigantamaxDetails(_ entry: GigantamaxEntry) -> PokemonDetails? { pokemonDetailsByID[entry.pokemonID] }
+
+    /// The Gigantamax variety's own types and stats, cached per appearance (keyed by its variety id like a mega's).
+    func loadGigantamaxDetails(_ entry: GigantamaxEntry) async {
+        let key = entry.pokemonID
+        guard pokemonDetailsByID[key] == nil, let detailProvider, !loadingPokemonDetailIDs.contains(key) else { return }
+        loadingPokemonDetailIDs.insert(key)
+        failedPokemonDetailIDs.remove(key)
+        defer { loadingPokemonDetailIDs.remove(key) }
+        do {
+            pokemonDetailsByID[key] = try await detailProvider.pokemonDetails(gmaxPokemonID: key, speciesID: entry.speciesID)
+        } catch {
+            failedPokemonDetailIDs.insert(key)
+            AppLog.write("gmax details fetch failed id=\(key): \(error)")
         }
     }
 
