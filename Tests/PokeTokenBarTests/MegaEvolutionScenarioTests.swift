@@ -83,7 +83,7 @@ import XCTest
 //   UI/SpriteLoader.swift  SpriteStore.spriteURL(... back:, mega: String? = nil) and cacheKey(... back:, mega: String? = nil):
 //     a valid mega value of the species uses the entry's pokemonID for gif and png, front / back / shiny; unknown or foreign values
 //     draw the plain species; cache keys differ per mega / shiny / back, plain keys are unchanged.
-//   UI/ShopView.swift / BagView.swift  the [Evolution Items] tab shows a group titled `MegaEvolutions.groupTitle` below the
+//   UI/ShopView.swift / BagView.swift  the [Evolution Items] tab shows a group titled `MegaEvolutions.groupTitle` above the
 //     others: shop rows for `.megaStone` entries, bag rows for `bagMegaStones`.
 //   Megas stay out of PokemonForm (PokemonForm.catalog, rollLineForm never produce a mega value).
 
@@ -885,7 +885,7 @@ final class MegaEvolutionScenarioTests: XCTestCase {
 
     func test_Given_Charizard_registered_When_the_shop_Evolution_tab_and_the_bag_are_rendered_Then_the_Mega_Stones_group_shows_Charizardite_and_no_other_species_stone() async throws {
         let shop = try store(makeState(dex: [dexEntry([4, 5, 6])], used: 30 * megaBillion))
-        let shopHost = mount(ShopView(store: shop, nav: PopoverNavigation(), initialTab: .evolutionItems), height: 3600)
+        let shopHost = mount(ShopView(store: shop, nav: PopoverNavigation(), initialTab: .evolutionItems), height: 900)
         let shopText = try await screenText(shopHost, anchors: ["Evolution", MegaEvolutions.groupTitle(.en), "Charizardite"])
         XCTAssertFalse(shopText.localizedCaseInsensitiveContains("Venusaurite"), shopText)
 
