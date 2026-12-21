@@ -42,10 +42,7 @@ struct ShopEvolutionList: View {
             GroupHeader(title: MegaEvolutions.groupTitle(store.language))
             ForEach(stones, id: \.self) { MegaStoneShopRow(store: store, stone: $0) }
         }
-        // "Other" (with the Max Soup) comes first like the stones: the 23 use items below fill the 520 pt viewport on their own.
-        let all = store.shopEvolutionSections()
-        let sections = all.filter { $0.group == .other } + all.filter { $0.group != .other }
-        ForEach(sections, id: \.group) { section in
+        ForEach(store.shopEvolutionSections(), id: \.group) { section in
             GroupHeader(title: section.group.title(store.language))
             ForEach(section.items, id: \.self) { item in
                 ShopEvolutionRow(store: store, item: item, isExpanded: rows.expanded == item) { rows.tap(item) }
