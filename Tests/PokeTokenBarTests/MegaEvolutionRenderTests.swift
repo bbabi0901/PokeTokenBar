@@ -111,7 +111,7 @@ final class MegaEvolutionRenderTests: XCTestCase {
         let c1 = PartyStripController(store: party)
         c1.select("zard")
         try await png(HomePartyMenuView(store: party, controller: c1, eggImminent: false, spriteStore: sprites) { EmptyView() },
-                      height: 330, to: out.appendingPathComponent("party-mega-evolve.png"))
+                      height: 400, to: out.appendingPathComponent("party-mega-evolve.png"))
 
         // Home: Mega Charizard X as the lead, with [Revert] in its action row, and a second one in the party.
         let home = try await store(rep: mon("lead", path: [4, 5, 6], mega: "mega-x"), party: [mon("m2", path: [4, 5, 6], mega: "mega-y")],
@@ -127,7 +127,7 @@ final class MegaEvolutionRenderTests: XCTestCase {
                                   inventory: #"{"charizardite-x":1}"#)
         let controller = BoxController(store: box)
         controller.select("x")
-        try await png(BoxGridView(store: box, controller: controller, spriteStore: sprites), height: 330,
+        try await png(BoxGridView(store: box, controller: controller, spriteStore: sprites), height: 560,
                       to: out.appendingPathComponent("box-mega-charizard-x.png"))
 
         // Dex: the mega slot picker after the individual has mega-evolved once.
