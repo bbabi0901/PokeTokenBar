@@ -36,12 +36,53 @@ struct ShopEvolutionList: View {
     }
 
     var body: some View {
+        // On top: the stones the player can buy now are new, and the 26 items below fill the 520 pt viewport on their own.
+        let stones = store.shopMegaStones
+        if !stones.isEmpty {
+            GroupHeader(title: MegaEvolutions.groupTitle(store.language))
+            ForEach(stones, id: \.self) { MegaStoneShopRow(store: store, stone: $0) }
+        }
         ForEach(store.shopEvolutionSections(), id: \.group) { section in
             GroupHeader(title: section.group.title(store.language))
             ForEach(section.items, id: \.self) { item in
                 ShopEvolutionRow(store: store, item: item, isExpanded: rows.expanded == item) { rows.tap(item) }
             }
         }
+    }
+}
+
+/// A mega stone for sale: bought once, then it moves to the bag.
+@MainActor
+private struct MegaStoneShopRow: View {
+    let store: CompanionStore
+    let stone: MegaStone
+    @State private var confirming = false
+
+    var body: some View {
+        let l = store.l
+        let name = stone.displayName(store.language)
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
+                ItemIconView(spriteName: stone.spriteName, fallbackEmoji: "💎", size: 22)
+                Text(name).font(.callout.weight(.semibold)).lineLimit(1)
+                Spacer(minLength: 0)
+                if confirming {
+                    Button(l.buy) { confirming = false; _ = store.buy(stone) }
+                        .buttonStyle(.borderedProminent).controlSize(.small)
+                    Button(l.cancel) { confirming = false }.buttonStyle(.borderless).controlSize(.small)
+                } else {
+                    Text(TokenFormatter.compact(store.price(of: stone)))
+                        .font(.caption2).foregroundStyle(.tertiary).monospacedDigit()
+                    Button(l.buy) { confirming = true }
+                        .buttonStyle(.bordered).controlSize(.small).disabled(!store.canBuy(stone))
+                }
+            }
+            if confirming { Text(l.buyConfirm(name)).font(.caption2).foregroundStyle(.secondary) }
+        }
+        .padding(.horizontal, 10).padding(.vertical, 6)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.secondary.opacity(0.06))
+        .clipShape(RoundedRectangle(cornerRadius: 10))
     }
 }
 
@@ -102,10 +143,26 @@ struct BagEvolutionList: View {
 
     var body: some View {
         let sections = store.bagEvolutionSections()
-        if sections.isEmpty {
+        let stones = store.bagMegaStones
+        if sections.isEmpty && stones.isEmpty {
             Text(ShopTab.bagEvolutionEmptyText(store.language))
                 .font(.callout).foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity).padding(.vertical, 28)
+        }
+        if !stones.isEmpty {
+            GroupHeader(title: MegaEvolutions.groupTitle(store.language))
+            ForEach(stones, id: \.self) { stone in
+                HStack(spacing: 8) {
+                    ItemIconView(spriteName: stone.spriteName, fallbackEmoji: "💎", size: 22)
+                    Text(stone.displayName(store.language)).font(.callout.weight(.semibold)).lineLimit(1)
+                    Spacer(minLength: 0)
+                    Text(MegaEvolutions.ownedText(store.language)).font(.caption2.weight(.semibold)).foregroundStyle(.green)
+                }
+                .padding(.horizontal, 10).padding(.vertical, 6)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Color.secondary.opacity(0.06))
+                .clipShape(RoundedRectangle(cornerRadius: 10))
+            }
         }
         ForEach(sections, id: \.group) { section in
             GroupHeader(title: section.group.title(store.language))

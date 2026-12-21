@@ -25,7 +25,7 @@ struct BagView: View {
                 ShopTabPicker(language: store.language, tab: $tab)
                 if tab == .basic {
                     if store.ownedItems.isEmpty {
-                        if store.bagEvolutionSections().isEmpty { emptyState } else {
+                        if store.bagEvolutionSections().isEmpty && store.bagMegaStones.isEmpty { emptyState } else {
                             Text(store.l.bagBasicEmpty).font(.callout).foregroundStyle(.secondary)
                                 .frame(maxWidth: .infinity).padding(.vertical, 28)
                         }

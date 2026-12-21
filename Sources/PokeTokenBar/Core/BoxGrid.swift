@@ -5,7 +5,10 @@ import Observation
 typealias BoxGridCell = PartyStripCell
 
 struct BoxGridAction: Equatable {
-    enum Kind { case moveToParty, release }
+    enum Kind: Hashable {
+        case moveToParty, release, megaEvolve(Int), revertMega
+        var isMega: Bool { if case .megaEvolve = self { true } else { self == .revertMega } }
+    }
     enum DisabledReason: Equatable {
         case partyFull
         func text(in l: L) -> String {
@@ -35,13 +38,17 @@ struct BoxGridLayout: Equatable {
     var actionArea: CGRect?
 }
 
+private extension PartyStripAction.Kind {
+    var boxKind: BoxGridAction.Kind { if case .megaEvolve(let id) = self { .megaEvolve(id) } else { .revertMega } }
+}
+
 enum BoxGrid {
     /// Always `Box.capacity` cells: individuals, then eggs, then empties.
     static func cells(forBoxAt index: Int, in state: CompanionState) -> [BoxGridCell] {
         let source = state.boxes[index]
         let mons = source.mons.map {
             BoxGridCell(slotID: $0.profile?.instanceID,
-                        kind: .mon(speciesID: $0.currentID, isShiny: $0.displaysShiny, form: $0.form),
+                        kind: .mon(speciesID: $0.currentID, isShiny: $0.displaysShiny, form: $0.megaLook ?? $0.form),
                         isRepresentative: false)
         }
         let eggs = source.eggs.map { BoxGridCell(slotID: $0.id, kind: .egg, isRepresentative: false) }
@@ -55,7 +62,7 @@ enum BoxGrid {
     static func actions(for slotID: String, in state: CompanionState) -> [BoxGridAction] {
         guard boxIndex(of: slotID, in: state) != nil else { return [] }
         let full = state.party.count >= CompanionState.maxPartySize
-        return [
+        return PartyStrip.megaKinds(for: slotID, in: state).map { BoxGridAction(kind: $0.boxKind) } + [
             BoxGridAction(kind: .moveToParty, disabledReason: full ? .partyFull : nil),
             BoxGridAction(kind: .release),
         ]
@@ -113,6 +120,8 @@ final class BoxController {
         switch kind {
         case .release: requestRelease()
         case .moveToParty: if store.moveToParty(slotID: id) { clear() }
+        case .megaEvolve(let pokemonID): if let entry = MegaEvolutions.entry(pokemonID: pokemonID) { store.megaEvolve(id, to: entry) }
+        case .revertMega: store.revertMega(id)
         }
     }
 

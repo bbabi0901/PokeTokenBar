@@ -41,7 +41,9 @@ struct PokemonNameResource: Hashable, Sendable {
     /// "Alolan Vulpix") of the same `pokemon-form` resource, so it caches separately.
     enum Kind: String, Sendable {
         case type, ability, move, pokemonForm = "pokemon-form", regionalForm = "pokemon-form-full"
-        var path: String { self == .regionalForm ? "pokemon-form" : rawValue }
+        /// A Mega / Primal variety (#86): `names` per language, `form_names` for the languages `names` lacks (ko).
+        case megaForm = "pokemon-form-mega"
+        var path: String { self == .regionalForm || self == .megaForm ? "pokemon-form" : rawValue }
     }
     let kind: Kind
     let name: String
@@ -105,8 +107,14 @@ actor PokemonNameClient: PokemonNameProviding {
             do {
                 let response = try await fetch(url)
                 let dto = try JSONDecoder().decode(NamesDTO.self, from: response)
-                let names = PokemonNameLocalization.collect(
-                    resource.kind == .pokemonForm ? dto.form_names ?? [] : dto.names)
+                let names: [String: String]
+                switch resource.kind {
+                case .pokemonForm: names = PokemonNameLocalization.collect(dto.form_names ?? [])
+                case .megaForm:
+                    names = PokemonNameLocalization.collect(dto.form_names ?? [])
+                        .merging(PokemonNameLocalization.collect(dto.names)) { _, full in full }
+                default: names = PokemonNameLocalization.collect(dto.names)
+                }
                 return Snapshot(fetchedAt: clock(), names: names)
             } catch {
                 if let previous { return previous }

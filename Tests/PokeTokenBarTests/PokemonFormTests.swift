@@ -75,7 +75,7 @@ final class PokemonFormTests: XCTestCase {
     // MARK: Catalog
 
     func testCatalogListsDefaultFirstWithinTheHatchableRange() {
-        XCTAssertEqual(PokemonForm.catalog.count, 77, "23 non-regional species + 53 more with regional forms + Basculegion's gender look (#84)")
+        XCTAssertEqual(PokemonForm.catalog.count, 79, "23 non-regional species + 53 more with regional forms + Basculegion's gender look (#84) + the Magearna and Tatsugiri looks the Mega entries bind to (#86)")
         for (speciesID, entries) in PokemonForm.catalog {
             // Basculegion (Gen VIII) has no Gen V animated sprite: its female look is a separate PokéAPI variety.
             XCTAssertTrue(PokemonAssets.animatedSpeciesIDs.contains(speciesID) || speciesID == 902)

@@ -1849,6 +1849,12 @@ struct L {
     // MARK: 홈 파티 줄
     var partyMakeRepresentative: String { t("대표로", "Make lead", "代表にする", "Principal", "Principal", "Principal", "Hauptpokémon", "Основным") }
     var partySendToBox: String { t("박스로", "To box", "ボックスへ", "A la caja", "En boîte", "Para caixa", "In Box", "В бокс") }
+    var partyMegaEvolve: String { t("메가진화", "Mega Evolve", "メガシンカ", "Megaevolución", "Méga-évolution", "Megaevolução", "Mega-Entwicklung", "Мега-эволюция") }
+    var partyRevertMega: String { t("원래대로", "Revert", "元に戻す", "Revertir", "Revenir", "Reverter", "Zurück", "Вернуть") }
+    var megaStonesGroup: String { t("메가스톤", "Mega Stones", "メガストーン", "Megapiedras", "Méga-Gemmes", "Megapedras", "Mega-Steine", "Мега-камни") }
+    var notifMegaTitle: String { t("⚡ 메가진화!", "⚡ Mega Evolution!", "⚡ メガシンカ！", "⚡ ¡Megaevolución!", "⚡ Méga-évolution !", "⚡ Megaevolução!", "⚡ Mega-Entwicklung!", "⚡ Мега-эволюция!") }
+    func notifMegaBody(from old: String, to new: String) -> String { t("\(KoreanParticle.subject.attach(to: old)) \(KoreanParticle.direction.attach(to: new)) 메가진화했어요!", "\(old) Mega Evolved into \(new)!", "\(old) が \(new) にメガシンカしました！", "¡\(old) megaevolucionó a \(new)!", "\(old) a méga-évolué en \(new) !", "\(old) megaevoluiu para \(new)!", "\(old) hat sich zu \(new) mega-entwickelt!", "\(old) мега-эволюционировал в \(new)!") }
+    func notifMegaRevertBody(from old: String, to new: String) -> String { t("\(KoreanParticle.subject.attach(to: old)) \(KoreanParticle.direction.attach(to: new)) 돌아왔어요.", "\(old) reverted to \(new).", "\(old) が \(new) に戻りました。", "\(old) volvió a ser \(new).", "\(old) est redevenu \(new).", "\(old) voltou a ser \(new).", "\(old) ist wieder \(new).", "\(old) вернулся в облик \(new).") }
     var partyRelease: String { t("내보내기", "Release", "逃がす", "Liberar", "Relâcher", "Soltar", "Freilassen", "Отпустить") }
     var partyBoxesFull: String { t("박스가 가득 참", "Boxes are full", "ボックスが満員", "Cajas llenas", "Boîtes pleines", "Caixas cheias", "Boxen voll", "Боксы заполнены") }
     var partyEgg: String { t("알", "Egg", "タマゴ", "Huevo", "Œuf", "Ovo", "Ei", "Яйцо") }

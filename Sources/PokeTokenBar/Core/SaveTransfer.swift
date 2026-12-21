@@ -204,6 +204,7 @@ enum SaveTransfer {
             active.fullSegments = clampToken(active.fullSegments)   // counted by +1 on a token update
             active.fullWeeks = clampToken(active.fullWeeks)
             active.partyReleases = clampToken(active.partyReleases)   // release() adds 1 to every party individual
+            if active.megaEntry == nil { active.mega = nil }   // unknown or mismatched (#86): the plain look
         }
         for index in s.party.indices where s.party[index].mon != nil {
             sanitizeMon(&s.party[index].mon!)
@@ -215,6 +216,10 @@ enum SaveTransfer {
         for item in EvolutionItem.allCases {
             if let count = s.inventory[item.rawValue] { s.inventory[item.rawValue] = min(max(0, count), LegacyItemRefund.maxCount) }
         }
+        for stone in MegaEvolutions.stones {
+            if let count = s.inventory[stone.itemName] { s.inventory[stone.itemName] = min(max(0, count), 1) }   // one purchase per stone
+        }
+        s.megaSeen = s.megaSeen.filter { MegaEvolutions.entry(pokemonID: $0) != nil }
         for index in s.dex.indices {
             s.dex[index].chainOrder = deduped(s.dex[index].chainOrder)
             s.dex[index].profile?.sanitize()

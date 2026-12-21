@@ -462,7 +462,7 @@ struct CompanionHeader: View {
         VStack(alignment: .leading, spacing: 6) {
             HomePartyMenuView(store: store, controller: partyStrip, eggImminent: eggImminent, spriteStore: spriteStore) {
             SpriteView(speciesID: store.currentSpeciesID, size: 80, bob: true, animated: true,
-                       shiny: store.currentIsShiny, spriteStore: spriteStore, form: store.currentForm)
+                       shiny: store.currentIsShiny, spriteStore: spriteStore, form: store.currentSpriteForm)
                 .frame(width: 80, height: 80)
                 .background(Color.secondary.opacity(0.06))
                 .clipShape(RoundedRectangle(cornerRadius: 12))
@@ -1252,17 +1252,20 @@ struct PokemonDetailView: View {
     @State private var selectedInstanceID = ""
     @State private var selectedForm: PokemonForm?
     @State private var selectedShiny: Bool?
+    /// The mega slot shown instead of the plain page (#86, D47); nil = the species itself.
+    @State private var selectedMega: MegaEntry?
     @State private var requestedFacing = DexSpriteFacing.initial
     @State private var backAvailable = true
 
     init(store: CompanionStore, species: CompanionStore.DexSpecies,
          onBack: @escaping () -> Void, selectedShiny: Bool? = nil,
-         spriteStore: SpriteStore = .shared, facing: DexSpriteFacing = .initial) {
+         spriteStore: SpriteStore = .shared, facing: DexSpriteFacing = .initial, initialMega: MegaEntry? = nil) {
         self.store = store
         self.species = species
         self.onBack = onBack
         self.spriteStore = spriteStore
         _selectedShiny = State(initialValue: selectedShiny)
+        _selectedMega = State(initialValue: initialMega)   // tests/renders
         _requestedFacing = State(initialValue: facing)   // tests/renders; the app always opens at `.initial`
     }
 
@@ -1304,8 +1307,9 @@ struct PokemonDetailView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
                     if PokemonForm.hasForms(speciesID: species.id) { formPicker }
+                    if !seenMegas.isEmpty { megaPicker }
                     if displayedSpecies.hasNormal && displayedSpecies.isShiny { appearancePicker }
-                    identityHeader
+                    if let mega = selectedMega { megaHeader(mega) } else { identityHeader }
                     pokedexEntrySection
                     if individuals.count > 1 { individualPicker }
                     if individuals.isEmpty {
@@ -1315,7 +1319,9 @@ struct PokemonDetailView: View {
                        let section = store.evolutionSection(for: instanceID) {
                         EvolutionSectionView(store: store, section: section, instanceID: instanceID, baseID: individual.baseID)
                     }
-                    if let details = store.pokemonDetails(speciesID: species.id, form: displayedSpecies.form) {
+                    if selectedMega != nil {
+                        EmptyView()   // a mega slot shows its own header only
+                    } else if let details = store.pokemonDetails(speciesID: species.id, form: displayedSpecies.form) {
                         if let individual, let profile = individual.profile {
                             individualSection(entry: individual, profile: profile, details: details)
                         } else {
@@ -1346,6 +1352,59 @@ struct PokemonDetailView: View {
         }
     }
 
+    /// Megas an individual has been in at least once: the picker's mega slots.
+    private var seenMegas: [MegaEntry] {
+        MegaEvolutions.entries(speciesID: species.id).filter { store.state.megaSeen.contains($0.pokemonID) }
+    }
+
+    private var megaPicker: some View {
+        HStack(spacing: 4) {
+            megaTile(nil)
+            ForEach(seenMegas, id: \.pokemonID) { megaTile($0) }
+        }
+        .task(id: seenMegas.map(\.pokemonID)) {
+            for entry in seenMegas { await store.loadMegaDetails(entry) }
+            await store.loadFormNames(seenMegas.map(MegaEvolutions.nameResource))
+        }
+    }
+
+    private func megaTile(_ entry: MegaEntry?) -> some View {
+        let label = entry.map { MegaEvolutions.label($0, language: store.language) } ?? species.name
+        return Button { selectedMega = entry } label: {
+            VStack(spacing: 0) {
+                SpriteView(speciesID: species.id, size: 36, spriteStore: spriteStore,
+                           form: entry.map { PokemonForm.megaLook($0.value) })
+                    .frame(width: 36, height: 36)
+                Text(label).font(.system(size: 11, weight: .semibold)).multilineTextAlignment(.center)
+                    .lineLimit(2, reservesSpace: true).minimumScaleFactor(0.6).padding(.horizontal, 2)
+            }
+            .frame(maxWidth: .infinity).padding(.vertical, 3)
+            .background(Color.secondary.opacity(0.06), in: RoundedRectangle(cornerRadius: 6))
+            .overlay {
+                if selectedMega == entry { RoundedRectangle(cornerRadius: 6).strokeBorder(Color.accentColor, lineWidth: 1.5) }
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
+        .accessibilityAddTraits(selectedMega == entry ? .isSelected : [])
+    }
+
+    private func megaHeader(_ entry: MegaEntry) -> some View {
+        HStack(spacing: 14) {
+            SpriteView(speciesID: species.id, size: 104, animated: true, spriteStore: spriteStore,
+                       form: PokemonForm.megaLook(entry.value))
+                .frame(width: 104, height: 104)
+            VStack(alignment: .leading, spacing: 5) {
+                Text(MegaEvolutions.label(entry, language: store.language)).font(.title3.weight(.bold))
+                if let details = store.megaDetails(entry) {
+                    TypeBadges(types: details.types, language: store.language, size: 11,
+                               horizontalPadding: 7, verticalPadding: 2)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
     /// Unown's 28 letters fill seven columns; named forms get wider cells for their labels.
     static func formPickerColumns(formCount: Int) -> Int {
         formCount > 8 ? (formCount > 20 ? 7 : 6) : min(formCount, 4)
@@ -1363,6 +1422,7 @@ struct PokemonDetailView: View {
                     let owned = forms.first { $0.form == form }
                     let label = PokemonForm.label(speciesID: species.id, form: form, language: store.language) ?? ""
                     Button {
+                        selectedMega = nil
                         selectedForm = form
                         selectedInstanceID = ""
                         selectedShiny = nil

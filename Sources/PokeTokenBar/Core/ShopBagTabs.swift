@@ -69,8 +69,10 @@ struct BagRowState: Equatable {
 extension CompanionStore {
     func shopEntries(for tab: ShopTab) -> [ShopEntry] {
         shopEntries.filter {
-            if case .evolutionItem = $0 { return tab == .evolutionItems }
-            return tab == .basic
+            switch $0 {
+            case .evolutionItem, .megaStone: return tab == .evolutionItems
+            default: return tab == .basic
+            }
         }
     }
 

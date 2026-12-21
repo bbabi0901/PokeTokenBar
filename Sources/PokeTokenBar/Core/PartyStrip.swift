@@ -15,7 +15,11 @@ struct PartyStripCell: Equatable {
 }
 
 struct PartyStripAction: Equatable {
-    enum Kind { case makeRepresentative, sendToBox, release }
+    enum Kind: Hashable {
+        case makeRepresentative, sendToBox, release, megaEvolve(Int), revertMega
+        /// The mega buttons sit on their own line: with two stones the row would not fit.
+        var isMega: Bool { if case .megaEvolve = self { true } else { self == .revertMega } }
+    }
     enum DisabledReason: Equatable {
         case boxesFull
         func text(in l: L) -> String {
@@ -36,6 +40,7 @@ enum PartyStrip {
     /// The mon's own saved name for its current species, `#<id>` while none is saved (#9). Eggs have no mon: "".
     @MainActor static func displayName(for slot: PartySlot, language: AppLanguage) -> String {
         guard let mon = slot.mon else { return "" }
+        if let mega = mon.megaEntry { return MegaEvolutions.label(mega, language: language) }
         let id = mon.currentID
         let name = mon.names?[id].flatMap { language.resolveName($0) } ?? "#\(id)"
         return PokemonForm.displayName(name, speciesID: id, form: mon.form, language: language)
@@ -45,7 +50,7 @@ enum PartyStrip {
         let rep = state.representativeID
         let filled = state.party.prefix(CompanionState.maxPartySize).map { slot -> PartyStripCell in
             let kind: PartyStripCell.Kind = slot.mon.map {
-                .mon(speciesID: $0.currentID, isShiny: $0.displaysShiny, form: $0.form)
+                .mon(speciesID: $0.currentID, isShiny: $0.displaysShiny, form: $0.megaLook ?? $0.form)
             } ?? .egg
             return PartyStripCell(slotID: slot.id, kind: kind, isRepresentative: slot.id == rep)
         }
@@ -55,10 +60,19 @@ enum PartyStrip {
         return filled + empties
     }
 
+    /// [Mega Evolve] per option, or [Revert] while mega (#86). The same row of the box grid.
+    static func megaKinds(for slotID: String, in state: CompanionState) -> [PartyStripAction.Kind] {
+        if state.individual(id: slotID)?.megaEntry != nil { return [.revertMega] }
+        return state.megaOptions(forIndividual: slotID).map { .megaEvolve($0.pokemonID) }
+    }
+
+    /// The representative only gets the mega buttons: it stays the lead and cannot be boxed or released here.
     static func actions(for slotID: String, in state: CompanionState) -> [PartyStripAction] {
-        guard slotID != state.representativeID, state.party.contains(where: { $0.id == slotID }) else { return [] }
+        guard state.party.contains(where: { $0.id == slotID }) else { return [] }
+        let mega = megaKinds(for: slotID, in: state).map { PartyStripAction(kind: $0) }
+        guard slotID != state.representativeID else { return mega }
         let boxesFull = !state.boxes.isEmpty && !state.boxes.contains(where: \.hasRoom)
-        return [
+        return mega + [
             PartyStripAction(kind: .makeRepresentative),
             PartyStripAction(kind: .sendToBox, disabledReason: boxesFull ? .boxesFull : nil),
             PartyStripAction(kind: .release),
@@ -93,11 +107,13 @@ final class PartyStripController {
         case .release: requestRelease()
         case .makeRepresentative: if store.setRepresentative(slotID: id) { clear() }
         case .sendToBox: if store.moveToBox(slotID: id) { clear() }
+        case .megaEvolve(let pokemonID): if let entry = MegaEvolutions.entry(pokemonID: pokemonID) { store.megaEvolve(id, to: entry) }
+        case .revertMega: store.revertMega(id)
         }
     }
 
     func requestRelease() {
-        guard let id = liveSelection, !PartyStrip.actions(for: id, in: store.state).isEmpty else { return }
+        guard let id = liveSelection, PartyStrip.actions(for: id, in: store.state).contains(where: { $0.kind == .release }) else { return }
         stage = .confirmingRelease
     }
 

@@ -1,0 +1,141 @@
+import XCTest
+@testable import PokeTokenBar
+
+/// Unit tests for the #86 rules the scenario tests do not pin: Mega Rayquaza, the representative's toggle, the Pokédex mega slot,
+/// the pet bubble, the save sanitizing and the sprite look.
+@MainActor
+final class MegaEvolutionRulesTests: XCTestCase {
+    private func mon(_ id: String, base: Int, path: [Int]? = nil, form: String? = nil, mega: String? = nil) -> MonState {
+        let path = path ?? [base]
+        var m = MonState(baseID: base, pathIDs: path, plannedPathIDs: path, stageIndex: path.count - 1, usedAtStage: 0,
+                         rarity: .common, totalForms: path.count, form: form.map { PokemonForm($0) })
+        m.profile = PokemonProfile.generate(seed: 5, instanceID: id)
+        m.mega = mega
+        return m
+    }
+
+    private func state(rep: MonState, party: [MonState] = [], inventory: [String: Int] = [:], dex: [DexEntry] = []) -> CompanionState {
+        var s = CompanionState()
+        s.language = .en
+        s.inventory = inventory
+        s.dex = dex
+        s.party = ([rep] + party).map { PartySlot(id: $0.profile!.instanceID, mon: $0) }
+        s.representativeID = rep.profile!.instanceID
+        s.boxes = [Box()]
+        return s
+    }
+
+    private func store(_ state: CompanionState) throws -> CompanionStore {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("mega-rules-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: dir) }
+        let file = dir.appendingPathComponent("companion-state.json")
+        try JSONEncoder().encode(state).write(to: file)
+        let suite = "mega-rules-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        addTeardownBlock { defaults.removePersistentDomain(forName: suite) }
+        return CompanionStore(provider: Offline(), clock: { Date(timeIntervalSince1970: 1_700_000_000) }, fileURL: file,
+                              rng: SeededRNG(seed: 7), dittoDisguiseRollingEnabled: false, defaults: defaults)
+    }
+
+    private struct Offline: PokeProviding {
+        func line(baseSpeciesID: Int) async throws -> EvoLine { throw URLError(.notConnectedToInternet) }
+        func baseSpeciesIndex() async throws -> [BaseSpecies] { [] }
+        func baseSpecies(id: Int) async throws -> BaseSpecies? { nil }
+    }
+
+    func test_Given_a_Rayquaza_and_no_stone_When_reading_options_Then_Mega_Rayquaza_is_offered_and_never_sold() throws {
+        let s = state(rep: mon("ray", base: 384))
+        XCTAssertEqual(s.megaOptions(forIndividual: "ray").map(\.pokemonID), [10079])
+        let store = try store(s)
+        XCTAssertTrue(store.megaEvolve("ray", to: try XCTUnwrap(MegaEvolutions.entry(pokemonID: 10079))))
+        XCTAssertFalse(store.shopMegaStones.contains { $0.itemName.contains("rayquaza") })
+        XCTAssertEqual(MegaEvolutions.stones.count, 94)
+    }
+
+    func test_Given_the_representative_When_reading_actions_Then_only_the_mega_buttons_show_and_it_cannot_be_released() throws {
+        let plain = state(rep: mon("lead", base: 6, path: [4, 5, 6]))
+        XCTAssertEqual(PartyStrip.actions(for: "lead", in: plain).count, 0, "no stone: no actions for the lead")
+        let owned = state(rep: mon("lead", base: 6, path: [4, 5, 6]), inventory: ["charizardite-y": 1])
+        XCTAssertEqual(PartyStrip.actions(for: "lead", in: owned).map(\.kind), [.megaEvolve(10035)])
+        let s = try store(owned)
+        let controller = PartyStripController(store: s)
+        controller.select("lead")
+        controller.requestRelease()
+        XCTAssertEqual(controller.stage, .actions, "the lead's row has no [Release], so no confirmation opens")
+        controller.confirmRelease()
+        XCTAssertNotNil(s.state.individual(id: "lead"), "the lead is never released from the mega row")
+        controller.perform(.makeRepresentative)
+        controller.perform(.sendToBox)
+        XCTAssertEqual(s.state.party.count, 1)
+        controller.perform(.megaEvolve(10035))
+        XCTAssertEqual(s.state.individual(id: "lead")?.mega, "mega-y")
+        XCTAssertEqual(PartyStrip.actions(for: "lead", in: s.state).map(\.kind), [.revertMega])
+    }
+
+    func test_Given_toggles_When_mega_evolving_Then_the_pet_bubble_is_for_the_representative_only_and_the_Pokedex_slot_stays_after_reverting() throws {
+        let s = try store(state(rep: mon("lead", base: 6, path: [4, 5, 6]), party: [mon("zard", base: 6, path: [4, 5, 6])],
+                                inventory: ["charizardite-x": 1]))
+        let x = try XCTUnwrap(MegaEvolutions.entry(pokemonID: 10034))
+        XCTAssertTrue(s.megaEvolve("zard", to: x))
+        XCTAssertNil(s.latestEvent, "a party member only gets the system notification")
+        XCTAssertTrue(s.megaEvolve("lead", to: x))
+        XCTAssertNotNil(s.latestEvent, "the representative also speaks on the pet")
+        XCTAssertTrue(s.revertMega("lead"))
+        XCTAssertEqual(s.state.megaSeen, [10034], "the slot is recorded once and kept")
+        XCTAssertFalse(s.megaEvolve("lead", to: try XCTUnwrap(MegaEvolutions.entry(pokemonID: 10035))))
+        XCTAssertEqual(s.state.megaSeen, [10034], "a refused toggle records nothing")
+    }
+
+    func test_Given_a_mega_representative_When_reading_the_subject_Then_the_sprite_look_is_the_mega_and_reverting_restores_it() throws {
+        let s = try store(state(rep: mon("lead", base: 6, path: [4, 5, 6]), inventory: ["charizardite-x": 1]))
+        XCTAssertNil(s.representativeSubject.form)
+        XCTAssertTrue(s.megaEvolve("lead", to: try XCTUnwrap(MegaEvolutions.entry(pokemonID: 10034))))
+        XCTAssertEqual(s.representativeSubject.form, PokemonForm.megaLook("mega-x"))
+        XCTAssertEqual(s.representativeSpriteCacheKey(animated: true), "10034-a")
+        XCTAssertTrue(s.revertMega("lead"))
+        XCTAssertEqual(s.representativeSpriteCacheKey(animated: true), "6-a")
+    }
+
+    func test_Given_a_stone_only_the_original_colored_Magearna_reached_When_listing_the_shop_Then_Magearnite_is_for_sale() throws {
+        var dexed = state(rep: mon("lead", base: 25))
+        dexed.dex = [DexEntry(baseID: 801, finalID: 801, chainOrder: [801], rarity: .legendary, caughtAt: Date(), form: PokemonForm("original"))]
+        let s = try store(dexed)
+        XCTAssertEqual(s.shopMegaStones, [MegaStone("magearnite")])
+    }
+
+    func test_Given_a_hand_edited_save_When_sanitizing_Then_foreign_megas_stone_counts_and_seen_slots_are_cleaned() {
+        var s = state(rep: mon("lead", base: 25, mega: "mega-x"), party: [mon("zard", base: 6, path: [4, 5, 6], mega: "mega-x")])
+        s.inventory = ["charizardite-x": 99, "venusaurite": -3]
+        s.megaSeen = [10034, 424242]
+        let clean = SaveTransfer.sanitized(s)
+        XCTAssertNil(clean.individual(id: "lead")?.mega, "a Pikachu cannot be Mega Charizard X")
+        XCTAssertEqual(clean.individual(id: "zard")?.mega, "mega-x")
+        XCTAssertEqual(clean.inventory["charizardite-x"], 1)
+        XCTAssertEqual(clean.inventory["venusaurite"], 0)
+        XCTAssertEqual(clean.megaSeen, [10034])
+    }
+
+    func test_Given_Magearna_and_Tatsugiri_When_reading_the_form_catalog_Then_their_looks_are_catalogued_with_PokeAPI_ids() {
+        XCTAssertEqual(PokemonForm.forms(speciesID: 978).map(\.rawValue), ["curly", "droopy", "stretchy"])
+        XCTAssertEqual(PokemonForm.forms(speciesID: 801).map(\.rawValue), ["normal", "original"])
+        XCTAssertEqual(PokemonForm.pokemonID(speciesID: 978, form: PokemonForm("droopy")), 10258)
+        XCTAssertEqual(PokemonForm.pokemonID(speciesID: 801, form: PokemonForm("original")), 10147)
+        XCTAssertEqual(PokemonForm.formID(speciesID: 978, form: PokemonForm("stretchy")), 10428)
+    }
+
+    func test_Given_two_options_of_one_species_When_titling_the_buttons_Then_X_and_Y_are_told_apart_and_a_single_one_is_plain() {
+        XCTAssertEqual(MegaEvolutions.buttonTitle(pokemonID: 10034, language: .en), "Mega Evolve X")
+        XCTAssertEqual(MegaEvolutions.buttonTitle(pokemonID: 10035, language: .en), "Mega Evolve Y")
+        XCTAssertEqual(MegaEvolutions.buttonTitle(pokemonID: 10033, language: .en), "Mega Evolve")
+        XCTAssertEqual(MegaEvolutions.buttonTitle(pokemonID: 10307, language: .en), "Mega Evolve Z")
+    }
+
+    func test_Given_a_mega_look_When_resolving_forms_Then_it_passes_only_for_its_own_species_and_stays_out_of_the_catalog() {
+        XCTAssertEqual(PokemonForm.resolved(speciesID: 6, form: .megaLook("mega-x")), .megaLook("mega-x"))
+        XCTAssertNil(PokemonForm.resolved(speciesID: 25, form: .megaLook("mega-x")))
+        XCTAssertEqual(PokemonForm.assetName(speciesID: 6, form: .megaLook("mega-y")), "10035")
+        XCTAssertEqual(PokemonForm.staticAssetName(speciesID: 6, form: .megaLook("mega-y")), "10035")
+        XCTAssertEqual(PokemonForm.assetName(speciesID: 6, form: .megaLook("mega-q")), "6")
+    }
+}
