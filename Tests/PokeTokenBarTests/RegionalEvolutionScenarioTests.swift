@@ -945,6 +945,69 @@ final class RegionalEvolutionScenarioTests: XCTestCase {
         XCTAssertEqual(early, 1, "the first crossing still counts")
     }
 
+    func test_Given_AWeeklyHitCountedThenItsResetPasses_When_TheNextWeekHasNoLimitInfoAndTheLedgerCrosses1BAgain_Then_FullWeeksIsTwo() async throws {
+        let clock = ClockBox(); clock.date = t0.addingTimeInterval(60)
+        let s = try open(yamask(), clock: clock).store
+        await settle(s)
+        feed(s, [weekly(t0, 100)])
+        push(s, 1, day: "d1")
+        XCTAssertEqual(s.fullWeeks(of: "r"), 1)
+        clock.date = t0.addingTimeInterval(7 * day + hour)   // the window's reset passed; no new window is known
+        push(s, 1_200_000_000, day: "d8")
+        XCTAssertEqual(s.fullWeeks(of: "r"), 2, "the expired window is dropped and the ledger's new crossing counts")
+        push(s, 1_300_000_000, day: "d8")
+        XCTAssertEqual(s.fullWeeks(of: "r"), 2, "the same period is not counted again")
+    }
+
+    func test_Given_AHitCountedLateInOneWeeklyWindow_When_TheNextWindowReaches100OnItsFirstDay_Then_ItCountsAgain() async throws {
+        let clock = ClockBox(); clock.date = t0.addingTimeInterval(6 * day)   // day 6 of window A
+        let s = try open(yamask(), clock: clock).store
+        await settle(s)
+        feed(s, [weekly(t0, 100)])
+        push(s, 1, day: "d7")
+        XCTAssertEqual(s.fullWeeks(of: "r"), 1)
+        clock.date = t0.addingTimeInterval(8 * day)   // day 1 of window B, which started at t0 + 7 days
+        feed(s, [weekly(t0.addingTimeInterval(7 * day), 100)])
+        push(s, 1, day: "d9")
+        XCTAssertEqual(s.fullWeeks(of: "r"), 2, "window B starts exactly a week after window A, however late A was counted")
+    }
+
+    func test_Given_AWeeklyWindowWhoseResetDriftsTwentyMinutes_When_RefreshedWithinTheWindow_Then_StillOneCount() async throws {
+        let clock = ClockBox(); clock.date = t0.addingTimeInterval(hour)
+        let s = try open(yamask(), clock: clock).store
+        await settle(s)
+        feed(s, [weekly(t0.addingTimeInterval(20 * 60), 100)])
+        push(s, 1, day: "d1")
+        clock.date = t0.addingTimeInterval(2 * hour)
+        feed(s, [weekly(t0, 100)])
+        push(s, 2, day: "d1")
+        clock.date = t0.addingTimeInterval(3 * hour)
+        feed(s, [weekly(t0.addingTimeInterval(20 * 60), 100)])
+        push(s, 3, day: "d1")
+        clock.date = t0.addingTimeInterval(4 * hour)
+        feed(s, [weekly(t0, 100)])
+        push(s, 4, day: "d1")
+        XCTAssertEqual(s.fullWeeks(of: "r"), 1, "reset drift of 20 minutes is the same window")
+        // The remembered start is now t0 (the latest refresh); a mutant without tolerance would hold t0 + 20 min and need a full week after it.
+        clock.date = t0.addingTimeInterval(7 * day + 2 * hour)
+        feed(s, [weekly(t0.addingTimeInterval(7 * day), 100)])
+        push(s, 5, day: "d8")
+        XCTAssertEqual(s.fullWeeks(of: "r"), 2, "a new window within the 30-minute tolerance of a full week counts")
+    }
+
+    func test_Given_AWeeklyHitCounted_When_ANewWindowStartsExactlySevenDaysAfterItsStart_Then_ItCountsAgain() async throws {
+        let clock = ClockBox(); clock.date = t0.addingTimeInterval(hour)
+        let s = try open(yamask(), clock: clock).store
+        await settle(s)
+        feed(s, [weekly(t0, 100)])
+        push(s, 1, day: "d1")
+        XCTAssertEqual(s.fullWeeks(of: "r"), 1)
+        clock.date = t0.addingTimeInterval(7 * day + hour)
+        feed(s, [weekly(t0.addingTimeInterval(7 * day), 100)])
+        push(s, 2, day: "d8")
+        XCTAssertEqual(s.fullWeeks(of: "r"), 2)
+    }
+
     func test_Given_AnExpiredWeeklyWindowAndAValidOneFromAnotherAccount_When_2BTokensArrive_Then_TheValidWindowDecides() async throws {
         let clock = ClockBox(); clock.date = t0.addingTimeInterval(60)
         let valid60 = try open(yamask(), clock: clock).store
