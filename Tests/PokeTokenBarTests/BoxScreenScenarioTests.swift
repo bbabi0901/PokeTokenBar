@@ -519,23 +519,23 @@ final class BoxScreenRenderScenarioTests: XCTestCase {
         return (host, window)
     }
 
-    private func assertSixByFive(_ layout: BoxGridLayout, width: CGFloat, _ tag: String) {
+    private func assertFiveBySix(_ layout: BoxGridLayout, width: CGFloat, _ tag: String) {
         XCTAssertEqual(layout.cells.count, 30, tag)
         guard layout.cells.count == 30 else { return }
         for (i, c) in layout.cells.enumerated() {
-            XCTAssertEqual(c.width, 48, accuracy: 0.5, "\(tag) cell \(i) width")
+            XCTAssertEqual(c.width, 60, accuracy: 0.5, "\(tag) cell \(i) width")
             XCTAssertGreaterThanOrEqual(c.minX, -0.5, "\(tag) cell \(i)")
             XCTAssertLessThanOrEqual(c.maxX, width + 0.5, "\(tag) cell \(i) overflows")
-            // row-major: column = i % 6, row = i / 6
-            XCTAssertEqual(c.minX, layout.cells[i % 6].minX, accuracy: 0.5, "\(tag) cell \(i) column")
-            XCTAssertEqual(c.minY, layout.cells[(i / 6) * 6].minY, accuracy: 0.5, "\(tag) cell \(i) row")
+            // row-major: column = i % 5, row = i / 5
+            XCTAssertEqual(c.minX, layout.cells[i % 5].minX, accuracy: 0.5, "\(tag) cell \(i) column")
+            XCTAssertEqual(c.minY, layout.cells[(i / 5) * 5].minY, accuracy: 0.5, "\(tag) cell \(i) row")
         }
-        XCTAssertEqual(Set(layout.cells.map { Int($0.minX.rounded()) }).count, 6, "\(tag): six columns")
-        XCTAssertEqual(Set(layout.cells.map { Int($0.minY.rounded()) }).count, 5, "\(tag): five rows")
+        XCTAssertEqual(Set(layout.cells.map { Int($0.minX.rounded()) }).count, 5, "\(tag): five columns")
+        XCTAssertEqual(Set(layout.cells.map { Int($0.minY.rounded()) }).count, 6, "\(tag): six rows")
         XCTAssertLessThanOrEqual((layout.cells.map(\.maxX).max() ?? 0) - (layout.cells.map(\.minX).min() ?? 0), width + 0.5, tag)
     }
 
-    func test_GivenEmptyOrFullBoxInEveryLanguage_WhenMountingTheGridAt320_ThenSixByFiveCellsFitTheWidthAndDoNotMoveWhenACellIsSelected() async throws {
+    func test_GivenEmptyOrFullBoxInEveryLanguage_WhenMountingTheGridAt320_ThenFiveBySixCellsFitTheWidthAndDoNotMoveWhenACellIsSelected() async throws {
         let width = PopoverMetrics.scrollContentWidth
         XCTAssertLessThanOrEqual(width, 320)
         for lang in AppLanguage.allCases {
@@ -552,7 +552,7 @@ final class BoxScreenRenderScenarioTests: XCTestCase {
                 host.layoutSubtreeIfNeeded()
                 let before = try XCTUnwrap(frames.layout, tag)
                 XCTAssertNil(before.actionArea, "\(tag): nothing selected yet")
-                assertSixByFive(before, width: width, tag)
+                assertFiveBySix(before, width: width, tag)
                 guard filled else { continue }   // an empty box has nothing to select
 
                 for pick in ["m1", "e4"] {       // an individual, then the egg in the very last cell
@@ -561,7 +561,7 @@ final class BoxScreenRenderScenarioTests: XCTestCase {
                     XCTAssertTrue(shown, "\(tag) \(pick)")
                     host.layoutSubtreeIfNeeded()
                     let after = try XCTUnwrap(frames.layout, tag)
-                    assertSixByFive(after, width: width, "\(tag) \(pick)")
+                    assertFiveBySix(after, width: width, "\(tag) \(pick)")
                     for i in 0..<30 {
                         XCTAssertEqual(before.cells[i].minX, after.cells[i].minX, accuracy: 0.5, "\(tag) \(pick) cell \(i) x moved")
                         XCTAssertEqual(before.cells[i].minY, after.cells[i].minY, accuracy: 0.5, "\(tag) \(pick) cell \(i) y moved")

@@ -1057,10 +1057,10 @@ final class GigantamaxScenarioTests: XCTestCase {
         }
         let seen = try XCTUnwrap(box, "the sprite never drew inside the first cell")
         let width = Double(seen.maxX - seen.minX + 1) / 2, height = Double(seen.maxY - seen.minY + 1) / 2
-        XCTAssertEqual(cellRect.width, 48, accuracy: 0.5, "the fixture measured the 48pt cell")
+        XCTAssertEqual(cellRect.width, 60, accuracy: 0.5, "the fixture measured the 60pt cell (#90)")
         XCTAssertEqual(width / height, 247.0 / 144.0, accuracy: 0.15, "not clipped: the full 247x144 shape is visible (\(width) x \(height))")
         XCTAssertGreaterThan(width, 32, "still big enough to see")
-        XCTAssertLessThanOrEqual(width, cellRect.width, "inside the cell")
+        XCTAssertLessThanOrEqual(width, 54.5, "inside the 54pt sprite box (#90)")
         XCTAssertLessThanOrEqual(height, cellRect.height, "inside the cell")
     }
 
@@ -1187,7 +1187,7 @@ final class GigantamaxScenarioTests: XCTestCase {
         return SpriteStore(directory: dir)
     }
 
-    func test_Given_a_gmax_Corviknight_with_a_247x144_sprite_When_the_Home_party_is_rendered_Then_the_whole_sprite_sits_in_its_30pt_row_cell_with_its_aspect() async throws {
+    func test_Given_a_gmax_Corviknight_with_a_247x144_sprite_When_the_Home_party_is_rendered_Then_the_whole_sprite_sits_in_its_40pt_row_box_with_its_aspect() async throws {
         let spriteStore = try seededGmaxCorviknight()
         let s = try store(makeState(party: [mon("c", base: 821, path: [821, 822, 823], gmax: "gmax")]))
         let controller = PartyStripController(store: s)
@@ -1216,9 +1216,9 @@ final class GigantamaxScenarioTests: XCTestCase {
         let seen = try XCTUnwrap(box, "the sprite never drew in the Home party row")
         let width = Double(seen.maxX - seen.minX + 1) / 2, height = Double(seen.maxY - seen.minY + 1) / 2
         XCTAssertEqual(width / height, 247.0 / 144.0, accuracy: 0.15, "not clipped: the full 247x144 shape is visible (\(width) x \(height))")
-        XCTAssertGreaterThan(width, 20, "still big enough to see")
-        XCTAssertLessThanOrEqual(width, 30.5, "inside the 30pt row cell")
-        XCTAssertLessThanOrEqual(height, 30.5, "inside the 30pt row cell")
+        XCTAssertGreaterThan(width, 30, "still big enough to see")
+        XCTAssertLessThanOrEqual(width, 40.5, "inside the 40pt row box (#90)")
+        XCTAssertLessThanOrEqual(height, 40.5, "inside the 40pt row box (#90)")
     }
 
     // MARK: Rendered wiring

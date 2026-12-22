@@ -150,7 +150,7 @@ final class PreviewSpriteDrawnScenarioTests: XCTestCase {
 
     // MARK: AC1
 
-    func test_GivenABoxOf24Mons_WhenTheBoxGridIsDrawn_ThenEachSpriteFillsItsWhole48ptCellAndNeverSpillsOutOfIt() async throws {
+    func test_GivenABoxOf24Mons_WhenTheBoxGridIsDrawn_ThenEachSpriteFitsWhole54ptBoxInsideItsCellAndNeverSpillsOutOfIt() async throws {
         let mons = (0..<24).map { dsMon("m\($0)", path: [19]) }
         let s = try open(dsSave(party: [dsSlot("lead", dsMon("lead", path: [19, 20]))], boxMons: mons, rep: "lead", language: .en))
         let laidOut = LayoutFlag()
@@ -160,16 +160,16 @@ final class PreviewSpriteDrawnScenarioTests: XCTestCase {
         _ = await waitUntil { laidOut.done }
         let (cap, _) = try capture(host)
         let columns = cap.redRuns(vertical: false), rows = cap.redRuns(vertical: true)
-        XCTAssertEqual(columns.count, 6, "six sprite columns, not merged by overflow: \(columns)")
-        XCTAssertEqual(rows.count, 4, "24 mons are four full rows: \(rows)")
-        for r in columns + rows { XCTAssertEqual(r.length, 48, accuracy: 1, "sprite spans exactly its 48pt cell: \(r)") }
+        XCTAssertEqual(columns.count, 5, "five sprite columns, not merged by overflow: \(columns)")
+        XCTAssertEqual(rows.count, 5, "24 mons are four full rows and a row of four: \(rows)")
+        for r in columns + rows { XCTAssertEqual(r.length, 54, accuracy: 1, "a 96px sprite fits the 54pt box whole: \(r)") }
     }
 
     private final class LayoutFlag { var done = false }
 
     // MARK: AC2
 
-    func test_GivenAPartyOfTwoMonRowsAndAnEgg_WhenTheHomeListIsDrawn_ThenMonSpritesFillTheirClipFrameWithoutSpillingAndTheEggIsDrawnSmaller() async throws {
+    func test_GivenAPartyOfTwoMonRowsAndAnEgg_WhenTheHomeListIsDrawn_ThenMonSpritesFitWholeInside40ptWithoutSpillingAndTheEggStaysInsideItsRow() async throws {
         let s = try open(dsSave(party: [dsSlot("lead", dsMon("lead", path: [19, 20])), dsSlot("a", dsMon("a", path: [19])),
                                         dsSlot("b", dsMon("b", path: [19])), dsEgg("egg")], rep: "lead", language: .en))
         let host = mount(HomePartyMenuView(store: s, controller: nil, eggImminent: false, spriteStore: try redSprites()) { EmptyView() },
@@ -178,21 +178,19 @@ final class PreviewSpriteDrawnScenarioTests: XCTestCase {
         let (cap, _) = try capture(host)
         let rows = cap.redRuns(vertical: true)
         XCTAssertEqual(rows.count, 2, "two mon rows draw a sprite; the lead sprite slot is empty here: \(rows)")
-        let monSide = HomePartyMenuView<EmptyView>.rowSpriteDrawSize
-        XCTAssertGreaterThanOrEqual(monSide, 40)
         for r in rows {
-            XCTAssertEqual(r.length, 30, accuracy: 1, "mon sprite is clipped to its 30pt frame, neither smaller nor spilling: \(r)")
+            XCTAssertEqual(r.length, 40, accuracy: 1, "mon sprite fits whole in the 40pt box, neither smaller nor spilling: \(r)")
             let x = try XCTUnwrap(cap.redXRange(y0: r.start, y1: r.start + r.length))
-            XCTAssertEqual(x.max - x.min, 30, accuracy: 1, "\(x)")
+            XCTAssertEqual(x.max - x.min, 40, accuracy: 1, "\(x)")
         }
-        // The egg row is the third row below the first mon row (rows are 34pt tall, 4pt apart).
-        let pitch = HomePartyMenuView<EmptyView>.rowHeight + 4
+        // The egg row is the third row below the first mon row (rows are 44pt tall, 4pt apart).
+        let pitch: CGFloat = 44 + 4
         let first = try XCTUnwrap(rows.first)
         let eggTop = first.start - 2 + 2 * pitch
-        let x = try XCTUnwrap(cap.redXRange(y0: first.start, y1: first.start + 30))
-        let egg = cap.inkExtent(x0: x.min, x1: x.max, y0: eggTop + 2, y1: eggTop + 2 + 30)
+        let x = try XCTUnwrap(cap.redXRange(y0: first.start, y1: first.start + 40))
+        let egg = cap.inkExtent(x0: x.min, x1: x.max, y0: eggTop + 2, y1: eggTop + 2 + 40)
         XCTAssertGreaterThan(egg.width, 0, "the egg row draws something")
-        XCTAssertLessThanOrEqual(max(egg.width, egg.height), 26, "the egg is drawn smaller than the 30pt mon sprites: \(egg)")
+        XCTAssertLessThanOrEqual(max(egg.width, egg.height), 40.5, "the egg stays inside its 40pt row box: \(egg)")
     }
 
     // MARK: AC3

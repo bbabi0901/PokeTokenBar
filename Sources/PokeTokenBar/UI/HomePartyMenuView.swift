@@ -1,5 +1,59 @@
 import SwiftUI
 
+/// Lead card and row frames in the menu's named coordinate space; reduced into a `HomePartyLayout`.
+private struct HomeFramesKey: PreferenceKey {
+    struct Frames: Equatable, Sendable {
+        var lead: CGRect?
+        var rows: [Int: CGRect] = [:]
+    }
+    static let defaultValue = Frames()
+    static func reduce(value: inout Frames, nextValue: () -> Frames) {
+        let next = nextValue()
+        value.lead = next.lead ?? value.lead
+        value.rows.merge(next.rows) { _, new in new }
+    }
+}
+
+/// Reports a view's frame through `HomeFramesKey`; attaches nothing when the menu has no `onLayout` listener.
+@MainActor
+private struct FrameReport: ViewModifier {
+    let enabled: Bool
+    let space: String
+    let frames: (CGRect) -> HomeFramesKey.Frames
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if enabled {
+            content.background(GeometryReader { proxy in
+                Color.clear.preference(key: HomeFramesKey.self, value: frames(proxy.frame(in: .named(space))))
+            })
+        } else {
+            content
+        }
+    }
+}
+
+/// Collects `HomeFramesKey` into a `HomePartyLayout`, only once the lead and all five rows are known (indices never shift).
+@MainActor
+private struct LayoutReport: ViewModifier {
+    let onLayout: (@MainActor (HomePartyLayout) -> Void)?
+    let space: String
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if let report = onLayout {
+            content.coordinateSpace(name: space).onPreferenceChange(HomeFramesKey.self) { frames in
+                let rows = (0..<HomePartyMenu.listSize).map { frames.rows[$0] }
+                guard let lead = frames.lead, rows.allSatisfy({ $0 != nil }) else { return }
+                let layout = HomePartyLayout(lead: lead, rows: rows.compactMap { $0 })
+                Task { @MainActor in report(layout) }
+            }
+        } else {
+            content
+        }
+    }
+}
+
 /// Home party menu: the lead card on the left, five member rows on the right, and under them the selected
 /// row's actions. The cards never resize on selection (the action area is below, full width).
 /// The lead sprite comes from `CompanionHeader`, which owns its celebration state and dex link.
@@ -12,11 +66,18 @@ struct HomePartyMenuView<LeadSprite: View>: View {
     private let injected: PartyStripController?
     @State private var owned: PartyStripController
     private let leadSprite: LeadSprite
+    private let onLayout: (@MainActor (HomePartyLayout) -> Void)?
 
-    static var leadWidth: CGFloat { 132 }
+    private static var space: String { "homeParty" }
+    static var leadWidth: CGFloat { 112 }
+    static var rowGap: CGFloat { 4 }
+    /// The lead card is exactly as tall as the five side rows.
+    static var leadHeight: CGFloat { rowHeight * CGFloat(HomePartyMenu.listSize) + rowGap * CGFloat(HomePartyMenu.listSize - 1) }
 
     init(store: CompanionStore, controller: PartyStripController?, eggImminent: Bool,
-         spriteStore: SpriteStore = .shared, @ViewBuilder leadSprite: () -> LeadSprite) {
+         spriteStore: SpriteStore = .shared, onLayout: (@MainActor (HomePartyLayout) -> Void)? = nil,
+         @ViewBuilder leadSprite: () -> LeadSprite) {
+        self.onLayout = onLayout
         self.store = store
         self.injected = controller
         self.eggImminent = eggImminent
@@ -33,8 +94,12 @@ struct HomePartyMenuView<LeadSprite: View>: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .top, spacing: 8) {
                 leadCard(lead)
-                VStack(spacing: 4) {
-                    ForEach(Array(rows.enumerated()), id: \.offset) { _, row in memberRow(row) }
+                    .modifier(FrameReport(enabled: onLayout != nil, space: Self.space) { .init(lead: $0) })
+                VStack(spacing: Self.rowGap) {
+                    ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
+                        memberRow(row)
+                            .modifier(FrameReport(enabled: onLayout != nil, space: Self.space) { .init(rows: [index: $0]) })
+                    }
                 }
                 .frame(maxWidth: .infinity)
             }
@@ -43,6 +108,7 @@ struct HomePartyMenuView<LeadSprite: View>: View {
                 actionRow(slot)
             }
         }
+        .modifier(LayoutReport(onLayout: onLayout, space: Self.space))
         // Types for the lead card and the stripes; cached after the first fetch.
         // Keyed by the set of species, not the party order: reordering ([Make lead]) must not cancel a
         // fetch in flight, which would leave that species' types neutral until the Home reopens.
@@ -118,50 +184,50 @@ struct HomePartyMenuView<LeadSprite: View>: View {
                 LabeledProgressBar(value: lead.progress,
                                    label: CompanionHeader.progressDetail(used: levelTokens.used, total: levelTokens.total))
                 if let text = HomeProgressCaption.make(store: store).text(l) {
-                    Text(text).font(.caption2).foregroundStyle(.tertiary).fixedSize(horizontal: false, vertical: true)
+                    singleLine(Text(text).font(.caption2).foregroundStyle(.tertiary))
                 }
-                if !lead.types.isEmpty { TypeBadges(types: lead.types, language: store.language) }
+                if !lead.types.isEmpty { TypeBadges(types: lead.types, language: store.language, fitsWidth: true) }
                 if let id = lead.speciesID, !lead.types.isEmpty, !PokemonForm.isDefault(store.currentForm, speciesID: id),
                    lead.form?.isRegional != true, lead.mega == nil, lead.gmax == nil {   // a regional form's types are its own
-                    Text(l.defaultFormDataNote).font(.caption2).foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
+                    singleLine(Text(l.defaultFormDataNote).font(.caption2).foregroundStyle(.secondary))
                 }
                 let caption = HomePartyMenu.leadCaption(store: store)
-                if !caption.isEmpty { Text(caption).font(.caption2).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true) }
+                if !caption.isEmpty { singleLine(Text(caption).font(.caption2).foregroundStyle(.secondary)) }
                 if let multiplier = store.growthMultiplier { Badge(l.growthBoost(multiplier), tint: .orange, style: .tinted).fixedSize() }
             } else {
                 // Egg incubation: progress to hatching; the label and colour switch when it is imminent.
-                Text(eggImminent ? l.eggImminent : l.eggIncubating).font(.caption2)
-                    .foregroundStyle(eggImminent ? AnyShapeStyle(.orange) : AnyShapeStyle(.secondary))
-                    .fixedSize(horizontal: false, vertical: true)
+                singleLine(Text(eggImminent ? l.eggImminent : l.eggIncubating).font(.caption2)
+                    .foregroundStyle(eggImminent ? AnyShapeStyle(.orange) : AnyShapeStyle(.secondary)))
                 LabeledProgressBar(value: lead.progress,
                                    label: CompanionHeader.progressDetail(used: store.state.eggUsage, total: store.eggHatchThreshold))
                 if store.isHatchRetryDelayed {
-                    Text(l.eggHatchDelayed).font(.caption2).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
+                    singleLine(Text(l.eggHatchDelayed).font(.caption2).foregroundStyle(.orange))
                 } else {
-                    Text(l.eggToHatch(TokenFormatter.compact(store.eggTokensToHatch))).font(.caption2).foregroundStyle(.tertiary)
-                        .fixedSize(horizontal: false, vertical: true)
+                    singleLine(Text(l.eggToHatch(TokenFormatter.compact(store.eggTokensToHatch))).font(.caption2).foregroundStyle(.tertiary))
                 }
                 if !store.eggStarted {
-                    Text(l.eggFirstRunHint(TokenFormatter.compact(store.eggHatchThreshold))).font(.caption2)
-                        .foregroundStyle(.tertiary).fixedSize(horizontal: false, vertical: true)
+                    singleLine(Text(l.eggFirstRunHint(TokenFormatter.compact(store.eggHatchThreshold))).font(.caption2)
+                        .foregroundStyle(.tertiary))
                 }
             }
         }
         .padding(.leading, 10).padding(.trailing, 6).padding(.vertical, 8)
-        .frame(width: Self.leadWidth, alignment: .topLeading)
+        .frame(width: Self.leadWidth, height: Self.leadHeight, alignment: .topLeading)
         .background(Color.secondary.opacity(0.06))
         .overlay(alignment: .leading) { Rectangle().fill(lead.stripeType?.color ?? Color.secondary.opacity(0.35)).frame(width: 4) }
         .clipShape(RoundedRectangle(cornerRadius: 10))
     }
 
+    private func singleLine(_ text: Text) -> some View {
+        text.lineLimit(1).minimumScaleFactor(0.6).truncationMode(.tail)
+    }
+
     // MARK: member rows
 
-    static var rowHeight: CGFloat { 34 }
-    /// Sprites are drawn bigger than the row and clipped to it (transparent GIF margins).
-    static var rowSpriteDrawSize: CGFloat { 44 }
-    static var eggRowSpriteDrawSize: CGFloat { 24 }
+    static var rowHeight: CGFloat { 44 }
+    /// Side sprites fit whole into this square, at most 1px = 1pt (D49).
+    static var rowSpriteBox: CGFloat { 40 }
+    static var eggRowSpriteSize: CGFloat { 34 }
     private var rowHeight: CGFloat { Self.rowHeight }
 
     @ViewBuilder
@@ -175,9 +241,10 @@ struct HomePartyMenuView<LeadSprite: View>: View {
             let selected = row.slotID == controller.selectedSlotID
             Button { controller.select(row.slotID) } label: {
                 HStack(spacing: 6) {
-                    SpriteView(speciesID: row.speciesID, size: row.kind == .egg ? Self.eggRowSpriteDrawSize : row.gmax != nil ? 30 : Self.rowSpriteDrawSize,
-                               shiny: row.isShiny, spriteStore: spriteStore, form: row.mega.map(PokemonForm.megaLook) ?? row.gmax.map(PokemonForm.gmaxLook) ?? row.form)
-                        .frame(width: 30, height: 30).clipped()
+                    SpriteView(speciesID: row.speciesID, size: row.kind == .egg ? Self.eggRowSpriteSize : Self.rowSpriteBox,
+                               shiny: row.isShiny, spriteStore: spriteStore, form: row.mega.map(PokemonForm.megaLook) ?? row.gmax.map(PokemonForm.gmaxLook) ?? row.form,
+                               fit: .content(maxScale: 1, bottom: false))
+                        .frame(width: Self.rowSpriteBox, height: Self.rowSpriteBox)
                     VStack(alignment: .leading, spacing: 3) {
                         HStack(spacing: 4) {
                             Text(row.name).font(.caption.weight(.semibold)).lineLimit(1).truncationMode(.tail)

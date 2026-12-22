@@ -94,6 +94,8 @@ struct TypeBadges: View {
     var size: CGFloat = 8
     var horizontalPadding: CGFloat = 5
     var verticalPadding: CGFloat = 1
+    /// Each badge stays on one line and the row shrinks its text to the offered width (the 112pt lead card).
+    var fitsWidth = false
 
     var body: some View {
         HStack(spacing: 5) {
@@ -101,6 +103,7 @@ struct TypeBadges: View {
                 Badge(tint: .type(PokemonType(apiName: type)), size: size,
                       horizontalPadding: horizontalPadding, verticalPadding: verticalPadding) {
                     PokemonNameLabel(.type, type, language: language).textCase(.uppercase)
+                        .lineLimit(fitsWidth ? 1 : nil).minimumScaleFactor(fitsWidth ? 0.5 : 1)
                 }
             }
         }

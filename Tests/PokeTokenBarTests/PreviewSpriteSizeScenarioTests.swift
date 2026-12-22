@@ -7,11 +7,8 @@ import XCTest
 // Scenario tests for issue #75 (D44): bigger sprites in the box and the Home party rows, no stage caption.
 //
 // Interface these tests assume (see report):
-//   UI/StripCellView.swift      static let spriteDrawSize: CGFloat        // sprite drawn this big, clipped to the cell; size stays 48
-//   UI/HomePartyMenuView.swift  (on HomePartyMenuView<LeadSprite>)
-//                               static var rowHeight: CGFloat             // 34, unchanged
-//                               static var rowSpriteDrawSize: CGFloat     // mon rows, >= 40, clipped to the row
-//                               static var eggRowSpriteDrawSize: CGFloat  // egg rows, smaller than rowSpriteDrawSize
+// (#90 supersedes the geometry: box cells 60pt x 5 columns with a 54pt fitted sprite box, Home rows 44pt, side sprites fitted into 40pt;
+//  the layout itself is pinned in BoxHomeLayoutScenarioTests. The draw-size statics of #75 are no longer part of the contract.)
 //   Core/HomePartyMenu.swift    @MainActor static func leadCaption(store: CompanionStore) -> String
 //                               // the lead card's small caption line: the nature name only (no stage text); "" if no nature
 
@@ -94,7 +91,7 @@ final class PreviewSpriteSizeScenarioTests: XCTestCase {
 
     // MARK: AC1
 
-    func test_GivenABoxOf24Mons_WhenTheBoxGridRenders_ThenCellsStay48ButTheSpriteIsDrawnAtLeast120PercentOfTheCell() async throws {
+    func test_GivenABoxOf24Mons_WhenTheBoxGridRenders_ThenCellsAre60ptInFiveColumns() async throws {
         let boxMons = (0..<24).map { psMon("m\($0)", path: [19]) }
         let s = try open(psSave(party: [psSlot("lead", psMon("lead", path: [19, 20]))], boxMons: boxMons, rep: "lead", language: .en))
         let frames = LayoutBox()
@@ -106,20 +103,8 @@ final class PreviewSpriteSizeScenarioTests: XCTestCase {
         host.layoutSubtreeIfNeeded()
         let layout = try XCTUnwrap(frames.layout)
         XCTAssertEqual(layout.cells.count, 30)
-        XCTAssertEqual(Set(layout.cells.map { Int($0.minX.rounded()) }).count, 6, "still six columns")
-        for (i, c) in layout.cells.enumerated() { XCTAssertEqual(c.width, 48, accuracy: 0.5, "cell \(i)") }
-        XCTAssertEqual(StripCellView.size, 48)
-        XCTAssertGreaterThanOrEqual(StripCellView.spriteDrawSize, StripCellView.size * 1.2)
-    }
-
-    // MARK: AC2
-
-    func test_GivenAPartyOfSixAndAnEgg_WhenTheHomeListIsMeasured_ThenMonRowSpritesAreAtLeast40ptEggsSmallerAndTheRowHeightIsStill34() {
-        typealias Menu = HomePartyMenuView<EmptyView>
-        XCTAssertGreaterThanOrEqual(Menu.rowSpriteDrawSize, 40)
-        XCTAssertGreaterThan(Menu.rowSpriteDrawSize, 28, "bigger than the old 28pt sprite")
-        XCTAssertLessThan(Menu.eggRowSpriteDrawSize, Menu.rowSpriteDrawSize)
-        XCTAssertEqual(Menu.rowHeight, 34)
+        XCTAssertEqual(Set(layout.cells.map { Int($0.minX.rounded()) }).count, 5, "five columns")
+        for (i, c) in layout.cells.enumerated() { XCTAssertEqual(c.width, 60, accuracy: 0.5, "cell \(i)") }
     }
 
     // MARK: AC3
@@ -145,7 +130,7 @@ final class PreviewSpriteSizeScenarioTests: XCTestCase {
 
     // MARK: AC4 (failure path: nothing overlaps or is clipped with shiny stars, eggs and empty cells, in German)
 
-    func test_GivenGermanBoxWithShinyMonsAndEggs_WhenTheGridRenders_ThenThirtyCellsStayDisjointAnd48Square() async throws {
+    func test_GivenGermanBoxWithShinyMonsAndEggs_WhenTheGridRenders_ThenThirtyCellsStayDisjointAnd60Square() async throws {
         let boxMons = (0..<7).map { psMon("m\($0)", path: [19], shiny: $0 % 2 == 0) }
         let s = try open(psSave(party: [psSlot("lead", psMon("lead", path: [19, 20], shiny: true))],
                                 boxMons: boxMons, boxEggs: [psEgg("e0"), psEgg("e1")], rep: "lead", language: .de))
@@ -158,7 +143,7 @@ final class PreviewSpriteSizeScenarioTests: XCTestCase {
         let cells = try XCTUnwrap(frames.layout).cells
         XCTAssertEqual(cells.count, 30)
         for (i, a) in cells.enumerated() {
-            XCTAssertEqual(a.width, 48, accuracy: 0.5); XCTAssertEqual(a.height, 48, accuracy: 0.5)
+            XCTAssertEqual(a.width, 60, accuracy: 0.5); XCTAssertEqual(a.height, 60, accuracy: 0.5)
             for b in cells[(i + 1)...] { XCTAssertFalse(a.insetBy(dx: 0.5, dy: 0.5).intersects(b), "\(a) overlaps \(b)") }
         }
     }
