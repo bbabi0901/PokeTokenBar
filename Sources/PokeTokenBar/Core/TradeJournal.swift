@@ -3,6 +3,7 @@ import Foundation
 /// The "trade in progress" record written right before this side sends its commit (#96, D28). It names the partner
 /// and both individuals, and keeps what is needed to apply the trade later if the link dies in the commit exchange.
 struct PendingTrade: Codable, Equatable, Sendable {
+    static let appliedCapacity = 64
     var tradeID: String
     var partnerDeviceID: String
     /// The individual this side offered / the partner's.

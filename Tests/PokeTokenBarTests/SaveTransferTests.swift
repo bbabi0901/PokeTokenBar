@@ -575,12 +575,12 @@ final class SaveTransferTests: XCTestCase {
         // recentDayTokens(#84) = 기기 장부 — 이 기기의 최근 7일 일별 토큰(주간 한도 100% 대체 기준)이라 같은 이유로 새로 시작해도 된다.
         // megaSeen(#86) = 진행 — 한 번이라도 메가가 된 폼의 도감 기록이라 도감과 함께 간다. 개체의 mega 값은 party/boxes 안이라 개체와 함께 간다.
         // gmaxSeen(#88) = 진행 — megaSeen 과 같다. 개체의 gmax 값은 개체와 함께 가고, 다이스프는 inventory 에 있다.
-        // pendingTrade(#96) = 기기 장부 — 이 기기의 교환 상대에 묶인 진행 중 기록이라 내보내지도 불러오지도 않는다(encode·sanitized 가 비운다).
+        // pendingTrade·appliedTradeIDs(#96) = 기기 장부 — 이 기기의 교환 상대에 묶인 진행 중 기록이라 내보내지도 불러오지도 않는다(encode·sanitized 가 비운다).
         let progress: Set<String> = ["usedSinceInstall", "spentTokens", "refundedTokens", "releasedMonCount", "releasedBySpecies", "saveVersion", "party", "boxes", "representativeID",
                                      "dex",
                                      "collectedFinals", "inventory", "expShareEnabled", "friendshipDate", "megaSeen", "gmaxSeen",
                                      "notifiedDexCompletions", "dexCompletionsSeeded"]
-        let deviceLedger: Set<String> = ["installBaselineSet", "claimedTodayTokensByProvider", "lastDate", "tokenSegmentStart", "tokenSegmentTokens", "recentDayTokens", "pendingTrade"]
+        let deviceLedger: Set<String> = ["installBaselineSet", "claimedTodayTokensByProvider", "lastDate", "tokenSegmentStart", "tokenSegmentTokens", "recentDayTokens", "pendingTrade", "appliedTradeIDs"]
         let accountLedger: Set<String> = ["candyGrantTier", "candyWindowEpoch", "candyFeatureSeeded"]
         let devicePreference: Set<String> = ["language"]
 

@@ -13,6 +13,8 @@ final class CompanionStore {
     func mutateState(_ body: (inout CompanionState) -> Void) { body(&state) }
     /// A trade session is running on this store (#96): one at a time. Set by `TradeSession` only.
     @ObservationIgnored var isTradeSessionRunning = false
+    /// The individual the running trade session currently offers: release / move are refused until the offer changes or the session ends.
+    @ObservationIgnored var tradeOfferedID: String?
     private(set) var isSharingPartyProgress = false   // one share pass (egg hatch / slot evolution) at a time
     func setSharingPartyProgress(_ on: Bool) { isSharingPartyProgress = on }
     /// Draws from the injected generator for the Exp. Share hatch (`ExpShare.swift`); `rng` itself is not settable there.
@@ -1254,15 +1256,15 @@ final class CompanionStore {
     /// Box -> party end / non-representative party -> box / release. Only non-representative slots change, so the
     /// raised individual's generation, line cache and prefetch stay untouched. Failure leaves state as it was.
     @discardableResult
-    func moveToParty(slotID: String) -> Bool { commit(state.moveToParty(slotID: slotID)) }
+    func moveToParty(slotID: String) -> Bool { slotID != tradeOfferedID && commit(state.moveToParty(slotID: slotID)) }
 
     @discardableResult
-    func moveToBox(slotID: String) -> Bool { commit(state.moveToBox(slotID: slotID)) }
+    func moveToBox(slotID: String) -> Bool { slotID != tradeOfferedID && commit(state.moveToBox(slotID: slotID)) }
 
     @discardableResult
     func release(slotID: String) -> Bool {
         let before = state.releasedMonCount
-        guard state.release(slotID: slotID, at: clock()) else { return false }
+        guard slotID != tradeOfferedID, state.release(slotID: slotID, at: clock()) else { return false }
         // Every fifth released individual (eggs do not count) adds a free egg. The release freed a cell, so there is room.
         if state.releasedMonCount != before, state.releasedMonCount % FreshEgg.releasesPerFreeEgg == 0,
            state.addEgg(EggState()) {

@@ -103,6 +103,7 @@ enum SaveTransfer {
                        growthDifficulty: Double? = nil) throws -> Data {
         var state = state
         state.pendingTrade = nil   // device-local (#96)
+        state.appliedTradeIDs = []
         let envelope = SaveEnvelope(format: SaveEnvelope.formatID,
                                     schema: SaveEnvelope.schemaVersion,
                                     appVersion: appVersion,
@@ -135,6 +136,7 @@ enum SaveTransfer {
             throw SaveTransferError.notASaveFile   // 같은 스키마인데 못 읽힘 = 손상
         }
         envelope.state = sanitized(envelope.state)
+        envelope.state.appliedTradeIDs = []
         envelope.state.pendingTrade = nil   // tied to this device's trade partner (#96): never carried across an import
         // Same trust boundary: a Double that reaches Int(...) or a division (rescaleBankedGrowth) must be in range.
         envelope.growthDifficulty = envelope.growthDifficulty.map(PokemonBalance.clampDifficulty)

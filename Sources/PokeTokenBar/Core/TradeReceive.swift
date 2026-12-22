@@ -21,7 +21,7 @@ enum TradeEvolutionCondition {
         186: .kingsRock, 199: .kingsRock, 208: .metalCoat, 464: .protector, 230: .dragonScale, 212: .metalCoat, 466: .electirizer,
         467: .magmarizer, 233: .upGrade, 474: .dubiousDisc, 350: .prismScale, 477: .reaperCloth, 367: .deepSeaTooth, 368: .deepSeaScale, 683: .sachet, 685: .whippedDream,
     ]
-    /// Category D: the species the partner offered.
+    /// Category D: the species the receiving side handed over in the same trade (the traded individual's partner).
     static let partner: [Int: Int] = [589: 616, 617: 588]
 
     /// The target `mon` takes on arrival, nil when none. An Everstone blocks them all.
@@ -97,7 +97,10 @@ extension CompanionStore {
                     $0.boxes[b].mons.removeAll { $0.profile?.instanceID == giving }
                     $0.boxes[b].eggs.removeAll { $0.id == giving }
                 }
-                $0.pendingTrade = nil
+                if let journal = $0.pendingTrade, journal.givenID == giving {   // an unrelated journal stays
+                    $0.appliedTradeIDs = Array(($0.appliedTradeIDs + [journal.tradeID]).suffix(PendingTrade.appliedCapacity))
+                    $0.pendingTrade = nil
+                }
             }
             guard let box = $0.boxes.firstIndex(where: \.hasRoom) else { return }   // placementRejection ruled this out
             if let mon { $0.boxes[box].mons.append(mon) } else { $0.boxes[box].eggs.append(received) }

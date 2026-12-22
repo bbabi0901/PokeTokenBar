@@ -711,6 +711,8 @@ struct CompanionState: Codable, Sendable {
     var recentDayTokens: [String: Int] = [:]
     /// The trade this side committed to but has not seen finish (#96, D28). Locks `givenID`; nil is omitted from the save.
     var pendingTrade: PendingTrade?
+    /// Ids of the trades this device applied, newest last, at most `PendingTrade.appliedCapacity` (#96): a partner that missed the commit asks about them.
+    var appliedTradeIDs: [String] = []
 
     /// Keys of the v1 structure that no longer exist as stored properties.
     private enum LegacyKeys: String, CodingKey { case active }
@@ -775,6 +777,7 @@ struct CompanionState: Codable, Sendable {
         tokenSegmentTokens = c.lenient(Int.self, forKey: .tokenSegmentTokens, default: 0)
         recentDayTokens = c.lenient([String: Int].self, forKey: .recentDayTokens, default: [:])
         pendingTrade = c.lenientOptional(PendingTrade.self, forKey: .pendingTrade)
+        appliedTradeIDs = c.lenient([String].self, forKey: .appliedTradeIDs, default: [])
     }
 
     /// Files from before per-egg state keep the single egg's fields at the top level: move them onto the

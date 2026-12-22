@@ -5,7 +5,7 @@ import Foundation
 
 enum TradeSide: Equatable, Sendable { case me, partner }
 
-enum TradeCancelReason: Equatable, Sendable { case versionMismatch, disconnected, protocolViolation, rejected(by: TradeSide, TradeRejection) }
+enum TradeCancelReason: Equatable, Sendable { case versionMismatch, disconnected, protocolViolation, cancelledByUser, offerGone, rejected(by: TradeSide, TradeRejection) }
 
 enum TradeOutcome: Equatable, Sendable {
     /// Instance ids; `evolvedTo` = what the received one became on arrival.
@@ -71,7 +71,7 @@ final class TradeSession {
         try requireActive()
         guard !prepareStarted else { throw TradeSessionError.tooLate }
         if store.state.party.contains(where: { $0.id == slotID }) { throw TradeSessionError.notInBox }
-        if let journal = store.state.pendingTrade, slotID == journal.givenID || slotID == journal.receivedID { throw TradeSessionError.locked }
+        if store.state.pendingTrade != nil { throw TradeSessionError.locked }   // only reconciliation or clearPendingTrade() removes a journal
         let slot: PartySlot
         if let mon = store.state.boxes.lazy.flatMap(\.mons).first(where: { $0.profile?.instanceID == slotID }) {
             slot = PartySlot(id: slotID, mon: mon)
@@ -80,6 +80,7 @@ final class TradeSession {
         } else { throw TradeSessionError.unknownSlot }
         let data = (try? JSONEncoder().encode(slot)) ?? Data()
         mine = Offer(id: slotID, slot: data, species: slot.mon?.currentID)
+        store.tradeOfferedID = slotID   // the previous offer is free again
         myRev += 1
         iConfirmed = false
         partnerConfirmed = false
@@ -95,6 +96,13 @@ final class TradeSession {
         send(TradeWire(type: "confirm", rev: myRev, seen: partnerRev))
         // If the partner confirmed first, nothing else will arrive to trigger the prepare; a ready from the partner would also do it.
         if partnerConfirmed { Task { await prepareWhenBothConfirmed() } }
+    }
+
+    /// Ends the session here: before the own commit it is a cancel, after it the journal stays (`.interrupted`). Safe to repeat.
+    func cancel() {
+        guard started, outcome == nil else { return }
+        end(commitSent ? .interrupted : .cancelled(.cancelledByUser))
+        channel.close()
     }
 
     private func requireActive() throws {
@@ -121,10 +129,9 @@ final class TradeSession {
                 send(TradeWire(type: "recover", tradeID: journal.tradeID, givenID: journal.givenID))
             }
         case "recover":
-            guard partnerDevice != nil, mine == nil, theirs == nil, let id = m.tradeID, let given = m.givenID else { throw Violation() }
-            // Did this side take the partner's individual? Ownership is the record: a journal for the same trade means not yet.
-            // ponytail: an individual traded onward before the partner reconnects reads as "not applied"; keep a done-list if that matters.
-            send(TradeWire(type: "recoverAck", tradeID: id, applied: store.state.pendingTrade?.tradeID != id && store.owns(id: given)))
+            // Answered in any state before the prepare: the partner may have offered or confirmed before it saw this side's journal.
+            guard partnerDevice != nil, !prepareStarted, !commitSent, let id = m.tradeID, m.givenID != nil else { throw Violation() }
+            send(TradeWire(type: "recoverAck", tradeID: id, applied: store.state.appliedTradeIDs.contains(id)))
             if !recovering { end(.recovered(applied: false)) }
         case "recoverAck":
             guard recovering, let journal = store.state.pendingTrade, m.tradeID == journal.tradeID, let applied = m.applied else { throw Violation() }
@@ -132,16 +139,23 @@ final class TradeSession {
                 store.clearPendingTrade()
                 return end(.recovered(applied: false))
             }
-            switch await store.prepareReceive(journal.receivedSlot, partnerSpeciesID: journal.givenSpeciesID, giving: journal.givenID) {
-            case .failure(let rejection):   // the journal stays: the player can clear it
-                end(.cancelled(.rejected(by: .me, rejection)))
-                channel.close()
+            let result = await store.prepareReceive(journal.receivedSlot, partnerSpeciesID: journal.givenSpeciesID, giving: journal.givenID)
+            guard outcome == nil else { return }   // the session ended while the line was fetched: apply nothing
+            var failure: TradeRejection?
+            switch result {
+            case .failure(let rejection): failure = rejection
             case .success(let ready):
-                _ = store.placeReceived(ready, giving: journal.givenID)
+                if case .rejected(let rejection) = store.placeReceived(ready, giving: journal.givenID) { failure = rejection }
+            }
+            if let failure {   // the journal stays: the player can clear it
+                end(.cancelled(.rejected(by: .me, failure)))
+                channel.close()
+            } else {
                 end(.recovered(applied: true))
             }
         case "offer":
-            guard partnerDevice != nil, !recovering, !prepareStarted, let slot = m.slot, let rev = m.rev, rev > partnerRev,
+            if recovering { return }   // the partner has not seen this side's recover yet
+            guard partnerDevice != nil, !prepareStarted, let slot = m.slot, let rev = m.rev, rev > partnerRev,
                   let decoded = try? JSONDecoder().decode(PartySlot.self, from: slot), !decoded.id.isEmpty else { throw Violation() }
             theirs = Offer(id: decoded.id, slot: slot, species: decoded.mon?.currentID)
             partnerRev = rev
@@ -149,7 +163,8 @@ final class TradeSession {
             iConfirmed = false
             partnerConfirmed = false
         case "confirm":
-            guard partnerDevice != nil, !recovering, mine != nil, theirs != nil, let rev = m.rev, let seen = m.seen else { throw Violation() }
+            if recovering { return }
+            guard partnerDevice != nil, mine != nil, theirs != nil, let rev = m.rev, let seen = m.seen else { throw Violation() }
             guard rev == partnerRev, seen == myRev, !prepareStarted else { return }   // crossed with an offer change: stale
             partnerConfirmed = true
             await prepareWhenBothConfirmed()
@@ -195,6 +210,12 @@ final class TradeSession {
     /// Journal right before the own commit, so a cut in the exchange leaves a record to reconcile from.
     private func commitWhenReady() {
         guard outcome == nil, iReady, partnerReady, !commitSent, let mine, let theirs, let partnerDevice else { return }
+        // The offered individual must still be in a box, or the journal would promise something this side cannot give.
+        guard store.state.boxes.contains(where: { $0.mons.contains { $0.profile?.instanceID == mine.id } || $0.eggs.contains { $0.id == mine.id } }) else {
+            end(.cancelled(.offerGone))
+            channel.close()
+            return
+        }
         let tradeID = [deviceID, partnerDevice, mine.id, theirs.id].sorted().joined(separator: "|")
         store.beginPendingTrade(PendingTrade(tradeID: tradeID, partnerDeviceID: partnerDevice, givenID: mine.id, receivedID: theirs.id,
                                              receivedSlot: theirs.slot, givenSpeciesID: mine.species))
@@ -217,6 +238,7 @@ final class TradeSession {
         guard outcome == nil else { return }
         outcome = result
         store.isTradeSessionRunning = false
+        store.tradeOfferedID = nil
         channel.onReceive = nil
         channel.onDisconnect = nil
     }
