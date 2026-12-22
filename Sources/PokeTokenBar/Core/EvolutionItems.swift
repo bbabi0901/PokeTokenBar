@@ -11,6 +11,8 @@ enum EvolutionItemRole: Sendable {
     case heldLevelUp
     /// Held: the individual does not evolve at all. Never consumed.
     case preventsEvolution
+    /// Held through a trade (#94): evolves the individual that receives it, then disappears. Never consumed otherwise.
+    case heldTrade
 }
 
 /// rawValue = PokéAPI item name = the inventory key = the sprite name (`sprites/items/{name}.png`).
@@ -45,17 +47,34 @@ enum EvolutionItem: String, Codable, Sendable, CaseIterable, Hashable {
     /// Galarian Slowpoke -> Slowbro / Slowking (#84). Their rows live in `RegionalEvolutions` only.
     case galaricaCuff = "galarica-cuff"
     case galaricaWreath = "galarica-wreath"
+    /// Held through a trade (#94, D41): the fourteen distinct items of the 16 category C trade evolutions.
+    case kingsRock = "kings-rock"
+    case metalCoat = "metal-coat"
+    case protector
+    case dragonScale = "dragon-scale"
+    case electirizer
+    case magmarizer
+    case upGrade = "up-grade"
+    case dubiousDisc = "dubious-disc"
+    case prismScale = "prism-scale"
+    case reaperCloth = "reaper-cloth"
+    case deepSeaTooth = "deep-sea-tooth"
+    case deepSeaScale = "deep-sea-scale"
+    case sachet
+    case whippedDream = "whipped-dream"
 
     var role: EvolutionItemRole {
         switch self {
         case .razorFang, .razorClaw, .ovalStone: return .heldLevelUp
         case .everstone: return .preventsEvolution
+        case .kingsRock, .metalCoat, .protector, .dragonScale, .electirizer, .magmarizer, .upGrade, .dubiousDisc,
+             .prismScale, .reaperCloth, .deepSeaTooth, .deepSeaScale, .sachet, .whippedDream: return .heldTrade
         default: return .use
         }
     }
 
-    /// Price at shop difficulty 1.0 (D22): 1.5B for use items and the Everstone, 2B for held level-up items and the Peat Block.
-    var basePrice: Int { role == .heldLevelUp || self == .peatBlock ? 2_000_000_000 : 1_500_000_000 }
+    /// Price at shop difficulty 1.0 (D22): 1.5B for use items and the Everstone, 2B for held level-up items, held trade items and the Peat Block.
+    var basePrice: Int { role == .heldLevelUp || role == .heldTrade || self == .peatBlock ? 2_000_000_000 : 1_500_000_000 }
 
     var spriteName: String { rawValue }
     var fallbackEmoji: String { role == .use ? "💎" : "🪨" }
@@ -93,6 +112,20 @@ enum EvolutionItem: String, Codable, Sendable, CaseIterable, Hashable {
         .everstone: ["ko": "변함없는돌", "en": "Everstone", "ja": "かわらずのいし", "es": "Piedra Eterna", "fr": "Pierre Stase", "de": "Ewigstein"],
         .galaricaCuff: ["ko": "가라두구팔찌", "en": "Galarica Cuff", "ja": "ガラナツブレス", "es": "Brazal Galanuez", "fr": "Bracelet Galanoa", "de": "Galarnuss-Reif"],
         .galaricaWreath: ["ko": "가라두구머리장식", "en": "Galarica Wreath", "ja": "ガラナツリース", "es": "Corona Galanuez", "fr": "Couronne Galanoa", "de": "Galarnuss-Kranz"],
+        .kingsRock: ["ko": "왕의징표석", "en": "King's Rock", "ja": "おうじゃのしるし", "es": "Roca del Rey", "fr": "Roche Royale", "de": "King-Stein"],
+        .metalCoat: ["ko": "금속코트", "en": "Metal Coat", "ja": "メタルコート", "es": "Revest. Metálico", "fr": "Peau Métal", "de": "Metallmantel"],
+        .protector: ["ko": "프로텍터", "en": "Protector", "ja": "プロテクター", "es": "Protector", "fr": "Protecteur", "de": "Schutzschild"],
+        .dragonScale: ["ko": "용의비늘", "en": "Dragon Scale", "ja": "りゅうのウロコ", "es": "Escama Dragón", "fr": "Écaille Draco", "de": "Drachenhaut"],
+        .electirizer: ["ko": "에레키부스터", "en": "Electirizer", "ja": "エレキブースター", "es": "Electrizador", "fr": "Électriseur", "de": "Elektrisierer"],
+        .magmarizer: ["ko": "마그마부스터", "en": "Magmarizer", "ja": "マグマブースター", "es": "Magmatizador", "fr": "Magmariseur", "de": "Magmaisierer"],
+        .upGrade: ["ko": "업그레이드", "en": "Up-Grade", "ja": "アップグレード", "es": "Mejora", "fr": "Améliorator", "de": "Up-Grade"],
+        .dubiousDisc: ["ko": "괴상한패치", "en": "Dubious Disc", "ja": "あやしいパッチ", "es": "Disco Extraño", "fr": "CD Douteux", "de": "Dubiosdisc"],
+        .prismScale: ["ko": "고운비늘", "en": "Prism Scale", "ja": "きれいなウロコ", "es": "Escama Bella", "fr": "Bel'Écaille", "de": "Schönschuppe"],
+        .reaperCloth: ["ko": "영계의천", "en": "Reaper Cloth", "ja": "れいかいのぬの", "es": "Tela Terrible", "fr": "Tissu Fauche", "de": "Düsterumhang"],
+        .deepSeaTooth: ["ko": "심해의이빨", "en": "Deep Sea Tooth", "ja": "しんかいのキバ", "es": "Diente Marino", "fr": "Dent Océan", "de": "Abgrundzahn"],
+        .deepSeaScale: ["ko": "심해의비늘", "en": "Deep Sea Scale", "ja": "しんかいのウロコ", "es": "Escama Marina", "fr": "Écaille Océan", "de": "Abgrundschuppe"],
+        .sachet: ["ko": "향주머니", "en": "Sachet", "ja": "においぶくろ", "es": "Saquito Fragante", "fr": "Sachet Senteur", "de": "Duftbeutel"],
+        .whippedDream: ["ko": "휘핑팝", "en": "Whipped Dream", "ja": "ホイップポップ", "es": "Nata Montada", "fr": "Chantibonbon", "de": "Sahnehäubchen"],
         .peatBlock: ["ko": "피트블록", "en": "Peat Block", "ja": "ピートブロック", "es": "Bloque de Turba", "fr": "Bloc de Tourbe", "de": "Torfblock"],
     ]
 }

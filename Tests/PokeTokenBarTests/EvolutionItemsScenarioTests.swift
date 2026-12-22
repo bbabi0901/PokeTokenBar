@@ -232,15 +232,17 @@ final class EvolutionItemsScenarioTests: XCTestCase {
         XCTAssertEqual(s.price(of: ShopEntry.evolutionItem(.razorFang)), 4 * billion, "the entry price follows the shop difficulty")
     }
 
-    func test_Given_TheItemList_When_Listed_ThenItIsExactlyTheTwentyEightNamedItemsAndNoTradeOrOtherItems() {
+    func test_Given_TheItemList_When_Listed_ThenItIsExactlyTheFortyTwoNamedItemsAndNoLinkingCord() {
         let expected: Set<String> = [
             "fire-stone", "water-stone", "thunder-stone", "leaf-stone", "moon-stone", "sun-stone", "shiny-stone", "dusk-stone",
             "dawn-stone", "ice-stone", "tart-apple", "sweet-apple", "syrupy-apple", "cracked-pot", "chipped-pot",
             "auspicious-armor", "malicious-armor", "metal-alloy", "unremarkable-teacup", "masterpiece-teacup", "black-augurite",
-            "razor-fang", "razor-claw", "oval-stone", "everstone", "peat-block", "galarica-cuff", "galarica-wreath"]   // #70 adds the Peat Block, #84 the two Galarica items
+            "razor-fang", "razor-claw", "oval-stone", "everstone", "peat-block", "galarica-cuff", "galarica-wreath",   // #70 adds the Peat Block, #84 the two Galarica items
+            "kings-rock", "metal-coat", "protector", "dragon-scale", "electirizer", "magmarizer", "up-grade", "dubious-disc",
+            "prism-scale", "reaper-cloth", "deep-sea-tooth", "deep-sea-scale", "sachet", "whipped-dream"]   // #94: the 14 distinct held items of the 16 category C trade evolutions
         XCTAssertEqual(Set(EvolutionItem.allCases.map(\.rawValue)), expected)
-        XCTAssertEqual(EvolutionItem.allCases.count, 28)
-        for banned in ["metal-coat", "linking-cord", "kings-rock", "dragon-scale", "up-grade", "protector"] {
+        XCTAssertEqual(EvolutionItem.allCases.count, 42)
+        for banned in ["linking-cord"] {
             XCTAssertNil(EvolutionItem(rawValue: banned), banned)
         }
         XCTAssertEqual(EvolutionItem.allCases.filter { $0.role == .use }.count, 24)

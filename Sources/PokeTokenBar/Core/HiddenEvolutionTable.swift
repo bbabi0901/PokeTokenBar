@@ -77,8 +77,8 @@ extension HiddenEvolutions {
         1011: [HiddenEvolution(to: 1019, minLevel: 32, move: "dragon-cheer")],
     ]
 
-    /// Trade evolutions: from -> evolved species (#1-1025). Not applied by the app yet (trading arrives with local trade, a later piece);
-    /// the evolution section lists them.
+    /// Trade evolutions: from -> evolved species (#1-1025). Applied on arrival by `TradeReceive.swift` (#94), which
+    /// keeps the conditions (held item, partner species) of the rows it evolves; the evolution section lists every row.
     static let tradeTable: [Int: [Int]] = [
         61: [186],
         64: [65],
