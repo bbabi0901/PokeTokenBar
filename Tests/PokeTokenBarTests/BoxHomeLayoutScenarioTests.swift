@@ -15,7 +15,7 @@ import XCTest
 //     BoxGridView: 5 columns x 6 rows of 60pt cells (BoxGridLayout.cells, row-major), sprite content box fitted whole into 54x54, bottom-aligned,
 //       horizontally centred, never above 1px = 1pt, the content box = bounds of the non-transparent pixels.
 //     HomePartyMenuView: lead card 112pt wide and exactly as tall as the 5 side rows (44pt rows, 4pt gap = 236pt); row sprites fitted into 40x40.
-//     CompanionHeader's lead sprite uses the same fit (never clipped).
+//     CompanionHeader's lead sprite (80pt box) is never clipped: it keeps today's scale (box/96 per px) and shrinks only content that would not fit the box.
 //
 // Sprites are solid-colour PNGs seeded under the loader's static key, so nothing touches the network or the real save.
 
@@ -385,7 +385,7 @@ final class BoxHomeLayoutScenarioTests: XCTestCase {
         XCTAssertLessThanOrEqual(seen.maxX, 112, "inside the 112pt lead card: \(seen)")
     }
 
-    func test_Given_a_20x30_block_in_a_transparent_canvas_as_the_lead_When_the_Home_header_is_rendered_Then_it_is_not_enlarged_beyond_1px_per_pt() async throws {
+    func test_Given_a_20x30_block_in_a_transparent_canvas_as_the_lead_When_the_Home_header_is_rendered_Then_it_keeps_todays_80pt_per_96px_scale_and_is_not_cropped_to_1px_per_pt() async throws {
         let s = try store(party: [mon("rep", species: 25)])
         let sprites = try spriteStore([Seed(species: 25, canvas: (96, 96), content: .block(w: 20, h: 30), ink: .green, gif: true)])
         s.update(todayTokensByProvider: ["test": 0], todayDate: "d1", monthTotal: 0, burnTier: .idle, limitWarning: false, hasUsageData: true)
@@ -394,7 +394,9 @@ final class BoxHomeLayoutScenarioTests: XCTestCase {
         try await Task.sleep(for: .milliseconds(2000))
         let seen = try XCTUnwrap(inkBounds(try capture(host), .green, in: CGRect(x: 0, y: 0, width: host.bounds.width, height: 420)),
                                  "the lead sprite never drew")
-        XCTAssertEqual(seen.width, 20, accuracy: 1, "\(seen)")
-        XCTAssertEqual(seen.height, 30, accuracy: 1, "\(seen)")
+        // The lead is not capped at 1px = 1pt: a standard 96px canvas keeps today's scale (80pt box / 96px), and only
+        // content that would not fit the box shrinks (the 247x144 test above).
+        XCTAssertEqual(seen.width, 20 * 80.0 / 96.0, accuracy: 1, "\(seen)")
+        XCTAssertEqual(seen.height, 30 * 80.0 / 96.0, accuracy: 1, "\(seen)")
     }
 }
