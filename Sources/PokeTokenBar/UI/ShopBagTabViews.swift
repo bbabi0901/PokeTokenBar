@@ -47,6 +47,7 @@ struct ShopEvolutionList: View {
             ForEach(section.items, id: \.self) { item in
                 ShopEvolutionRow(store: store, item: item, isExpanded: rows.expanded == item) { rows.tap(item) }
             }
+            if section.group == .other { MaxSoupShopRow(store: store) }
         }
     }
 }
@@ -56,25 +57,50 @@ struct ShopEvolutionList: View {
 private struct MegaStoneShopRow: View {
     let store: CompanionStore
     let stone: MegaStone
+
+    var body: some View {
+        SimpleShopRow(store: store, spriteName: stone.spriteName, name: stone.displayName(store.language),
+                      price: store.price(of: stone), canBuy: store.canBuy(stone)) { _ = store.buy(stone) }
+    }
+}
+
+/// Max Soup (#88): always for sale; several can be owned.
+@MainActor
+private struct MaxSoupShopRow: View {
+    let store: CompanionStore
+
+    var body: some View {
+        SimpleShopRow(store: store, spriteName: Gigantamax.soupSpriteName, name: Gigantamax.soupName(store.language),
+                      price: store.maxSoupPrice, canBuy: store.canBuyMaxSoup) { _ = store.buyMaxSoup() }
+    }
+}
+
+@MainActor
+private struct SimpleShopRow: View {
+    let store: CompanionStore
+    let spriteName: String
+    let name: String
+    let price: Int
+    let canBuy: Bool
+    let buy: () -> Void
     @State private var confirming = false
 
     var body: some View {
         let l = store.l
-        let name = stone.displayName(store.language)
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
-                ItemIconView(spriteName: stone.spriteName, fallbackEmoji: "💎", size: 22)
+                ItemIconView(spriteName: spriteName, fallbackEmoji: "💎", size: 22)
                 Text(name).font(.callout.weight(.semibold)).lineLimit(1)
                 Spacer(minLength: 0)
                 if confirming {
-                    Button(l.buy) { confirming = false; _ = store.buy(stone) }
+                    Button(l.buy) { confirming = false; buy() }
                         .buttonStyle(.borderedProminent).controlSize(.small)
                     Button(l.cancel) { confirming = false }.buttonStyle(.borderless).controlSize(.small)
                 } else {
-                    Text(TokenFormatter.compact(store.price(of: stone)))
+                    Text(TokenFormatter.compact(price))
                         .font(.caption2).foregroundStyle(.tertiary).monospacedDigit()
                     Button(l.buy) { confirming = true }
-                        .buttonStyle(.bordered).controlSize(.small).disabled(!store.canBuy(stone))
+                        .buttonStyle(.bordered).controlSize(.small).disabled(!canBuy)
                 }
             }
             if confirming { Text(l.buyConfirm(name)).font(.caption2).foregroundStyle(.secondary) }
@@ -144,7 +170,8 @@ struct BagEvolutionList: View {
     var body: some View {
         let sections = store.bagEvolutionSections()
         let stones = store.bagMegaStones
-        if sections.isEmpty && stones.isEmpty {
+        let soup = store.maxSoupCount
+        if sections.isEmpty && stones.isEmpty && soup == 0 {
             Text(ShopTab.bagEvolutionEmptyText(store.language))
                 .font(.callout).foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity).padding(.vertical, 28)
@@ -169,6 +196,19 @@ struct BagEvolutionList: View {
             ForEach(section.items, id: \.self) { item in
                 EvolutionItemCard(store: store, item: item, rows: $rows)
             }
+        }
+        if soup > 0 {
+            if !sections.contains(where: { $0.group == .other }) { GroupHeader(title: EvolutionItemGroup.other.title(store.language)) }
+            HStack(spacing: 8) {
+                ItemIconView(spriteName: Gigantamax.soupSpriteName, fallbackEmoji: "🍲", size: 22)
+                Text(Gigantamax.soupName(store.language)).font(.callout.weight(.semibold)).lineLimit(1)
+                Spacer(minLength: 0)
+                Text("×\(soup)").font(.caption.weight(.semibold)).foregroundStyle(.secondary).monospacedDigit()
+            }
+            .padding(.horizontal, 10).padding(.vertical, 6)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color.secondary.opacity(0.06))
+            .clipShape(RoundedRectangle(cornerRadius: 10))
         }
     }
 }

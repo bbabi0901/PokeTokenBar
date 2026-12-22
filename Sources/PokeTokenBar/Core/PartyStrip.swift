@@ -16,9 +16,9 @@ struct PartyStripCell: Equatable {
 
 struct PartyStripAction: Equatable {
     enum Kind: Hashable {
-        case makeRepresentative, sendToBox, release, megaEvolve(Int), revertMega
-        /// The mega buttons sit on their own line: with two stones the row would not fit.
-        var isMega: Bool { if case .megaEvolve = self { true } else { self == .revertMega } }
+        case makeRepresentative, sendToBox, release, megaEvolve(Int), revertMega, gigantamax, revertGigantamax
+        /// The mega and gmax buttons sit on their own line: with two stones the row would not fit.
+        var isMega: Bool { if case .megaEvolve = self { true } else { [.revertMega, .gigantamax, .revertGigantamax].contains(self) } }
     }
     enum DisabledReason: Equatable {
         case boxesFull
@@ -42,6 +42,9 @@ enum PartyStrip {
         guard let mon = slot.mon else { return "" }
         if let mega = mon.megaEntry { return MegaEvolutions.label(mega, language: language) }
         let id = mon.currentID
+        if let gmax = mon.gmaxEntry {
+            return Gigantamax.label(gmax, language: language, speciesName: mon.names?[id].flatMap { language.resolveName($0) })
+        }
         let name = mon.names?[id].flatMap { language.resolveName($0) } ?? "#\(id)"
         return PokemonForm.displayName(name, speciesID: id, form: mon.form, language: language)
     }
@@ -50,7 +53,7 @@ enum PartyStrip {
         let rep = state.representativeID
         let filled = state.party.prefix(CompanionState.maxPartySize).map { slot -> PartyStripCell in
             let kind: PartyStripCell.Kind = slot.mon.map {
-                .mon(speciesID: $0.currentID, isShiny: $0.displaysShiny, form: $0.megaLook ?? $0.form)
+                .mon(speciesID: $0.currentID, isShiny: $0.displaysShiny, form: $0.specialLook ?? $0.form)
             } ?? .egg
             return PartyStripCell(slotID: slot.id, kind: kind, isRepresentative: slot.id == rep)
         }
@@ -60,10 +63,13 @@ enum PartyStrip {
         return filled + empties
     }
 
-    /// [Mega Evolve] per option, or [Revert] while mega (#86). The same row of the box grid.
+    /// [Mega Evolve] per option, or [Revert] while mega (#86); [Gigantamax] / [Revert] with a Max Soup (#88). The same row of the box grid.
     static func megaKinds(for slotID: String, in state: CompanionState) -> [PartyStripAction.Kind] {
-        if state.individual(id: slotID)?.megaEntry != nil { return [.revertMega] }
+        let mon = state.individual(id: slotID)
+        if mon?.megaEntry != nil { return [.revertMega] }
+        if mon?.gmaxEntry != nil { return state.maxSoupCount >= 1 ? [.revertGigantamax] : [] }
         return state.megaOptions(forIndividual: slotID).map { .megaEvolve($0.pokemonID) }
+            + (state.gigantamaxOption(forIndividual: slotID) == nil ? [] : [.gigantamax])
     }
 
     /// The representative only gets the mega buttons: it stays the lead and cannot be boxed or released here.
@@ -109,6 +115,8 @@ final class PartyStripController {
         case .sendToBox: if store.moveToBox(slotID: id) { clear() }
         case .megaEvolve(let pokemonID): if let entry = MegaEvolutions.entry(pokemonID: pokemonID) { store.megaEvolve(id, to: entry) }
         case .revertMega: store.revertMega(id)
+        case .gigantamax: if let entry = store.state.gigantamaxOption(forIndividual: id) { store.gigantamax(id, to: entry) }
+        case .revertGigantamax: store.revertGigantamax(id)
         }
     }
 

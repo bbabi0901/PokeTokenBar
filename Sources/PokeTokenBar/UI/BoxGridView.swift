@@ -155,7 +155,8 @@ struct BoxGridView: View {
         case .moveToParty: l.boxMoveToParty
         case .release: l.partyRelease
         case .megaEvolve(let pokemonID): MegaEvolutions.buttonTitle(pokemonID: pokemonID, language: store.language)
-        case .revertMega: l.partyRevertMega
+        case .revertMega, .revertGigantamax: l.partyRevertMega
+        case .gigantamax: l.partyGigantamax
         }
     }
 }

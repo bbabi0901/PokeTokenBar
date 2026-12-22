@@ -258,6 +258,7 @@ enum ShopEntry: Hashable, Sendable {
     case egg(Rarity?)
     case extraBox
     case megaStone(MegaStone)
+    case maxSoup
 }
 
 /// 한도 창의 분류 — session(≈5h)·weekly(7d). 창 리셋 판정(`isNewEpoch`)의 최소 전진 폭이 다르다.
@@ -458,6 +459,9 @@ struct MonState: Codable, Sendable {
     /// The Mega / Primal form the individual is in (`MegaEntry.value`), nil = its usual look (#86). Absent in old saves;
     /// an unknown value or one that does not fit its species / look / gender reads as nil (`megaEntry`).
     var mega: String?
+    /// The Gigantamax form the individual is in (`GigantamaxEntry.value`), nil = its usual look (#88). Absent in old saves; an
+    /// unknown value or one that does not fit its species / look reads as nil (`gmaxEntry`).
+    var gmax: String?
     /// 화면에 이로치로 보여도 되는가 — 위장 중 메타몽은 리빌 전까지 숨긴다. 표시 경로는 전부 이것만 쓴다.
     var displaysShiny: Bool { isShiny && (dittoDisguise == nil || dittoRevealed) }
     // pathIDs 가 비면(손상된 상태 파일) baseID 로 폴백 — 렌더마다 읽히므로 out-of-bounds 크래시 방지.
@@ -531,6 +535,7 @@ struct MonState: Codable, Sendable {
         fullWeekKey = c.lenientOptional(String.self, forKey: .fullWeekKey)
         partyReleases = c.lenient(Int.self, forKey: .partyReleases, default: 0)
         mega = c.lenientOptional(String.self, forKey: .mega)
+        gmax = c.lenientOptional(String.self, forKey: .gmax)
         form = PokemonForm.resolved(baseID: baseID, form: PokemonForm.decoded(from: decoder, keys: "form", "unownForm"))
     }
 }
@@ -675,6 +680,8 @@ struct CompanionState: Codable, Sendable {
     var collectedFinals: Set<String> = []
     /// Mega / Primal varieties (`MegaEntry.pokemonID`) an individual has been in at least once: the Pokédex form picker's mega slots (#86, D47).
     var megaSeen: Set<Int> = []
+    /// Gigantamax varieties (`GigantamaxEntry.pokemonID`) an individual has been in at least once: the Pokédex form picker's gmax slots (#88).
+    var gmaxSeen: Set<Int> = []
     var language: AppLanguage = .systemDefault   // 신규 설치 = 시스템 로케일
     // 인벤토리 (ItemKind.rawValue → 개수)
     var inventory: [String: Int] = [:]
@@ -746,6 +753,7 @@ struct CompanionState: Codable, Sendable {
         moveTopLevelEggOntoRepresentative(decoder)
         collectedFinals    = c.lenient(Set<String>.self, forKey: .collectedFinals, default: [])
         megaSeen           = c.lenient(Set<Int>.self, forKey: .megaSeen, default: [])
+        gmaxSeen           = c.lenient(Set<Int>.self, forKey: .gmaxSeen, default: [])
         language           = c.lenient(AppLanguage.self, forKey: .language, default: .systemDefault)
         inventory          = c.lenient([String: Int].self, forKey: .inventory, default: [:])
         expShareEnabled    = c.lenient(Bool.self, forKey: .expShareEnabled, default: false)

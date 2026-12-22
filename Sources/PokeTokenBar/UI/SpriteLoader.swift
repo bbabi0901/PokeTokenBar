@@ -26,8 +26,8 @@ actor SpriteStore {
     /// 기본 폼은 구캐시 키 그대로 유지. 다른 폼은 폼·이로치·애니메이션을 모두 구분한다.
     /// `back` sprites (the companion turned away) get their own `-back` segment; front keys are unchanged.
     static func cacheKey(speciesID: Int, animated: Bool, shiny: Bool, form: PokemonForm? = nil,
-                         back: Bool = false, mega: String? = nil) -> String {
-        let name = PokemonForm.assetName(speciesID: speciesID, form: megaForm(mega, speciesID) ?? form)
+                         back: Bool = false, mega: String? = nil, gmax: String? = nil) -> String {
+        let name = PokemonForm.assetName(speciesID: speciesID, form: specialForm(mega, gmax, speciesID) ?? form)
         return "\(name)-\(back ? "back-" : "")\(shiny ? "sh" : "")\(animated ? "a" : "s")"
     }
 
@@ -36,12 +36,21 @@ actor SpriteStore {
         mega.flatMap { MegaEvolutions.entry(speciesID: speciesID, value: $0) }.map { PokemonForm.megaLook($0.value) }
     }
 
+    /// A valid gmax value of the species as the loaders' `form`; unknown or foreign values draw the plain species.
+    private static func gmaxForm(_ gmax: String?, _ speciesID: Int) -> PokemonForm? {
+        gmax.flatMap { Gigantamax.entry(speciesID: speciesID, value: $0) }.map { PokemonForm.gmaxLook($0.value) }
+    }
+
+    private static func specialForm(_ mega: String?, _ gmax: String?, _ speciesID: Int) -> PokemonForm? {
+        megaForm(mega, speciesID) ?? gmaxForm(gmax, speciesID)
+    }
+
     /// PokeAPI names form GIFs `201-b`/`492-sky`; static PNGs of separate varieties use the variety
     /// id (`10006.png`). Cache files keep the `<id>-<form>` name either way.
     /// Back sprites sit in a `back/` folder in front of `shiny/`, for both GIFs and PNGs.
     static func spriteURL(speciesID: Int, animated: Bool, shiny: Bool, form: PokemonForm? = nil,
-                          back: Bool = false, mega: String? = nil) -> URL {
-        let form = megaForm(mega, speciesID) ?? form
+                          back: Bool = false, mega: String? = nil, gmax: String? = nil) -> URL {
+        let form = specialForm(mega, gmax, speciesID) ?? form
         let name = animated ? PokemonForm.assetName(speciesID: speciesID, form: form)
                             : PokemonForm.staticAssetName(speciesID: speciesID, form: form)
         let path = animated ? "versions/generation-v/black-white/animated/" : ""

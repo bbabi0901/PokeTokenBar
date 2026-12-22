@@ -70,7 +70,7 @@ extension CompanionStore {
     func shopEntries(for tab: ShopTab) -> [ShopEntry] {
         shopEntries.filter {
             switch $0 {
-            case .evolutionItem, .megaStone: return tab == .evolutionItems
+            case .evolutionItem, .megaStone, .maxSoup: return tab == .evolutionItems
             default: return tab == .basic
             }
         }

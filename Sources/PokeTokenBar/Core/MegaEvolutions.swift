@@ -82,7 +82,7 @@ extension CompanionState {
 
     /// What the individual can turn into now: stone owned (none needed for Rayquaza), the entry fits, not mega at the moment.
     func megaOptions(forIndividual id: String) -> [MegaEntry] {
-        guard let mon = individual(id: id), mon.megaEntry == nil else { return [] }
+        guard let mon = individual(id: id), !mon.hasSpecialLook else { return [] }
         return MegaEvolutions.entries(speciesID: mon.currentID).filter { entry in
             mon.fits(entry) && (entry.stone.map(ownsMegaStone) ?? true)
         }

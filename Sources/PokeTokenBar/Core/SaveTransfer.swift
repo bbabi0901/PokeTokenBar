@@ -205,6 +205,7 @@ enum SaveTransfer {
             active.fullWeeks = clampToken(active.fullWeeks)
             active.partyReleases = clampToken(active.partyReleases)   // release() adds 1 to every party individual
             if active.megaEntry == nil { active.mega = nil }   // unknown or mismatched (#86): the plain look
+            if active.gmaxEntry == nil || active.mega != nil { active.gmax = nil }   // likewise (#88); mega wins over gmax
         }
         for index in s.party.indices where s.party[index].mon != nil {
             sanitizeMon(&s.party[index].mon!)
@@ -219,7 +220,9 @@ enum SaveTransfer {
         for stone in MegaEvolutions.stones {
             if let count = s.inventory[stone.itemName] { s.inventory[stone.itemName] = min(max(0, count), 1) }   // one purchase per stone
         }
+        if let count = s.inventory[Gigantamax.soupItemName] { s.inventory[Gigantamax.soupItemName] = min(max(0, count), LegacyItemRefund.maxCount) }   // soup stacks and `buy` adds one
         s.megaSeen = s.megaSeen.filter { MegaEvolutions.entry(pokemonID: $0) != nil }
+        s.gmaxSeen = s.gmaxSeen.filter { Gigantamax.entry(pokemonID: $0) != nil }
         for index in s.dex.indices {
             s.dex[index].chainOrder = deduped(s.dex[index].chainOrder)
             s.dex[index].profile?.sanitize()

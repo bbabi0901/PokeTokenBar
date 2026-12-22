@@ -47,7 +47,8 @@ struct StripCellView: View {
     private var sprite: some View {
         switch cell.kind {
         case .mon(let id, let shiny, let form):
-            SpriteView(speciesID: id, size: Self.spriteDrawSize, shiny: shiny, spriteStore: spriteStore, form: form)
+            // A gmax sprite can be 247x144: drawn at the cell size it fits whole instead of being clipped (#88).
+            SpriteView(speciesID: id, size: form?.gmaxValue != nil ? Self.size : Self.spriteDrawSize, shiny: shiny, spriteStore: spriteStore, form: form)
                 .frame(width: Self.size, height: Self.size)
         case .egg, .empty:
             SpriteView(speciesID: nil, size: 32, spriteStore: spriteStore).frame(width: 40, height: 40)

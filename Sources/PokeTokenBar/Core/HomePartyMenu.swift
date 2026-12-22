@@ -22,6 +22,8 @@ struct HomePartyRow: Equatable {
     let form: PokemonForm?
     /// The valid `MonState.megaEntry` value; nil = its usual look. `speciesID` stays the base species (#86).
     var mega: String? = nil
+    /// The valid `MonState.gmaxEntry` value; nil = its usual look (#88).
+    var gmax: String? = nil
 }
 
 /// The Home's party menu: the representative's lead card and a fixed five-row list of everyone else.
@@ -56,7 +58,9 @@ enum HomePartyMenu {
                                 speciesID: nil, form: nil)
         }
         let megaEntry = mon.megaEntry
+        let gmaxEntry = mon.gmaxEntry
         let types = megaEntry.map { store.megaDetails($0)?.types ?? [] }
+            ?? gmaxEntry.map { store.gigantamaxDetails($0)?.types ?? [] }
             ?? store.pokemonDetails(speciesID: mon.currentID, form: mon.form)?.types ?? []
         // The lead's line may not be loaded yet (`displayName` then reads "Token Egg"): fall back to the saved name.
         let name = isLead && store.currentLine != nil ? store.displayName
@@ -65,6 +69,7 @@ enum HomePartyMenu {
                             progress: store.growthProgress(of: mon), types: types,
                             stripeType: types.lazy.compactMap(PokemonType.init(apiName:)).first,
                             isShiny: mon.displaysShiny, speciesID: mon.currentID,
-                            form: PokemonForm.resolved(speciesID: mon.currentID, form: mon.form), mega: megaEntry?.value)
+                            form: PokemonForm.resolved(speciesID: mon.currentID, form: mon.form), mega: megaEntry?.value,
+                            gmax: gmaxEntry?.value)
     }
 }

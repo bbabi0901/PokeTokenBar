@@ -43,7 +43,9 @@ struct PokemonNameResource: Hashable, Sendable {
         case type, ability, move, pokemonForm = "pokemon-form", regionalForm = "pokemon-form-full"
         /// A Mega / Primal variety (#86): `names` per language, `form_names` for the languages `names` lacks (ko).
         case megaForm = "pokemon-form-mega"
-        var path: String { self == .regionalForm || self == .megaForm ? "pokemon-form" : rawValue }
+        /// A Gigantamax variety (#88): read like `megaForm` (PokeAPI has en / fr / de full names only).
+        case gmaxForm = "pokemon-form-gmax"
+        var path: String { [.regionalForm, .megaForm, .gmaxForm].contains(self) ? "pokemon-form" : rawValue }
     }
     let kind: Kind
     let name: String
@@ -110,7 +112,7 @@ actor PokemonNameClient: PokemonNameProviding {
                 let names: [String: String]
                 switch resource.kind {
                 case .pokemonForm: names = PokemonNameLocalization.collect(dto.form_names ?? [])
-                case .megaForm:
+                case .megaForm, .gmaxForm:
                     names = PokemonNameLocalization.collect(dto.form_names ?? [])
                         .merging(PokemonNameLocalization.collect(dto.names)) { _, full in full }
                 default: names = PokemonNameLocalization.collect(dto.names)

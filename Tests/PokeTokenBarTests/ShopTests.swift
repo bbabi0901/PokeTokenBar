@@ -159,5 +159,5 @@ final class ShopTests: XCTestCase {
 
 private extension Array where Element == ShopEntry {
     /// The pre-#65 goods: the evolution items (always listed, #65) have their own scenarios.
-    var withoutEvolutionItems: [ShopEntry] { filter { if case .evolutionItem = $0 { false } else { true } } }
+    var withoutEvolutionItems: [ShopEntry] { filter { switch $0 { case .evolutionItem, .maxSoup: false; default: true } } }
 }

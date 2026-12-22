@@ -78,7 +78,7 @@ final class ShopBagTabsScenarioTests: XCTestCase {
             case .item(.shinyCharm): .shinyCharm
             case .item(.expShare): .expShare
             case .extraBox: .extraBox
-            case .evolutionItem, .megaStone: .evolution
+            case .evolutionItem, .megaStone, .maxSoup: .evolution
             }
         }
     }
@@ -92,11 +92,11 @@ final class ShopBagTabsScenarioTests: XCTestCase {
         XCTAssertEqual(k.filter { $0 != .egg }.count, 3, "one entry each for box, exp share, charm")
     }
 
-    func test_GivenANewSave_WhenTheShopEvolutionTabIsListed_ThenItHasAllTwentyEightItemsAndNothingElse() throws {
+    func test_GivenANewSave_WhenTheShopEvolutionTabIsListed_ThenItHasAllTwentyEightItemsAndTheMaxSoupAndNothingElse() throws {
         let entries = try store().shopEntries(for: .evolutionItems)
         XCTAssertEqual(EvolutionItem.allCases.count, 28)
-        XCTAssertEqual(Set(entries), Set(EvolutionItem.allCases.map { ShopEntry.evolutionItem($0) }))
-        XCTAssertEqual(entries.count, 28)
+        XCTAssertEqual(Set(entries), Set(EvolutionItem.allCases.map { ShopEntry.evolutionItem($0) } + [.maxSoup]))
+        XCTAssertEqual(entries.count, 29)
     }
 
     func test_GivenExpShareOwnedAndTenBoxes_WhenTheShopBasicTabIsListed_ThenOnlyEggsAndShinyCharmRemain() throws {
@@ -107,7 +107,7 @@ final class ShopBagTabsScenarioTests: XCTestCase {
     func test_GivenCharmOwned_WhenTheShopTabsAreListed_ThenTheCharmIsGoneFromBasicButTheEvolutionTabIsUnchanged() throws {
         let s = try store(inventory: ["shinyCharm": 1])
         XCTAssertFalse(kinds(s.shopEntries(for: .basic)).contains(.shinyCharm))
-        XCTAssertEqual(s.shopEntries(for: .evolutionItems).count, 28)
+        XCTAssertEqual(s.shopEntries(for: .evolutionItems).count, 29)
     }
 
     func test_GivenTheShop_WhenGroupingEvolutionItems_ThenThreeGroupsSplitTheItemsByRole() throws {
