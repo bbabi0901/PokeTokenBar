@@ -6,17 +6,18 @@ import XCTest
 // the JSON of a `PartySlot` ({"id":..,"mon":{..}} or {"id":..,"egg":{..}}), the shape the save already uses. Scratch files live in the temp dir only.
 //
 // Data checked against docs/fork/data/special-evolutions.json and HiddenEvolutionTable.tradeTable:
+//   D51 (owner-approved AC amendment, 27 rows): B gains Phantump 708->709 and Pumpkaboo 710->711 (9), C gains Spritzee 682->683 sachet and Swirlix 684->685 whipped-dream (16).
 //   B (7): Kadabra 64->65, Machoke 67->68, Graveler 75->76, Alolan Graveler 75->76 (alola), Haunter 93->94, Boldore 525->526, Gurdurr 533->534.
 //   C (14, held item): Poliwhirl 61->186 kings-rock, Slowpoke 79->199 kings-rock, Onix 95->208 metal-coat, Rhydon 112->464 protector,
 //   Seadra 117->230 dragon-scale, Scyther 123->212 metal-coat, Electabuzz 125->466 electirizer, Magmar 126->467 magmarizer, Porygon 137->233 up-grade,
 //   Porygon2 233->474 dubious-disc, Feebas 349->350 prism-scale, Dusclops 356->477 reaper-cloth, Clamperl 366->367 deep-sea-tooth, Clamperl 366->368 deep-sea-scale.
 //   D (2): Karrablast 588->589 with a Shelmet (616) as the partner's species, Shelmet 616->617 with a Karrablast (588).
-//   The 14 rows use 12 distinct items (kings-rock and metal-coat serve two rows each). The issue text says "14 items"; these tests count the 12.
+//   The 16 C rows use 14 distinct items (kings-rock and metal-coat serve two rows each; D51 adds sachet and whipped-dream).
 //
 // Interface these tests assume (new; see report). Everything from #61 / #65 / #68 / #84 / #86 / #88 stays as it is.
 //   Core/EvolutionItems.swift
 //     EvolutionItemRole gains `case heldTrade`: held through a trade, evolves the individual that receives it, then disappears. Never consumed otherwise.
-//     EvolutionItem gains 12 cases (rawValue = PokeAPI item name = spriteName), role .heldTrade, basePrice 2_000_000_000 (D22 held items):
+//     EvolutionItem gains 14 cases (the 12 below plus sachet "sachet" and whippedDream "whipped-dream") (rawValue = PokeAPI item name = spriteName), role .heldTrade, basePrice 2_000_000_000 (D22 held items):
 //       kingsRock "kings-rock", metalCoat "metal-coat", protector "protector", dragonScale "dragon-scale", electirizer "electirizer",
 //       magmarizer "magmarizer", upGrade "up-grade", dubiousDisc "dubious-disc", prismScale "prism-scale", reaperCloth "reaper-cloth",
 //       deepSeaTooth "deep-sea-tooth", deepSeaScale "deep-sea-scale"      // displayName en: King's Rock, Metal Coat, Protector, Dragon Scale,
@@ -24,7 +25,9 @@ import XCTest
 //   Core/ShopBagTabs.swift
 //     EvolutionItemGroup gains `case trade` (order: useItems, heldLevelUp, trade, other): items = role .heldTrade; title non-empty and distinct in all 8 languages.
 //   Core/TradeReceive.swift  (extension of CompanionStore + the two types)
-//     enum TradeRejection: Equatable, Sendable { case duplicateID, boxFull, unknownSpecies, corrupt }
+//     enum TradeRejection: Equatable, Sendable { case duplicateID, boxFull, unknownSpecies, corrupt, lineUnavailable }
+//     lineUnavailable: the individual IS a trade-evolution candidate (rules say it would evolve now) but its evolution line could not be fetched: rejected before the save is touched.
+//     Non-candidates (Pikachu, an Everstone holder, a wrong partner, eggs) arrive even when the line fetch fails.
 //     enum TradeReceiveResult: Equatable, Sendable {
 //         case received(instanceID: String, evolvedTo: Int?)   // evolvedTo = the species it became on arrival, nil = no trade evolution (eggs too)
 //         case rejected(TradeRejection)
@@ -72,12 +75,17 @@ private let lines: [Int: EvoLine] = [
     532: line(532, node(532, [node(533, [node(534)])])),
     588: line(588, node(588, [node(589)])),
     616: line(616, node(616, [node(617)])),
+    682: line(682, node(682, [node(683)])),
+    684: line(684, node(684, [node(685)])),
+    708: line(708, node(708, [node(709)])),
+    710: line(710, node(710, [node(711)])),
 ]
 
 /// Answers per base id (an arguments-ignoring fake would hide a swapped lookup). Unknown ids throw.
 private struct Provider: PokeProviding {
+    var missing: Set<Int> = []
     func line(baseSpeciesID: Int) async throws -> EvoLine {
-        guard let l = lines[baseSpeciesID] else { throw URLError(.notConnectedToInternet) }
+        guard !missing.contains(baseSpeciesID), let l = lines[baseSpeciesID] else { throw URLError(.notConnectedToInternet) }
         return l
     }
     func baseSpeciesIndex() async throws -> [BaseSpecies] { [] }
@@ -136,20 +144,20 @@ final class TradeReceiveScenarioTests: XCTestCase {
         return dir.appendingPathComponent("companion-state.json")
     }
 
-    private func launch(file: URL, shopDifficulty: Double? = nil) throws -> CompanionStore {
+    private func launch(file: URL, shopDifficulty: Double? = nil, missing: Set<Int> = []) throws -> CompanionStore {
         let suite = "trade-receive-\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         addTeardownBlock { defaults.removePersistentDomain(forName: suite) }
         if let shopDifficulty { defaults.set(shopDifficulty, forKey: "shopDifficulty") }
         defaults.set(1.0, forKey: "growthDifficulty")
-        return CompanionStore(provider: Provider(), clock: { Date(timeIntervalSince1970: 1_700_000_000) }, fileURL: file,
+        return CompanionStore(provider: Provider(missing: missing), clock: { Date(timeIntervalSince1970: 1_700_000_000) }, fileURL: file,
                               rng: SeededRNG(seed: 7), dittoDisguiseRollingEnabled: false, defaults: defaults)
     }
 
-    private func open(_ json: String, shopDifficulty: Double? = nil) throws -> (store: CompanionStore, file: URL) {
+    private func open(_ json: String, shopDifficulty: Double? = nil, missing: Set<Int> = []) throws -> (store: CompanionStore, file: URL) {
         let file = try tempFile()
         try Data(json.utf8).write(to: file)
-        return (try launch(file: file, shopDifficulty: shopDifficulty), file)
+        return (try launch(file: file, shopDifficulty: shopDifficulty, missing: missing), file)
     }
 
     private func receive(_ s: CompanionStore, _ slotJSON: String, partner: Int? = nil) async -> TradeReceiveResult {
@@ -160,22 +168,22 @@ final class TradeReceiveScenarioTests: XCTestCase {
     private func boxIDs(_ s: CompanionStore, _ box: Int) -> [String?] { s.state.boxes[box].mons.map { $0.profile?.instanceID } }
 
     /// A rejected receive leaves the file bytes and the box contents exactly as they were.
-    private func assertRejected(_ json: String, _ expected: TradeRejection, data: Data? = nil, partner: Int? = nil,
+    private func assertRejected(_ json: String, _ expected: TradeRejection, data: Data? = nil, partner: Int? = nil, missing: Set<Int> = [],
                                 file: StaticString = #filePath, line: UInt = #line) async throws {
-        let f = try open(json)
+        let f = try open(json, missing: missing)
         let before = try Data(contentsOf: f.file)
         let owned = f.store.state.boxes.map(\.filled)
         let result = await f.store.receiveTraded(data ?? Data(), partnerSpeciesID: partner)
         XCTAssertEqual(result, .rejected(expected), file: file, line: line)
         XCTAssertEqual(try Data(contentsOf: f.file), before, "the save file is byte for byte the same", file: file, line: line)
         XCTAssertEqual(f.store.state.boxes.map(\.filled), owned, file: file, line: line)
-        let reopened = try launch(file: f.file)
+        let reopened = try launch(file: f.file, missing: missing)
         XCTAssertEqual(reopened.state.boxes.map(\.filled), owned, file: file, line: line)
     }
 
-    private func receivedAs(_ path: [Int], planned: [Int]? = nil, _ look: Look = Look(), partner: Int? = nil) async throws
+    private func receivedAs(_ path: [Int], planned: [Int]? = nil, _ look: Look = Look(), partner: Int? = nil, missing: Set<Int> = []) async throws
         -> (result: TradeReceiveResult, mon: MonState?, store: CompanionStore) {
-        let f = try open(save())
+        let f = try open(save(), missing: missing)
         let result = await receive(f.store, slot("rx", path: path, planned: planned, look), partner: partner)
         return (result, mon(f.store, "rx"), f.store)
     }
@@ -247,7 +255,7 @@ final class TradeReceiveScenarioTests: XCTestCase {
         XCTAssertTrue(r.store.dexSpecies.map(\.id).contains(65))
     }
 
-    func test_Given_EachOfTheSevenCategoryBIndividuals_When_Received_Then_EachBecomesItsOwnEvolution() async throws {
+    func test_Given_EachOfTheNineCategoryBIndividuals_When_Received_Then_EachBecomesItsOwnEvolution() async throws {
         let rows: [(path: [Int], planned: [Int], form: String?, to: Int)] = [
             ([63, 64], [63, 64, 65], nil, 65),     // Kadabra -> Alakazam
             ([66, 67], [66, 67, 68], nil, 68),     // Machoke -> Machamp
@@ -256,6 +264,8 @@ final class TradeReceiveScenarioTests: XCTestCase {
             ([92, 93], [92, 93, 94], nil, 94),     // Haunter -> Gengar
             ([524, 525], [524, 525, 526], nil, 526), // Boldore -> Gigalith
             ([532, 533], [532, 533, 534], nil, 534), // Gurdurr -> Conkeldurr
+            ([708], [708, 709], nil, 709),         // Phantump -> Trevenant (D51)
+            ([710], [710, 711], nil, 711),         // Pumpkaboo -> Gourgeist (D51)
         ]
         for row in rows {
             let r = try await receivedAs(row.path, planned: row.planned, Look(form: row.form))
@@ -308,6 +318,8 @@ final class TradeReceiveScenarioTests: XCTestCase {
         ([355, 356], nil, .reaperCloth, 477),  // Dusclops -> Dusknoir
         ([366], [366, 367], .deepSeaTooth, 367),  // Clamperl -> Huntail
         ([366], [366, 367], .deepSeaScale, 368),  // Clamperl -> Gorebyss (its plan pointed at the other branch)
+        ([682], nil, .sachet, 683),            // Spritzee -> Aromatisse (D51)
+        ([684], nil, .whippedDream, 685),      // Swirlix -> Slurpuff (D51)
     ]
 
     func test_Given_AnOnixHoldingAMetalCoat_When_Received_Then_SteelixAndTheItemIsGoneEverywhere() async throws {
@@ -345,9 +357,9 @@ final class TradeReceiveScenarioTests: XCTestCase {
         XCTAssertNil(r.mon?.heldItem)
     }
 
-    func test_Given_AllFourteenCategoryCRowsWithTheirOwnItem_When_Received_Then_EachEvolvesToItsOwnTargetAndLosesTheItem() async throws {
-        XCTAssertEqual(cRows.count, 14)
-        XCTAssertEqual(Set(cRows.map(\.to)).count, 14, "fourteen different outputs (R14)")
+    func test_Given_AllSixteenCategoryCRowsWithTheirOwnItem_When_Received_Then_EachEvolvesToItsOwnTargetAndLosesTheItem() async throws {
+        XCTAssertEqual(cRows.count, 16)
+        XCTAssertEqual(Set(cRows.map(\.to)).count, 16, "sixteen different outputs (R14)")
         for row in cRows {
             let r = try await receivedAs(row.path, planned: row.planned, Look(held: row.item.rawValue))
             XCTAssertEqual(r.result, .received(instanceID: "rx", evolvedTo: row.to), "\(row.path) + \(row.item)")
@@ -358,7 +370,7 @@ final class TradeReceiveScenarioTests: XCTestCase {
         }
     }
 
-    func test_Given_AllFourteenCategoryCRowsWithNoItemOrTheWrongOne_When_Received_Then_NoneEvolvesAndTheWrongItemStays() async throws {
+    func test_Given_AllSixteenCategoryCRowsWithNoItemOrTheWrongOne_When_Received_Then_NoneEvolvesAndTheWrongItemStays() async throws {
         for row in cRows {
             let bare = try await receivedAs(row.path, planned: row.planned)
             XCTAssertEqual(bare.mon?.currentID, row.path.last, "no item: \(row.path)")
@@ -447,12 +459,14 @@ final class TradeReceiveScenarioTests: XCTestCase {
     // MARK: AC6 — the trade items in the shop and the bag
 
     private let tradeItems: [EvolutionItem] = [.kingsRock, .metalCoat, .protector, .dragonScale, .electirizer, .magmarizer,
-                                               .upGrade, .dubiousDisc, .prismScale, .reaperCloth, .deepSeaTooth, .deepSeaScale]
+                                               .upGrade, .dubiousDisc, .prismScale, .reaperCloth, .deepSeaTooth, .deepSeaScale, .sachet, .whippedDream]
 
-    func test_Given_TheTwelveTradeItems_When_Read_Then_RolesNamesAndPricesFollowTheHeldItemRule() throws {
+    func test_Given_TheFourteenTradeItems_When_Read_Then_RolesNamesAndPricesFollowTheHeldItemRule() throws {
         XCTAssertEqual(tradeItems.map(\.rawValue), ["kings-rock", "metal-coat", "protector", "dragon-scale", "electirizer", "magmarizer",
-                                                     "up-grade", "dubious-disc", "prism-scale", "reaper-cloth", "deep-sea-tooth", "deep-sea-scale"])
-        XCTAssertEqual(Set(tradeItems.map { $0.displayName(.en) }).count, 12)
+                                                     "up-grade", "dubious-disc", "prism-scale", "reaper-cloth", "deep-sea-tooth", "deep-sea-scale", "sachet", "whipped-dream"])
+        XCTAssertEqual(Set(tradeItems.map { $0.displayName(.en) }).count, 14)
+        XCTAssertEqual(EvolutionItem.sachet.displayName(.en), "Sachet")
+        XCTAssertEqual(EvolutionItem.whippedDream.displayName(.en), "Whipped Dream")
         XCTAssertEqual(EvolutionItem.metalCoat.displayName(.en), "Metal Coat")
         XCTAssertEqual(EvolutionItem.kingsRock.displayName(.en), "King's Rock")
         XCTAssertEqual(EvolutionItem.deepSeaScale.displayName(.en), "Deep Sea Scale")
@@ -467,7 +481,7 @@ final class TradeReceiveScenarioTests: XCTestCase {
         XCTAssertEqual(Set(EvolutionItemGroup.trade.items), Set(tradeItems))
     }
 
-    func test_Given_TheShop_When_ListingTheEvolutionTab_Then_AllTwelveSitInTheTradeGroupAfterTheHeldLevelUpGroup() throws {
+    func test_Given_TheShop_When_ListingTheEvolutionTab_Then_AllFourteenSitInTheTradeGroupAfterTheHeldLevelUpGroup() throws {
         let s = try open(save()).store
         let entries = s.shopEntries(for: .evolutionItems)
         for item in tradeItems { XCTAssertTrue(entries.contains(.evolutionItem(item)), "\(item)") }
@@ -584,5 +598,149 @@ final class TradeReceiveScenarioTests: XCTestCase {
         let again = await receive(f.store, slot("rx", path: [92, 93], planned: [92, 93, 94], Look(level: 22)))
         XCTAssertEqual(again, .rejected(.duplicateID), "the same individual cannot arrive twice")
         XCTAssertEqual(boxIDs(f.store, 0), ["rx"])
+    }
+    // MARK: D51 — Gen 6 rows
+
+    func test_Given_ASpritzeeOrSwirlixWithoutTheirItem_When_Received_Then_NeitherEvolves() async throws {
+        let bareSpritzee = try await receivedAs([682])
+        let bareSwirlix = try await receivedAs([684])
+        let crossed = try await receivedAs([682], Look(held: "whipped-dream"))   // the other row's item
+        let crossed2 = try await receivedAs([684], Look(held: "sachet"))
+        XCTAssertEqual(bareSpritzee.mon?.currentID, 682)
+        XCTAssertEqual(bareSwirlix.mon?.currentID, 684)
+        XCTAssertEqual(crossed.mon?.currentID, 682)
+        XCTAssertEqual(crossed.mon?.heldItem, .whippedDream)
+        XCTAssertEqual(crossed2.mon?.currentID, 684)
+        XCTAssertEqual(crossed2.mon?.heldItem, .sachet)
+    }
+
+    // MARK: Line fetch failure (reviewer)
+
+    func test_Given_AKadabraAndNoLineForItsFamily_When_Received_Then_RejectedAsLineUnavailableAndTheSaveIsTheSame() async throws {
+        try await assertRejected(save(), .lineUnavailable, data: Data(slot("rx", path: [63, 64], planned: [63, 64, 65]).utf8), missing: [63])
+    }
+
+    func test_Given_EveryCandidateKindAndNoLine_When_Received_Then_EachIsRejectedAsLineUnavailable() async throws {
+        try await assertRejected(save(), .lineUnavailable, data: Data(slot("rx", path: [95], Look(held: "metal-coat")).utf8), missing: [95])
+        try await assertRejected(save(), .lineUnavailable, data: Data(slot("rx", path: [588]).utf8), partner: 616, missing: [588])
+        try await assertRejected(save(), .lineUnavailable, data: Data(slot("rx", path: [682], Look(held: "sachet")).utf8), missing: [682])
+    }
+
+    func test_Given_NonCandidatesAndNoLine_When_Received_Then_TheyStillArrive() async throws {
+        let pikachu = try await receivedAs([172, 25], planned: [172, 25, 26], Look(held: "metal-coat"), missing: [172])
+        XCTAssertEqual(pikachu.result, .received(instanceID: "rx", evolvedTo: nil))
+        let stone = try await receivedAs([63, 64], planned: [63, 64, 65], Look(held: "everstone"), missing: [63])
+        XCTAssertEqual(stone.mon?.currentID, 64)
+        let wrongPartner = try await receivedAs([588], partner: 25, missing: [588])
+        XCTAssertEqual(wrongPartner.mon?.currentID, 588)
+        let noItem = try await receivedAs([95], missing: [95])
+        XCTAssertEqual(noItem.mon?.currentID, 95)
+        let f = try open(save(), missing: [1])
+        let egg = await receive(f.store, eggSlot("egg-rx"))
+        XCTAssertEqual(egg, .received(instanceID: "egg-rx", evolvedTo: nil))
+    }
+
+    // MARK: Species outside the 27 rules never evolve (qa)
+
+    func test_Given_APikachuHoldingEachTradeItemAndEitherDPartner_When_Received_Then_ItNeverEvolves() async throws {
+        for item in tradeItems {
+            for partner in [588, 616] {
+                let r = try await receivedAs([172, 25], planned: [172, 25, 26], Look(held: item.rawValue), partner: partner)
+                XCTAssertEqual(r.mon?.currentID, 25, "\(item) / \(partner)")
+                XCTAssertEqual(r.mon?.heldItem, item)
+            }
+        }
+    }
+
+    // MARK: Category B keeps a held item (qa)
+
+    func test_Given_AKadabraHoldingAnOvalStone_When_Received_Then_AlakazamStillHoldingTheOvalStone() async throws {
+        let r = try await receivedAs([63, 64], planned: [63, 64, 65], Look(held: "oval-stone"))
+        XCTAssertEqual(r.mon?.currentID, 65)
+        XCTAssertEqual(r.mon?.heldItem, .ovalStone)
+        let coat = try await receivedAs([92, 93], planned: [92, 93, 94], Look(held: "metal-coat"))
+        XCTAssertEqual(coat.mon?.currentID, 94)
+        XCTAssertEqual(coat.mon?.heldItem, .metalCoat)
+    }
+
+    // MARK: Duplicates (qa)
+
+    func test_Given_TwoReceivesOfTheSameIdStartedTogether_When_BothFinish_Then_OneIsReceivedAndTheOtherIsADuplicate() async throws {
+        let f = try open(save())
+        let data = Data(slot("twin", path: [63, 64], planned: [63, 64, 65], Look(level: 30)).utf8)
+        async let a = f.store.receiveTraded(data, partnerSpeciesID: nil)
+        async let b = f.store.receiveTraded(data, partnerSpeciesID: nil)
+        let results = await [a, b]
+        XCTAssertEqual(results.filter { $0 == .received(instanceID: "twin", evolvedTo: 65) }.count, 1)
+        XCTAssertEqual(results.filter { $0 == .rejected(.duplicateID) }.count, 1)
+        XCTAssertEqual(f.store.state.boxes.flatMap(\.mons).filter { $0.profile?.instanceID == "twin" }.count, 1)
+    }
+
+    func test_Given_ABoxEggWithTheSameIdAsTheIncomingIndividual_When_Received_Then_RejectedAsDuplicate() async throws {
+        try await assertRejected(save(boxes: [([], [eggSlot("same-id")])]), .duplicateID, data: Data(slot("same-id", path: [1], Look(level: 5)).utf8))
+    }
+
+    // MARK: Sanitizer path (qa)
+
+    func test_Given_AnEmptyInstanceIdOrASlotIdThatDisagreesWithTheProfile_When_Received_Then_RejectedAsCorrupt() async throws {
+        let empty = slot("", path: [1], Look(level: 5))
+        try await assertRejected(save(), .corrupt, data: Data(empty.utf8))
+        let mismatch = slot("outer", path: [1], Look(level: 5)).replacingOccurrences(of: #""instanceID":"outer""#, with: #""instanceID":"inner""#)
+        XCTAssertTrue(mismatch.contains("inner"))
+        try await assertRejected(save(), .corrupt, data: Data(mismatch.utf8))
+    }
+
+    func test_Given_AnEggWithAnOutOfRangeHatchSpecies_When_Received_Then_RejectedAsUnknownSpecies() async throws {
+        for bad in [99999, 0, 1026] {
+            let egg = #"{"id":"egg-bad","egg":{"usage":0,"pendingHatchID":\#(bad)}}"#
+            try await assertRejected(save(), .unknownSpecies, data: Data(egg.utf8))
+        }
+    }
+
+    func test_Given_AbsurdCountersAndTotalForms_When_Received_Then_TheyAreStoredSanitizedNotRaw() async throws {
+        let raw = slot("big", path: [172, 25], planned: [172, 25, 26], Look(level: 30))
+            .replacingOccurrences(of: #""totalForms":3"#, with: #""totalForms":900,"usageSegments":9000000000000000000,"heavySegments":-5,"partyReleases":9000000000000000000"#)
+        XCTAssertTrue(raw.contains("9000000000000000000"))
+        let f = try open(save())
+        let result = await receive(f.store, raw)
+        XCTAssertEqual(result, .received(instanceID: "big", evolvedTo: nil))
+        let m = try XCTUnwrap(mon(f.store, "big"))
+        XCTAssertLessThanOrEqual(m.totalForms, 12)
+        XCTAssertLessThanOrEqual(m.usageSegments, SaveTransfer.maxTokenValue)
+        XCTAssertLessThanOrEqual(m.partyReleases, SaveTransfer.maxTokenValue)
+        XCTAssertGreaterThanOrEqual(m.heavySegments, 0)
+        let reopened = try launch(file: f.file)
+        XCTAssertLessThanOrEqual(reopened.state.individual(id: "big")?.totalForms ?? 99, 12)
+    }
+
+    // MARK: Localization (qa)
+
+    func test_Given_AllEightLanguages_When_ReadingTheTradeGroupTitleAndDescription_Then_NonEmptyAndDistinctFromTheOtherGroups() throws {
+        XCTAssertEqual(EvolutionItemGroup.trade.title(.en), "Trade")
+        for language in AppLanguage.allCases {
+            let l = L(language)
+            let title = EvolutionItemGroup.trade.title(language)
+            XCTAssertFalse(title.isEmpty, "\(language)")
+            for other in EvolutionItemGroup.allCases where other != .trade {
+                XCTAssertNotEqual(title, other.title(language), "\(language) \(other)")
+            }
+            let held = l.evolutionItemDescription(.metalCoat)
+            XCTAssertFalse(held.isEmpty, "\(language)")
+            XCTAssertNotEqual(held, l.evolutionItemDescription(.razorFang), "\(language)")
+            XCTAssertNotEqual(held, l.evolutionItemDescription(.fireStone), "\(language)")
+            XCTAssertNotEqual(held, l.evolutionItemDescription(.everstone), "\(language)")
+            for item in tradeItems { XCTAssertFalse(l.evolutionItemDescription(item).isEmpty, "\(item) \(language)") }
+        }
+    }
+
+    // MARK: Lv.100 final trade evolution (reviewer minor)
+
+    func test_Given_ALv100DusclopsWithAReaperClothAndALv40One_When_Received_Then_OnlyTheFirstRecordsItsFinalInCollectedFinals() async throws {
+        let max = try await receivedAs([355, 356], Look(level: PokemonBalance.maxLevel, held: "reaper-cloth"))
+        XCTAssertEqual(max.mon?.currentID, 477)
+        XCTAssertTrue(max.store.state.collectedFinals.contains("355:477"))
+        let low = try await receivedAs([355, 356], Look(level: 40, held: "reaper-cloth"))
+        XCTAssertEqual(low.mon?.currentID, 477)
+        XCTAssertFalse(low.store.state.collectedFinals.contains("355:477"))
     }
 }
