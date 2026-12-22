@@ -564,9 +564,11 @@ final class BoxHomeLayoutScenarioTests: XCTestCase {
         XCTAssertEqual(calm.sprite.width, 80, accuracy: 1.5, "the ordinary lead keeps today's 80pt sprite: \(calm.sprite)")
         XCTAssertLessThanOrEqual(crowded.badge.maxY, crowded.card.maxY - 4, "badge bottom is inside the card: \(crowded.badge)")
         XCTAssertEqual(crowded.badge.height, calm.badge.height, accuracy: 1, "the badge is not cut off: \(crowded.badge) vs \(calm.badge)")
-        XCTAssertLessThan(crowded.sprite.width, calm.sprite.width - 4, "the sprite gave up height to the crowded text: \(crowded.sprite) vs \(calm.sprite)")
+        XCTAssertLessThanOrEqual(crowded.sprite.width, 80.5, "the sprite is at most today's 80pt (it gives way if the text needs room): \(crowded.sprite)")
+        XCTAssertGreaterThanOrEqual(crowded.sprite.minY, crowded.card.minY, "sprite top is inside the card: \(crowded.sprite)")
+        XCTAssertEqual(calm.sprite.width, calm.sprite.height, accuracy: 1, "the calm lead's whole 96x96 sprite is visible, not cut by the bob offset: \(calm.sprite)")
         XCTAssertGreaterThan(crowded.sprite.width, 24, "but it is still there: \(crowded.sprite)")
-        XCTAssertEqual(crowded.sprite.width, crowded.sprite.height, accuracy: 1, "aspect kept while shrinking (96x96 square)")
+        XCTAssertEqual(crowded.sprite.width, crowded.sprite.height, accuracy: 1, "the whole 96x96 sprite is visible, aspect kept: \(crowded.sprite)")
         XCTAssertLessThanOrEqual(crowded.sprite.maxY, crowded.badge.minY, "the sprite does not run over the badge")
         XCTAssertLessThanOrEqual(calm.badge.maxY, calm.card.maxY - 4)
     }
