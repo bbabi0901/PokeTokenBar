@@ -75,6 +75,12 @@ LOGIC_CORE=(
   "Sources/PokeTokenBar/Core/AgentActivity.swift"
 )
 
+# llvm-cov silently skips a path that doesn't exist (stderr is hidden below), so a typo or a moved file
+# would drop out of the measurement and the gate would still pass. Fail before the slow test run.
+for f in "${LOGIC_CORE[@]}"; do
+  [[ -f "$f" ]] || { echo "✗ LOGIC_CORE path does not exist: $f" >&2; exit 1; }
+done
+
 echo "▶ swift test (--enable-code-coverage)"
 swift test --enable-code-coverage
 
