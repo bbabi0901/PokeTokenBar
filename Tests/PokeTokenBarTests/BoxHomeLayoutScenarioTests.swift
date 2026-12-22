@@ -58,6 +58,10 @@ private struct Seed {
     var ink: Ink
     /// Also write the animated (single-frame GIF) twin, which the lead card's animated sprite reads before any download.
     var gif = false
+    enum Anchor { case center, bottomLeft, topRight }
+    /// Where the opaque block sits inside the canvas (off-centre content must still be fitted and placed by its bounds).
+    var anchor: Anchor = .center
+    var form: PokemonForm? = nil
 }
 
 @MainActor
@@ -89,17 +93,21 @@ final class BoxHomeLayoutScenarioTests: XCTestCase {
             case .block(let w, let h): (w, h)
             case .none: (0, 0)
             }
-            let x0 = (seed.canvas.w - cw) / 2, y0 = (seed.canvas.h - ch) / 2   // padding all round: top and bottom both transparent
+            let (x0, y0): (Int, Int) = switch seed.anchor {
+            case .center: ((seed.canvas.w - cw) / 2, (seed.canvas.h - ch) / 2)   // padding all round
+            case .bottomLeft: (0, seed.canvas.h - ch)
+            case .topRight: (seed.canvas.w - cw, 0)
+            }
             for y in 0..<seed.canvas.h {
                 for x in 0..<seed.canvas.w {
                     let inside = x >= x0 && x < x0 + cw && y >= y0 && y < y0 + ch
                     rep.setColor(inside ? seed.ink.color : NSColor(deviceRed: 0, green: 0, blue: 0, alpha: 0), atX: x, y: y)
                 }
             }
-            let key = SpriteStore.cacheKey(speciesID: seed.species, animated: false, shiny: false, form: nil, back: false)
+            let key = SpriteStore.cacheKey(speciesID: seed.species, animated: false, shiny: false, form: seed.form, back: false)
             try XCTUnwrap(rep.representation(using: .png, properties: [:])).write(to: dir.appendingPathComponent("\(key).png"))
             if seed.gif {
-                let gifKey = SpriteStore.cacheKey(speciesID: seed.species, animated: true, shiny: false, form: nil, back: false)
+                let gifKey = SpriteStore.cacheKey(speciesID: seed.species, animated: true, shiny: false, form: seed.form, back: false)
                 try XCTUnwrap(rep.representation(using: .gif, properties: [:])).write(to: dir.appendingPathComponent("\(gifKey).gif"))
             }
         }
@@ -110,16 +118,27 @@ final class BoxHomeLayoutScenarioTests: XCTestCase {
         return SpriteStore(directory: dir)
     }
 
-    private func mon(_ id: String, species: Int, names: [String: String]? = nil) -> MonState {
+    private func mon(_ id: String, species: Int, names: [String: String]? = nil, form: String? = nil,
+                     nature: PokemonNature? = nil, boost: Bool = false) -> MonState {
         var m = MonState(baseID: species, pathIDs: [species], plannedPathIDs: [species], stageIndex: 0, usedAtStage: 0,
-                         rarity: .common, totalForms: 1, isShiny: false, form: nil)
+                         rarity: .common, totalForms: 1, isShiny: false, form: form.map { PokemonForm($0) })
+        m.nature = nature
+        m.hasGrowthBoost = boost
         m.profile = PokemonProfile.generate(seed: 5, instanceID: id)
         m.profile?.experienceTokens = 0
         if let names { m.names = [species: names] }
         return m
     }
 
-    private func store(party: [MonState], box: [MonState] = [], eggsInBox: Int = 0, language: AppLanguage = .en) throws -> CompanionStore {
+    private struct TwoTypeDetails: PokemonDetailProviding {
+        func pokemonDetails(speciesID: Int) async throws -> PokemonDetails {
+            PokemonDetails(speciesID: speciesID, name: "p\(speciesID)", height: 3, weight: 35, baseExperience: 51, genderRate: 4,
+                           types: ["psychic", "fighting"], baseStats: ["hp": 30], abilities: [])
+        }
+    }
+
+    private func store(party: [MonState], box: [MonState] = [], eggsInBox: Int = 0, language: AppLanguage = .en,
+                       details: (any PokemonDetailProviding)? = nil) throws -> CompanionStore {
         var state = CompanionState()
         state.language = language
         state.party = party.map { PartySlot(id: $0.profile!.instanceID, mon: $0) }
@@ -133,7 +152,7 @@ final class BoxHomeLayoutScenarioTests: XCTestCase {
         let suite = "box-home-layout-\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         addTeardownBlock { defaults.removePersistentDomain(forName: suite) }
-        return CompanionStore(provider: EmptyProvider(), clock: { layoutEpoch }, fileURL: file, rng: SeededRNG(seed: 7),
+        return CompanionStore(provider: EmptyProvider(), detailProvider: details, clock: { layoutEpoch }, fileURL: file, rng: SeededRNG(seed: 7),
                               dittoDisguiseRollingEnabled: false, defaults: defaults)
     }
 
@@ -398,5 +417,157 @@ final class BoxHomeLayoutScenarioTests: XCTestCase {
         // content that would not fit the box shrinks (the 247x144 test above).
         XCTAssertEqual(seen.width, 20 * 80.0 / 96.0, accuracy: 1, "\(seen)")
         XCTAssertEqual(seen.height, 30 * 80.0 / 96.0, accuracy: 1, "\(seen)")
+    }
+
+    // MARK: Rework 1: off-centre content
+
+    private func assertSize(_ r: CGRect, _ w: Double, _ h: Double, file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertEqual(r.width, w, accuracy: 1, "\(r)", file: file, line: line)
+        XCTAssertEqual(r.height, h, accuracy: 1, "\(r)", file: file, line: line)
+    }
+
+    func test_Given_blocks_in_the_centre_the_bottom_left_and_the_top_right_of_their_canvases_When_the_box_is_rendered_Then_all_sit_on_one_baseline_centred_in_their_cells() async throws {
+        let s = try store(party: [mon("rep", species: 25)], box: [mon("c", species: 4), mon("bl", species: 7), mon("tr", species: 10)])
+        let sprites = try spriteStore([
+            Seed(species: 4, canvas: (96, 96), content: .block(w: 20, h: 30), ink: .green),
+            Seed(species: 7, canvas: (96, 96), content: .block(w: 20, h: 30), ink: .blue, anchor: .bottomLeft),
+            Seed(species: 10, canvas: (96, 96), content: .block(w: 30, h: 20), ink: .red, anchor: .topRight),
+        ])
+        let (host, layout) = try await boxLayout(s, sprites)
+        let bitmap = try capture(host)
+        let seen = try [Ink.green, .blue, .red].enumerated().map { i, ink in
+            try XCTUnwrap(inkBounds(bitmap, ink, in: layout.cells[i], slack: 12), "cell \(i) never drew")
+        }
+        assertSize(seen[0], 20, 30)
+        assertSize(seen[1], 20, 30)
+        assertSize(seen[2], 30, 20)
+        for (i, r) in seen.enumerated() {
+            XCTAssertEqual(r.midX, layout.cells[i].midX, accuracy: 1, "cell \(i) is centred horizontally whatever the canvas corner: \(r)")
+            XCTAssertEqual(r.maxY - layout.cells[i].minY, seen[0].maxY - layout.cells[0].minY, accuracy: 1,
+                           "cell \(i) touches the same bottom baseline as the centred one: \(seen)")
+        }
+    }
+
+    func test_Given_blocks_in_the_centre_the_bottom_left_and_the_top_right_of_their_canvases_When_the_Home_rows_are_rendered_Then_each_sits_whole_and_centred_in_its_40pt_box() async throws {
+        let party = [mon("rep", species: 25), mon("c", species: 4), mon("bl", species: 7), mon("tr", species: 10)]
+        let sprites = try spriteStore([
+            Seed(species: 4, canvas: (96, 96), content: .block(w: 20, h: 30), ink: .green),
+            Seed(species: 7, canvas: (96, 96), content: .block(w: 20, h: 30), ink: .blue, anchor: .bottomLeft),
+            Seed(species: 10, canvas: (96, 96), content: .block(w: 30, h: 20), ink: .red, anchor: .topRight),
+        ])
+        let (host, layout) = try await homeLayout(try store(party: party), sprites)
+        let bitmap = try capture(host)
+        let seen = try [Ink.green, .blue, .red].enumerated().map { i, ink in
+            try XCTUnwrap(inkBounds(bitmap, ink, in: layout.rows[i], slack: 10), "row \(i) never drew")
+        }
+        assertSize(seen[0], 20, 30)
+        assertSize(seen[1], 20, 30)
+        assertSize(seen[2], 30, 20)
+        for (i, r) in seen.enumerated() {
+            let row = layout.rows[i]
+            XCTAssertGreaterThanOrEqual(r.minX, row.minX - 0.5, "row \(i): \(r) in \(row)")
+            XCTAssertLessThanOrEqual(r.maxX, row.maxX + 0.5, "row \(i)")
+            XCTAssertGreaterThanOrEqual(r.minY, row.minY - 0.5, "row \(i)")
+            XCTAssertLessThanOrEqual(r.maxY, row.maxY + 0.5, "row \(i)")
+            XCTAssertEqual(r.midX - row.minX, seen[0].midX - layout.rows[0].minX, accuracy: 1, "row \(i) is centred in its box like the centred one")
+            XCTAssertEqual(r.midY - row.minY, seen[0].midY - layout.rows[0].minY, accuracy: 1, "row \(i) vertically too")
+        }
+    }
+
+    func test_Given_blocks_in_the_centre_the_bottom_left_and_the_top_right_of_a_static_lead_sprite_When_the_Home_header_is_rendered_Then_each_shows_whole_at_todays_scale_in_the_same_place() async throws {
+        // Species 1100 has no animated sprite, so the lead draws the static placeholder (no GIF, no network).
+        var places: [CGRect] = []
+        for (anchor, ink, w, h) in [(Seed.Anchor.center, Ink.green, 20, 30), (.bottomLeft, .blue, 20, 30), (.topRight, .red, 30, 20)] {
+            let s = try store(party: [mon("rep", species: 1100)])
+            let sprites = try spriteStore([Seed(species: 1100, canvas: (96, 96), content: .block(w: w, h: h), ink: ink, anchor: anchor)])
+            s.update(todayTokensByProvider: ["test": 0], todayDate: "d1", monthTotal: 0, burnTier: .idle, limitWarning: false, hasUsageData: true)
+            let host = mount(CompanionHeader(store: s, spriteStore: sprites, partyStrip: nil), height: 420)
+            try await Task.sleep(for: .milliseconds(2500))
+            let seen = try XCTUnwrap(inkBounds(try capture(host), ink, in: CGRect(x: 0, y: 0, width: 112, height: 250)), "\(anchor) never drew")
+            XCTAssertEqual(seen.width, Double(w) * 80 / 96, accuracy: 1, "\(anchor) whole, not clipped: \(seen)")
+            XCTAssertEqual(seen.height, Double(h) * 80 / 96, accuracy: 1, "\(anchor): \(seen)")
+            XCTAssertLessThanOrEqual(seen.maxX, 112, "\(anchor) inside the card")
+            places.append(seen)
+        }
+        for p in places.dropFirst() {
+            XCTAssertEqual(p.midX, places[0].midX, accuracy: 1, "an off-centre canvas corner does not move the drawn block: \(places)")
+            XCTAssertEqual(p.midY, places[0].midY, accuracy: 1, "\(places)")
+        }
+    }
+
+    // MARK: Rework 1: animation frames are measured as a union
+
+    private func frame(canvas: Int, block: (w: Int, h: Int), anchor: Seed.Anchor) throws -> NSImage {
+        let rep = try XCTUnwrap(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: canvas, pixelsHigh: canvas, bitsPerSample: 8,
+                                                 samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB,
+                                                 bytesPerRow: 0, bitsPerPixel: 0))
+        rep.size = NSSize(width: canvas, height: canvas)
+        let (x0, y0) = anchor == .bottomLeft ? (0, canvas - block.h) : (canvas - block.w, 0)
+        for y in 0..<canvas { for x in 0..<canvas {
+            let on = x >= x0 && x < x0 + block.w && y >= y0 && y < y0 + block.h
+            rep.setColor(on ? Ink.red.color : NSColor(deviceRed: 0, green: 0, blue: 0, alpha: 0), atX: x, y: y)
+        } }
+        return try XCTUnwrap(NSImage(data: try XCTUnwrap(rep.representation(using: .png, properties: [:]))))
+    }
+
+    func test_Given_animation_frames_whose_block_moves_When_measuring_Then_the_content_is_the_union_of_all_frames_in_any_order_and_one_frame_alone_differs() throws {
+        let a = try frame(canvas: 96, block: (20, 30), anchor: .bottomLeft)   // x 0..20, y 66..96
+        let b = try frame(canvas: 96, block: (20, 30), anchor: .topRight)     // x 76..96, y 0..30
+        let both = try XCTUnwrap(SpriteContentBounds.measure([a, b]))
+        XCTAssertEqual(both.canvas, CGSize(width: 96, height: 96))
+        XCTAssertEqual(both.content, CGRect(x: 0, y: 0, width: 96, height: 96), "union of frame 1 and frame 2")
+        let reversed = try XCTUnwrap(SpriteContentBounds.measure([try frame(canvas: 96, block: (20, 30), anchor: .topRight),
+                                                                  try frame(canvas: 96, block: (20, 30), anchor: .bottomLeft)]))
+        XCTAssertEqual(reversed.content, both.content, "frame order does not matter")
+        let onlyA = try XCTUnwrap(SpriteContentBounds.measure([try frame(canvas: 96, block: (20, 30), anchor: .bottomLeft)]))
+        XCTAssertEqual(onlyA.content, CGRect(x: 0, y: 66, width: 20, height: 30), "a single frame measures just itself")
+        let three = try XCTUnwrap(SpriteContentBounds.measure([try frame(canvas: 96, block: (20, 30), anchor: .bottomLeft),
+                                                               try frame(canvas: 96, block: (20, 30), anchor: .bottomLeft),
+                                                               try frame(canvas: 96, block: (20, 30), anchor: .topRight)]))
+        XCTAssertEqual(three.content, both.content, "the last frame counts too, not just the first two")
+        XCTAssertNil(SpriteContentBounds.measure([]), "no frames, nothing measured")
+    }
+
+    // MARK: Rework 1: the lead card never clips its content
+
+    private func orangeBounds(_ bitmap: NSBitmapImageRep, in rect: CGRect) -> CGRect? {
+        var found: (Int, Int, Int, Int)?
+        for y in Int(rect.minY * 2)..<min(bitmap.pixelsHigh, Int(rect.maxY * 2)) {
+            for x in Int(rect.minX * 2)..<min(bitmap.pixelsWide, Int(rect.maxX * 2)) {
+                guard let c = bitmap.colorAt(x: x, y: y)?.usingColorSpace(.deviceRGB),
+                      c.redComponent > 0.85, c.greenComponent > 0.35, c.greenComponent < 0.75, c.blueComponent < 0.35 else { continue }
+                found = found.map { (min($0.0, x), max($0.1, x), min($0.2, y), max($0.3, y)) } ?? (x, x, y, y)
+            }
+        }
+        return found.map { CGRect(x: Double($0.0) / 2, y: Double($0.2) / 2, width: Double($0.1 - $0.0 + 1) / 2, height: Double($0.3 - $0.2 + 1) / 2) }
+    }
+
+    private func leadRender(_ s: CompanionStore, _ sprites: SpriteStore) async throws -> (card: CGRect, sprite: CGRect, badge: CGRect) {
+        s.update(todayTokensByProvider: ["test": 0], todayDate: "d1", monthTotal: 0, burnTier: .idle, limitWarning: false, hasUsageData: true)
+        let host = mount(CompanionHeader(store: s, spriteStore: sprites, partyStrip: nil), height: 420)
+        try await Task.sleep(for: .milliseconds(3000))   // sprites and the details fetch settle
+        let bitmap = try capture(host)
+        let card = CGRect(x: 0, y: 0, width: 112, height: 236)
+        let sprite = try XCTUnwrap(inkBounds(bitmap, .magenta, in: CGRect(x: 0, y: 0, width: 112, height: 250)), "the lead sprite never drew")
+        let badge = try XCTUnwrap(orangeBounds(bitmap, in: CGRect(x: 0, y: 60, width: 112, height: 190)), "the growth badge never drew")
+        return (card, sprite, badge)
+    }
+
+    func test_Given_the_longest_German_lead_with_a_form_note_nature_growth_boost_and_two_types_When_rendered_Then_the_growth_badge_is_whole_inside_the_card_and_the_sprite_shrinks_above_it() async throws {
+        let long = mon("rep", species: 386, form: "attack", nature: .brave, boost: true)
+        let big = Seed(species: 386, canvas: (96, 96), content: .full, ink: .magenta, gif: true, form: PokemonForm("attack"))
+        let crowded = try await leadRender(try store(party: [long], language: .de, details: TwoTypeDetails()), try spriteStore([big]))
+        // Baseline: the same German badge with nothing else crowding it (plain species, default form, no nature).
+        let plain = mon("rep", species: 25, boost: true)
+        let calm = try await leadRender(try store(party: [plain], language: .de, details: TwoTypeDetails()),
+                                        try spriteStore([Seed(species: 25, canvas: (96, 96), content: .full, ink: .magenta, gif: true)]))
+        XCTAssertEqual(calm.sprite.width, 80, accuracy: 1.5, "the ordinary lead keeps today's 80pt sprite: \(calm.sprite)")
+        XCTAssertLessThanOrEqual(crowded.badge.maxY, crowded.card.maxY - 4, "badge bottom is inside the card: \(crowded.badge)")
+        XCTAssertEqual(crowded.badge.height, calm.badge.height, accuracy: 1, "the badge is not cut off: \(crowded.badge) vs \(calm.badge)")
+        XCTAssertLessThan(crowded.sprite.width, calm.sprite.width - 4, "the sprite gave up height to the crowded text: \(crowded.sprite) vs \(calm.sprite)")
+        XCTAssertGreaterThan(crowded.sprite.width, 24, "but it is still there: \(crowded.sprite)")
+        XCTAssertEqual(crowded.sprite.width, crowded.sprite.height, accuracy: 1, "aspect kept while shrinking (96x96 square)")
+        XCTAssertLessThanOrEqual(crowded.sprite.maxY, crowded.badge.minY, "the sprite does not run over the badge")
+        XCTAssertLessThanOrEqual(calm.badge.maxY, calm.card.maxY - 4)
     }
 }
