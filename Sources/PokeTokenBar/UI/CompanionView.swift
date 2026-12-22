@@ -507,8 +507,8 @@ struct CompanionHeader: View {
                        shiny: store.currentIsShiny, spriteStore: spriteStore, form: store.currentSpriteForm,
                        fit: .leadScale(pointsPerPixel: 80.0 / 96.0))
                 .frame(width: 80, height: 80)
-                .background(Color.secondary.opacity(0.06))
-                .clipShape(RoundedRectangle(cornerRadius: 12))
+                // Only the tint is rounded: clipping the sprite itself would cut its top during the bob (-3pt).
+                .background(RoundedRectangle(cornerRadius: 12).fill(Color.secondary.opacity(0.06)))
                 .rotationEffect(.degrees(eggImminent && eggWiggle ? 5 : (eggImminent ? -5 : 0)))
                 .scaleEffect(celebScale)
                 .overlay(RoundedRectangle(cornerRadius: 12).fill(.white).opacity(flashOpacity))
