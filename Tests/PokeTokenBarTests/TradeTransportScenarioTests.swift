@@ -111,21 +111,23 @@ final class TradeFramingScenarioTests: XCTestCase {
 
 // MARK: Pure: framed channel over a fake byte stream
 
-@MainActor private final class FakeStream: TradeByteStream {
+/// `isClosed` is the new `TradeByteStream` requirement (rework 1): the stream already ended, so a channel made over it reports the end itself.
+@MainActor final class TradeFakeStream: TradeByteStream {
+    var isClosed = false
     var onBytes: ((Data) -> Void)?
     var onClosed: (() -> Void)?
     private(set) var written: [Data] = []
     private(set) var closeCalls = 0
     func write(_ bytes: Data) { written.append(bytes) }
-    func close() { closeCalls += 1 }
+    func close() { closeCalls += 1; isClosed = true }
     func receive(_ d: Data) { onBytes?(d) }
-    func peerGoesAway() { onClosed?() }
+    func peerGoesAway() { isClosed = true; onClosed?() }
 }
 
 @MainActor
 final class TradeFramedChannelScenarioTests: XCTestCase {
-    private func make() -> (TradeFramedChannel, FakeStream, Box) {
-        let s = FakeStream(), c = TradeFramedChannel(stream: s), box = Box()
+    private func make() -> (TradeFramedChannel, TradeFakeStream, Box) {
+        let s = TradeFakeStream(), c = TradeFramedChannel(stream: s), box = Box()
         c.onReceive = { box.received.append($0) }
         c.onDisconnect = { box.disconnects += 1 }
         return (c, s, box)
@@ -155,7 +157,7 @@ final class TradeFramedChannelScenarioTests: XCTestCase {
     }
 
     func test_Given_MessagesBeforeOnReceiveIsSet_When_ItIsSetLater_Then_NothingIsLostAndOrderIsKept() async {
-        let s = FakeStream(), c = TradeFramedChannel(stream: s), box = Box()
+        let s = TradeFakeStream(), c = TradeFramedChannel(stream: s), box = Box()
         s.receive(TradeFrame.encode(Data("early1".utf8)) + TradeFrame.encode(Data("early2".utf8)))
         await settle()
         c.onReceive = { box.received.append($0) }
@@ -201,12 +203,58 @@ final class TradeFramedChannelScenarioTests: XCTestCase {
 
     func test_Given_AnOpenSession_When_ABrokenFrameArrives_Then_TheSessionEndsCancelledDisconnected() async throws {
         let store = try TradeTestSaves.launchStore(save: TradeTestSaves.save(boxes: [([TradeTestSaves.kadabra], [])]), addTeardown: addTeardownBlock)
-        let s = FakeStream(), c = TradeFramedChannel(stream: s)
+        let s = TradeFakeStream(), c = TradeFramedChannel(stream: s)
         let session = TradeSession(store: store, channel: c, deviceID: "device-A")
         try session.start()
         s.receive(Data([0, 3, 0x0D, 0x40])); await settle()
         XCTAssertEqual(session.outcome, .cancelled(.disconnected))
         XCTAssertFalse(store.isTradeSessionRunning)
+    }
+
+    // Rework 1: the end notice must not be lost when the link ends before the channel exists.
+    func test_Given_AStreamAlreadyClosed_When_AChannelIsMadeAndOnDisconnectIsSet_Then_OnDisconnectFiresOnce() async {
+        let s = TradeFakeStream(); s.isClosed = true
+        let c = TradeFramedChannel(stream: s), box = Box()
+        c.onDisconnect = { box.disconnects += 1 }
+        await settle()
+        XCTAssertEqual(box.disconnects, 1)
+        c.onReceive = { box.received.append($0) }
+        await settle()
+        XCTAssertEqual(box.disconnects, 1, "once, even when onReceive is set afterwards")
+        c.send(Data("x".utf8))
+        XCTAssertTrue(s.written.isEmpty, "a dead channel drops sends")
+    }
+
+    func test_Given_AStreamAlreadyClosed_When_HandlersAreSetReceiveFirst_Then_OnDisconnectFiresOnce() async {
+        let s = TradeFakeStream(); s.isClosed = true
+        let c = TradeFramedChannel(stream: s), box = Box()
+        c.onReceive = { box.received.append($0) }
+        c.onDisconnect = { box.disconnects += 1 }
+        await settle()
+        XCTAssertEqual(box.disconnects, 1)
+        XCTAssertEqual(box.received, [])
+    }
+
+    func test_Given_ALinkThatEndedAfterOneMessageAndBeforeAnyHandler_When_HandlersAreSetInEitherOrder_Then_TheMessageAndTheEndArriveOnceEach() async {
+        for disconnectFirst in [true, false] {
+            let s = TradeFakeStream(), c = TradeFramedChannel(stream: s), box = Box()
+            s.receive(TradeFrame.encode(Data("m".utf8))); s.peerGoesAway(); await settle()
+            if disconnectFirst { c.onDisconnect = { box.disconnects += 1 }; c.onReceive = { box.received.append($0) } }
+            else { c.onReceive = { box.received.append($0) }; c.onDisconnect = { box.disconnects += 1 } }
+            await settle()
+            XCTAssertEqual(box.received, [Data("m".utf8)], "disconnectFirst=\(disconnectFirst)")
+            XCTAssertEqual(box.disconnects, 1, "disconnectFirst=\(disconnectFirst)")
+        }
+    }
+
+    func test_Given_AMessageWhereOnlyTheLastPayloadByteIsLate_When_ItArrives_Then_OneMessageAndNoCrash() async {
+        let (_, s, box) = make()
+        let f = TradeFrame.encode(Data("payload".utf8))
+        s.receive(f.dropLast(1)); await settle()
+        XCTAssertEqual(box.received, [])
+        s.receive(f.suffix(1)); await settle()
+        XCTAssertEqual(box.received, [Data("payload".utf8)])
+        XCTAssertEqual(box.disconnects, 0)
     }
 
     private func settle() async { for _ in 0..<5 { await Task.yield() }; try? await Task.sleep(for: .milliseconds(20)) }
@@ -286,6 +334,28 @@ final class TradeNearbyScenarioTests: XCTestCase {
         let nw = FakeTransport(.network), n = nearby([nw])
         nw.show([TradePeer(deviceID: "z", displayName: "Alpha"), TradePeer(deviceID: "b", displayName: "Zed"), TradePeer(deviceID: "a", displayName: "Alpha")])
         XCTAssertEqual(n.peers.map(\.deviceID), ["a", "z", "b"])
+    }
+
+    func test_Given_TheSameDeviceWithDifferentNamesOnBothTransports_When_Listing_Then_TheNetworkNameWinsInEitherArrivalOrderAndEitherTransportOrder() {
+        for networkFirst in [true, false] {
+            for listOrder in [0, 1] {
+                let nw = FakeTransport(.network), mp = FakeTransport(.multipeer)
+                let n = nearby(listOrder == 0 ? [nw, mp] : [mp, nw])
+                let viaNW = TradePeer(deviceID: "dev-B", displayName: "Bob NW"), viaMP = TradePeer(deviceID: "dev-B", displayName: "Bob MP")
+                if networkFirst { nw.show([viaNW]); mp.show([viaMP]) } else { mp.show([viaMP]); nw.show([viaNW]) }
+                XCTAssertEqual(n.peers, [viaNW], "networkFirst=\(networkFirst) listOrder=\(listOrder)")
+            }
+        }
+    }
+
+    func test_Given_AnUnchangedMergedList_When_ATransportReportsAgain_Then_OnPeersChangedDoesNotFireAgain() {
+        let nw = FakeTransport(.network), mp = FakeTransport(.multipeer), n = nearby([nw, mp])
+        var fired = 0
+        n.onPeersChanged = { _ in fired += 1 }
+        nw.show([bob]); XCTAssertEqual(fired, 1)
+        mp.show([bob]); nw.show([bob]); mp.show([TradePeer(deviceID: "dev-B", displayName: "Other name")])
+        XCTAssertEqual(fired, 1, "the merged list never changed")
+        mp.show([bob, carol]); XCTAssertEqual(fired, 2)
     }
 
     func test_Given_StartedNearby_When_StopIsCalled_Then_BothTransportsStopAndTheListIsEmpty() {
@@ -496,16 +566,21 @@ final class TradeTransportLoopbackScenarioTests: XCTestCase {
     }
 
     // AC5
-    func test_Given_BDeclines_When_AAsks_Then_AGetsDeclinedAndBHasNoChannel_OnEachTransport() async throws {
-        for (network, multipeer) in [(true, false), (false, true)] {
-            let a = try live("Alpha Mac", network: network, multipeer: multipeer), b = try live("Bravo Mac", network: network, multipeer: multipeer)
-            let r = try await request(from: a, to: b, accept: false)
-            XCTAssertNil(r.channelA)
-            XCTAssertEqual(r.error as? TradeNearbyError, .declined, "network=\(network)")
-            try await Task.sleep(for: .milliseconds(500))
-            XCTAssertNil(r.channelB.value)
-            a.stop(); b.stop()
-        }
+    func test_Given_BDeclines_When_AAsks_Then_AGetsDeclinedAndBHasNoChannel_OnNetwork() async throws {
+        try await declined(network: true, multipeer: false)
+    }
+
+    func test_Given_BDeclines_When_AAsks_Then_AGetsDeclinedAndBHasNoChannel_OnMultipeer() async throws {
+        try await declined(network: false, multipeer: true)
+    }
+
+    private func declined(network: Bool, multipeer: Bool) async throws {
+        let a = try live("Alpha Mac", network: network, multipeer: multipeer), b = try live("Bravo Mac", network: network, multipeer: multipeer)
+        let r = try await request(from: a, to: b, accept: false)
+        XCTAssertNil(r.channelA)
+        XCTAssertEqual(r.error as? TradeNearbyError, .declined, "network=\(network)")
+        try await Task.sleep(for: .milliseconds(500))
+        XCTAssertNil(r.channelB.value)
     }
 
     func test_Given_BHasNoRequestHandler_When_AAsks_Then_AGetsDeclined() async throws {
@@ -517,7 +592,15 @@ final class TradeTransportLoopbackScenarioTests: XCTestCase {
 
     // AC6
     func test_Given_AConnectedTrade_When_BHangsUp_Then_AOnDisconnectFiresOnceAndTheSessionIsCancelled() async throws {
-        let a = try live("Alpha Mac", multipeer: false), b = try live("Bravo Mac", multipeer: false)
+        try await hangUp(network: true, multipeer: false)
+    }
+
+    func test_Given_AConnectedTradeOverMultipeer_When_BHangsUp_Then_AOnDisconnectFiresOnceAndTheSessionIsCancelled() async throws {
+        try await hangUp(network: false, multipeer: true)
+    }
+
+    private func hangUp(network: Bool, multipeer: Bool) async throws {
+        let a = try live("Alpha Mac", network: network, multipeer: multipeer), b = try live("Bravo Mac", network: network, multipeer: multipeer)
         let r = try await request(from: a, to: b, accept: true)
         let ca = try XCTUnwrap(r.channelA)
         try await eventually("B accepted channel") { r.channelB.value != nil }
