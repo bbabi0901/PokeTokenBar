@@ -50,3 +50,12 @@ old key" once for "no stored key" and once for "stored key, far enough apart"), 
 a mutant in the other survives. qa's mutation scripts replace the FIRST occurrence, so the survivor is the copy the scenarios
 never reach, not the one the report names. Fold the guard into the condition (`parseKeyStart(last).map { … } ?? true`) so the
 existing scenarios pin the single site (#70, `SpecialEvolutionStore.advance`).
+
+A guard added in a rework has no scenario: the scenarios were written before it existed (#96, three blocking rounds; each fix
+brought new checks on peer input and qa's mutation pass found one of them unmeasured every time, last the hello's
+`nonce <= 64`). When a fix adds or touches a bound on untrusted input, add its scenario in the same round, one named table case
+per bound: one byte over is refused, exactly at the bound is accepted, and the "over" value is multi-byte so it is over in
+bytes but under in characters (pins `utf8.count` against `count`). Then sweep the siblings instead of fixing the one the report
+names: list every peer field that reaches the save and check each is bounded. `TradeSession` bounded the hello's device id and
+nonce but not the offered slot's id, which goes into the same trade id (kept 64 times over in `appliedTradeIDs`), and the
+"not empty" halves of the device id and slot id guards were unmeasured as well.

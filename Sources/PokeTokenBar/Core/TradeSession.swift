@@ -159,7 +159,7 @@ final class TradeSession {
         case "offer":
             if recovering { return }   // the partner has not seen this side's recover yet
             guard partnerDevice != nil, !prepareStarted, let slot = m.slot, let rev = m.rev, rev > partnerRev,
-                  let decoded = try? JSONDecoder().decode(PartySlot.self, from: slot), !decoded.id.isEmpty else { throw Violation() }
+                  let decoded = try? JSONDecoder().decode(PartySlot.self, from: slot), (1...128).contains(decoded.id.utf8.count) else { throw Violation() }   // the id goes into the journal and the trade id
             theirs = Offer(id: decoded.id, slot: slot, species: decoded.mon?.currentID)
             partnerRev = rev
             partnerOffer = TradePartnerOffer(speciesID: decoded.mon?.currentID, isEgg: decoded.mon == nil)

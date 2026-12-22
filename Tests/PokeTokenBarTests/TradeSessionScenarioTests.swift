@@ -1371,4 +1371,57 @@ final class TradeSessionScenarioTests: XCTestCase {
         XCTAssertEqual(ids(r.storeA), ["pik"])
         XCTAssertNil(sa.partnerOffer)
     }
+
+    // MARK: Rework 3 — peer strings that reach the save are bounded in bytes (AC7: a broken message cancels the session)
+    // hello.deviceID (128) and hello.nonce (64) go into the journal and the trade id, the offered slot's id (128) into both as well;
+    // the trade id is then kept in `appliedTradeIDs` (64 entries), so one unbounded string would be stored 64 times over.
+
+    private func helloB(device: String = "device-B", nonce: String) -> Data { Data(#"{"type":"hello","version":1,"deviceID":"\#(device)","nonce":"\#(nonce)"}"#.utf8) }
+    private func offerB(_ slotJSON: String) -> Data { Data(#"{"type":"offer","slot":"\#(Data(slotJSON.utf8).base64EncodedString())","rev":1}"#.utf8) }
+
+    func test_Given_APeerStringOutsideItsByteBounds_When_DeliveredToA_Then_ACancelsWithProtocolViolationClosesTheChannelAndTheSaveIsByteIdentical() async throws {
+        // Multi-byte on purpose: each value is over its bound in bytes and far under it in characters.
+        let nonce65 = String(repeating: "가", count: 21) + "ab", wide129 = String(repeating: "가", count: 43)
+        XCTAssertEqual(nonce65.utf8.count, 65)
+        XCTAssertEqual(wide129.utf8.count, 129)
+        let cases: [(String, [Data])] = [
+            ("65-byte nonce", [helloB(nonce: nonce65)]),
+            ("129-byte device id", [helloB(device: wide129, nonce: "n")]),
+            ("empty device id", [helloB(device: "", nonce: "n")]),
+            ("129-byte slot id", [helloB(), offerB(slot(wide129, path: [1], Look(level: 8)))]),
+            ("empty egg slot id", [helloB(), offerB(eggSlot(""))]),   // an egg has no instance id for the prepare step to refuse
+        ]
+        for (name, messages) in cases {
+            let r = try kadabraPikachu()
+            try r.sa.start()
+            let before = try bytes(r.fileA)
+            for message in messages.dropLast() { await r.link.deliver(message, to: .a) }
+            XCTAssertNil(r.sa.outcome, name)
+            await r.link.deliver(try XCTUnwrap(messages.last), to: .a)
+            XCTAssertEqual(r.sa.outcome, .cancelled(.protocolViolation), name)
+            XCTAssertFalse(r.link.connected, name)
+            XCTAssertNil(r.sa.partnerOffer, name)
+            XCTAssertFalse(r.storeA.isTradeSessionRunning, name)
+            XCTAssertEqual(try bytes(r.fileA), before, name)
+            XCTAssertNil(r.storeA.state.pendingTrade, name)
+            XCTAssertEqual(r.storeA.state.appliedTradeIDs, [], name)
+        }
+    }
+
+    func test_Given_APeerStringExactlyAtItsBound_When_DeliveredToA_Then_TheSessionGoesOnAndAnOfferAtTheBoundIsTaken() async throws {
+        let cases: [(String, [Data], TradePartnerOffer?)] = [
+            ("64-byte nonce", [helloB(nonce: String(repeating: "n", count: 64))], nil),
+            ("128-byte device id", [helloB(device: String(repeating: "d", count: 128), nonce: "n")], nil),
+            ("128-byte slot id", [helloB(), offerB(slot(String(repeating: "i", count: 128), path: [1], Look(level: 8)))], TradePartnerOffer(speciesID: 1, isEgg: false)),
+        ]
+        for (name, messages, offer) in cases {
+            let r = try kadabraPikachu()
+            try r.sa.start()
+            for message in messages { await r.link.deliver(message, to: .a) }
+            XCTAssertNil(r.sa.outcome, name)
+            XCTAssertTrue(r.link.connected, name)
+            XCTAssertEqual(r.sa.partnerOffer, offer, name)
+            XCTAssertNoThrow(try r.sa.offer(slotID: "kad"), name)   // the hello was taken: the session is past it and usable
+        }
+    }
 }
