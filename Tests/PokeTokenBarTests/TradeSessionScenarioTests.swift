@@ -39,6 +39,13 @@ import XCTest
 //     "hello", "offer", "confirm", "ready", "commit" (the five protocol steps D28 names). Their other fields are the implementation's.
 //   Sequencing the tests rely on: a side sends "commit" only after it has sent and received "ready"; it journals right before sending its own "commit";
 //     it applies (one save write, journal included) once it has received the partner's "commit". A side that sees a protocol violation closes the channel.
+//   Rework 1 additions (planner decisions 1-6): `TradeSession.cancel()` ends the session locally (before the own commit -> .cancelled(any reason),
+//     after it -> .interrupted); `store.isTradeSessionRunning` is false after every exit; an offered individual is locked (release / moveToParty /
+//     moveToBox refused) from the offer until the session ends or the offer changes; the offered individual is re-checked to still be in the box right
+//     before journaling (else both cancel, nothing written); a journal from another partner makes `offer` throw (hello from the journal's partner = recovery);
+//     a journaled side sends "recover" right after hello, the partner answers "recover" in any state; a side remembers applied tradeIDs (persisted, device-local)
+//     and answers applied=true even after it released the received individual. Raw messages the tests inject use the existing wire fields:
+//     hello {version, deviceID}, offer {slot, rev}, confirm {rev, seen}, recover {tradeID, givenID}, recoverAck {tradeID, applied}.
 //   Core/CompanionModel.swift
 //     struct PendingTrade: Codable, Equatable, Sendable { var tradeID: String; var partnerDeviceID: String; var givenID: String; var receivedID: String }
 //     CompanionState gains `var pendingTrade: PendingTrade?` (nil omitted from the save). givenID = the individual this side offered, receivedID = the partner's.
@@ -133,6 +140,7 @@ private func messageType(_ data: Data) -> String? {
     private var queue: [(to: Side, data: Data)] = []
     private var cuts: [(type: String, to: Side?)] = []
     private var closedBy: Side?
+    private var hooks: [(type: String, to: Side?, action: () -> Void)] = []
     private(set) var connected = true
     private(set) var deliveredTypes: [Side: [String]] = [.a: [], .b: []]
     private(set) var a: FakeChannel!
@@ -145,6 +153,9 @@ private func messageType(_ data: Data) -> String? {
 
     /// The link dies right before the first message of `type` (to `to`, or to either side) would be delivered; that message is lost.
     func cut(beforeDelivering type: String, to: Side? = nil) { cuts.append((type, to)) }
+
+    /// Run `action` once, right before the first message of `type` (to `to`, or to either side) would be delivered; if it closes the link that message is lost.
+    func onDelivering(_ type: String, to: Side? = nil, _ action: @escaping () -> Void) { hooks.append((type, to, action)) }
 
     /// Deliver bytes now, bypassing the queue (a raw-byte injection).
     func deliver(_ data: Data, to: Side) async { await channel(to).onReceive?(data) }
@@ -161,6 +172,13 @@ private func messageType(_ data: Data) -> String? {
                 await a.onDisconnect?()
                 await b.onDisconnect?()
                 return
+            }
+            if let h = hooks.firstIndex(where: { $0.type == messageType(m.data) && ($0.to == nil || $0.to == m.to) }) {
+                hooks.remove(at: h).action()
+                if !connected {
+                    if let who = closedBy { closedBy = nil; await channel(who.other).onDisconnect?() }
+                    return
+                }
             }
             deliveredTypes[m.to, default: []].append(messageType(m.data) ?? "?")
             await channel(m.to).onReceive?(m.data)
@@ -230,16 +248,16 @@ final class TradeSessionScenarioTests: XCTestCase {
     private func bytes(_ f: URL) throws -> Data { try Data(contentsOf: f) }
 
     /// Standard Given: A boxes a Kadabra, B boxes a shiny Pikachu.
-    private func kadabraPikachu() throws -> Rig {
-        try rig(a: save(boxes: [([monBody("kad", path: [63, 64], planned: [63, 64, 65], Look(level: 36, nature: "calm", friendship: 7, gender: "female", ivAttack: 3))], [])]),
-                b: save(boxes: [([monBody("pik", path: [172, 25], planned: [172, 25, 26], Look(level: 40, shiny: true, nature: "timid", friendship: 9, ivAttack: 17))], [])]))
+    private func kadabraPikachu(extraA: [String] = [], extraB: [String] = []) throws -> Rig {
+        try rig(a: save(boxes: [([monBody("kad", path: [63, 64], planned: [63, 64, 65], Look(level: 36, nature: "calm", friendship: 7, gender: "female", ivAttack: 3))] + extraA, [])]),
+                b: save(boxes: [([monBody("pik", path: [172, 25], planned: [172, 25, 26], Look(level: 40, shiny: true, nature: "timid", friendship: 9, ivAttack: 17))] + extraB, [])]))
     }
 
     /// A applied nothing, B applied: the link dies before B's commit reaches A.
-    private func cutAfterBApplied() async throws -> Rig {
-        let r = try kadabraPikachu()
+    private func cutAfterBApplied(_ given: Rig? = nil, a: String = "kad", b: String = "pik") async throws -> Rig {
+        let r = try given ?? kadabraPikachu()
         r.link.cut(beforeDelivering: "commit", to: .a)
-        try await offered(r, a: "kad", b: "pik")
+        try await offered(r, a: a, b: b)
         try await confirmBoth(r)
         await r.link.pump(preferring: .b)
         return r
@@ -668,5 +686,413 @@ final class TradeSessionScenarioTests: XCTestCase {
         XCTAssertEqual(r.sa.outcome, .cancelled(.protocolViolation))
         let other = FakeLink()
         XCTAssertNoThrow(try TradeSession(store: r.storeA, channel: other.a, deviceID: "device-C").start())
+    }
+
+    // MARK: Rework 1 — helpers
+
+    private func isCancelled(_ o: TradeOutcome?) -> Bool { if case .cancelled = o { return true }; return false }
+    private func isRecovered(_ o: TradeOutcome?) -> Bool { if case .recovered = o { return true }; return false }
+    private func helloB(_ device: String = "device-B") -> Data { Data(#"{"type":"hello","version":1,"deviceID":"\#(device)"}"#.utf8) }
+    private func sentMessage(_ c: FakeChannel, _ type: String) -> Data? { c.sent.first { messageType($0) == type } }
+    private func partySlot(_ json: String) throws -> PartySlot { try JSONDecoder().decode(PartySlot.self, from: Data(json.utf8)) }
+    private func count(_ id: String, _ stores: CompanionStore...) -> Int { stores.filter { $0.owns(id: id) }.count }
+
+    /// Ends A's session by a protocol violation (the session API has no other way to end it from outside before `cancel()`).
+    private func killA(_ r: Rig) async { await r.link.deliver(Data("{".utf8), to: .a) }
+
+    // MARK: Rework 1 (1) — an offered individual is locked, and re-checked before the journal
+
+    func test_Given_AOffersKadabra_When_ItIsMovedToThePartyOrReleased_Then_BothAreRefusedAndOfferingAnotherOneFreesIt() async throws {
+        let r = try kadabraPikachu(extraA: [monBody("kad2", path: [63, 64], planned: [63, 64, 65], Look(level: 20))])
+        try r.sa.start()
+        try r.sb.start()
+        await r.link.pump()
+        try r.sa.offer(slotID: "kad")
+        let before = try bytes(r.fileA)
+        XCTAssertFalse(r.storeA.moveToParty(slotID: "kad"))
+        XCTAssertFalse(r.storeA.release(slotID: "kad"))
+        XCTAssertEqual(ids(r.storeA), ["kad", "kad2"])
+        XCTAssertEqual(try bytes(r.fileA), before)
+        try r.sb.offer(slotID: "pik")
+        XCTAssertFalse(r.storeB.release(slotID: "pik"), "B's offered one is locked on B's side too")
+        try r.sa.offer(slotID: "kad2")
+        XCTAssertTrue(r.storeA.moveToParty(slotID: "kad"), "no longer offered")
+        XCTAssertFalse(r.storeA.release(slotID: "kad2"), "now the offered one")
+    }
+
+    func test_Given_AOfferedKadabra_When_TheSessionEndsByACut_Then_TheLockIsGone() async throws {
+        let r = try kadabraPikachu()
+        r.link.cut(beforeDelivering: "confirm")
+        try await offered(r, a: "kad", b: "pik")
+        try await confirmBoth(r)
+        XCTAssertTrue(isCancelled(r.sa.outcome))
+        XCTAssertTrue(r.storeA.release(slotID: "kad"))
+        XCTAssertTrue(r.storeB.moveToParty(slotID: "pik"))
+    }
+
+    func test_Given_AKadabraRemovedFromAsStoreBetweenConfirmAndCommit_When_TheReadyMessagesCross_Then_BothCancelNothingIsJournaledAndNoOneEndsWithTheKadabra() async throws {
+        let r = try kadabraPikachu()
+        try await offered(r, a: "kad", b: "pik")
+        let beforeA = try bytes(r.fileA), beforeB = try bytes(r.fileB)
+        r.link.onDelivering("ready", to: .a) {
+            r.storeA.mutateState { s in for b in s.boxes.indices { s.boxes[b].mons.removeAll { $0.profile?.instanceID == "kad" } } }
+        }
+        try r.sa.confirm()
+        try r.sb.confirm()
+        await r.link.pump(preferring: .a)
+        XCTAssertTrue(isCancelled(r.sa.outcome), "A: \(String(describing: r.sa.outcome))")
+        XCTAssertTrue(isCancelled(r.sb.outcome), "B: \(String(describing: r.sb.outcome))")
+        XCTAssertNil(r.storeA.state.pendingTrade)
+        XCTAssertNil(r.storeB.state.pendingTrade)
+        XCTAssertEqual(count("kad", r.storeA, r.storeB), 0, "the Kadabra is not duplicated onto B")
+        XCTAssertEqual(try bytes(r.fileA), beforeA)
+        XCTAssertEqual(try bytes(r.fileB), beforeB)
+        XCTAssertEqual(ids(r.storeB), ["pik"])
+        XCTAssertFalse(r.storeA.isTradeSessionRunning)
+    }
+
+    // MARK: Rework 1 (2) — a journal from another partner blocks new trades
+
+    func test_Given_AHasAJournalWithDeviceC_When_BConnectsAndATriesToOffer_Then_TheOfferThrowsNothingIsSentAndTheLaterReconcileWithCStillWorks() async throws {
+        let r = try kadabraPikachu(extraA: [monBody("other", path: [63, 64], planned: [63, 64, 65], Look(level: 20))])
+        r.storeA.beginPendingTrade(PendingTrade(tradeID: "t-C", partnerDeviceID: "device-C", givenID: "kad", receivedID: "pikC",
+                                                receivedSlot: Data(slot("pikC", path: [172, 25], planned: [172, 25, 26]).utf8), givenSpeciesID: 64))
+        let before = try bytes(r.fileA)
+        try r.sa.start()
+        try r.sb.start()
+        await r.link.pump()
+        XCTAssertThrowsError(try r.sa.offer(slotID: "other"), "a journal with another partner blocks new trades")
+        XCTAssertFalse(r.link.a.sentTypes.contains("offer"))
+        XCTAssertFalse(r.link.a.sentTypes.contains("recover"), "B is not the journal's partner")
+        XCTAssertNotNil(r.storeA.state.pendingTrade)
+        XCTAssertEqual(try bytes(r.fileA), before)
+        await killA(r)
+        // Later C connects: reconcile works. C never applied anything.
+        let fileC = try tempFile("c")
+        try Data(save(boxes: [([monBody("pikC", path: [172, 25], planned: [172, 25, 26])], [])]).utf8).write(to: fileC)
+        let storeC = try launch(file: fileC)
+        let link = FakeLink()
+        let sa = TradeSession(store: r.storeA, channel: link.a, deviceID: "device-A")
+        let sc = TradeSession(store: storeC, channel: link.b, deviceID: "device-C")
+        try sa.start()
+        try sc.start()
+        await link.pump()
+        XCTAssertEqual(sa.outcome, .recovered(applied: false))
+        XCTAssertNil(r.storeA.state.pendingTrade)
+        XCTAssertEqual(ids(r.storeA), ["kad", "other"])
+        XCTAssertEqual(ids(storeC), ["pikC"])
+    }
+
+    func test_Given_ASessionAfterAJournalWasClearedByReconcile_When_AOffersAgain_Then_TheOfferIsAllowed() async throws {
+        let r = try await cutAfterBApplied()
+        _ = try await reconnect(r, a: r.storeA, b: r.storeB)
+        XCTAssertNil(r.storeA.state.pendingTrade)
+        let link = FakeLink()
+        let s = TradeSession(store: r.storeA, channel: link.a, deviceID: "device-A")
+        try s.start()
+        XCTAssertNoThrow(try s.offer(slotID: "pik"))
+    }
+
+    // MARK: Rework 1 (3) — the recovery race
+
+    func test_Given_AIsJournaledAndBOffersRightAfterHello_When_TheyReconnect_Then_BAnswersTheRecoverAndTheRecoveryCompletes() async throws {
+        let r0 = try kadabraPikachu(extraB: [monBody("bx", path: [172, 25], planned: [172, 25, 26], Look(level: 15))])
+        let r = try await cutAfterBApplied(r0)
+        XCTAssertEqual(ids(r.storeB), ["bx", "kad"])
+        let link = FakeLink()
+        let sa = TradeSession(store: r.storeA, channel: link.a, deviceID: "device-A")
+        let sb = TradeSession(store: r.storeB, channel: link.b, deviceID: "device-B")
+        try sa.start()
+        try sb.start()
+        try sb.offer(slotID: "bx")   // right after hello, before A's recover reaches B
+        await link.pump()
+        XCTAssertEqual(sa.outcome, .recovered(applied: true))
+        XCTAssertNil(r.storeA.state.pendingTrade)
+        XCTAssertEqual(ids(r.storeA), ["pik"])
+        XCTAssertEqual(Set(ids(r.storeB).compactMap { $0 }), ["bx", "kad"], "B kept everything it had")
+        XCTAssertFalse(r.storeA.isTradeSessionRunning)
+        XCTAssertThrowsError(try sa.offer(slotID: "pik"), "a finished session does not offer")
+    }
+
+    func test_Given_AIsJournaledAndNotYetReconciled_When_ATriesToOffer_Then_ItIsRefusedUntilTheRecoveryEnded() async throws {
+        let r = try await cutAfterBApplied()
+        let link = FakeLink()
+        let sa = TradeSession(store: r.storeA, channel: link.a, deviceID: "device-A")
+        try sa.start()
+        await link.deliver(helloB(), to: .a)
+        XCTAssertTrue(link.a.sentTypes.contains("recover"), "right after hello")
+        XCTAssertThrowsError(try sa.offer(slotID: "kad"))
+        XCTAssertFalse(link.a.sentTypes.contains("offer"))
+    }
+
+    // MARK: Rework 1 (4) — applied trade ids answer a recover even after the individual is gone
+
+    func test_Given_BAppliedAndThenReleasedTheKadabraAndBothAppsRestarted_When_AReconnects_Then_AAppliesTooAndNoKadabraExistsOnEitherSide() async throws {
+        let r = try await cutAfterBApplied()
+        XCTAssertTrue(r.storeB.release(slotID: "kad"), "B applied, so the received Kadabra is B's to release")
+        let a2 = try launch(file: r.fileA), b2 = try launch(file: r.fileB)
+        XCTAssertNil(b2.state.individual(id: "kad"))
+        let again = try await reconnect(r, a: a2, b: b2)
+        XCTAssertEqual(again.sa.outcome, .recovered(applied: true))
+        XCTAssertNil(a2.state.pendingTrade)
+        XCTAssertEqual(ids(a2), ["pik"])
+        XCTAssertEqual(count("kad", a2, b2), 0, "A's given individual is not duplicated")
+        let a3 = try launch(file: r.fileA)
+        XCTAssertEqual(a3.state.boxes[0].mons.map { $0.profile?.instanceID }, ["pik"])
+    }
+
+    func test_Given_BNeverAppliedAndHasNoRecordOfTheTrade_When_AReconnects_Then_AClearsItsJournalEvenIfBOwnsAnIndividualWithTheGivenId() async throws {
+        let r = try kadabraPikachu()
+        r.link.cut(beforeDelivering: "commit", to: .b)
+        try await offered(r, a: "kad", b: "pik")
+        try await confirmBoth(r)
+        await r.link.pump(preferring: .b)
+        XCTAssertNotNil(r.storeA.state.pendingTrade)
+        // B coincidentally holds an individual with A's given id, from a copied save (D28 does not forbid it): that is not an applied trade.
+        r.storeB.mutateState { $0.boxes[0].mons.append(try! JSONDecoder().decode(MonState.self, from: Data(monBody("kad", path: [63, 64], planned: [63, 64, 65]).utf8))) }
+        let again = try await reconnect(r, a: r.storeA, b: r.storeB)
+        XCTAssertEqual(again.sa.outcome, .recovered(applied: false))
+        XCTAssertEqual(ids(r.storeA), ["kad"])
+        XCTAssertNil(r.storeA.state.pendingTrade)
+    }
+
+    // MARK: Rework 1 (5) — mutant gaps
+
+    func test_Given_BsConfirmIsInFlightWhenAChangesItsOffer_When_Delivered_Then_AIgnoresTheStaleConfirmAndNothingTradesUntilBothConfirmTheNewOffer() async throws {
+        let r = try kadabraPikachu(extraA: [monBody("kad2", path: [63, 64], planned: [63, 64, 65], Look(level: 20))])
+        try await offered(r, a: "kad", b: "pik")
+        let beforeA = try bytes(r.fileA), beforeB = try bytes(r.fileB)
+        try r.sb.confirm()
+        try r.sa.offer(slotID: "kad2")
+        await r.link.pump()
+        XCTAssertFalse(r.sa.partnerConfirmed, "B confirmed the old offer")
+        XCTAssertFalse(r.sb.iConfirmed, "B sees the new offer: its confirmation is cleared")
+        try r.sa.confirm()
+        await r.link.pump()
+        XCTAssertNil(r.sa.outcome)
+        XCTAssertNil(r.sb.outcome)
+        XCTAssertEqual(try bytes(r.fileA), beforeA)
+        XCTAssertEqual(try bytes(r.fileB), beforeB)
+        try r.sb.confirm()
+        await r.link.pump()
+        XCTAssertEqual(r.sa.outcome, .completed(gave: "kad2", received: "pik", evolvedTo: nil))
+    }
+
+    func test_Given_BHasConfirmedAndAChangesItsOffer_When_BReceivesTheOffer_Then_BsOwnConfirmationIsClearedOnBsSide() async throws {
+        let r = try kadabraPikachu(extraA: [monBody("kad2", path: [63, 64], planned: [63, 64, 65], Look(level: 20))])
+        try await offered(r, a: "kad", b: "pik")
+        try r.sb.confirm()
+        await r.link.pump()
+        XCTAssertTrue(r.sb.iConfirmed)
+        XCTAssertTrue(r.sa.partnerConfirmed)
+        try r.sa.offer(slotID: "kad2")
+        await r.link.pump()
+        XCTAssertFalse(r.sb.iConfirmed)
+        XCTAssertFalse(r.sb.partnerConfirmed)
+        XCTAssertFalse(r.sa.partnerConfirmed)
+        XCTAssertEqual(r.sb.partnerOffer, TradePartnerOffer(speciesID: 64, isEgg: false))
+    }
+
+    func test_Given_AnEggTradeCutInTheCommitExchange_When_TheSamePeersReconnect_Then_AAppliesTheEggTradeAndBHoldsTheEgg() async throws {
+        let r0 = try rig(a: save(boxes: [([], [eggSlot("egg-a")])]),
+                         b: save(boxes: [([monBody("pik", path: [172, 25], planned: [172, 25, 26], Look(level: 12))], [])]))
+        let r = try await cutAfterBApplied(r0, a: "egg-a", b: "pik")
+        XCTAssertEqual(r.sa.outcome, .interrupted)
+        XCTAssertEqual(r.storeA.state.boxes[0].eggs.map(\.id), ["egg-a"])
+        XCTAssertEqual(r.storeB.state.boxes[0].eggs.map(\.id), ["egg-a"])
+        let again = try await reconnect(r, a: r.storeA, b: r.storeB)
+        XCTAssertEqual(again.sa.outcome, .recovered(applied: true))
+        XCTAssertEqual(r.storeA.state.boxes[0].eggs.count, 0)
+        XCTAssertEqual(ids(r.storeA), ["pik"])
+        XCTAssertEqual(r.storeB.state.boxes[0].eggs.map(\.id), ["egg-a"])
+        XCTAssertNil(r.storeA.state.pendingTrade)
+    }
+
+    func test_Given_AJournalWithBAndAHelloFromAnotherDeviceId_When_TheyConnect_Then_NothingIsReconciledAndTheJournalStays() async throws {
+        let r = try await cutAfterBApplied()
+        let before = try bytes(r.fileA)
+        let beforeB = try bytes(r.fileB)
+        let link = FakeLink()
+        let sa = TradeSession(store: r.storeA, channel: link.a, deviceID: "device-A")
+        let sx = TradeSession(store: r.storeB, channel: link.b, deviceID: "device-X")
+        try sa.start()
+        try sx.start()
+        await link.pump()
+        XCTAssertFalse(link.a.sentTypes.contains("recover"))
+        XCTAssertFalse(isRecovered(sa.outcome))
+        XCTAssertNotNil(r.storeA.state.pendingTrade)
+        XCTAssertEqual(ids(r.storeA), ["kad"])
+        XCTAssertEqual(try bytes(r.fileA), before)
+        XCTAssertEqual(try bytes(r.fileB), beforeB)
+    }
+
+    func test_Given_ARecoveringSession_When_ARecoverAckWithAnotherTradeIdArrives_Then_NothingIsAppliedAndTheJournalStays() async throws {
+        let r = try await cutAfterBApplied()
+        let before = try bytes(r.fileA)
+        let link = FakeLink()
+        let sa = TradeSession(store: r.storeA, channel: link.a, deviceID: "device-A")
+        try sa.start()
+        await link.deliver(helloB(), to: .a)
+        XCTAssertTrue(link.a.sentTypes.contains("recover"))
+        await link.deliver(Data(#"{"type":"recoverAck","tradeID":"some-other-trade","applied":true}"#.utf8), to: .a)
+        XCTAssertFalse(isRecovered(sa.outcome))
+        XCTAssertNotNil(r.storeA.state.pendingTrade)
+        XCTAssertEqual(ids(r.storeA), ["kad"])
+        XCTAssertNil(r.storeA.state.individual(id: "pik"))
+        XCTAssertEqual(try bytes(r.fileA), before)
+    }
+
+    func test_Given_AIdAlreadyOwnedAtRecoveryTime_When_TheyReconnect_Then_ACancelsWithDuplicateIDFromItsSideKeepsTheJournalAndClosesTheChannel() async throws {
+        let r = try await cutAfterBApplied()
+        r.storeA.mutateState { $0.party.append(try! JSONDecoder().decode(PartySlot.self, from: Data(slot("pik", path: [1], Look(level: 8)).utf8))) }
+        let link = FakeLink()
+        let sa = TradeSession(store: r.storeA, channel: link.a, deviceID: "device-A")
+        let sb = TradeSession(store: r.storeB, channel: link.b, deviceID: "device-B")
+        try sa.start()
+        try sb.start()
+        await link.pump()
+        XCTAssertEqual(sa.outcome, .cancelled(.rejected(by: .me, .duplicateID)))
+        XCTAssertNotNil(r.storeA.state.pendingTrade, "the journal stays for the player to clear")
+        XCTAssertFalse(link.connected, "the channel is closed")
+        XCTAssertEqual(ids(r.storeA), ["kad"])
+        XCTAssertFalse(r.storeA.isTradeSessionRunning)
+    }
+
+    func test_Given_BsStoreGainsAnIndividualWithAsIdBeforeAsCommitArrives_When_TheCommitIsPlaced_Then_BEndsInterruptedWithItsJournalAndTheChannelIsClosed() async throws {
+        let r = try kadabraPikachu()
+        try await offered(r, a: "kad", b: "pik")
+        r.link.onDelivering("commit", to: .b) {
+            r.storeB.mutateState { $0.party.append(try! JSONDecoder().decode(PartySlot.self, from: Data(slot("kad", path: [1], Look(level: 8)).utf8))) }
+        }
+        try await confirmBoth(r)
+        XCTAssertEqual(r.sb.outcome, .interrupted)
+        XCTAssertNotNil(r.storeB.state.pendingTrade, "B journaled before it sent its commit")
+        XCTAssertFalse(r.link.connected)
+        XCTAssertFalse(r.storeB.isTradeSessionRunning)
+        XCTAssertEqual(ids(r.storeB), ["pik"], "the Kadabra was not placed")
+    }
+
+    func test_Given_AnOldOfferRevisionReplayed_When_DeliveredToA_Then_ACancelsWithProtocolViolation() async throws {
+        let r = try kadabraPikachu()
+        try await offered(r, a: "kad", b: "pik")
+        let beforeA = try bytes(r.fileA)
+        await r.link.deliver(try XCTUnwrap(sentMessage(r.link.b, "offer")), to: .a)
+        XCTAssertEqual(r.sa.outcome, .cancelled(.protocolViolation))
+        XCTAssertEqual(try bytes(r.fileA), beforeA)
+    }
+
+    func test_Given_AHelloAlreadyReceived_When_ASecondHelloArrives_Then_ACancelsWithProtocolViolation() async throws {
+        let r = try kadabraPikachu()
+        try r.sa.start()
+        try r.sb.start()
+        await r.link.pump()
+        XCTAssertNil(r.sa.outcome)
+        await r.link.deliver(try XCTUnwrap(sentMessage(r.link.b, "hello")), to: .a)
+        XCTAssertEqual(r.sa.outcome, .cancelled(.protocolViolation))
+    }
+
+    func test_Given_NobodyConfirmedOrOnlyAHasConfirmed_When_AReadyMessageArrivesAtA_Then_ACancelsWithProtocolViolationAndSavesAreByteIdentical() async throws {
+        for aConfirmed in [false, true] {
+            let r = try kadabraPikachu()
+            try await offered(r, a: "kad", b: "pik")
+            if aConfirmed { try r.sa.confirm(); await r.link.pump() }
+            let beforeA = try bytes(r.fileA), beforeB = try bytes(r.fileB)
+            await r.link.deliver(Data(#"{"type":"ready"}"#.utf8), to: .a)
+            XCTAssertEqual(r.sa.outcome, .cancelled(.protocolViolation), "A confirmed: \(aConfirmed)")
+            XCTAssertEqual(try bytes(r.fileA), beforeA)
+            XCTAssertEqual(try bytes(r.fileB), beforeB)
+            XCTAssertNil(r.storeA.state.pendingTrade)
+        }
+    }
+
+    func test_Given_AValidConfirmPaddedPast128KB_When_Delivered_Then_ItIsAViolationWhileTheSameConfirmWithoutPaddingIsAccepted() async throws {
+        let plain = #"{"type":"confirm","rev":1,"seen":1}"#
+        let padded = #"{"type":"confirm","rev":1,"seen":1,"pad":"\#(String(repeating: "x", count: 128 * 1024))"}"#
+        XCTAssertGreaterThan(padded.utf8.count, 128 * 1024)
+        let ok = try kadabraPikachu()
+        try await offered(ok, a: "kad", b: "pik")
+        await ok.link.deliver(Data(plain.utf8), to: .a)
+        XCTAssertNil(ok.sa.outcome)
+        XCTAssertTrue(ok.sa.partnerConfirmed)
+        let big = try kadabraPikachu()
+        try await offered(big, a: "kad", b: "pik")
+        let beforeA = try bytes(big.fileA), beforeB = try bytes(big.fileB)
+        await big.link.deliver(Data(padded.utf8), to: .a)
+        XCTAssertEqual(big.sa.outcome, .cancelled(.protocolViolation))
+        XCTAssertEqual(try bytes(big.fileA), beforeA)
+        XCTAssertEqual(try bytes(big.fileB), beforeB)
+    }
+
+    // MARK: Rework 1 (6) — cancel() and the running flag on every exit
+
+    func test_Given_OffersExchanged_When_ACancels_Then_ACancelledBSeesTheCutSavesAreByteIdenticalAndNoLockRemains() async throws {
+        let r = try kadabraPikachu()
+        try await offered(r, a: "kad", b: "pik")
+        let beforeA = try bytes(r.fileA), beforeB = try bytes(r.fileB)
+        r.sa.cancel()
+        await r.link.pump()
+        XCTAssertTrue(isCancelled(r.sa.outcome))
+        XCTAssertEqual(r.sb.outcome, .cancelled(.disconnected))
+        XCTAssertEqual(try bytes(r.fileA), beforeA)
+        XCTAssertEqual(try bytes(r.fileB), beforeB)
+        XCTAssertFalse(r.storeA.isTradeSessionRunning)
+        XCTAssertThrowsError(try r.sa.offer(slotID: "kad"))
+        XCTAssertTrue(r.storeA.moveToParty(slotID: "kad"))
+        r.sa.cancel()   // idempotent
+        XCTAssertTrue(isCancelled(r.sa.outcome))
+    }
+
+    func test_Given_ASentItsCommit_When_ACancelsBeforeBGetsIt_Then_AIsInterruptedWithItsJournal() async throws {
+        let r = try kadabraPikachu()
+        try await offered(r, a: "kad", b: "pik")
+        r.link.onDelivering("commit", to: .b) { r.sa.cancel() }
+        try await confirmBoth(r)
+        XCTAssertEqual(r.sa.outcome, .interrupted)
+        XCTAssertNotNil(r.storeA.state.pendingTrade)
+        XCTAssertFalse(r.storeA.isTradeSessionRunning)
+        XCTAssertEqual(ids(r.storeA), ["kad"])
+    }
+
+    func test_Given_EachWayASessionCanEnd_When_ItEnds_Then_TheStoreIsNoLongerMarkedAsRunning() async throws {
+        // completed
+        let done = try kadabraPikachu()
+        try await offered(done, a: "kad", b: "pik")
+        try await confirmBoth(done)
+        XCTAssertNotNil(done.sa.outcome)
+        XCTAssertFalse(done.storeA.isTradeSessionRunning)
+        XCTAssertFalse(done.storeB.isTradeSessionRunning)
+        // version mismatch
+        let v = try rig(a: save(boxes: [([], [])]), b: save(boxes: [([], [])]), versionA: 1, versionB: 2)
+        try v.sa.start(); try v.sb.start(); await v.link.pump()
+        XCTAssertFalse(v.storeA.isTradeSessionRunning)
+        XCTAssertFalse(v.storeB.isTradeSessionRunning)
+        // disconnect
+        let c = try kadabraPikachu()
+        c.link.cut(beforeDelivering: "offer")
+        try await offered(c, a: "kad", b: "pik")
+        XCTAssertFalse(c.storeA.isTradeSessionRunning)
+        XCTAssertFalse(c.storeB.isTradeSessionRunning)
+        // violation
+        let x = try kadabraPikachu()
+        try x.sa.start(); try x.sb.start(); await x.link.pump()
+        await x.link.deliver(Data("nope".utf8), to: .a)
+        await x.link.pump()
+        XCTAssertFalse(x.storeA.isTradeSessionRunning)
+        XCTAssertFalse(x.storeB.isTradeSessionRunning)
+        // rejected in prepare
+        let rj = try rig(a: save(boxes: [([monBody("kad", path: [63, 64], planned: [63, 64, 65])], [])]),
+                         b: save(boxes: [([monBody("pik", path: [172, 25], planned: [172, 25, 26])], [])]), missingB: [63])
+        try await offered(rj, a: "kad", b: "pik")
+        try await confirmBoth(rj)
+        XCTAssertFalse(rj.storeA.isTradeSessionRunning)
+        XCTAssertFalse(rj.storeB.isTradeSessionRunning)
+        // interrupted, then recovered
+        let i = try await cutAfterBApplied()
+        XCTAssertFalse(i.storeA.isTradeSessionRunning)
+        XCTAssertFalse(i.storeB.isTradeSessionRunning)
+        let again = try await reconnect(i, a: i.storeA, b: i.storeB)
+        XCTAssertNotNil(again.sa.outcome)
+        XCTAssertFalse(i.storeA.isTradeSessionRunning)
+        XCTAssertFalse(i.storeB.isTradeSessionRunning)
     }
 }
