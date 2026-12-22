@@ -92,11 +92,11 @@ final class ShopBagTabsScenarioTests: XCTestCase {
         XCTAssertEqual(k.filter { $0 != .egg }.count, 3, "one entry each for box, exp share, charm")
     }
 
-    func test_GivenANewSave_WhenTheShopEvolutionTabIsListed_ThenItHasAllTwentyEightItemsAndTheMaxSoupAndNothingElse() throws {
+    func test_GivenANewSave_WhenTheShopEvolutionTabIsListed_ThenItHasAllFortyItemsAndTheMaxSoupAndNothingElse() throws {
         let entries = try store().shopEntries(for: .evolutionItems)
-        XCTAssertEqual(EvolutionItem.allCases.count, 28)
+        XCTAssertEqual(EvolutionItem.allCases.count, 40)
         XCTAssertEqual(Set(entries), Set(EvolutionItem.allCases.map { ShopEntry.evolutionItem($0) } + [.maxSoup]))
-        XCTAssertEqual(entries.count, 29)
+        XCTAssertEqual(entries.count, 41)
     }
 
     func test_GivenExpShareOwnedAndTenBoxes_WhenTheShopBasicTabIsListed_ThenOnlyEggsAndShinyCharmRemain() throws {
@@ -107,20 +107,22 @@ final class ShopBagTabsScenarioTests: XCTestCase {
     func test_GivenCharmOwned_WhenTheShopTabsAreListed_ThenTheCharmIsGoneFromBasicButTheEvolutionTabIsUnchanged() throws {
         let s = try store(inventory: ["shinyCharm": 1])
         XCTAssertFalse(kinds(s.shopEntries(for: .basic)).contains(.shinyCharm))
-        XCTAssertEqual(s.shopEntries(for: .evolutionItems).count, 29)
+        XCTAssertEqual(s.shopEntries(for: .evolutionItems).count, 41)
     }
 
-    func test_GivenTheShop_WhenGroupingEvolutionItems_ThenThreeGroupsSplitTheItemsByRole() throws {
+    func test_GivenTheShop_WhenGroupingEvolutionItems_ThenFourGroupsSplitTheItemsByRole() throws {
         let sections = try store().shopEvolutionSections()
-        XCTAssertEqual(sections.map(\.group), [.useItems, .heldLevelUp, .other])
+        XCTAssertEqual(sections.map(\.group), [.useItems, .heldLevelUp, .trade, .other])
         XCTAssertEqual(sections[0].items.count, 23)
         XCTAssertEqual(Set(sections[0].items.map(\.role)), [.use])
         XCTAssertEqual(sections[1].items, [.razorFang, .razorClaw, .ovalStone])
-        XCTAssertEqual(sections[2].items, [.everstone, .peatBlock])
+        XCTAssertEqual(sections[2].items.count, 12)
+        XCTAssertEqual(Set(sections[2].items.map(\.role)), [.heldTrade])
+        XCTAssertEqual(sections[3].items, [.everstone, .peatBlock])
         XCTAssertTrue(sections[0].items.contains(.thunderStone))
         XCTAssertTrue(sections[0].items.contains(.blackAugurite))
         XCTAssertEqual(Set(sections.flatMap(\.items)), Set(EvolutionItem.allCases))
-        XCTAssertEqual(sections.flatMap(\.items).count, 28)
+        XCTAssertEqual(sections.flatMap(\.items).count, 40)
     }
 
     // MARK: AC2 bag
@@ -195,7 +197,7 @@ final class ShopBagTabsScenarioTests: XCTestCase {
             XCTAssertFalse(ShopTab.bagEvolutionEmptyText(language).isEmpty, "\(language)")
             XCTAssertFalse(ShopTab.basic.title(language).isEmpty, "\(language)")
             XCTAssertNotEqual(ShopTab.basic.title(language), ShopTab.evolutionItems.title(language), "\(language)")
-            XCTAssertEqual(Set(EvolutionItemGroup.allCases.map { $0.title(language) }).count, 3, "\(language)")
+            XCTAssertEqual(Set(EvolutionItemGroup.allCases.map { $0.title(language) }).count, 4, "\(language)")
         }
         XCTAssertEqual(ShopTab.basic.title(.en), "Basic")
         XCTAssertEqual(ShopTab.evolutionItems.title(.en), "Evolution Items")
