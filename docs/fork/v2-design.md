@@ -354,6 +354,13 @@
 - 홈은 B안: 대표 카드 폭 112pt, 높이는 사이드 5줄(44pt, 간격 4pt) = 236pt와 같다. 사이드 그림은 40pt 안에 맞춘다.
 - 고정 칸에 그림을 잘라 넣던 곳은 모두 같은 맞춤 규칙을 쓴다(잘림 최소화). 이슈 #90.
 
+### D50. 교환 통신: Network framework 기본, MultipeerConnectivity 폴백 (2026-12-22)
+- D30을 바꾼다. MultipeerConnectivity는 macOS 27에서 deprecated됐다(Apple은 Network framework를 권한다). 사용자 결정: 둘 다 동작하게 하고, Network framework가 기본, MultipeerConnectivity가 폴백.
+- Network framework: Bonjour `_ptb-trade-nw._tcp`로 찾고, TLS(PSK)로 암호화하며, `includePeerToPeer`를 켠다. MultipeerConnectivity: 서비스 타입 `ptb-trade`.
+- 두 방식 모두 광고하고 찾는다. 같은 상대는 앱 수준 기기 ID로 묶어 한 번만 보인다. Network framework 연결이 실패하면(시간 초과 포함) 같은 상대에게 MultipeerConnectivity로 다시 붙는다.
+- Info.plist: `NSLocalNetworkUsageDescription`, `NSBonjourServices`(`_ptb-trade-nw._tcp`, `_ptb-trade._tcp`, `_ptb-trade._udp`).
+- 2026-12-22 실측: 이 Mac(macOS 27.2) 한 대에서 자체 서명 앱 두 개가 두 방식 모두로 서로 찾고 연결하고 메시지를 주고받았다(권한 창은 뜨지 않았다). Mac 두 대 사이는 사용자가 나중에 실측한다(그때까지 unverified).
+
 ## 4. 열린 질문
 
 없음. 그릴링의 설계 트리는 모두 닫혔다. 아래는 결정이 아니라 구현 중에 정하면 되는 세부 사항이다.
