@@ -47,6 +47,18 @@ LOGIC_CORE=(
   "Sources/PokeTokenBar/Core/HiddenEvolutionTable.swift"
   "Sources/PokeTokenBar/Core/MoonPhase.swift"
   "Sources/PokeTokenBar/Core/SpecialEvolutionStore.swift"
+  "Sources/PokeTokenBar/Core/ShopBagTabs.swift"
+  "Sources/PokeTokenBar/Core/DexSpriteFacing.swift"
+  "Sources/PokeTokenBar/Core/RegionalForms.swift"
+  "Sources/PokeTokenBar/Core/RegionalEvolutions.swift"
+  "Sources/PokeTokenBar/Core/RegionalEvolutionTable.swift"
+  "Sources/PokeTokenBar/Core/MegaEvolutions.swift"
+  "Sources/PokeTokenBar/Core/MegaEvolutionStore.swift"
+  "Sources/PokeTokenBar/Core/MegaEvolutionTable.swift"
+  "Sources/PokeTokenBar/Core/Gigantamax.swift"
+  "Sources/PokeTokenBar/Core/GigantamaxStore.swift"
+  "Sources/PokeTokenBar/Core/GigantamaxTable.swift"
+  "Sources/PokeTokenBar/Core/SpecialEntry.swift"
   "Sources/PokeTokenBar/Core/PokemonProfile.swift"
   "Sources/PokeTokenBar/Core/PokemonNameLocalization.swift"
   "Sources/PokeTokenBar/Core/LocalizationErrors.swift"
@@ -62,6 +74,12 @@ LOGIC_CORE=(
   "Sources/PokeTokenBar/Core/UsageRecap.swift"
   "Sources/PokeTokenBar/Core/AgentActivity.swift"
 )
+
+# llvm-cov silently skips a path that doesn't exist (stderr is hidden below), so a typo or a moved file
+# would drop out of the measurement and the gate would still pass. Fail before the slow test run.
+for f in "${LOGIC_CORE[@]}"; do
+  [[ -f "$f" ]] || { echo "✗ LOGIC_CORE path does not exist: $f" >&2; exit 1; }
+done
 
 echo "▶ swift test (--enable-code-coverage)"
 swift test --enable-code-coverage

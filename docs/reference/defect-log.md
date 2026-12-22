@@ -1635,3 +1635,9 @@ read_when:
   relaunch / drift / fallback-switch / stale-window / future-start scenarios in
   `SpecialEvolutionScenarioTests`. Any new counter keyed by a provider window must use `isNewEpoch` or a
   time-based identity, and its scenario must run in production order and across a relaunch.
+- **A coverage-gate path that silently measures nothing.** `scripts/test-gate.sh` passes `LOGIC_CORE` to
+  `llvm-cov report` with stderr hidden; llvm-cov skips a missing path with only a warning and exits 0, so a typo
+  or a moved file drops out of the measurement and the gate still passes (found by qa while adding the stage 3–4
+  Core files, PR for `chore/logic-core-stage4`). Fix: the gate fails before the test run when any `LOGIC_CORE`
+  path does not exist. Data-only files (`*Table.swift`) show no row in the report because they have no
+  executable lines; that is expected, not a missing path.
