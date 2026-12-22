@@ -11,6 +11,8 @@ final class CompanionStore {
     /// The Exp. Share glue (`ExpShare.swift`) edits the save through this: `state` is only settable in this file.
     /// Edits `state` in place and does NOT save: callers must call `save()` themselves (never use it to skip persistence).
     func mutateState(_ body: (inout CompanionState) -> Void) { body(&state) }
+    /// A trade session is running on this store (#96): one at a time. Set by `TradeSession` only.
+    @ObservationIgnored var isTradeSessionRunning = false
     private(set) var isSharingPartyProgress = false   // one share pass (egg hatch / slot evolution) at a time
     func setSharingPartyProgress(_ on: Bool) { isSharingPartyProgress = on }
     /// Draws from the injected generator for the Exp. Share hatch (`ExpShare.swift`); `rng` itself is not settable there.

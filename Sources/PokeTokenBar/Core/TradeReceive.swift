@@ -3,7 +3,7 @@ import Foundation
 // Trade core (#94, D8 / D26 / D28 / D50, §5.4): apply an individual received from a trade partner. No transport here:
 // the caller hands over the JSON of a `PartySlot` and the species the partner offered.
 
-enum TradeRejection: Error, Equatable, Sendable { case duplicateID, boxFull, unknownSpecies, corrupt, lineUnavailable }
+enum TradeRejection: String, Error, Equatable, Sendable, Codable { case duplicateID, boxFull, unknownSpecies, corrupt, lineUnavailable }
 
 enum TradeReceiveResult: Equatable, Sendable {
     /// `evolvedTo` = the species it became on arrival, nil = no trade evolution (eggs too).
@@ -35,14 +35,31 @@ enum TradeEvolutionCondition {
     }
 }
 
+/// A received individual after parsing and trade evolution, before it touches the save (session prepare step, D28).
+struct PreparedTrade: Sendable {
+    fileprivate let slot: PartySlot
+    fileprivate let mon: MonState?
+    fileprivate let evolvedTo: Int?
+    fileprivate let isFinal: Bool
+}
+
 extension CompanionStore {
     /// True when some box has a free cell (individuals and eggs share the 30 cells). Ask before a trade starts.
     func canReceiveTrade() -> Bool { state.boxes.contains(where: \.hasRoom) }
 
     func receiveTraded(_ slot: Data, partnerSpeciesID: Int?) async -> TradeReceiveResult {
-        let received: PartySlot
-        switch parseReceived(slot) {
+        switch await prepareReceive(slot, partnerSpeciesID: partnerSpeciesID) {
         case .failure(let rejection): return .rejected(rejection)
+        case .success(let prepared): return placeReceived(prepared)
+        }
+    }
+
+    /// Everything that can refuse, with no save write. `giving` = the boxed id this side hands over in the same trade:
+    /// its cell counts as free and it is not a duplicate of the incoming one.
+    func prepareReceive(_ slot: Data, partnerSpeciesID: Int?, giving: String? = nil) async -> Result<PreparedTrade, TradeRejection> {
+        let received: PartySlot
+        switch parseReceived(slot, giving: giving) {
+        case .failure(let rejection): return .failure(rejection)
         case .success(let value): received = value
         }
         var mon = received.mon
@@ -57,7 +74,7 @@ extension CompanionStore {
                 // A candidate whose line is unavailable is refused before the save is touched (D51): it must not arrive un-evolved.
                 guard let line = try? await provider.line(baseSpeciesID: arriving.baseID),
                       let next = line.tree.node(withID: arriving.currentID)?.children.first(where: { $0.speciesID == target })
-                else { return .rejected(.lineUnavailable) }
+                else { return .failure(.lineUnavailable) }
                 var evolved = evolvedByItem(arriving, to: next)
                 if TradeEvolutionCondition.heldItem[target] != nil { evolved.heldItem = nil }   // consumed, not returned to the bag
                 mon = evolved
@@ -66,27 +83,41 @@ extension CompanionStore {
                 loadDetailsIfMissing(for: target)
             }
         }
+        return .success(PreparedTrade(slot: received, mon: mon, evolvedTo: evolvedTo, isFinal: isFinal))
+    }
+
+    /// One save write: take out `giving` (when swapping), put the received one in, clear the trade journal.
+    func placeReceived(_ prepared: PreparedTrade, giving: String? = nil) -> TradeReceiveResult {
+        let received = prepared.slot, mon = prepared.mon
         // The line fetch may have taken a while: check the ids and the room again before touching the save.
-        if let rejection = placementRejection(id: received.id) { return .rejected(rejection) }
-        guard let box = state.boxes.firstIndex(where: \.hasRoom) else { return .rejected(.boxFull) }
+        if let rejection = placementRejection(id: received.id, giving: giving) { return .rejected(rejection) }
         mutateState {
+            if let giving {
+                for b in $0.boxes.indices {
+                    $0.boxes[b].mons.removeAll { $0.profile?.instanceID == giving }
+                    $0.boxes[b].eggs.removeAll { $0.id == giving }
+                }
+                $0.pendingTrade = nil
+            }
+            guard let box = $0.boxes.firstIndex(where: \.hasRoom) else { return }   // placementRejection ruled this out
             if let mon { $0.boxes[box].mons.append(mon) } else { $0.boxes[box].eggs.append(received) }
-            if let mon, isFinal, (mon.profile?.level ?? 0) >= PokemonBalance.maxLevel {   // like useItem: a Lv.100 final counts as collected
+            if let mon, prepared.isFinal, (mon.profile?.level ?? 0) >= PokemonBalance.maxLevel {   // like useItem: a Lv.100 final counts as collected
                 $0.collectedFinals.insert("\(mon.baseID):\(mon.currentID)")
             }
         }
         save()
-        return .received(instanceID: received.id, evolvedTo: evolvedTo)
+        return .received(instanceID: received.id, evolvedTo: prepared.evolvedTo)
     }
 
-    private func placementRejection(id: String) -> TradeRejection? {
+    private func placementRejection(id: String, giving: String?) -> TradeRejection? {
         let owned = state.party.map(\.id) + state.boxes.flatMap { $0.mons.compactMap { $0.profile?.instanceID } + $0.eggs.map(\.id) }
-        if owned.contains(id) { return .duplicateID }
-        return canReceiveTrade() ? nil : .boxFull
+        if owned.contains(where: { $0 == id && $0 != giving }) { return .duplicateID }
+        let freesACell = giving.map { g in state.boxes.contains { $0.mons.contains { $0.profile?.instanceID == g } || $0.eggs.contains { $0.id == g } } } ?? false
+        return canReceiveTrade() || freesACell ? nil : .boxFull
     }
 
     /// Decodes and normalizes received data through the import sanitizer (a trust boundary, like a save import).
-    private func parseReceived(_ data: Data) -> Result<PartySlot, TradeRejection> {
+    private func parseReceived(_ data: Data, giving: String?) -> Result<PartySlot, TradeRejection> {
         guard let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
               object["mon"] != nil || object["egg"] != nil,
               let decoded = try? JSONDecoder().decode(PartySlot.self, from: data) else { return .failure(.corrupt) }
@@ -101,6 +132,6 @@ extension CompanionStore {
         scratch.party = [decoded]
         guard let clean = SaveTransfer.sanitized(scratch).party.first else { return .failure(.corrupt) }
         let slot = PartySlot(id: clean.mon?.profile?.instanceID ?? clean.id, mon: clean.mon, egg: clean.egg)
-        return placementRejection(id: slot.id).map { .failure($0) } ?? .success(slot)
+        return placementRejection(id: slot.id, giving: giving).map { .failure($0) } ?? .success(slot)
     }
 }
