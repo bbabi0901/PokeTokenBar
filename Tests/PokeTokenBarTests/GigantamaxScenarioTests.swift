@@ -1115,6 +1115,112 @@ final class GigantamaxScenarioTests: XCTestCase {
         XCTAssertEqual(s.maxSoupCount, 0)
     }
 
+    // MARK: Rework 2: revert on a plain mon, pet subject, Home row fit
+
+    private func stateBytes(_ s: CompanionStore) throws -> Data {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        return try encoder.encode(s.state)
+    }
+
+    func test_Given_soup_and_individuals_that_are_not_gmax_When_calling_Revert_directly_Then_it_fails_and_nothing_changes_not_even_an_event() throws {
+        let s = try store(makeState(party: [mon("plain", base: 4, path: [4, 5, 6]), mon("mega", base: 4, path: [4, 5, 6], mega: "mega-x"),
+                                            mon("bad", base: 4, path: [4, 5, 6], gmax: "gmax-q")],
+                                    inventory: [soup: 2], rep: mon("rep", base: 4, path: [4, 5, 6])))
+        let bytes = try stateBytes(s)
+        let seq = s.latestEvent?.seq
+        for id in ["plain", "mega", "bad", "rep", "nobody"] {
+            XCTAssertFalse(s.revertGigantamax(id), id)
+        }
+        XCTAssertEqual(try stateBytes(s), bytes, "the whole state is untouched")
+        XCTAssertEqual(s.maxSoupCount, 2)
+        XCTAssertEqual(s.latestEvent?.seq, seq, "no notice for a refused revert")
+        XCTAssertEqual(s.state.individual(id: "mega")?.mega, "mega-x")
+    }
+
+    private final class GClock: @unchecked Sendable { var date = gmaxEpoch }
+
+    func test_Given_random_party_pet_mode_showing_a_gmax_party_mon_When_the_pet_subject_is_picked_Then_it_carries_the_gmax_look_and_a_plain_one_does_not() throws {
+        let cases: [(base: Int, path: [Int], form: String?, gmax: String, species: Int)] = [
+            (4, [4, 5, 6], nil, "gmax", 6),
+            (891, [891, 892], "rapid-strike", "rapid-strike-gmax", 892),
+        ]
+        for c in cases {
+            for isGmax in [true, false] {
+                let (file, defaults) = try fileAndDefaults()
+                let member = mon("member", base: c.base, path: c.path, form: c.form, gmax: isGmax ? c.gmax : nil)
+                try JSONEncoder().encode(makeState(party: [member])).write(to: file)
+                let clock = GClock()
+                let s = CompanionStore(provider: GmaxProvider(), clock: { clock.date }, fileURL: file, rng: SeededRNG(seed: 7),
+                                       dittoDisguiseRollingEnabled: false, defaults: defaults)
+                s.petDisplayMode = .randomParty
+                for _ in 0..<6 where s.petSlotID != "member" {
+                    clock.date = clock.date.addingTimeInterval(PetSubjectPicker.defaultPeriod + 1)
+                    s.refreshPetSubject()
+                }
+                XCTAssertEqual(s.petSlotID, "member", "the pet shows the non-representative member")
+                XCTAssertEqual(s.petSubject.speciesID, c.species)
+                if isGmax {
+                    XCTAssertEqual(s.petSubject.form, PokemonForm.gmaxLook(c.gmax), "species \(c.species)")
+                } else {
+                    XCTAssertEqual(s.petSubject.form, PokemonForm.resolved(speciesID: c.species, form: c.form.map { PokemonForm($0) }),
+                                   "a plain member keeps its ordinary form")
+                    XCTAssertNil(s.petSubject.form?.gmaxValue)
+                }
+            }
+        }
+    }
+
+    /// Writes a solid magenta 247x144 PNG under the static key of the gmax Corviknight look and returns the sprite store.
+    private func seededGmaxCorviknight() throws -> SpriteStore {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("gmax-fit-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: dir) }
+        addTeardownBlock { @MainActor in SpriteLoader.imageCache.removeAllObjects() }
+        let rep = try XCTUnwrap(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 247, pixelsHigh: 144, bitsPerSample: 8,
+                                                 samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB,
+                                                 bytesPerRow: 0, bitsPerPixel: 0))
+        rep.size = NSSize(width: 247, height: 144)
+        for y in 0..<144 { for x in 0..<247 { rep.setColor(NSColor(deviceRed: 1, green: 0, blue: 1, alpha: 1), atX: x, y: y) } }
+        let key = SpriteStore.cacheKey(speciesID: 823, animated: false, shiny: false, form: PokemonForm.gmaxLook("gmax"), back: false)
+        try XCTUnwrap(rep.representation(using: .png, properties: [:])).write(to: dir.appendingPathComponent("\(key).png"))
+        return SpriteStore(directory: dir)
+    }
+
+    func test_Given_a_gmax_Corviknight_with_a_247x144_sprite_When_the_Home_party_is_rendered_Then_the_whole_sprite_sits_in_its_30pt_row_cell_with_its_aspect() async throws {
+        let spriteStore = try seededGmaxCorviknight()
+        let s = try store(makeState(party: [mon("c", base: 821, path: [821, 822, 823], gmax: "gmax")]))
+        let controller = PartyStripController(store: s)
+        let host = mount(HomePartyMenuView(store: s, controller: controller, eggImminent: false, spriteStore: spriteStore) { EmptyView() },
+                         height: 400)
+        var box: (minX: Int, maxX: Int, minY: Int, maxY: Int)?
+        for _ in 0..<16 where box == nil {
+            try await Task.sleep(for: .milliseconds(500))
+            host.layoutSubtreeIfNeeded()
+            let b = host.bounds
+            let bitmap = try XCTUnwrap(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(b.width * 2), pixelsHigh: Int(b.height * 2),
+                                                        bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+                                                        colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
+            bitmap.size = b.size
+            host.cacheDisplay(in: b, to: bitmap)
+            var found: (minX: Int, maxX: Int, minY: Int, maxY: Int)?
+            for y in 0..<bitmap.pixelsHigh {
+                for x in 0..<bitmap.pixelsWide {
+                    guard let c = bitmap.colorAt(x: x, y: y)?.usingColorSpace(.deviceRGB), c.redComponent > 0.8, c.greenComponent < 0.3,
+                          c.blueComponent > 0.8 else { continue }
+                    found = found.map { (min($0.minX, x), max($0.maxX, x), min($0.minY, y), max($0.maxY, y)) } ?? (x, x, y, y)
+                }
+            }
+            box = found
+        }
+        let seen = try XCTUnwrap(box, "the sprite never drew in the Home party row")
+        let width = Double(seen.maxX - seen.minX + 1) / 2, height = Double(seen.maxY - seen.minY + 1) / 2
+        XCTAssertEqual(width / height, 247.0 / 144.0, accuracy: 0.15, "not clipped: the full 247x144 shape is visible (\(width) x \(height))")
+        XCTAssertGreaterThan(width, 20, "still big enough to see")
+        XCTAssertLessThanOrEqual(width, 30.5, "inside the 30pt row cell")
+        XCTAssertLessThanOrEqual(height, 30.5, "inside the 30pt row cell")
+    }
+
     // MARK: Rendered wiring
 
     private func mount<V: View>(_ view: V, width: CGFloat = PopoverMetrics.contentWidth, height: CGFloat = 520) -> NSHostingView<AnyView> {
