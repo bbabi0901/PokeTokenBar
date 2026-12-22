@@ -14,6 +14,46 @@ private struct HomeFramesKey: PreferenceKey {
     }
 }
 
+/// Reports a view's frame through `HomeFramesKey`; attaches nothing when the menu has no `onLayout` listener.
+@MainActor
+private struct FrameReport: ViewModifier {
+    let enabled: Bool
+    let space: String
+    let frames: (CGRect) -> HomeFramesKey.Frames
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if enabled {
+            content.background(GeometryReader { proxy in
+                Color.clear.preference(key: HomeFramesKey.self, value: frames(proxy.frame(in: .named(space))))
+            })
+        } else {
+            content
+        }
+    }
+}
+
+/// Collects `HomeFramesKey` into a `HomePartyLayout`, only once the lead and all five rows are known (indices never shift).
+@MainActor
+private struct LayoutReport: ViewModifier {
+    let onLayout: (@MainActor (HomePartyLayout) -> Void)?
+    let space: String
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if let report = onLayout {
+            content.coordinateSpace(name: space).onPreferenceChange(HomeFramesKey.self) { frames in
+                let rows = (0..<HomePartyMenu.listSize).map { frames.rows[$0] }
+                guard let lead = frames.lead, rows.allSatisfy({ $0 != nil }) else { return }
+                let layout = HomePartyLayout(lead: lead, rows: rows.compactMap { $0 })
+                Task { @MainActor in report(layout) }
+            }
+        } else {
+            content
+        }
+    }
+}
+
 /// Home party menu: the lead card on the left, five member rows on the right, and under them the selected
 /// row's actions. The cards never resize on selection (the action area is below, full width).
 /// The lead sprite comes from `CompanionHeader`, which owns its celebration state and dex link.
@@ -54,16 +94,11 @@ struct HomePartyMenuView<LeadSprite: View>: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .top, spacing: 8) {
                 leadCard(lead)
-                    .background(GeometryReader { proxy in
-                        Color.clear.preference(key: HomeFramesKey.self, value: .init(lead: proxy.frame(in: .named(Self.space))))
-                    })
+                    .modifier(FrameReport(enabled: onLayout != nil, space: Self.space) { .init(lead: $0) })
                 VStack(spacing: Self.rowGap) {
                     ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
                         memberRow(row)
-                            .background(GeometryReader { proxy in
-                                Color.clear.preference(key: HomeFramesKey.self,
-                                                       value: .init(rows: [index: proxy.frame(in: .named(Self.space))]))
-                            })
+                            .modifier(FrameReport(enabled: onLayout != nil, space: Self.space) { .init(rows: [index: $0]) })
                     }
                 }
                 .frame(maxWidth: .infinity)
@@ -73,12 +108,7 @@ struct HomePartyMenuView<LeadSprite: View>: View {
                 actionRow(slot)
             }
         }
-        .coordinateSpace(name: Self.space)
-        .onPreferenceChange(HomeFramesKey.self) { frames in
-            guard let report = onLayout, let lead = frames.lead else { return }
-            let layout = HomePartyLayout(lead: lead, rows: (0..<HomePartyMenu.listSize).compactMap { frames.rows[$0] })
-            Task { @MainActor in report(layout) }
-        }
+        .modifier(LayoutReport(onLayout: onLayout, space: Self.space))
         // Types for the lead card and the stripes; cached after the first fetch.
         // Keyed by the set of species, not the party order: reordering ([Make lead]) must not cancel a
         // fetch in flight, which would leave that species' types neutral until the Home reopens.
@@ -148,40 +178,36 @@ struct HomePartyMenuView<LeadSprite: View>: View {
             .buttonStyle(.plain)
             .disabled(!leadHasActions)
             if let level = lead.level { Text("Lv.\(level)").font(.caption.weight(.medium)).foregroundStyle(.secondary) }
-            leadSprite.frame(maxWidth: .infinity)
+            leadSpriteSlot
             if lead.kind == .mon {
                 let levelTokens = store.state.active.map(store.levelProgressTokens(of:)) ?? (used: 0, total: 1)
                 LabeledProgressBar(value: lead.progress,
                                    label: CompanionHeader.progressDetail(used: levelTokens.used, total: levelTokens.total))
                 if let text = HomeProgressCaption.make(store: store).text(l) {
-                    Text(text).font(.caption2).foregroundStyle(.tertiary).fixedSize(horizontal: false, vertical: true)
+                    singleLine(Text(text).font(.caption2).foregroundStyle(.tertiary))
                 }
                 if !lead.types.isEmpty { TypeBadges(types: lead.types, language: store.language) }
                 if let id = lead.speciesID, !lead.types.isEmpty, !PokemonForm.isDefault(store.currentForm, speciesID: id),
                    lead.form?.isRegional != true, lead.mega == nil, lead.gmax == nil {   // a regional form's types are its own
-                    Text(l.defaultFormDataNote).font(.caption2).foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
+                    singleLine(Text(l.defaultFormDataNote).font(.caption2).foregroundStyle(.secondary))
                 }
                 let caption = HomePartyMenu.leadCaption(store: store)
-                if !caption.isEmpty { Text(caption).font(.caption2).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true) }
+                if !caption.isEmpty { singleLine(Text(caption).font(.caption2).foregroundStyle(.secondary)) }
                 if let multiplier = store.growthMultiplier { Badge(l.growthBoost(multiplier), tint: .orange, style: .tinted).fixedSize() }
             } else {
                 // Egg incubation: progress to hatching; the label and colour switch when it is imminent.
-                Text(eggImminent ? l.eggImminent : l.eggIncubating).font(.caption2)
-                    .foregroundStyle(eggImminent ? AnyShapeStyle(.orange) : AnyShapeStyle(.secondary))
-                    .fixedSize(horizontal: false, vertical: true)
+                singleLine(Text(eggImminent ? l.eggImminent : l.eggIncubating).font(.caption2)
+                    .foregroundStyle(eggImminent ? AnyShapeStyle(.orange) : AnyShapeStyle(.secondary)))
                 LabeledProgressBar(value: lead.progress,
                                    label: CompanionHeader.progressDetail(used: store.state.eggUsage, total: store.eggHatchThreshold))
                 if store.isHatchRetryDelayed {
-                    Text(l.eggHatchDelayed).font(.caption2).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
+                    singleLine(Text(l.eggHatchDelayed).font(.caption2).foregroundStyle(.orange))
                 } else {
-                    Text(l.eggToHatch(TokenFormatter.compact(store.eggTokensToHatch))).font(.caption2).foregroundStyle(.tertiary)
-                        .fixedSize(horizontal: false, vertical: true)
+                    singleLine(Text(l.eggToHatch(TokenFormatter.compact(store.eggTokensToHatch))).font(.caption2).foregroundStyle(.tertiary))
                 }
                 if !store.eggStarted {
-                    Text(l.eggFirstRunHint(TokenFormatter.compact(store.eggHatchThreshold))).font(.caption2)
-                        .foregroundStyle(.tertiary).fixedSize(horizontal: false, vertical: true)
+                    singleLine(Text(l.eggFirstRunHint(TokenFormatter.compact(store.eggHatchThreshold))).font(.caption2)
+                        .foregroundStyle(.tertiary))
                 }
             }
         }
@@ -190,6 +216,24 @@ struct HomePartyMenuView<LeadSprite: View>: View {
         .background(Color.secondary.opacity(0.06))
         .overlay(alignment: .leading) { Rectangle().fill(lead.stripeType?.color ?? Color.secondary.opacity(0.35)).frame(width: 4) }
         .clipShape(RoundedRectangle(cornerRadius: 10))
+    }
+
+    /// Card text is one line each (truncate / shrink), so the sprite is what gives way: it takes the height left in the
+    /// 236pt card and shrinks with its aspect kept; an ordinary lead keeps its 80pt.
+    private static var leadSpriteSide: CGFloat { 80 }
+    private var leadSpriteSlot: some View {
+        GeometryReader { geo in
+            let k = max(0, min(1, geo.size.height / Self.leadSpriteSide, geo.size.width / Self.leadSpriteSide))
+            leadSprite
+                .frame(width: Self.leadSpriteSide, height: Self.leadSpriteSide)
+                .scaleEffect(k)
+                .frame(width: geo.size.width, height: geo.size.height)
+        }
+        .frame(maxWidth: .infinity, minHeight: 0, maxHeight: Self.leadSpriteSide)
+    }
+
+    private func singleLine(_ text: Text) -> some View {
+        text.lineLimit(1).minimumScaleFactor(0.6).truncationMode(.tail)
     }
 
     // MARK: member rows

@@ -1,4 +1,5 @@
 import AppKit
+import ObjectiveC
 
 /// 포켓몬 스프라이트를 런타임에 받아 로컬(Application Support)에 캐시. 레포/번들에 미포함.
 actor SpriteStore {
@@ -485,25 +486,27 @@ enum SpriteContentBounds {
         let content: CGRect
     }
     private final class Entry { let value: Measured?; init(_ value: Measured?) { self.value = value } }
-    private static let cache: NSCache<NSImage, Entry> = {
-        let c = NSCache<NSImage, Entry>()
-        c.countLimit = 128
-        return c
-    }()
+    private static var entryKey: UInt8 = 0
 
     /// nil = unreadable or fully transparent: callers keep the canvas fit.
     static func measure(_ images: [NSImage]) -> Measured? {
         guard let first = images.first else { return nil }
-        if let hit = cache.object(forKey: first) { return hit.value }
+        return measure(first: first) { images }
+    }
+
+    /// The result lives on the first frame as an associated object, so it has the image cache entry's lifetime and a
+    /// repeat render is one lookup: `all` (the frame list) is only built on the first scan.
+    static func measure(first: NSImage, all: () -> [NSImage]) -> Measured? {
+        if let hit = objc_getAssociatedObject(first, &entryKey) as? Entry { return hit.value }
         var canvas = CGSize.zero
         var content: CGRect?
-        for image in images {
+        for image in all() {
             guard let scan = scan(image) else { continue }
             if canvas == .zero { canvas = scan.canvas }
             content = SpriteContentFit.union(content, scan.content)
         }
         let result = content.map { Measured(canvas: canvas, content: $0) }
-        cache.setObject(Entry(result), forKey: first)
+        objc_setAssociatedObject(first, &entryKey, Entry(result), .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
         return result
     }
 

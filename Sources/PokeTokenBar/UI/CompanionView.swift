@@ -241,7 +241,8 @@ struct SpriteView: View {
     @ViewBuilder
     private func fitted(_ image: NSImage) -> some View {
         if case .content(let maxScale, let bottom) = fit {
-            contentFitted(image, measuring: frames.isEmpty ? [image] : frames.map(\.image), maxScale: maxScale, bottom: bottom)
+            contentFitted(image, first: frames.first?.image ?? image, measuring: { frames.isEmpty ? [image] : frames.map(\.image) },
+                          maxScale: maxScale, bottom: bottom)
         } else {
             canvasFitted(image)
         }
@@ -257,8 +258,8 @@ struct SpriteView: View {
     /// Fits the opaque content box (all `measuring` frames unioned) whole into the box; a pixel is never above `maxScale` pt.
     /// A fully transparent or unreadable image keeps the canvas fit.
     @ViewBuilder
-    private func contentFitted(_ image: NSImage, measuring: [NSImage], maxScale: CGFloat, bottom: Bool) -> some View {
-        if let m = SpriteContentBounds.measure(measuring) {
+    private func contentFitted(_ image: NSImage, first: NSImage, measuring: () -> [NSImage], maxScale: CGFloat, bottom: Bool) -> some View {
+        if let m = SpriteContentBounds.measure(first: first, all: measuring) {
             let s = SpriteContentFit.scale(content: m.content.size, box: CGSize(width: size, height: size), maxScale: maxScale)
             Image(nsImage: image).resizable().interpolation(.none)
                 .frame(width: m.canvas.width * s, height: m.canvas.height * s)
@@ -287,7 +288,7 @@ struct SpriteView: View {
                 fitted(frames[frameIndex % frames.count].image)
             } else if let img = subject.image {
                 if case .leadScale(let perPixel) = fit, animated, speciesID != nil {
-                    contentFitted(img, measuring: [img], maxScale: perPixel, bottom: false)
+                    contentFitted(img, first: img, measuring: { [img] }, maxScale: perPixel, bottom: false)
                 } else {
                     fitted(animated && speciesID != nil ? SpriteLoader.animationPlaceholder(img) : img)
                 }
