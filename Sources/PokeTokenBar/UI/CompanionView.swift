@@ -111,6 +111,16 @@ struct SpriteVisibleTopKey: PreferenceKey {
     static func reduce(value: inout CGFloat?, nextValue: () -> CGFloat?) { value = nextValue() ?? value }
 }
 
+/// How a sprite is fitted into its square box.
+enum SpriteFitMode: Equatable {
+    case canvas
+    /// The opaque content box, whole, at most `maxScale` points per pixel; `bottom` sits it on the box's bottom edge.
+    case content(maxScale: CGFloat, bottom: Bool)
+    /// The lead card: animation frames keep the canvas fit; the static placeholder (shown until or instead of a GIF) draws at
+    /// `pointsPerPixel` (today's 80pt per 96px canvas) and shrinks only when its trimmed content would not fit. No 1:1 cap.
+    case leadScale(pointsPerPixel: CGFloat)
+}
+
 /// 스프라이트 1개(런타임 로드 + 캐시). 없으면 알 글리프. bob 으로 가벼운 상하 움직임.
 /// animated=true 면 Gen-V GIF 프레임을 순환(미지원/오프라인이면 정적+bob 으로 폴백).
 @MainActor
@@ -132,6 +142,8 @@ struct SpriteView: View {
     var back: Bool = false
     /// Emit `SpriteVisibleTopKey` so an overlay can sit on the visible sprite instead of its box.
     var reportsVisibleTop = false
+    /// `.canvas` (default) fits the whole canvas; `.content` fits the opaque content box instead (D49).
+    var fit: SpriteFitMode = .canvas
     private let spriteStore: SpriteStore
     @State private var subject: SpriteSubject
     @State private var up = false
@@ -141,7 +153,8 @@ struct SpriteView: View {
     init(speciesID: Int?, size: CGFloat = 84, bob: Bool = false, animated: Bool = false,
          shiny: Bool = false, minFrameDelay: TimeInterval = 0, spriteStore: SpriteStore = .shared,
          form: PokemonForm? = nil, back: Bool = false,
-         reportsVisibleTop: Bool = false) {
+         reportsVisibleTop: Bool = false, fit: SpriteFitMode = .canvas) {
+        self.fit = fit
         self.reportsVisibleTop = reportsVisibleTop
         self.speciesID = speciesID
         self.spriteStore = spriteStore
@@ -227,10 +240,34 @@ struct SpriteView: View {
     /// 그리드의 폭 계산(EvoLineView.rowWidth 등)이 칸을 정사각으로 전제한다 — 안쪽만 줄여야 안 흔들린다.
     @ViewBuilder
     private func fitted(_ image: NSImage) -> some View {
-        let fit = Self.imageSize(for: image, box: size)
-        Image(nsImage: image).resizable().interpolation(.none)
-            .frame(width: fit.width, height: fit.height)
+        if case .content(let maxScale, let bottom) = fit {
+            contentFitted(image, measuring: frames.isEmpty ? [image] : frames.map(\.image), maxScale: maxScale, bottom: bottom)
+        } else {
+            canvasFitted(image)
+        }
+    }
+
+    private func canvasFitted(_ image: NSImage) -> some View {
+        let box = Self.imageSize(for: image, box: size)
+        return Image(nsImage: image).resizable().interpolation(.none)
+            .frame(width: box.width, height: box.height)
             .frame(width: size, height: size)
+    }
+
+    /// Fits the opaque content box (all `measuring` frames unioned) whole into the box; a pixel is never above `maxScale` pt.
+    /// A fully transparent or unreadable image keeps the canvas fit.
+    @ViewBuilder
+    private func contentFitted(_ image: NSImage, measuring: [NSImage], maxScale: CGFloat, bottom: Bool) -> some View {
+        if let m = SpriteContentBounds.measure(measuring) {
+            let s = SpriteContentFit.scale(content: m.content.size, box: CGSize(width: size, height: size), maxScale: maxScale)
+            Image(nsImage: image).resizable().interpolation(.none)
+                .frame(width: m.canvas.width * s, height: m.canvas.height * s)
+                .offset(x: (m.canvas.width / 2 - m.content.midX) * s, y: (m.canvas.height / 2 - m.content.midY) * s)
+                .frame(width: m.content.width * s, height: m.content.height * s)
+                .frame(width: size, height: size, alignment: bottom ? .bottom : .center)
+        } else {
+            canvasFitted(image)
+        }
     }
 
     /// One anchor for the whole animation (see `SpriteVisibleTop.anchorFraction`), so it does not jitter per frame.
@@ -249,7 +286,11 @@ struct SpriteView: View {
                 // (잭키 36×66) 정사각으로 늘리면 뚱뚱해진다 → fitted 로 비율 유지.
                 fitted(frames[frameIndex % frames.count].image)
             } else if let img = subject.image {
-                fitted(animated && speciesID != nil ? SpriteLoader.animationPlaceholder(img) : img)
+                if case .leadScale(let perPixel) = fit, animated, speciesID != nil {
+                    contentFitted(img, measuring: [img], maxScale: perPixel, bottom: false)
+                } else {
+                    fitted(animated && speciesID != nil ? SpriteLoader.animationPlaceholder(img) : img)
+                }
             } else {
                 Text("🥚").font(.system(size: size * 0.62)).frame(width: size, height: size)
             }
@@ -462,7 +503,8 @@ struct CompanionHeader: View {
         VStack(alignment: .leading, spacing: 6) {
             HomePartyMenuView(store: store, controller: partyStrip, eggImminent: eggImminent, spriteStore: spriteStore) {
             SpriteView(speciesID: store.currentSpeciesID, size: 80, bob: true, animated: true,
-                       shiny: store.currentIsShiny, spriteStore: spriteStore, form: store.currentSpriteForm)
+                       shiny: store.currentIsShiny, spriteStore: spriteStore, form: store.currentSpriteForm,
+                       fit: .leadScale(pointsPerPixel: 80.0 / 96.0))
                 .frame(width: 80, height: 80)
                 .background(Color.secondary.opacity(0.06))
                 .clipShape(RoundedRectangle(cornerRadius: 12))

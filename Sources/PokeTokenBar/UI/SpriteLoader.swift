@@ -474,3 +474,53 @@ enum SpriteVisibleTop {
         return row.map { CGFloat($0) / CGFloat(cg.height) } ?? 0
     }
 }
+
+/// Opaque-pixel bounds of a sprite, unioned over all its animation frames so the fit never jitters per frame.
+/// One scan per decoded image (NSCache keyed by the first frame's object, which the frame/image caches keep stable).
+@MainActor
+enum SpriteContentBounds {
+    struct Measured: Equatable {
+        /// Pixel size of the canvas and the content box inside it (top-left origin, pixels).
+        let canvas: CGSize
+        let content: CGRect
+    }
+    private final class Entry { let value: Measured?; init(_ value: Measured?) { self.value = value } }
+    private static let cache: NSCache<NSImage, Entry> = {
+        let c = NSCache<NSImage, Entry>()
+        c.countLimit = 128
+        return c
+    }()
+
+    /// nil = unreadable or fully transparent: callers keep the canvas fit.
+    static func measure(_ images: [NSImage]) -> Measured? {
+        guard let first = images.first else { return nil }
+        if let hit = cache.object(forKey: first) { return hit.value }
+        var canvas = CGSize.zero
+        var content: CGRect?
+        for image in images {
+            guard let scan = scan(image) else { continue }
+            if canvas == .zero { canvas = scan.canvas }
+            content = SpriteContentFit.union(content, scan.content)
+        }
+        let result = content.map { Measured(canvas: canvas, content: $0) }
+        cache.setObject(Entry(result), forKey: first)
+        return result
+    }
+
+    private static func scan(_ image: NSImage) -> (canvas: CGSize, content: CGRect?)? {
+        var rect = CGRect(origin: .zero, size: image.size)
+        guard let cg = image.cgImage(forProposedRect: &rect, context: nil, hints: nil), cg.width > 0, cg.height > 0,
+              let context = CGContext(data: nil, width: cg.width, height: cg.height, bitsPerComponent: 8,
+                                      bytesPerRow: cg.width * 4, space: CGColorSpaceCreateDeviceRGB(),
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue),
+              let data = context.data
+        else { return nil }
+        context.draw(cg, in: CGRect(x: 0, y: 0, width: cg.width, height: cg.height))
+        let pixels = data.bindMemory(to: UInt8.self, capacity: cg.width * cg.height * 4)
+        // Memory row 0 is the top row of the drawn image.
+        let bounds = SpriteContentFit.opaqueBounds(width: cg.width, height: cg.height) { x, y in
+            pixels[(y * cg.width + x) * 4 + 3]
+        }
+        return (CGSize(width: cg.width, height: cg.height), bounds)
+    }
+}

@@ -1,12 +1,12 @@
 import SwiftUI
 
-/// One 48pt cell shared by the home party strip and the box grid: sprite, selection border, dashed empty cell.
+/// One 60pt box cell: sprite, selection border, dashed empty cell.
 /// The representative star only ever shows in the party (`cell.isRepresentative` is false in a box).
 @MainActor
 struct StripCellView: View {
-    static let size: CGFloat = 48
-    /// The sprite is drawn this big and clipped to the cell: GIF sprites carry wide transparent margins.
-    static let spriteDrawSize: CGFloat = 58
+    static let size: CGFloat = 60
+    /// The sprite's content box is fitted whole into this square, centred horizontally and sitting on its bottom (D49).
+    static let spriteBox: CGFloat = 54
 
     let cell: PartyStripCell
     let selected: Bool
@@ -47,8 +47,8 @@ struct StripCellView: View {
     private var sprite: some View {
         switch cell.kind {
         case .mon(let id, let shiny, let form):
-            // A gmax sprite can be 247x144: drawn at the cell size it fits whole instead of being clipped (#88).
-            SpriteView(speciesID: id, size: form?.gmaxValue != nil ? Self.size : Self.spriteDrawSize, shiny: shiny, spriteStore: spriteStore, form: form)
+            SpriteView(speciesID: id, size: Self.spriteBox, shiny: shiny, spriteStore: spriteStore, form: form,
+                       fit: .content(maxScale: 1, bottom: true))
                 .frame(width: Self.size, height: Self.size)
         case .egg, .empty:
             SpriteView(speciesID: nil, size: 32, spriteStore: spriteStore).frame(width: 40, height: 40)

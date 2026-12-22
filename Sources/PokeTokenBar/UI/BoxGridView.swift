@@ -14,7 +14,7 @@ private struct BoxGridFramesKey: PreferenceKey {
     }
 }
 
-/// The Box tab: header (name, filled/30, paging), a 6x5 grid of the shared 48pt cells, and the
+/// The Box tab: header (name, filled/30, paging), a 5x6 grid of 60pt cells, and the
 /// selected cell's action row right under the grid. The cell width does not depend on the action row.
 @MainActor
 struct BoxGridView: View {
@@ -25,7 +25,7 @@ struct BoxGridView: View {
 
     private static let space = "boxGrid"
     private static let spacing: CGFloat = 4
-    private static let columns = 6
+    private static let columns = 5
 
     var body: some View {
         let l = store.l

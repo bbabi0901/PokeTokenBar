@@ -26,6 +26,12 @@ struct HomePartyRow: Equatable {
     var gmax: String? = nil
 }
 
+/// Frames of the lead card and the five side rows (empty rows included, in order), in the menu's own top-left space.
+struct HomePartyLayout: Equatable {
+    var lead: CGRect
+    var rows: [CGRect]
+}
+
 /// The Home's party menu: the representative's lead card and a fixed five-row list of everyone else.
 @MainActor
 enum HomePartyMenu {

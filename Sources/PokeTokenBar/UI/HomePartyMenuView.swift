@@ -1,5 +1,19 @@
 import SwiftUI
 
+/// Lead card and row frames in the menu's named coordinate space; reduced into a `HomePartyLayout`.
+private struct HomeFramesKey: PreferenceKey {
+    struct Frames: Equatable, Sendable {
+        var lead: CGRect?
+        var rows: [Int: CGRect] = [:]
+    }
+    static let defaultValue = Frames()
+    static func reduce(value: inout Frames, nextValue: () -> Frames) {
+        let next = nextValue()
+        value.lead = next.lead ?? value.lead
+        value.rows.merge(next.rows) { _, new in new }
+    }
+}
+
 /// Home party menu: the lead card on the left, five member rows on the right, and under them the selected
 /// row's actions. The cards never resize on selection (the action area is below, full width).
 /// The lead sprite comes from `CompanionHeader`, which owns its celebration state and dex link.
@@ -12,11 +26,18 @@ struct HomePartyMenuView<LeadSprite: View>: View {
     private let injected: PartyStripController?
     @State private var owned: PartyStripController
     private let leadSprite: LeadSprite
+    private let onLayout: (@MainActor (HomePartyLayout) -> Void)?
 
-    static var leadWidth: CGFloat { 132 }
+    private static var space: String { "homeParty" }
+    static var leadWidth: CGFloat { 112 }
+    static var rowGap: CGFloat { 4 }
+    /// The lead card is exactly as tall as the five side rows.
+    static var leadHeight: CGFloat { rowHeight * CGFloat(HomePartyMenu.listSize) + rowGap * CGFloat(HomePartyMenu.listSize - 1) }
 
     init(store: CompanionStore, controller: PartyStripController?, eggImminent: Bool,
-         spriteStore: SpriteStore = .shared, @ViewBuilder leadSprite: () -> LeadSprite) {
+         spriteStore: SpriteStore = .shared, onLayout: (@MainActor (HomePartyLayout) -> Void)? = nil,
+         @ViewBuilder leadSprite: () -> LeadSprite) {
+        self.onLayout = onLayout
         self.store = store
         self.injected = controller
         self.eggImminent = eggImminent
@@ -33,8 +54,17 @@ struct HomePartyMenuView<LeadSprite: View>: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .top, spacing: 8) {
                 leadCard(lead)
-                VStack(spacing: 4) {
-                    ForEach(Array(rows.enumerated()), id: \.offset) { _, row in memberRow(row) }
+                    .background(GeometryReader { proxy in
+                        Color.clear.preference(key: HomeFramesKey.self, value: .init(lead: proxy.frame(in: .named(Self.space))))
+                    })
+                VStack(spacing: Self.rowGap) {
+                    ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
+                        memberRow(row)
+                            .background(GeometryReader { proxy in
+                                Color.clear.preference(key: HomeFramesKey.self,
+                                                       value: .init(rows: [index: proxy.frame(in: .named(Self.space))]))
+                            })
+                    }
                 }
                 .frame(maxWidth: .infinity)
             }
@@ -42,6 +72,12 @@ struct HomePartyMenuView<LeadSprite: View>: View {
                !PartyStrip.actions(for: id, in: store.state).isEmpty {
                 actionRow(slot)
             }
+        }
+        .coordinateSpace(name: Self.space)
+        .onPreferenceChange(HomeFramesKey.self) { frames in
+            guard let report = onLayout, let lead = frames.lead else { return }
+            let layout = HomePartyLayout(lead: lead, rows: (0..<HomePartyMenu.listSize).compactMap { frames.rows[$0] })
+            Task { @MainActor in report(layout) }
         }
         // Types for the lead card and the stripes; cached after the first fetch.
         // Keyed by the set of species, not the party order: reordering ([Make lead]) must not cancel a
@@ -150,7 +186,7 @@ struct HomePartyMenuView<LeadSprite: View>: View {
             }
         }
         .padding(.leading, 10).padding(.trailing, 6).padding(.vertical, 8)
-        .frame(width: Self.leadWidth, alignment: .topLeading)
+        .frame(width: Self.leadWidth, height: Self.leadHeight, alignment: .topLeading)
         .background(Color.secondary.opacity(0.06))
         .overlay(alignment: .leading) { Rectangle().fill(lead.stripeType?.color ?? Color.secondary.opacity(0.35)).frame(width: 4) }
         .clipShape(RoundedRectangle(cornerRadius: 10))
@@ -158,10 +194,10 @@ struct HomePartyMenuView<LeadSprite: View>: View {
 
     // MARK: member rows
 
-    static var rowHeight: CGFloat { 34 }
-    /// Sprites are drawn bigger than the row and clipped to it (transparent GIF margins).
-    static var rowSpriteDrawSize: CGFloat { 44 }
-    static var eggRowSpriteDrawSize: CGFloat { 24 }
+    static var rowHeight: CGFloat { 44 }
+    /// Side sprites fit whole into this square, at most 1px = 1pt (D49).
+    static var rowSpriteBox: CGFloat { 40 }
+    static var eggRowSpriteSize: CGFloat { 34 }
     private var rowHeight: CGFloat { Self.rowHeight }
 
     @ViewBuilder
@@ -175,9 +211,10 @@ struct HomePartyMenuView<LeadSprite: View>: View {
             let selected = row.slotID == controller.selectedSlotID
             Button { controller.select(row.slotID) } label: {
                 HStack(spacing: 6) {
-                    SpriteView(speciesID: row.speciesID, size: row.kind == .egg ? Self.eggRowSpriteDrawSize : row.gmax != nil ? 30 : Self.rowSpriteDrawSize,
-                               shiny: row.isShiny, spriteStore: spriteStore, form: row.mega.map(PokemonForm.megaLook) ?? row.gmax.map(PokemonForm.gmaxLook) ?? row.form)
-                        .frame(width: 30, height: 30).clipped()
+                    SpriteView(speciesID: row.speciesID, size: row.kind == .egg ? Self.eggRowSpriteSize : Self.rowSpriteBox,
+                               shiny: row.isShiny, spriteStore: spriteStore, form: row.mega.map(PokemonForm.megaLook) ?? row.gmax.map(PokemonForm.gmaxLook) ?? row.form,
+                               fit: .content(maxScale: 1, bottom: false))
+                        .frame(width: Self.rowSpriteBox, height: Self.rowSpriteBox)
                     VStack(alignment: .leading, spacing: 3) {
                         HStack(spacing: 4) {
                             Text(row.name).font(.caption.weight(.semibold)).lineLimit(1).truncationMode(.tail)
