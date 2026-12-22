@@ -14,12 +14,12 @@ enum ShopTab: CaseIterable {
 }
 
 enum EvolutionItemGroup: CaseIterable {
-    case useItems, heldLevelUp, other
+    case useItems, heldLevelUp, trade, other
 
     var items: [EvolutionItem] {
         EvolutionItem.allCases.filter {
             let group: EvolutionItemGroup = $0 == .peatBlock ? .other
-                : $0.role == .use ? .useItems : $0.role == .heldLevelUp ? .heldLevelUp : .other
+                : $0.role == .use ? .useItems : $0.role == .heldLevelUp ? .heldLevelUp : $0.role == .heldTrade ? .trade : .other
             return group == self
         }
     }
@@ -29,6 +29,7 @@ enum EvolutionItemGroup: CaseIterable {
         switch self {
         case .useItems: return l.evolutionGroupUse
         case .heldLevelUp: return l.evolutionGroupHeld
+        case .trade: return l.evolutionGroupTrade
         case .other: return l.evolutionGroupOther
         }
     }

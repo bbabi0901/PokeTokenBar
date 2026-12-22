@@ -1772,6 +1772,7 @@ struct L {
     var shopTabEvolutionItems: String { t("진화 도구", "Evolution Items", "進化アイテム", "Objetos de evolución", "Objets d'évolution", "Itens de evolução", "Entwicklungsitems", "Предметы эволюции") }
     var evolutionGroupUse: String { t("진화의 돌·사용 도구", "Stones & Use Items", "進化の石・使うアイテム", "Piedras y objetos de uso", "Pierres et objets à utiliser", "Pedras e itens de uso", "Steine & Nutzitems", "Камни и предметы") }
     var evolutionGroupHeld: String { t("지닌 채 진화", "Held Level-Up Items", "持たせて進化", "Objetos para llevar", "Objets à tenir", "Itens para segurar", "Tragen & Aufleveln", "С собой при уровне") }
+    var evolutionGroupTrade: String { t("교환", "Trade", "交換", "Intercambio", "Échange", "Troca", "Tausch", "Обмен") }
     var evolutionGroupOther: String { t("기타", "Other", "その他", "Otros", "Autres", "Outros", "Sonstige", "Прочее") }
     var bagEvolutionEmpty: String { t("진화 도구가 없어요. 상점에서 살 수 있어요.", "No evolution items yet. Buy some in the Shop.", "進化アイテムはまだありません。ショップで買えます。", "Aún no tienes objetos de evolución. Cómpralos en la tienda.", "Aucun objet d'évolution. Achetez-en à la boutique.", "Nenhum item de evolução ainda. Compre na loja.", "Noch keine Entwicklungsitems. Kaufe welche im Laden.", "Предметов эволюции пока нет. Купите их в магазине.") }
     var bagBasicEmpty: String { t("기본 아이템이 없어요. 진화 도구 탭을 확인해 보세요.", "No basic items. Check the Evolution Items tab.", "基本アイテムはありません。進化アイテムのタブを見てみましょう。", "No hay objetos básicos. Mira la pestaña de objetos de evolución.", "Aucun objet de base. Consultez l'onglet Objets d'évolution.", "Nenhum item básico. Veja a aba de itens de evolução.", "Keine Basis-Items. Schau im Tab Entwicklungsitems nach.", "Основных предметов нет. Загляните во вкладку предметов эволюции.") }
@@ -1939,6 +1940,15 @@ extension L {
                     "Se o Pokémon representante o segurar, ele evolui ao subir de nível à noite e o item some.",
                     "Trägt das Repräsentanten-Pokémon ihn, entwickelt es sich beim Levelaufstieg nachts; das Item wird verbraucht.",
                     "Если его держит главный покемон, он эволюционирует при повышении уровня ночью, предмет исчезает.")
+        case .heldTrade:
+            return t("지니게 한 채 교환하면, 받는 쪽 포켓몬이 진화하고 사라져요.",
+                     "Held through a trade, it evolves the Pokémon that receives it and is used up.",
+                     "持たせたまま交換すると、受け取ったポケモンが進化し、なくなります。",
+                     "Si se lleva durante un intercambio, evoluciona al Pokémon que lo recibe y se gasta.",
+                     "Tenu pendant un échange, il fait évoluer le Pokémon qui le reçoit et disparaît.",
+                     "Se segurado durante uma troca, evolui o Pokémon que o recebe e o item some.",
+                     "Wird er beim Tausch getragen, entwickelt er das empfangende Pokémon und wird verbraucht.",
+                     "Если держать при обмене, получивший покемон эволюционирует, предмет исчезает.")
         case .preventsEvolution:
             return t("지니고 있는 포켓몬은 진화하지 않아요. 사라지지 않아요.",
                      "A Pokémon holding it never evolves. It is not used up.",
