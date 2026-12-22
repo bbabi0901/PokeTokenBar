@@ -178,7 +178,7 @@ struct HomePartyMenuView<LeadSprite: View>: View {
             .buttonStyle(.plain)
             .disabled(!leadHasActions)
             if let level = lead.level { Text("Lv.\(level)").font(.caption.weight(.medium)).foregroundStyle(.secondary) }
-            leadSpriteSlot
+            leadSprite.frame(maxWidth: .infinity)
             if lead.kind == .mon {
                 let levelTokens = store.state.active.map(store.levelProgressTokens(of:)) ?? (used: 0, total: 1)
                 LabeledProgressBar(value: lead.progress,
@@ -186,7 +186,7 @@ struct HomePartyMenuView<LeadSprite: View>: View {
                 if let text = HomeProgressCaption.make(store: store).text(l) {
                     singleLine(Text(text).font(.caption2).foregroundStyle(.tertiary))
                 }
-                if !lead.types.isEmpty { TypeBadges(types: lead.types, language: store.language) }
+                if !lead.types.isEmpty { TypeBadges(types: lead.types, language: store.language, fitsWidth: true) }
                 if let id = lead.speciesID, !lead.types.isEmpty, !PokemonForm.isDefault(store.currentForm, speciesID: id),
                    lead.form?.isRegional != true, lead.mega == nil, lead.gmax == nil {   // a regional form's types are its own
                     singleLine(Text(l.defaultFormDataNote).font(.caption2).foregroundStyle(.secondary))
@@ -216,20 +216,6 @@ struct HomePartyMenuView<LeadSprite: View>: View {
         .background(Color.secondary.opacity(0.06))
         .overlay(alignment: .leading) { Rectangle().fill(lead.stripeType?.color ?? Color.secondary.opacity(0.35)).frame(width: 4) }
         .clipShape(RoundedRectangle(cornerRadius: 10))
-    }
-
-    /// Card text is one line each (truncate / shrink), so the sprite is what gives way: it takes the height left in the
-    /// 236pt card and shrinks with its aspect kept; an ordinary lead keeps its 80pt.
-    private static var leadSpriteSide: CGFloat { 80 }
-    private var leadSpriteSlot: some View {
-        GeometryReader { geo in
-            let k = max(0, min(1, geo.size.height / Self.leadSpriteSide, geo.size.width / Self.leadSpriteSide))
-            leadSprite
-                .frame(width: Self.leadSpriteSide, height: Self.leadSpriteSide)
-                .scaleEffect(k)
-                .frame(width: geo.size.width, height: geo.size.height)
-        }
-        .frame(maxWidth: .infinity, minHeight: 0, maxHeight: Self.leadSpriteSide)
     }
 
     private func singleLine(_ text: Text) -> some View {
