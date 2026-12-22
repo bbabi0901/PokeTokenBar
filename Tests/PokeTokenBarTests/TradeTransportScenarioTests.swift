@@ -331,7 +331,8 @@ final class TradeNearbyScenarioTests: XCTestCase {
     func test_Given_APeerVisibleOnlyOnMultipeer_When_Connecting_Then_NetworkIsNotTried() async throws {
         let nw = FakeTransport(.network), mp = FakeTransport(.multipeer) { _ in DummyChannel("mp") }
         let n = nearby([nw, mp]); mp.show([bob])
-        XCTAssertEqual(label(try await n.connect(to: bob)), "mp")
+        let c = try await n.connect(to: bob)
+        XCTAssertEqual(label(c), "mp")
         XCTAssertEqual(nw.connectCalls, [])
     }
 
@@ -368,7 +369,8 @@ final class TradeNearbyScenarioTests: XCTestCase {
         let accepting = TradeIncomingRequest(peer: bob, accept: { DummyChannel("accepted-B") }, decline: { declined += 1 })
         nw.onIncoming?(accepting)
         XCTAssertEqual(got, [bob])
-        XCTAssertEqual(label(try await accepting.accept()), "accepted-B")
+        let acceptedChannel = try await accepting.accept()
+        XCTAssertEqual(label(acceptedChannel), "accepted-B")
         XCTAssertEqual(declined, 0)
         let refusing = TradeIncomingRequest(peer: carol, accept: { DummyChannel("x") }, decline: { declined += 1 })
         nw.onIncoming?(refusing)
@@ -523,11 +525,11 @@ final class TradeTransportLoopbackScenarioTests: XCTestCase {
         let store = try TradeTestSaves.launchStore(save: TradeTestSaves.save(boxes: [([TradeTestSaves.kadabra], [])]), addTeardown: addTeardownBlock)
         let session = TradeSession(store: store, channel: ca, deviceID: "dev-A")
         var disconnects = 0
+        try session.start()
         let inner = ca.onDisconnect
         ca.onDisconnect = { disconnects += 1; await inner?() }
         var bDisconnects = 0
         cb.onDisconnect = { bDisconnects += 1 }
-        try session.start()
         cb.close()
         try await eventually("A notices") { disconnects >= 1 }
         try await Task.sleep(for: .seconds(1))
@@ -541,7 +543,7 @@ final class TradeTransportLoopbackScenarioTests: XCTestCase {
 
 @MainActor
 enum TradeTestSaves {
-    private static let lines: [Int: EvoLine] = {
+    nonisolated private static let lines: [Int: EvoLine] = {
         func node(_ id: Int, _ c: [EvoNode] = []) -> EvoNode { EvoNode(speciesID: id, children: c) }
         func line(_ base: Int, _ tree: EvoNode) -> EvoLine {
             func ids(_ n: EvoNode) -> [Int] { [n.speciesID] + n.children.flatMap(ids) }
@@ -583,7 +585,7 @@ enum TradeTestSaves {
         try Data(save.utf8).write(to: file)
         let suite = "trade-transport-\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        addTeardown { defaults.removePersistentDomain(forName: suite) }
+        addTeardown { UserDefaults(suiteName: suite)?.removePersistentDomain(forName: suite) }
         defaults.set(1.0, forKey: "growthDifficulty")
         return CompanionStore(provider: Provider(), clock: { Date(timeIntervalSince1970: 1_700_000_000) }, fileURL: file,
                               rng: SeededRNG(seed: 7), dittoDisguiseRollingEnabled: false, defaults: defaults)
