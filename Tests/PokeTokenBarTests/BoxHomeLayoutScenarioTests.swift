@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import Vision
 import XCTest
 @testable import PokeTokenBar
 
@@ -553,7 +554,7 @@ final class BoxHomeLayoutScenarioTests: XCTestCase {
         return (card, sprite, badge)
     }
 
-    func test_Given_the_longest_German_lead_with_a_form_note_nature_growth_boost_and_two_types_When_rendered_Then_the_growth_badge_is_whole_inside_the_card_and_the_sprite_shrinks_above_it() async throws {
+    func test_Given_the_longest_German_lead_with_a_form_note_nature_growth_boost_and_two_types_When_rendered_Then_the_growth_badge_is_whole_inside_the_card_and_the_fixed_80pt_sprite_is_whole_above_it() async throws {
         let long = mon("rep", species: 386, form: "attack", nature: .brave, boost: true)
         let big = Seed(species: 386, canvas: (96, 96), content: .full, ink: .magenta, gif: true, form: PokemonForm("attack"))
         let crowded = try await leadRender(try store(party: [long], language: .de, details: TwoTypeDetails()), try spriteStore([big]))
@@ -564,12 +565,97 @@ final class BoxHomeLayoutScenarioTests: XCTestCase {
         XCTAssertEqual(calm.sprite.width, 80, accuracy: 1.5, "the ordinary lead keeps today's 80pt sprite: \(calm.sprite)")
         XCTAssertLessThanOrEqual(crowded.badge.maxY, crowded.card.maxY - 4, "badge bottom is inside the card: \(crowded.badge)")
         XCTAssertEqual(crowded.badge.height, calm.badge.height, accuracy: 1, "the badge is not cut off: \(crowded.badge) vs \(calm.badge)")
-        XCTAssertLessThanOrEqual(crowded.sprite.width, 80.5, "the sprite is at most today's 80pt (it gives way if the text needs room): \(crowded.sprite)")
+        XCTAssertEqual(crowded.sprite.width, 80, accuracy: 1.5, "the lead sprite slot is a fixed 80pt, crowded or not: \(crowded.sprite)")
         XCTAssertGreaterThanOrEqual(crowded.sprite.minY, crowded.card.minY, "sprite top is inside the card: \(crowded.sprite)")
         XCTAssertEqual(calm.sprite.width, calm.sprite.height, accuracy: 1, "the calm lead's whole 96x96 sprite is visible, not cut by the bob offset: \(calm.sprite)")
-        XCTAssertGreaterThan(crowded.sprite.width, 24, "but it is still there: \(crowded.sprite)")
         XCTAssertEqual(crowded.sprite.width, crowded.sprite.height, accuracy: 1, "the whole 96x96 sprite is visible, aspect kept: \(crowded.sprite)")
         XCTAssertLessThanOrEqual(crowded.sprite.maxY, crowded.badge.minY, "the sprite does not run over the badge")
         XCTAssertLessThanOrEqual(calm.badge.maxY, calm.card.maxY - 4)
+    }
+
+    // MARK: Rework 2: type badges and single-line text in the 112pt lead card
+
+    private struct OCRLine { let text: String; let rect: CGRect   /* points, top-left origin */
+        var norm: String { text.lowercased().filter { !$0.isWhitespace } } }
+
+    /// OCR of the whole header at 3x, polled until `anchors` (normalised) are all read or the time is up.
+    private func ocrLines(_ host: NSHostingView<AnyView>, anchors: [String]) async throws -> [OCRLine] {
+        var lines: [OCRLine] = []
+        for _ in 0..<16 {
+            try await Task.sleep(for: .milliseconds(500))
+            host.layoutSubtreeIfNeeded()
+            let b = host.bounds
+            let bitmap = try XCTUnwrap(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(b.width * 3), pixelsHigh: Int(b.height * 3),
+                                                        bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+                                                        colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
+            bitmap.size = b.size
+            host.cacheDisplay(in: b, to: bitmap)
+            let request = VNRecognizeTextRequest()
+            request.recognitionLevel = .accurate
+            request.usesLanguageCorrection = false
+            request.recognitionLanguages = ["en-US"]
+            let results = try TestOCR.perform(request, on: try XCTUnwrap(bitmap.cgImage))
+            lines = results.compactMap { (o: VNRecognizedTextObservation) -> OCRLine? in
+                guard let string = o.topCandidates(1).first?.string else { return nil }
+                let box = o.boundingBox
+                let rect = CGRect(x: box.minX * b.width, y: (1 - box.maxY) * b.height, width: box.width * b.width, height: box.height * b.height)
+                return OCRLine(text: string, rect: rect)
+            }
+            if anchors.allSatisfy({ a in lines.contains { $0.norm.contains(a) } }) { return lines }
+        }
+        return lines
+    }
+
+    func test_Given_a_Psychic_Fighting_lead_in_English_and_Russian_When_the_Home_header_is_rendered_Then_both_type_names_read_whole_on_one_line_inside_the_card() async throws {
+        for language in [AppLanguage.en, .ru] {
+            let s = try store(party: [mon("rep", species: 386, form: "attack")], language: language, details: TwoTypeDetails())
+            s.update(todayTokensByProvider: ["test": 0], todayDate: "d1", monthTotal: 0, burnTier: .idle, limitWarning: false, hasUsageData: true)
+            let host = mount(CompanionHeader(store: s, spriteStore: try spriteStore([]), partyStrip: nil), height: 420)
+            let lines = try await ocrLines(host, anchors: ["psychic", "fighting"])
+            let both = lines.first { $0.norm.contains("psychic") && $0.norm.contains("fighting") }
+            let psychic = try XCTUnwrap(both ?? lines.first { $0.norm.contains("psychic") }, "\(language): PSYCHIC not read whole: \(lines.map(\.text))")
+            let fighting = try XCTUnwrap(both ?? lines.first { $0.norm.contains("fighting") }, "\(language): FIGHTING not read whole: \(lines.map(\.text))")
+            XCTAssertEqual(psychic.rect.midY, fighting.rect.midY, accuracy: 2, "\(language): both badges on one line: \(psychic.rect) \(fighting.rect)")
+            XCTAssertLessThan(max(psychic.rect.height, fighting.rect.height), 14, "\(language): single-line height")
+            XCTAssertLessThanOrEqual(max(psychic.rect.maxX, fighting.rect.maxX), 112, "\(language): inside the 112pt card")
+        }
+    }
+
+    private func tokens(_ text: String) -> [String] {
+        text.split { $0.isWhitespace }.map { String($0).lowercased() }.filter { $0.count >= 4 }
+    }
+
+    /// Every text row of the card is one line: the observation holding the row's first word is single-line high, and the row's
+    /// last word is never on a different line (it is either on the same line or dropped by truncation).
+    private func assertSingleLine(_ text: String, in lines: [OCRLine], _ tag: String) {
+        let words = tokens(text)
+        guard let first = words.first, let last = words.last else { return XCTFail("\(tag): no words in \(text)") }
+        guard let head = lines.first(where: { $0.norm.contains(first.filter { !$0.isWhitespace }) }) else {
+            return XCTFail("\(tag): \"\(text)\" not read: \(lines.map(\.text))")
+        }
+        XCTAssertLessThan(head.rect.height, 14, "\(tag): one line high: \(head)")
+        if last != first, let tail = lines.first(where: { $0.norm.contains(last) }) {
+            XCTAssertEqual(tail.rect.midY, head.rect.midY, accuracy: 2, "\(tag): \"\(text)\" wrapped onto a second line: \(head.text) / \(tail.text)")
+        }
+    }
+
+    func test_Given_the_longest_German_lead_text_When_the_Home_header_is_rendered_Then_every_text_row_is_one_line_and_everything_stays_inside_the_card() async throws {
+        let long = mon("rep", species: 386, form: "attack", nature: .brave, boost: true)
+        var named = long
+        named.names = [386: ["de": "Überlanger Pokémonname Gigadynamax Glurak"]]
+        let s = try store(party: [named], language: .de, details: TwoTypeDetails())
+        s.update(todayTokensByProvider: ["test": 0], todayDate: "d1", monthTotal: 0, burnTier: .idle, limitWarning: false, hasUsageData: true)
+        let host = mount(CompanionHeader(store: s, spriteStore: try spriteStore([]), partyStrip: nil), height: 420)
+        let note = s.l.defaultFormDataNote
+        let caption = try XCTUnwrap(HomeProgressCaption.make(store: s).text(s.l))
+        let name = HomePartyMenu.lead(store: s).name
+        let lines = try await ocrLines(host, anchors: [tokens(note).first ?? "", tokens(caption).first ?? ""])
+        assertSingleLine(note, in: lines, "form note")
+        assertSingleLine(caption, in: lines, "progress caption")
+        assertSingleLine(name, in: lines, "name")
+        for l in lines where l.rect.minX < 112 && l.rect.minY < 236 {
+            XCTAssertLessThanOrEqual(l.rect.maxX, 112, "text stays inside the 112pt card: \(l.text) \(l.rect)")
+            XCTAssertLessThanOrEqual(l.rect.maxY, 236, "text stays inside the 236pt card: \(l.text) \(l.rect)")
+        }
     }
 }
