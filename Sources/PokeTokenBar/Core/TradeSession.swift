@@ -41,6 +41,8 @@ final class TradeSession {
     private var started = false
     private var recovering = false
     private var partnerDevice: String?
+    private let myNonce = UUID().uuidString
+    private var partnerNonce = ""
     private var mine: Offer?
     private var theirs: Offer?
     private var myRev = 0, partnerRev = 0
@@ -63,7 +65,7 @@ final class TradeSession {
         store.isTradeSessionRunning = true
         channel.onReceive = { [weak self] data in await self?.receive(data) }
         channel.onDisconnect = { [weak self] in await self?.disconnected() }
-        send(TradeWire(type: "hello", version: version, deviceID: deviceID))
+        send(TradeWire(type: "hello", version: version, deviceID: deviceID, nonce: myNonce))
     }
 
     /// A box individual or box egg only; party and representative are refused.
@@ -121,9 +123,10 @@ final class TradeSession {
     private func handle(_ m: TradeWire) async throws {
         switch m.type {
         case "hello":
-            guard partnerDevice == nil, let theirVersion = m.version, let device = m.deviceID, !device.isEmpty, device.utf8.count <= 128 else { throw Violation() }
+            guard partnerDevice == nil, let theirVersion = m.version, let device = m.deviceID, !device.isEmpty, device.utf8.count <= 128, (m.nonce?.utf8.count ?? 0) <= 64 else { throw Violation() }
             guard theirVersion == version else { return end(.cancelled(.versionMismatch)) }
             partnerDevice = device
+            partnerNonce = m.nonce ?? ""
             if let journal = store.state.pendingTrade, journal.partnerDeviceID == device {
                 recovering = true
                 send(TradeWire(type: "recover", tradeID: journal.tradeID, givenID: journal.givenID))
@@ -216,7 +219,7 @@ final class TradeSession {
             channel.close()
             return
         }
-        let tradeID = [deviceID, partnerDevice, mine.id, theirs.id].sorted().joined(separator: "|")
+        let tradeID = [deviceID, partnerDevice, mine.id, theirs.id, myNonce, partnerNonce].sorted().joined(separator: "|")
         store.beginPendingTrade(PendingTrade(tradeID: tradeID, partnerDeviceID: partnerDevice, givenID: mine.id, receivedID: theirs.id,
                                              receivedSlot: theirs.slot, givenSpeciesID: mine.species))
         commitSent = true

@@ -9,6 +9,8 @@ struct TradeWire: Codable {
     var type: String
     var version: Int?
     var deviceID: String?
+    /// hello: a random value per session; both sides mix it into the trade id so trading the same two individuals back gets a new id.
+    var nonce: String?
     /// offer: the offered `PartySlot` JSON. rev counts the sender's offers; a confirm names the rev it saw on both sides.
     var slot: Data?
     var rev: Int?
