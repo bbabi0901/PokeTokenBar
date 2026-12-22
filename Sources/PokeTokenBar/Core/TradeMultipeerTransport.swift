@@ -16,6 +16,7 @@ final class TradeMultipeerTransport: NSObject, TradeTransport {
     private var advertiser: MCNearbyServiceAdvertiser?
     private var browser: MCNearbyServiceBrowser?
     private var found: [MCPeerID: TradePeer] = [:]
+    private lazy var handshakes = TradeHandshakeListener { [weak self] in self?.onIncoming?($0) }
 
     init(deviceID: String, displayName: String) {
         me = TradePeer(deviceID: deviceID, displayName: displayName)
@@ -62,7 +63,7 @@ extension TradeMultipeerTransport: MCNearbyServiceBrowserDelegate, MCNearbyServi
     nonisolated func browser(_ browser: MCNearbyServiceBrowser, foundPeer peerID: MCPeerID, withDiscoveryInfo info: [String: String]?) {
         guard let id = info?["id"], !id.isEmpty else { return }
         let peer = TradePeer(deviceID: id, displayName: info?["n"] ?? id), box = SendablePeerID(peerID)
-        DispatchQueue.main.async { MainActor.assumeIsolated { self.found[box.id] = peer; self.publish() } }
+        DispatchQueue.main.async { MainActor.assumeIsolated { guard self.browser != nil else { return }; self.found[box.id] = peer; self.publish() } }
     }
 
     nonisolated func browser(_ browser: MCNearbyServiceBrowser, lostPeer peerID: MCPeerID) {
@@ -80,7 +81,7 @@ extension TradeMultipeerTransport: MCNearbyServiceBrowserDelegate, MCNearbyServi
                 answer(true, link.session)
                 Task {
                     do { try await link.connected.wait(timeout: .seconds(Self.inviteTimeout)) } catch { return link.close() }
-                    TradeHandshake.listen(on: link) { self.onIncoming?($0) }
+                    self.handshakes.listen(on: link)
                 }
             }
         }
@@ -100,6 +101,7 @@ final class TradeMPCLink: NSObject, TradeByteStream, MCSessionDelegate {
         didSet { if let onBytes { let held = pending; pending = []; held.forEach(onBytes) } }
     }
     var onClosed: (() -> Void)?
+    var isClosed: Bool { closed }
     let connected = TradeGate()
     let session: MCSession
 
@@ -124,6 +126,7 @@ final class TradeMPCLink: NSObject, TradeByteStream, MCSessionDelegate {
         closed = true
         connected.fail()
         // ponytail: MPC has no flush callback, so give queued writes a moment before hanging up.
+        // Ceiling: 0.5 s may not be enough on a slow link, so a decline can reach the requester as `.connectionFailed` instead of `.declined`.
         let session = session
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { session.disconnect() }
     }

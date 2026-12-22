@@ -3,12 +3,13 @@ import XCTest
 
 @MainActor
 private final class PipeEnd: TradeByteStream {
+    var isClosed = false
     var onBytes: ((Data) -> Void)?
     var onClosed: (() -> Void)?
     weak var other: PipeEnd?
     private(set) var closeCalls = 0
     func write(_ bytes: Data) { let o = other; DispatchQueue.main.async { MainActor.assumeIsolated { o?.onBytes?(bytes) } } }
-    func close() { closeCalls += 1; let o = other; DispatchQueue.main.async { MainActor.assumeIsolated { o?.onClosed?() } } }
+    func close() { closeCalls += 1; isClosed = true; let o = other; DispatchQueue.main.async { MainActor.assumeIsolated { o?.onClosed?() } } }
 }
 
 @MainActor
@@ -24,7 +25,7 @@ final class TradeHandshakeTests: XCTestCase {
     func test_Given_AnIntro_When_TheListenerAccepts_Then_TheRequesterGetsAChannelAndMessagesFlowBothWays() async throws {
         let (a, b) = pipe()
         var request: TradeIncomingRequest?
-        TradeHandshake.listen(on: b) { request = $0 }
+        let l = TradeHandshakeListener { request = $0 }; l.listen(on: b)
         let channelA = Task { try await TradeHandshake.request(channel: TradeFramedChannel(stream: a), me: me) }
         try await Task.sleep(for: .milliseconds(100))
         XCTAssertEqual(request?.peer, me, "the intro names the requester")
@@ -42,7 +43,7 @@ final class TradeHandshakeTests: XCTestCase {
     func test_Given_AnIntro_When_TheListenerDeclines_Then_TheRequesterThrowsDeclinedAndBothLinksClose() async throws {
         let (a, b) = pipe()
         var request: TradeIncomingRequest?
-        TradeHandshake.listen(on: b) { request = $0 }
+        let l = TradeHandshakeListener { request = $0 }; l.listen(on: b)
         let task = Task { try await TradeHandshake.request(channel: TradeFramedChannel(stream: a), me: me) }
         try await Task.sleep(for: .milliseconds(100))
         request?.decline()
@@ -54,7 +55,7 @@ final class TradeHandshakeTests: XCTestCase {
     func test_Given_TheRequesterVanishesBeforeTheVerdict_When_TheListenerAccepts_Then_ItThrowsConnectionFailed() async throws {
         let (a, b) = pipe()
         var request: TradeIncomingRequest?
-        TradeHandshake.listen(on: b) { request = $0 }
+        let l = TradeHandshakeListener { request = $0 }; l.listen(on: b)
         let ca = TradeFramedChannel(stream: a)
         let task = Task { try await TradeHandshake.request(channel: ca, me: me) }
         try await Task.sleep(for: .milliseconds(100))
@@ -68,7 +69,7 @@ final class TradeHandshakeTests: XCTestCase {
     func test_Given_AnUnreadableIntro_When_ItArrives_Then_NoRequestIsMadeAndTheLinkCloses() async throws {
         let (a, b) = pipe()
         var delivered = 0
-        TradeHandshake.listen(on: b) { _ in delivered += 1 }
+        let l = TradeHandshakeListener { _ in delivered += 1 }; l.listen(on: b)
         a.write(TradeFrame.encode(Data("not json".utf8)))
         await settle()
         XCTAssertEqual(delivered, 0)

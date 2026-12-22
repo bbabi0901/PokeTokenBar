@@ -13,7 +13,9 @@ final class TradeNetworkTransport: TradeTransport {
     private static let serviceType = "_ptb-trade-nw._tcp"
     private let me: TradePeer
     private let readyTimeout: Duration
+    private(set) var listenerPort: UInt16?
     private var listener: NWListener?
+    private lazy var handshakes = TradeHandshakeListener { [weak self] in self?.onIncoming?($0) }
     private var browser: NWBrowser?
     private var endpoints: [String: NWEndpoint] = [:]
 
@@ -22,7 +24,7 @@ final class TradeNetworkTransport: TradeTransport {
         self.readyTimeout = readyTimeout
     }
 
-    private static func parameters() -> NWParameters {
+    static func parameters() -> NWParameters {
         let tls = NWProtocolTLS.Options()
         let key = SymmetricKey(data: Data("ptb-trade-v\(TradeSession.protocolVersion)".utf8))
         let psk = Data(HMAC<SHA256>.authenticationCode(for: Data("ptb".utf8), using: key))
@@ -33,35 +35,67 @@ final class TradeNetworkTransport: TradeTransport {
         sec_protocol_options_append_tls_ciphersuite(tls.securityProtocolOptions, tls_ciphersuite_t(rawValue: UInt16(TLS_PSK_WITH_AES_128_GCM_SHA256))!)
         let parameters = NWParameters(tls: tls)
         parameters.includePeerToPeer = true
+        // A Mac that drops off the network without closing the link is noticed in seconds, not after the system's two-hour default.
+        if let tcp = parameters.defaultProtocolStack.transportProtocol as? NWProtocolTCP.Options {
+            tcp.enableKeepalive = true
+            tcp.keepaliveIdle = 5
+            tcp.keepaliveInterval = 3
+            tcp.keepaliveCount = 3
+        }
         return parameters
     }
 
     func start() {
-        guard listener == nil else { return }
+        guard browser == nil else { return }
         let txt = NWTXTRecord(["id": me.deviceID, "n": me.displayName, "v": String(TradeSession.protocolVersion)])
-        if let l = try? NWListener(using: Self.parameters()) {
+        if listener == nil, let l = try? NWListener(using: Self.parameters()) {
             l.service = NWListener.Service(name: me.deviceID, type: Self.serviceType, txtRecord: txt)
             l.newConnectionHandler = { [weak self] connection in
                 MainActor.assumeIsolated {
                     guard let self else { return connection.cancel() }
                     let stream = TradeNWByteStream(connection)
                     stream.start()
-                    TradeHandshake.listen(on: stream) { self.onIncoming?($0) }
+                    self.handshakes.listen(on: stream)
+                }
+            }
+            l.stateUpdateHandler = { [weak self, weak l] state in
+                MainActor.assumeIsolated {
+                    guard let self, let l, self.listener === l else { return }
+                    switch state {
+                    case .ready: self.listenerPort = l.port?.rawValue
+                    case .failed:
+                        l.cancel()
+                        self.listener = nil
+                        self.listenerPort = nil
+                    default: break
+                    }
                 }
             }
             l.start(queue: .main)
             listener = l
         }
         let b = NWBrowser(for: .bonjourWithTXTRecord(type: Self.serviceType, domain: nil), using: Self.parameters())
-        b.browseResultsChangedHandler = { [weak self] results, _ in
-            MainActor.assumeIsolated { self?.found(results) }
+        b.browseResultsChangedHandler = { [weak self, weak b] results, _ in
+            MainActor.assumeIsolated {
+                guard let self, let b, self.browser === b else { return }   // late results after stop() are ignored
+                self.found(results)
+            }
+        }
+        b.stateUpdateHandler = { [weak self, weak b] state in
+            MainActor.assumeIsolated {
+                guard let self, let b, self.browser === b, case .failed = state else { return }
+                b.cancel()
+                self.browser = nil
+                self.endpoints.removeAll()
+                self.onPeersChanged?([])
+            }
         }
         b.start(queue: .main)
         browser = b
     }
 
     func stop() {
-        listener?.cancel(); listener = nil
+        listener?.cancel(); listener = nil; listenerPort = nil
         browser?.cancel(); browser = nil
         endpoints.removeAll()
     }
@@ -102,6 +136,7 @@ final class TradeNWByteStream: TradeByteStream {
 
     private let connection: NWConnection
     private var isReady = false, receiving = false, closed = false
+    var isClosed: Bool { closed }
 
     init(_ connection: NWConnection) { self.connection = connection }
 

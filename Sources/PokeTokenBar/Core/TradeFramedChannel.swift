@@ -3,6 +3,8 @@ import Foundation
 /// What a transport gives: a plain byte pipe (#98). Callbacks arrive on the main actor.
 @MainActor
 protocol TradeByteStream: AnyObject {
+    /// The link already ended (peer or local), so a channel made over it reports the end itself instead of waiting for a callback that already happened.
+    var isClosed: Bool { get }
     var onBytes: ((Data) -> Void)? { get set }
     /// The peer or the link went away. Not called for a local `close()`.
     var onClosed: (() -> Void)? { get set }
@@ -27,6 +29,7 @@ final class TradeFramedChannel: TradeChannel {
         // The stream keeps the channel alive until the link ends (`detach`), so a channel nobody else holds still delivers.
         stream.onBytes = { self.bytes($0) }
         stream.onClosed = { self.linkEnded() }
+        if stream.isClosed { linkEnded() }
     }
 
     func send(_ data: Data) {
