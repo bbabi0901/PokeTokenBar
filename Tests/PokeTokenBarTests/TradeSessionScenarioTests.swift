@@ -63,8 +63,9 @@ private let lines: [Int: EvoLine] = [
     616: line(616, node(616, [node(617)])),
 ]
 private struct Provider: PokeProviding {
+    var missing: Set<Int> = []
     func line(baseSpeciesID: Int) async throws -> EvoLine {
-        guard let l = lines[baseSpeciesID] else { throw URLError(.notConnectedToInternet) }
+        guard !missing.contains(baseSpeciesID), let l = lines[baseSpeciesID] else { throw URLError(.notConnectedToInternet) }
         return l
     }
     func baseSpeciesIndex() async throws -> [BaseSpecies] { [] }
@@ -189,20 +190,20 @@ final class TradeSessionScenarioTests: XCTestCase {
         return dir.appendingPathComponent("companion-state-\(name).json")
     }
 
-    private func launch(file: URL) throws -> CompanionStore {
+    private func launch(file: URL, missing: Set<Int> = []) throws -> CompanionStore {
         let suite = "trade-session-\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         addTeardownBlock { defaults.removePersistentDomain(forName: suite) }
         defaults.set(1.0, forKey: "growthDifficulty")
-        return CompanionStore(provider: Provider(), clock: { Date(timeIntervalSince1970: 1_700_000_000) }, fileURL: file,
+        return CompanionStore(provider: Provider(missing: missing), clock: { Date(timeIntervalSince1970: 1_700_000_000) }, fileURL: file,
                               rng: SeededRNG(seed: 7), dittoDisguiseRollingEnabled: false, defaults: defaults)
     }
 
-    private func rig(a: String, b: String, versionA: Int = TradeSession.protocolVersion, versionB: Int = TradeSession.protocolVersion) throws -> Rig {
+    private func rig(a: String, b: String, versionA: Int = TradeSession.protocolVersion, versionB: Int = TradeSession.protocolVersion, missingB: Set<Int> = []) throws -> Rig {
         let fileA = try tempFile("a"), fileB = try tempFile("b")
         try Data(a.utf8).write(to: fileA)
         try Data(b.utf8).write(to: fileB)
-        let storeA = try launch(file: fileA), storeB = try launch(file: fileB)
+        let storeA = try launch(file: fileA), storeB = try launch(file: fileB, missing: missingB)
         let link = FakeLink()
         return Rig(storeA: storeA, storeB: storeB, fileA: fileA, fileB: fileB, link: link,
                    sa: TradeSession(store: storeA, channel: link.a, deviceID: "device-A", protocolVersion: versionA),
@@ -373,19 +374,37 @@ final class TradeSessionScenarioTests: XCTestCase {
 
     // MARK: AC3 — a refusal in the prepare step cancels both, saves untouched, reasons reported
 
-    func test_Given_BBoxesAreAll300CellsFull_When_BothConfirm_Then_BothCancelWithBoxFullFromBsSideAndBothSavesAreByteIdentical() async throws {
+    func test_Given_BBoxesAreAll300CellsFullIncludingThePikachuItOffers_When_BothConfirm_Then_TheTradeCompletesAndBGetsAsKadabraInTheCellPikachuFreed() async throws {
         let full: [(mons: [String], eggs: [String])] = (0..<10).map { i in
             (i == 0 ? [monBody("pik", path: [172, 25], planned: [172, 25, 26])] + fillers("f0-", 29) : fillers("f\(i)-", 30), [])
         }
         let r = try rig(a: save(boxes: [([monBody("kad", path: [63, 64], planned: [63, 64, 65])], [])]), b: save(boxes: full))
         try await offered(r, a: "kad", b: "pik")
+        try await confirmBoth(r)
+        XCTAssertEqual(r.sa.outcome, .completed(gave: "kad", received: "pik", evolvedTo: nil))
+        XCTAssertEqual(r.sb.outcome, .completed(gave: "pik", received: "kad", evolvedTo: 65))
+        XCTAssertEqual(ids(r.storeB).count, 30)
+        XCTAssertEqual(ids(r.storeB).last, "kad")
+        XCTAssertNil(mon(r.storeB, "pik"))
+        XCTAssertEqual(r.storeB.state.boxes.map(\.filled), Array(repeating: 30, count: 10))
+        XCTAssertEqual(ids(r.storeA), ["pik"])
+        XCTAssertNil(r.storeB.state.pendingTrade)
+        let reopened = try launch(file: r.fileB)
+        XCTAssertEqual(reopened.state.individual(id: "kad")?.currentID, 65)
+    }
+
+    func test_Given_BsEvolutionLineForTheKadabraCannotBeFetched_When_BothConfirm_Then_BothCancelWithLineUnavailableFromBsSideAndBothSavesAreByteIdentical() async throws {
+        let r = try rig(a: save(boxes: [([monBody("kad", path: [63, 64], planned: [63, 64, 65])], [])]),
+                        b: save(boxes: [([monBody("pik", path: [172, 25], planned: [172, 25, 26])], [])]), missingB: [63])
+        try await offered(r, a: "kad", b: "pik")
         let beforeA = try bytes(r.fileA), beforeB = try bytes(r.fileB)
         try await confirmBoth(r)
-        XCTAssertEqual(r.sa.outcome, .cancelled(.rejected(by: .partner, .boxFull)))
-        XCTAssertEqual(r.sb.outcome, .cancelled(.rejected(by: .me, .boxFull)))
+        XCTAssertEqual(r.sa.outcome, .cancelled(.rejected(by: .partner, .lineUnavailable)))
+        XCTAssertEqual(r.sb.outcome, .cancelled(.rejected(by: .me, .lineUnavailable)))
         XCTAssertEqual(try bytes(r.fileA), beforeA)
         XCTAssertEqual(try bytes(r.fileB), beforeB)
         XCTAssertEqual(ids(r.storeA), ["kad"])
+        XCTAssertEqual(ids(r.storeB), ["pik"])
         XCTAssertNil(r.storeA.state.pendingTrade, "nothing was journaled: commit never started")
         XCTAssertNil(r.storeB.state.pendingTrade)
         XCTAssertThrowsError(try r.sa.confirm())
