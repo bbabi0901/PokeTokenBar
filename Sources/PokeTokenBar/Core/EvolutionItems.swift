@@ -47,7 +47,7 @@ enum EvolutionItem: String, Codable, Sendable, CaseIterable, Hashable {
     /// Galarian Slowpoke -> Slowbro / Slowking (#84). Their rows live in `RegionalEvolutions` only.
     case galaricaCuff = "galarica-cuff"
     case galaricaWreath = "galarica-wreath"
-    /// Held through a trade (#94, D41): the twelve distinct items of the 14 category C trade evolutions.
+    /// Held through a trade (#94, D41): the fourteen distinct items of the 16 category C trade evolutions.
     case kingsRock = "kings-rock"
     case metalCoat = "metal-coat"
     case protector
@@ -60,13 +60,15 @@ enum EvolutionItem: String, Codable, Sendable, CaseIterable, Hashable {
     case reaperCloth = "reaper-cloth"
     case deepSeaTooth = "deep-sea-tooth"
     case deepSeaScale = "deep-sea-scale"
+    case sachet
+    case whippedDream = "whipped-dream"
 
     var role: EvolutionItemRole {
         switch self {
         case .razorFang, .razorClaw, .ovalStone: return .heldLevelUp
         case .everstone: return .preventsEvolution
         case .kingsRock, .metalCoat, .protector, .dragonScale, .electirizer, .magmarizer, .upGrade, .dubiousDisc,
-             .prismScale, .reaperCloth, .deepSeaTooth, .deepSeaScale: return .heldTrade
+             .prismScale, .reaperCloth, .deepSeaTooth, .deepSeaScale, .sachet, .whippedDream: return .heldTrade
         default: return .use
         }
     }
@@ -122,6 +124,8 @@ enum EvolutionItem: String, Codable, Sendable, CaseIterable, Hashable {
         .reaperCloth: ["ko": "영계의천", "en": "Reaper Cloth", "ja": "れいかいのぬの", "es": "Tela Terrible", "fr": "Tissu Fauche", "de": "Düsterumhang"],
         .deepSeaTooth: ["ko": "심해의이빨", "en": "Deep Sea Tooth", "ja": "しんかいのキバ", "es": "Diente Marino", "fr": "Dent Océan", "de": "Abgrundzahn"],
         .deepSeaScale: ["ko": "심해의비늘", "en": "Deep Sea Scale", "ja": "しんかいのウロコ", "es": "Escama Marina", "fr": "Écaille Océan", "de": "Abgrundschuppe"],
+        .sachet: ["ko": "향주머니", "en": "Sachet", "ja": "においぶくろ", "es": "Saquito Fragante", "fr": "Sachet Senteur", "de": "Duftbeutel"],
+        .whippedDream: ["ko": "휘핑팝", "en": "Whipped Dream", "ja": "ホイップポップ", "es": "Nata Montada", "fr": "Chantibonbon", "de": "Sahnehäubchen"],
         .peatBlock: ["ko": "피트블록", "en": "Peat Block", "ja": "ピートブロック", "es": "Bloque de Turba", "fr": "Bloc de Tourbe", "de": "Torfblock"],
     ]
 }
