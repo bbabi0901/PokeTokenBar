@@ -180,6 +180,7 @@ extension CompanionState {
     /// Box -> party end. False when the party is full or the id is not boxed.
     @discardableResult
     mutating func moveToParty(slotID: String) -> Bool {
+        guard slotID != pendingTrade?.givenID else { return false }   // journaled trade (#96)
         guard party.count < Self.maxPartySize else { return false }
         for b in boxes.indices {
             if let i = boxes[b].mons.firstIndex(where: { $0.profile?.instanceID == slotID }) {
@@ -197,6 +198,7 @@ extension CompanionState {
     /// Non-representative party slot -> first box with room (the first box is created when none exists).
     @discardableResult
     mutating func moveToBox(slotID: String) -> Bool {
+        guard slotID != pendingTrade?.givenID else { return false }
         guard slotID != representativeID, let i = party.firstIndex(where: { $0.id == slotID }) else { return false }
         if boxes.isEmpty { boxes = [Box()] }
         guard let b = boxes.firstIndex(where: \.hasRoom) else { return false }
@@ -209,6 +211,7 @@ extension CompanionState {
     /// as a released registration of the forms it reached; an egg leaves nothing. Only individuals add to `releasedMonCount`.
     @discardableResult
     mutating func release(slotID: String, at date: Date) -> Bool {
+        guard slotID != pendingTrade?.givenID else { return false }
         var gone: MonState?
         if slotID != representativeID, let i = party.firstIndex(where: { $0.id == slotID }) {
             gone = party.remove(at: i).mon
