@@ -37,6 +37,9 @@ final class TradeScreenModel {
     private(set) var notice: TradeScreenNotice?
     /// The display name of the Mac at the table.
     private(set) var partnerName = ""
+    /// The OS reports local network access is off (set by the transport while the screen is open).
+    private(set) var localNetworkDenied = false
+    static let localNetworkSettingsURL = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_LocalNetwork")!
     private(set) var isConfirmingClear = false
     private(set) var myOffer: String?
     private(set) var theirOffer: TradePartnerOffer?
@@ -84,6 +87,8 @@ final class TradeScreenModel {
         isOpen = true
         nearby.onPeersChanged = { [weak self] in self?.peers = $0 }
         nearby.onIncomingRequest = { [weak self] in self?.received($0) }
+        nearby.onLocalNetworkDenied = { [weak self] in self?.localNetworkDenied = $0 }
+        localNetworkDenied = false
         nearby.start()
         peers = nearby.peers
     }
@@ -97,6 +102,8 @@ final class TradeScreenModel {
         nearby.stop()
         nearby.onPeersChanged = nil
         nearby.onIncomingRequest = nil
+        nearby.onLocalNetworkDenied = nil
+        localNetworkDenied = false
         peers = []
         notice = nil
         isConfirmingClear = false

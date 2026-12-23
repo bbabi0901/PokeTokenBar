@@ -2042,4 +2042,7 @@ extension L {
         case (.me, _): t("받을 수 없는 포켓몬입니다", "That Pokémon can't be received", "受け取れないポケモンです", "No se puede recibir ese Pokémon", "Ce Pokémon ne peut pas être reçu", "Esse Pokémon não pode ser recebido", "Dieses Pokémon kann nicht angenommen werden", "Этого покемона нельзя принять")
         }
     }
+
+    var localNetworkDeniedNotice: String { t("로컬 네트워크 접근이 꺼져 있어 근처 Mac을 찾을 수 없습니다", "Local network access is off, so nearby Macs can't be found", "ローカルネットワークへのアクセスがオフのため、近くのMacを探せません", "El acceso a la red local está desactivado, así que no se pueden encontrar Mac cercanos", "L'accès au réseau local est désactivé : impossible de trouver des Mac à proximité", "O acesso à rede local está desativado, então não é possível encontrar Macs por perto", "Der Zugriff auf das lokale Netzwerk ist aus, daher können keine Macs in der Nähe gefunden werden", "Доступ к локальной сети выключен, поэтому найти Mac поблизости нельзя") }
+    var localNetworkOpenSettings: String { t("설정 열기", "Open Settings", "設定を開く", "Abrir Ajustes", "Ouvrir les réglages", "Abrir Ajustes", "Einstellungen öffnen", "Открыть настройки") }
 }
