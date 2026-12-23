@@ -98,6 +98,16 @@ final class TradePermissionUnitTests: XCTestCase {
         XCTAssertEqual(reports, [true, true], "stop() forgot the first denial, so the second is a change")
     }
 
+    func test_Given_ABrowserDenialThenStop_When_TheNextStartDeniesAgain_Then_ItIsReportedAgain() {
+        let t = TradeNetworkTransport(deviceID: "me", displayName: "Me", readyTimeout: .seconds(1))
+        var reports: [Bool] = []
+        t.onLocalNetworkDenied = { reports.append($0) }
+        t.setDenied(browser: true)
+        t.stop()
+        t.setDenied(browser: true)
+        XCTAssertEqual(reports, [true, true], "stop() forgot the browser's denial too")
+    }
+
     func test_Given_EveryListenerAndBrowserState_When_MappedToTheDenialFlag_Then_OnlyPolicyDeniedWaitingTurnsItOnAndReadyOrFailedTurnsItOff() {
         let policy = NWError.dns(-65570), otherDNS = NWError.dns(-65537), posix = NWError.posix(.EPERM)
         XCTAssertEqual(TradeNetworkTransport.deniedChange(listener: .waiting(policy)), true)
