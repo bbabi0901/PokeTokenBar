@@ -49,6 +49,9 @@ final class TradeScreenModel {
     @ObservationIgnored private var link: ObservedChannel?
     @ObservationIgnored private var incoming: TradeIncomingRequest?
     @ObservationIgnored private var work: Task<Void, Never>?
+    /// Identifies the request / accept work that may still write the screen: anything that ends or replaces it bumps the token,
+    /// so a late result of old work (a connect that finishes after a decline or after a new prompt) changes nothing.
+    @ObservationIgnored private var token = 0
 
     init(store: CompanionStore, nearby: TradeNearby) {
         self.store = store
@@ -102,6 +105,7 @@ final class TradeScreenModel {
 
     /// Cancels the session (a cancel before the own commit, an interruption after it) and drops the link.
     private func teardown() {
+        token += 1
         work?.cancel()
         work = nil
         session?.cancel()
@@ -125,25 +129,28 @@ final class TradeScreenModel {
         guard isOpen, work == nil, canRequest(peer) else { return }
         notice = nil
         isConfirmingClear = false
+        token += 1
+        let mine = token
         // The phase flips inside the task, in the same turn as the connect call: `work` keeps a second tap out until then.
         work = Task { [weak self] in
-            guard let self else { return }
+            guard let self, mine == self.token else { return }
             self.phase = .requesting(peer)
             do {
                 let channel = try await self.nearby.connect(to: peer)
-                guard !Task.isCancelled, self.phase == .requesting(peer) else { channel.close(); return }
+                guard mine == self.token else { channel.close(); return }
                 self.seat(channel, with: peer)
             } catch {
-                guard !Task.isCancelled, self.phase == .requesting(peer) else { return }
+                guard mine == self.token else { return }
                 self.notice = (error as? TradeNearbyError) == .declined ? .declined : .connectionFailed
                 self.phase = .lobby
             }
-            if !Task.isCancelled { self.work = nil }
+            if mine == self.token { self.work = nil }
         }
     }
 
     func cancelRequest() {
         guard case .requesting = phase else { return }
+        token += 1
         work?.cancel()
         work = nil
         phase = .lobby
@@ -152,12 +159,18 @@ final class TradeScreenModel {
     private func received(_ request: TradeIncomingRequest) {
         guard isOpen, phase == .lobby else { return request.decline() }
         notice = nil
+        isConfirmingClear = false
+        token += 1   // a new prompt: whatever an earlier accept is still doing no longer counts
         incoming = request
         phase = .incoming(request.peer)
     }
 
+    /// Also ends an accept that is still connecting: its channel, if one comes up later, is closed.
     func decline() {
         guard case .incoming = phase else { return }
+        token += 1
+        work?.cancel()
+        work = nil
         incoming?.decline()
         incoming = nil
         phase = .lobby
@@ -166,17 +179,19 @@ final class TradeScreenModel {
     func accept() {
         guard case .incoming(let peer) = phase, let request = incoming else { return }
         incoming = nil
+        token += 1
+        let mine = token
         work = Task { [weak self] in
             do {
                 let channel = try await request.accept()
-                guard let self, !Task.isCancelled, self.phase == .incoming(peer) else { channel.close(); return }
+                guard let self, mine == self.token else { channel.close(); return }
                 self.seat(channel, with: peer)
             } catch {
-                guard let self, !Task.isCancelled, self.phase == .incoming(peer) else { return }
+                guard let self, mine == self.token else { return }
                 self.notice = .connectionFailed
                 self.phase = .lobby
             }
-            if let self, !Task.isCancelled { self.work = nil }
+            if let self, mine == self.token { self.work = nil }
         }
     }
 

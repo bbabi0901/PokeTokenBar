@@ -25,9 +25,9 @@ struct TradeResultView: View {
                 } else {
                     sprite(species, 96, mon: received)
                 }
-                Text(result.title(in: l, name: name)).font(.system(size: 15, weight: .semibold)).multilineTextAlignment(.center)
-                if let detail = result.detail(in: l, name: name) {
-                    Text(detail).font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                Text(result.title(in: l, name: name)).font(.system(size: 15, weight: .semibold)).multilineTextAlignment(.center).lineLimit(2)
+                if let detail = result.detail(in: l, name: name, fromName: fromName(received)) {
+                    Text(detail).font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center).lineLimit(3)
                 }
                 if let mon = received {
                     HStack(spacing: 4) {
@@ -62,12 +62,18 @@ struct TradeResultView: View {
         return PartyStrip.displayName(for: PartySlot(id: id, mon: mon), language: store.language)
     }
 
+    /// The received individual's species name before the arrival evolution, from the names it carries.
+    private func fromName(_ mon: MonState?) -> String? {
+        guard case .received(_, _, let from?) = result else { return nil }
+        return mon?.names?[from].flatMap { store.language.resolveName($0) } ?? "#\(from)"
+    }
+
     @ViewBuilder
     private func icon(_ symbol: String, _ l: L, _ name: String) -> some View {
         Image(systemName: symbol).font(.system(size: 40)).foregroundStyle(.secondary).padding(.vertical, 12)
-        Text(result.title(in: l, name: name)).font(.system(size: 15, weight: .semibold)).multilineTextAlignment(.center)
+        Text(result.title(in: l, name: name)).font(.system(size: 15, weight: .semibold)).multilineTextAlignment(.center).lineLimit(2)
         if let detail = result.detail(in: l, name: name) {
-            Text(detail).font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
+            Text(detail).font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center).lineLimit(3)
         }
     }
 

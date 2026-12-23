@@ -19,9 +19,10 @@ enum TradeScreenResult: Equatable, Sendable {
         }
     }
 
-    func detail(in l: L, name: String) -> String? {
+    /// `fromName` = the received individual's species name before the arrival evolution.
+    func detail(in l: L, name: String, fromName: String? = nil) -> String? {
         switch self {
-        case .received(_, _, let from): from == nil ? nil : l.tradeEvolvedDetail(name)
+        case .received(_, _, let from): from == nil ? nil : fromName.map { l.tradeEvolvedDetail(name, from: $0) } ?? l.tradeEvolvedDetail(name)
         case .cancelled(let reason): l.tradeCancelReason(reason)
         case .interrupted: l.tradeInterruptedDetail
         case .recovered(let applied): applied ? l.tradeRecoveredDetail : l.tradeSettledDetail

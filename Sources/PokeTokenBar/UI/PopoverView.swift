@@ -54,9 +54,12 @@ final class PopoverNavigation {
     /// Non-nil = the trade screen replaces the Box tab's content (the tab stays `.box`). Browsing runs only while it is set.
     private(set) var tradeScreen: TradeScreenModel?
     func openTrade(_ model: TradeScreenModel) {
+        tradeScreen?.close()
         tradeScreen = model
         model.open()
     }
+    /// The popover went away: the trade screen must not keep browsing or hold a session.
+    func popoverDidClose() { closeTrade() }
     func closeTrade() {
         tradeScreen?.close()
         tradeScreen = nil

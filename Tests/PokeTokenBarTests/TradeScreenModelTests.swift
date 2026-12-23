@@ -16,8 +16,25 @@ final class TradeScreenModelTests: XCTestCase {
         var onIncoming: ((TradeIncomingRequest) -> Void)?
         func start() {}
         func stop() {}
-        func connect(to peer: TradePeer) async throws -> any TradeChannel { throw TradeNearbyError.connectionFailed }
+        var connects = 0
+        /// When set, `connect` waits for it, then hands out this channel (ignoring cancellation, like a real one that was already up).
+        var gate: Gate?
+        func connect(to peer: TradePeer) async throws -> any TradeChannel {
+            connects += 1
+            guard let gate else { throw TradeNearbyError.connectionFailed }
+            while !gate.open { try? await Task.sleep(for: .milliseconds(2)) }
+            return gate.channel
+        }
     }
+
+    @MainActor private final class Stub: TradeChannel {
+        var onReceive: ((Data) async -> Void)?
+        var onDisconnect: (() async -> Void)?
+        var closes = 0
+        func send(_ data: Data) {}
+        func close() { closes += 1 }
+    }
+    @MainActor private final class Gate { var open = false; let channel = Stub() }
 
     private func make() throws -> (TradeScreenModel, Transport, CompanionStore) {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("trade-model-\(UUID().uuidString)", isDirectory: true)
@@ -85,6 +102,74 @@ final class TradeScreenModelTests: XCTestCase {
         let partner = TradePeer(deviceID: "p", displayName: "P"), other = TradePeer(deviceID: "q", displayName: "Q")
         XCTAssertTrue(model.canRequest(partner))
         XCTAssertFalse(model.canRequest(other))
+    }
+
+    func test_Given_ARequestThatHasNotStartedYet_When_TheScreenCloses_Then_ItNeverConnectsAndNeverWritesTheClosedModel() async throws {
+        let (model, transport, _) = try make()
+        model.open()
+        transport.onPeersChanged?([TradePeer(deviceID: "p", displayName: "P")])
+        model.request(TradePeer(deviceID: "p", displayName: "P"))
+        model.close()
+        for _ in 0..<10 { await Task.yield(); try? await Task.sleep(for: .milliseconds(5)) }
+        XCTAssertEqual(transport.connects, 0)
+        XCTAssertEqual(model.phase, .lobby)
+        XCTAssertNil(model.notice)
+    }
+
+    func test_Given_ARequestInFlight_When_ItIsCancelledAndTheConnectionComesUpLate_Then_TheLateChannelIsClosedAndNoTableOpens() async throws {
+        let (model, transport, _) = try make()
+        let peer = TradePeer(deviceID: "p", displayName: "P")
+        let gate = Gate()
+        transport.gate = gate
+        model.open()
+        transport.onPeersChanged?([peer])
+        model.request(peer)
+        for _ in 0..<50 where model.phase != .requesting(peer) { await Task.yield(); try? await Task.sleep(for: .milliseconds(5)) }
+        XCTAssertEqual(model.phase, .requesting(peer))
+        model.cancelRequest()
+        gate.open = true
+        for _ in 0..<50 where gate.channel.closes == 0 { await Task.yield(); try? await Task.sleep(for: .milliseconds(5)) }
+        XCTAssertEqual(gate.channel.closes, 1, "the stale channel is closed")
+        XCTAssertEqual(model.phase, .lobby)
+    }
+
+    func test_Given_ARequestInFlight_When_TheConnectionComesUpInTime_Then_TheChannelIsSeatedAndNotClosedByTheStaleGuard() async throws {
+        let (model, transport, _) = try make()
+        let peer = TradePeer(deviceID: "p", displayName: "P")
+        let gate = Gate()
+        gate.open = true
+        transport.gate = gate
+        model.open()
+        transport.onPeersChanged?([peer])
+        model.request(peer)
+        for _ in 0..<50 where model.phase != .table { await Task.yield(); try? await Task.sleep(for: .milliseconds(5)) }
+        XCTAssertEqual(model.phase, .table)
+        XCTAssertEqual(gate.channel.closes, 0)
+        model.close()
+    }
+
+    func test_Given_ARequestThatRunsToItsFailure_When_ItEnds_Then_TheNoticeShowsAndAnotherRequestIsAccepted() async throws {
+        let (model, transport, _) = try make()
+        let peer = TradePeer(deviceID: "p", displayName: "P")
+        model.open()
+        transport.onPeersChanged?([peer])
+        model.request(peer)
+        for _ in 0..<50 where model.notice == nil { await Task.yield(); try? await Task.sleep(for: .milliseconds(5)) }
+        XCTAssertEqual(model.notice, .connectionFailed)
+        model.request(peer)
+        for _ in 0..<50 where transport.connects < 2 { await Task.yield(); try? await Task.sleep(for: .milliseconds(5)) }
+        XCTAssertEqual(transport.connects, 2, "the finished request freed the slot")
+    }
+
+    func test_Given_AnEvolvedResult_When_TheDetailIsBuiltWithAndWithoutTheOldName_Then_OnlyTheNamedFormMentionsIt() {
+        let evolved = TradeScreenResult.received(id: "k", species: 65, evolvedFrom: 64)
+        for lang in AppLanguage.allCases {
+            let l = L(lang)
+            let named = try? XCTUnwrap(evolved.detail(in: l, name: "Aaa", fromName: "Bbb"))
+            let bare = try? XCTUnwrap(evolved.detail(in: l, name: "Aaa"))
+            XCTAssertTrue(named?.contains("Bbb") == true, "\(lang)")
+            XCTAssertTrue(bare?.contains("Aaa") == true && bare?.contains("Bbb") == false, "\(lang)")
+        }
     }
 
     func test_Given_NotOpened_When_ARequestIsMade_Then_NothingHappens() throws {
