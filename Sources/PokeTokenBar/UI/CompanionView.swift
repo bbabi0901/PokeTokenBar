@@ -668,7 +668,8 @@ struct BoxTabView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            BoxGridView(store: store, controller: navigation.boxController(for: store), spriteStore: spriteStore)
+            BoxGridView(store: store, controller: navigation.boxController(for: store), spriteStore: spriteStore,
+                        onTrade: { navigation.openTrade(TradeScreenModel(store: store, nearby: .live())) })
             Spacer(minLength: 0)
         }
         .frame(height: 520)

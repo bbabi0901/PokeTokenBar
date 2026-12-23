@@ -36,6 +36,8 @@ final class TradeSession {
 
     private(set) var outcome: TradeOutcome?
     private(set) var partnerOffer: TradePartnerOffer?
+    /// The individual behind `partnerOffer` (nil for an egg), for the table card's level and held item. Display only.
+    private(set) var partnerMon: MonState?
     private(set) var iConfirmed = false
     private(set) var partnerConfirmed = false
 
@@ -166,6 +168,7 @@ final class TradeSession {
                   let decoded = try? JSONDecoder().decode(PartySlot.self, from: slot), (1...128).contains(decoded.id.utf8.count) else { throw Violation() }   // the id goes into the journal and the trade id
             theirs = Offer(id: decoded.id, slot: slot, species: decoded.mon?.currentID)
             partnerRev = rev
+            partnerMon = decoded.mon
             partnerOffer = TradePartnerOffer(speciesID: decoded.mon?.currentID, isEgg: decoded.mon == nil)
             iConfirmed = false
             partnerConfirmed = false
