@@ -14,7 +14,7 @@ import XCTest
 //         case interrupted                                               // the link died after this side journaled its commit
 //         case recovered(applied: Bool)                                  // reconnect reconciliation of a journal
 //         func title(in l: L, name: String) -> String                    // name = the received individual's shown name (ignored by non-received)
-//         func detail(in l: L, name: String) -> String?                  // cancelled: the reason line; received after an evolution: "... evolved into <name>!"; plain received: nil
+//         func detail(in l: L, name: String, fromName: String? = nil) -> String?   // rework 1: fromName = the species name before the evolution; cancelled: the reason line; received after an evolution: "... evolved into <name>!"; plain received: nil
 //     }
 //     enum TradeScreenNotice: Equatable, Sendable { case declined, connectionFailed; func text(in l: L) -> String }
 //     @MainActor @Observable final class TradeScreenModel {
@@ -104,9 +104,10 @@ private func messageType(_ data: Data) -> String? {
     var onDisconnect: (() async -> Void)?
     fileprivate let isA: Bool
     fileprivate unowned let link: FakeLink
+    private(set) var closeCalls = 0
     init(isA: Bool, link: FakeLink) { self.isA = isA; self.link = link }
     func send(_ data: Data) { link.enqueue(data, fromA: isA) }
-    func close() { link.hangUp(byA: isA) }
+    func close() { closeCalls += 1; link.hangUp(byA: isA) }
 }
 
 @MainActor private final class FakeLink {
@@ -151,6 +152,9 @@ private func messageType(_ data: Data) -> String? {
     }
 }
 
+/// Holds one accept (the receiving Mac's connection is "not up yet") until opened.
+@MainActor private final class Latch { var open = false }
+
 @MainActor private final class World {
     var transports: [String: FakeTransport] = [:]
     var links: [FakeLink] = []
@@ -167,6 +171,10 @@ private func messageType(_ data: Data) -> String? {
     private(set) var running = false
     private(set) var connectCalls: [String] = []
     var failure: TradeNearbyError?
+    /// The next incoming request's `accept()` does not finish until `releaseHeld()`.
+    var holdNextAccept = false
+    private var latches: [Latch] = []
+    func releaseHeld() { latches.forEach { $0.open = true } }
     init(_ kind: TradeTransportKind, me: TradePeer, world: World) { self.kind = kind; self.me = me; self.world = world }
 
     func start() { starts += 1; running = true }
@@ -178,11 +186,14 @@ private func messageType(_ data: Data) -> String? {
         if let failure { throw failure }
         guard let remote = world.transports[peer.deviceID] else { throw TradeNearbyError.peerNotFound }
         let call = Call(), me = me, world = world
+        let latch: Latch? = remote.holdNextAccept ? Latch() : nil
+        if let latch { remote.holdNextAccept = false; remote.latches.append(latch) }
         return try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { (cont: CheckedContinuation<any TradeChannel, Error>) in
                 call.cont = cont
                 guard let handler = remote.onIncoming else { call.finish(.failure(TradeNearbyError.declined)); return }
                 handler(TradeIncomingRequest(peer: me, accept: {
+                    if let latch { while !latch.open { try? await Task.sleep(for: .milliseconds(5)) } }
                     let link = FakeLink()
                     guard call.finish(.success(link.a)) else { throw TradeNearbyError.connectionFailed }
                     world.links.append(link)
@@ -787,14 +798,15 @@ final class TradeScreenScenarioTests: XCTestCase {
         }
     }
 
-    func test_Given_AReceivedResultWithAndWithoutAnEvolution_When_TextsAreBuiltInEveryLanguage_Then_TheTitleNamesItTheEvolutionLineNamesTheNewFormAndAPlainReceiveHasNoLine() {
+    func test_Given_AReceivedResultWithAndWithoutAnEvolution_When_TextsAreBuiltInEveryLanguage_Then_TheTitleNamesItTheEvolutionLineNamesBothFormsAndAPlainReceiveHasNoLine() throws {
         let evolved = TradeScreenResult.received(id: "kad", species: 65, evolvedFrom: 64)
         let plain = TradeScreenResult.received(id: "pik", species: 25, evolvedFrom: nil)
         for lang in AppLanguage.allCases {
             let l = L(lang)
             XCTAssertTrue(plain.title(in: l, name: "Pikachu").contains("Pikachu"), "\(lang)")
             XCTAssertTrue(evolved.title(in: l, name: "Alakazam").contains("Alakazam"), "\(lang)")
-            XCTAssertTrue(try XCTUnwrap(evolved.detail(in: l, name: "Alakazam"), "\(lang)").contains("Alakazam"), "\(lang)")
+            let line = try XCTUnwrap(evolved.detail(in: l, name: "Alakazam", fromName: "Kadabra"), "\(lang)")
+            XCTAssertTrue(line.contains("Alakazam") && line.contains("Kadabra"), "\(lang)")
             XCTAssertNil(plain.detail(in: l, name: "Pikachu"), "\(lang)")
             XCTAssertNotEqual(plain.title(in: l, name: "Pikachu"), TradeScreenResult.cancelled(.disconnected).title(in: l, name: "Pikachu"), "\(lang)")
         }
@@ -807,5 +819,429 @@ final class TradeScreenScenarioTests: XCTestCase {
             XCTAssertFalse(TradeScreenNotice.connectionFailed.text(in: l).isEmpty, "\(lang)")
             XCTAssertNotEqual(TradeScreenNotice.declined.text(in: l), TradeScreenNotice.connectionFailed.text(in: l), "\(lang)")
         }
+    }
+
+    // MARK: Rework 1 — R1 popover close
+
+    func test_Given_TheTradeScreenOpenInTheLobby_When_ThePopoverCloses_Then_TheScreenIsGoneAndBrowsingAndAdvertisingStop() throws {
+        let (a, _, _) = try kadabraPikachu()
+        let nav = PopoverNavigation()
+        nav.tab = .box
+        nav.openTrade(a.model)
+        XCTAssertTrue(a.transport.running)
+        nav.popoverDidClose()
+        XCTAssertNil(nav.tradeScreen)
+        XCTAssertFalse(a.transport.running)
+        XCTAssertEqual(a.transport.stops, 1)
+    }
+
+    func test_Given_ATableWithBothOffered_When_ThePopoverCloses_Then_TheScreenIsGoneTheSessionIsCancelledAndBSeesTheCutWithBothSavesByteIdentical() async throws {
+        let (a, b, w) = try kadabraPikachu()
+        let nav = PopoverNavigation()
+        nav.tab = .box
+        nav.openTrade(a.model)
+        await offered(a, b, w, "kad", "pik")
+        let beforeA = try bytes(a.file), beforeB = try bytes(b.file)
+        nav.popoverDidClose()
+        XCTAssertNil(nav.tradeScreen)
+        XCTAssertFalse(a.transport.running)
+        XCTAssertFalse(a.store.isTradeSessionRunning)
+        let seen = await until(w) { self.isResult(b.model.phase) }
+        XCTAssertTrue(seen, "B: \(b.model.phase)")
+        XCTAssertEqual(b.model.phase, .result(.cancelled(.disconnected)))
+        XCTAssertEqual(try bytes(a.file), beforeA)
+        XCTAssertEqual(try bytes(b.file), beforeB)
+    }
+
+    // MARK: Rework 1 — R2 accept then decline before the connection is up
+
+    func test_Given_BAcceptedButTheConnectionIsNotUp_When_BDeclines_Then_BIsInTheLobbyTheLateChannelIsClosedNoTableOpensAndRequestingAnotherPeerWorks() async throws {
+        let (a, b, w) = try kadabraPikachu()
+        let c = try device("device-C", "Green", json: save(boxes: [([pikachu("pc")], [])]), world: w)
+        b.transport.holdNextAccept = true
+        a.model.open(); b.model.open(); c.model.open()
+        a.transport.show([b.peer])
+        b.transport.show([a.peer, c.peer])
+        c.transport.show([b.peer])
+        a.model.request(b.peer)
+        let prompted = await until(w) { b.model.phase == .incoming(a.peer) }
+        XCTAssertTrue(prompted)
+        b.model.accept()
+        b.model.decline()
+        XCTAssertEqual(b.model.phase, .lobby)
+        b.transport.releaseHeld()
+        let closed = await until(w) { (w.links.last?.b.closeCalls ?? 0) >= 1 }
+        XCTAssertTrue(closed, "the channel that came up late is closed")
+        await settle(w)
+        XCTAssertEqual(b.model.phase, .lobby, "no table opened")
+        XCTAssertFalse(b.store.isTradeSessionRunning)
+        b.model.request(c.peer)
+        let prompt = await until(w) { c.model.phase == .incoming(b.peer) }
+        XCTAssertTrue(prompt, "B reaches C: \(b.model.phase)")
+        XCTAssertEqual(b.model.phase, .requesting(c.peer))
+        XCTAssertEqual(b.transport.connectCalls, ["device-C"])
+        c.model.accept()
+        let seated = await until(w) { b.model.phase == .table && c.model.phase == .table }
+        XCTAssertTrue(seated, "B: \(b.model.phase)")
+    }
+
+    func test_Given_BAcceptedAndDeclinedWhileConnectingAndTheSameRequesterAsksAgain_When_TheOldConnectionFinishesLate_Then_TheNewPromptStaysAndAcceptingItOpensTheTable() async throws {
+        let (a, b, w) = try kadabraPikachu()
+        b.transport.holdNextAccept = true
+        a.model.open(); b.model.open()
+        a.transport.show([b.peer])
+        b.transport.show([a.peer])
+        a.model.request(b.peer)
+        let first = await until(w) { b.model.phase == .incoming(a.peer) }
+        XCTAssertTrue(first)
+        b.model.accept()
+        b.model.decline()
+        a.model.cancelRequest()
+        await settle(w)
+        a.model.request(b.peer)
+        let again = await until(w) { b.model.phase == .incoming(a.peer) }
+        XCTAssertTrue(again, "a new request is a fresh prompt: \(b.model.phase)")
+        b.transport.releaseHeld()
+        await settle(w)
+        XCTAssertEqual(b.model.phase, .incoming(a.peer), "the old accept must not touch the new prompt")
+        XCTAssertNil(b.model.notice)
+        b.model.accept()
+        let seated = await until(w) { a.model.phase == .table && b.model.phase == .table }
+        XCTAssertTrue(seated, "A: \(a.model.phase) B: \(b.model.phase)")
+    }
+
+    // MARK: Rework 1 — R3
+
+    func test_Given_TheClearConfirmationIsShowing_When_ARequestArrivesOrIsMade_Then_TheConfirmationIsReset() async throws {
+        let (a, b, w) = try kadabraPikachu()
+        b.store.beginPendingTrade(PendingTrade(tradeID: "t-C", partnerDeviceID: "device-C", givenID: "pik", receivedID: "x", receivedSlot: Data(), givenSpeciesID: 25))
+        a.model.open(); b.model.open()
+        a.transport.show([b.peer])
+        b.transport.show([a.peer])
+        b.model.askClearPendingTrade()
+        XCTAssertTrue(b.model.isConfirmingClear)
+        a.model.request(b.peer)
+        let prompted = await until(w) { b.model.phase == .incoming(a.peer) }
+        XCTAssertTrue(prompted)
+        XCTAssertFalse(b.model.isConfirmingClear, "an incoming request resets it")
+        XCTAssertNotNil(b.store.state.pendingTrade)
+        // Outgoing: A has a record naming B, asks to clear, then requests B.
+        let (a2, b2, w2) = try kadabraPikachu()
+        journal(for: a2, partner: "device-B")
+        a2.model.open(); b2.model.open()
+        a2.transport.show([b2.peer])
+        a2.model.askClearPendingTrade()
+        XCTAssertTrue(a2.model.isConfirmingClear)
+        a2.model.request(b2.peer)
+        let waiting = await until(w2) { a2.model.phase == .requesting(b2.peer) }
+        XCTAssertTrue(waiting)
+        XCTAssertFalse(a2.model.isConfirmingClear, "a request resets it")
+    }
+
+    func test_Given_TheTradeScreenIsOpen_When_AnotherScreenIsOpenedOverIt_Then_TheFirstIsClosedAndStopped() throws {
+        let (a, b, _) = try kadabraPikachu()
+        let nav = PopoverNavigation()
+        nav.tab = .box
+        nav.openTrade(a.model)
+        nav.openTrade(b.model)
+        XCTAssertTrue(nav.tradeScreen === b.model)
+        XCTAssertFalse(a.transport.running, "the first model was closed")
+        XCTAssertTrue(b.transport.running)
+    }
+
+    // MARK: Rework 1 — Q1 requests
+
+    func test_Given_ARequestInFlight_When_ARequestsAgainOrAnotherPeer_Then_OnlyOneConnectHappensAndAfterDeclineCancelAndFailureTheSamePeerCanBeRequestedAgain() async throws {
+        let (a, b, w) = try kadabraPikachu()
+        let carol = TradePeer(deviceID: "device-C", displayName: "Carol Mac")
+        a.model.open(); b.model.open()
+        a.transport.show([b.peer, carol])
+        b.transport.show([a.peer])
+        a.model.request(b.peer)
+        a.model.request(b.peer)
+        a.model.request(carol)
+        let prompted = await until(w) { b.model.phase == .incoming(a.peer) }
+        XCTAssertTrue(prompted)
+        await settle(w)
+        XCTAssertEqual(a.transport.connectCalls, ["device-B"], "taps while one is in flight are ignored")
+        XCTAssertFalse(a.model.canRequest(carol))
+        // declined, then again
+        b.model.decline()
+        let declined = await until(w) { a.model.notice == .declined }
+        XCTAssertTrue(declined)
+        a.model.request(b.peer)
+        var again = await until(w) { b.model.phase == .incoming(a.peer) }
+        XCTAssertTrue(again, "after a decline")
+        // cancelled, then again
+        a.model.cancelRequest()
+        b.model.decline()
+        await settle(w)
+        a.model.request(b.peer)
+        again = await until(w) { b.model.phase == .incoming(a.peer) }
+        XCTAssertTrue(again, "after a cancel")
+        b.model.decline()
+        _ = await until(w) { a.model.notice == .declined }
+        // failed, then again
+        a.transport.failure = .connectionFailed
+        a.model.request(b.peer)
+        let failed = await until(w) { a.model.notice == .connectionFailed }
+        XCTAssertTrue(failed)
+        a.transport.failure = nil
+        a.model.request(b.peer)
+        again = await until(w) { b.model.phase == .incoming(a.peer) }
+        XCTAssertTrue(again, "after a failure")
+        XCTAssertNil(a.model.notice, "a new request clears the old notice")
+    }
+
+    func test_Given_AnIncomingRequest_When_BRequestsAnotherPeer_Then_NothingHappens() async throws {
+        let (a, b, w) = try kadabraPikachu()
+        let carol = TradePeer(deviceID: "device-C", displayName: "Carol Mac")
+        a.model.open(); b.model.open()
+        a.transport.show([b.peer])
+        b.transport.show([a.peer, carol])
+        a.model.request(b.peer)
+        let prompted = await until(w) { b.model.phase == .incoming(a.peer) }
+        XCTAssertTrue(prompted)
+        XCTAssertFalse(b.model.canRequest(carol))
+        b.model.request(carol)
+        await settle(w)
+        XCTAssertEqual(b.transport.connectCalls, [])
+        XCTAssertEqual(b.model.phase, .incoming(a.peer))
+    }
+
+    // MARK: Rework 1 — Q2 accepting side fails
+
+    func test_Given_AnIncomingRequestWhoseRequesterGaveUp_When_BAccepts_Then_BShowsTheConnectionFailedNoticeAndIsInTheLobby() async throws {
+        let (a, b, w) = try kadabraPikachu()
+        a.model.open(); b.model.open()
+        a.transport.show([b.peer])
+        b.transport.show([a.peer])
+        a.model.request(b.peer)
+        let prompted = await until(w) { b.model.phase == .incoming(a.peer) }
+        XCTAssertTrue(prompted)
+        a.model.cancelRequest()
+        await settle(w)
+        b.model.accept()
+        let failed = await until(w) { b.model.notice != nil }
+        XCTAssertTrue(failed, "B: \(b.model.phase)")
+        XCTAssertEqual(b.model.notice, .connectionFailed)
+        XCTAssertEqual(b.model.phase, .lobby)
+        XCTAssertFalse(b.store.isTradeSessionRunning)
+    }
+
+    // MARK: Rework 1 — Q3 interrupted
+
+    func test_Given_BothJournaledTheirCommitAndTheLinkIsCutBeforeTheCommitsArrive_When_TheResultShows_Then_BothShowInterruptedAndTheRecordRemainsAfterDismissing() async throws {
+        let (a, b, w) = try kadabraPikachu()
+        await offered(a, b, w, "kad", "pik")
+        let link = try XCTUnwrap(w.links.last)
+        link.held = ["commit"]
+        a.model.confirm()
+        b.model.confirm()
+        let trading = await until(w) { a.model.phase == .trading && b.model.phase == .trading }
+        XCTAssertTrue(trading)
+        await settle(w)
+        XCTAssertTrue(a.model.hasPendingTrade, "journaled right before the commit")
+        link.cut()
+        let done = await until(w) { self.isResult(a.model.phase) && self.isResult(b.model.phase) }
+        XCTAssertTrue(done, "A: \(a.model.phase) B: \(b.model.phase)")
+        XCTAssertEqual(a.model.phase, .result(.interrupted))
+        XCTAssertEqual(b.model.phase, .result(.interrupted))
+        a.model.dismissResult()
+        XCTAssertEqual(a.model.phase, .lobby)
+        XCTAssertTrue(a.model.hasPendingTrade, "the record stays until reconciled or cleared")
+        XCTAssertTrue(a.store.owns(id: "kad"))
+        XCTAssertFalse(a.model.canRequest(TradePeer(deviceID: "device-Z", displayName: "Zed")), "the record names B only")
+    }
+
+    // MARK: Rework 1 — Q4 texts through the types
+
+    func test_Given_EveryResultKindAndBothNotices_When_TextsAreBuiltInKorean_Then_TheyAreTheExactSentences() {
+        let ko = L(.ko)
+        let plain = TradeScreenResult.received(id: "pik", species: 25, evolvedFrom: nil)
+        let evolved = TradeScreenResult.received(id: "kad", species: 65, evolvedFrom: 64)
+        XCTAssertEqual(plain.title(in: ko, name: "피카츄"), "피카츄를 받았습니다")
+        XCTAssertNil(plain.detail(in: ko, name: "피카츄"))
+        XCTAssertEqual(evolved.title(in: ko, name: "후딘"), "후딘으로 진화했습니다!")
+        XCTAssertEqual(evolved.detail(in: ko, name: "후딘", fromName: "윤겔라"), "받은 윤겔라가 후딘으로 진화했습니다.")
+        XCTAssertEqual(TradeScreenResult.cancelled(.disconnected).title(in: ko, name: "x"), "교환이 취소되었습니다")
+        XCTAssertEqual(TradeScreenResult.cancelled(.disconnected).detail(in: ko, name: "x"), "연결이 끊겼거나 상대가 취소했습니다")
+        XCTAssertEqual(TradeScreenResult.cancelled(.versionMismatch).detail(in: ko, name: "x"), "상대 앱의 버전이 달라 교환할 수 없습니다")
+        XCTAssertEqual(TradeScreenResult.interrupted.title(in: ko, name: "x"), "교환이 끝나지 않았습니다")
+        XCTAssertEqual(TradeScreenResult.interrupted.detail(in: ko, name: "x"), "연결이 끊겼습니다. 기록이 남아 있으니 같은 상대와 다시 연결하면 마무리됩니다.")
+        XCTAssertEqual(TradeScreenResult.recovered(applied: true).title(in: ko, name: "x"), "중단된 교환을 마무리했습니다")
+        XCTAssertEqual(TradeScreenResult.recovered(applied: true).detail(in: ko, name: "x"), "받은 포켓몬이 박스에 들어갔습니다.")
+        XCTAssertEqual(TradeScreenResult.recovered(applied: false).title(in: ko, name: "x"), "교환 기록을 맞췄습니다")
+        XCTAssertEqual(TradeScreenResult.recovered(applied: false).detail(in: ko, name: "x"), "이번에는 바뀐 것이 없습니다.")
+        XCTAssertEqual(TradeScreenNotice.declined.text(in: ko), "상대가 교환 요청을 거절했습니다")
+        XCTAssertEqual(TradeScreenNotice.connectionFailed.text(in: ko), "연결하지 못했습니다. 두 Mac이 같은 네트워크에 있는지 확인하세요.")
+    }
+
+    func test_Given_EveryResultKind_When_TextsAreBuiltInEveryLanguage_Then_TheTitlesAreDistinctTheDetailsAreDistinctAndTheSpeciesNamesLandInTheRightPlace() {
+        let kinds: [TradeScreenResult] = [.received(id: "a", species: 25, evolvedFrom: nil), .received(id: "b", species: 65, evolvedFrom: 64),
+                                          .cancelled(.disconnected), .interrupted, .recovered(applied: true), .recovered(applied: false)]
+        for lang in AppLanguage.allCases {
+            let l = L(lang)
+            let titles = kinds.map { $0.title(in: l, name: "Aaa") }
+            XCTAssertEqual(Set(titles).count, kinds.count, "\(lang): titles")
+            let details = kinds.compactMap { $0.detail(in: l, name: "Aaa", fromName: "Bbb") }
+            XCTAssertEqual(details.count, kinds.count - 1, "\(lang): only a plain receive has no detail")
+            XCTAssertEqual(Set(details).count, details.count, "\(lang): details")
+            XCTAssertTrue(kinds[1].title(in: l, name: "Aaa").contains("Aaa"), "\(lang)")
+            XCTAssertFalse(kinds[1].title(in: l, name: "Aaa").contains("Bbb"), "\(lang)")
+            let evolvedLine = kinds[1].detail(in: l, name: "Aaa", fromName: "Bbb") ?? ""
+            XCTAssertTrue(evolvedLine.contains("Aaa") && evolvedLine.contains("Bbb"), "\(lang)")
+            XCTAssertNotEqual(TradeScreenNotice.declined.text(in: l), TradeScreenNotice.connectionFailed.text(in: l), "\(lang)")
+        }
+    }
+
+    // MARK: Rework 1 — Q5 the link closes
+
+    func test_Given_ACompletedTradeOnTheResultScreen_When_ALeavesTheScreenAndBDismissesTheResult_Then_EachClosesItsLink() async throws {
+        let (a, b, w) = try kadabraPikachu()
+        await offered(a, b, w, "kad", "pik")
+        let link = try XCTUnwrap(w.links.last)
+        a.model.confirm()
+        b.model.confirm()
+        let done = await until(w) { self.isResult(a.model.phase) && self.isResult(b.model.phase) }
+        XCTAssertTrue(done)
+        let bClosedBefore = link.b.closeCalls
+        a.model.close()
+        XCTAssertGreaterThanOrEqual(link.a.closeCalls, 1, "leaving the screen closes the link")
+        b.model.dismissResult()
+        XCTAssertGreaterThan(link.b.closeCalls, bClosedBefore, "dismissing the result closes the link")
+        XCTAssertEqual(b.model.phase, .lobby)
+    }
+
+    func test_Given_ATable_When_ALeavesTheScreen_Then_AsChannelRecordsTheCloseAndBSeesTheDisconnect() async throws {
+        let (a, b, w) = try kadabraPikachu()
+        await offered(a, b, w, "kad", "pik")
+        let link = try XCTUnwrap(w.links.last)
+        a.model.close()
+        XCTAssertGreaterThanOrEqual(link.a.closeCalls, 1)
+        let seen = await until(w) { self.isResult(b.model.phase) }
+        XCTAssertTrue(seen)
+        XCTAssertEqual(b.model.phase, .result(.cancelled(.disconnected)))
+    }
+
+    // MARK: Rework 1 — Q6 Settings and Recap cover the screen
+
+    func test_Given_TheTradeScreenIsOpen_When_SettingsOrTheRecapCoverIt_Then_TheScreenClosesAndBrowsingStopsWhileTheTabStaysBox() throws {
+        for cover in ["settings", "recap"] {
+            let (a, _, _) = try kadabraPikachu()
+            let nav = PopoverNavigation()
+            nav.tab = .box
+            nav.openTrade(a.model)
+            XCTAssertTrue(a.transport.running, cover)
+            if cover == "settings" { nav.showSettings = true } else { nav.showingRecap = true }
+            XCTAssertNil(nav.tradeScreen, cover)
+            XCTAssertFalse(a.transport.running, cover)
+            XCTAssertEqual(nav.tab, .box, cover)
+        }
+    }
+
+    // MARK: Rework 1 — Q7 rules from the issue body
+
+    func test_Given_ARecordNamingAnotherMacAndAnIncomingRequestAccepted_When_TheTableIsOpen_Then_TheRecordedIndividualCannotBeOfferedAndNothingReachesTheRequester() async throws {
+        let (a, b, w) = try kadabraPikachu()
+        b.store.beginPendingTrade(PendingTrade(tradeID: "t-C", partnerDeviceID: "device-C", givenID: "pik", receivedID: "x", receivedSlot: Data(), givenSpeciesID: 25))
+        await toTable(a, b, w)
+        XCTAssertEqual(b.model.phase, .table, "an incoming request may be accepted while a record names someone else")
+        XCTAssertFalse(b.model.canOffer("pik"))
+        b.model.toggleOffer("pik")
+        XCTAssertNil(b.model.myOffer)
+        await settle(w)
+        XCTAssertNil(a.model.theirOffer)
+        XCTAssertEqual(b.model.phase, .table)
+    }
+
+    func test_Given_NoTableOpen_When_ACellIsTappedOrConfirmAsked_Then_NothingIsOfferableAndAfterACutResultNeitherOfferNorConfirmWorks() async throws {
+        let (a, b, w) = try kadabraPikachu()
+        XCTAssertFalse(a.model.canOffer("kad"), "no table yet")
+        XCTAssertFalse(a.model.canConfirm)
+        await offered(a, b, w, "kad", "pik")
+        XCTAssertTrue(a.model.canConfirm)
+        try XCTUnwrap(w.links.last).cut()
+        let done = await until(w) { self.isResult(a.model.phase) }
+        XCTAssertTrue(done)
+        XCTAssertFalse(a.model.canConfirm, "a result screen has no confirm")
+        XCTAssertFalse(a.model.canOffer("kad2"))
+    }
+
+    func test_Given_BConfirmedAndAHasNot_When_APressesUnconfirm_Then_BsConfirmStays() async throws {
+        let (a, b, w) = try kadabraPikachu()
+        await offered(a, b, w, "kad", "pik")
+        b.model.confirm()
+        let seen = await until(w) { a.model.theyConfirmed }
+        XCTAssertTrue(seen)
+        a.model.unconfirm()
+        await settle(w)
+        XCTAssertTrue(a.model.theyConfirmed)
+        XCTAssertTrue(b.model.iConfirmed)
+    }
+
+    func test_Given_AnotherSessionRunningOnTheRequestersStore_When_BAccepts_Then_TheRequesterShowsConnectionFailedInTheLobbyAndItsChannelIsClosed() async throws {
+        let (a, b, w) = try kadabraPikachu()
+        a.store.isTradeSessionRunning = true   // a stranger session holds the one slot
+        a.model.open(); b.model.open()
+        a.transport.show([b.peer])
+        b.transport.show([a.peer])
+        a.model.request(b.peer)
+        let prompted = await until(w) { b.model.phase == .incoming(a.peer) }
+        XCTAssertTrue(prompted)
+        b.model.accept()
+        let failed = await until(w) { a.model.notice != nil }
+        XCTAssertTrue(failed, "A: \(a.model.phase)")
+        XCTAssertEqual(a.model.notice, .connectionFailed)
+        XCTAssertEqual(a.model.phase, .lobby)
+        XCTAssertGreaterThanOrEqual(try XCTUnwrap(w.links.last).a.closeCalls, 1)
+    }
+
+    func test_Given_AnotherSessionRunningOnTheAcceptersStore_When_BAccepts_Then_BShowsConnectionFailedInTheLobby() async throws {
+        let (a, b, w) = try kadabraPikachu()
+        b.store.isTradeSessionRunning = true
+        a.model.open(); b.model.open()
+        a.transport.show([b.peer])
+        b.transport.show([a.peer])
+        a.model.request(b.peer)
+        let prompted = await until(w) { b.model.phase == .incoming(a.peer) }
+        XCTAssertTrue(prompted)
+        b.model.accept()
+        let failed = await until(w) { b.model.notice != nil }
+        XCTAssertTrue(failed, "B: \(b.model.phase)")
+        XCTAssertEqual(b.model.notice, .connectionFailed)
+        XCTAssertEqual(b.model.phase, .lobby)
+    }
+
+    // MARK: Rework 1 — lifecycle details (qa survivors)
+
+    func test_Given_PeersSeenBeforeTheScreenOpens_When_OpenedTwiceAndClosedTwiceWithANoticeAndAConfirmationShowing_Then_ItStartsAndStopsOnceAndEverythingIsReset() async throws {
+        let (a, b, w) = try kadabraPikachu()
+        a.model.request(b.peer)
+        await settle(w)
+        XCTAssertEqual(a.transport.connectCalls, [], "a closed screen requests nothing")
+        XCTAssertEqual(a.model.phase, .lobby)
+        a.transport.show([b.peer])
+        a.model.open()
+        a.model.open()
+        XCTAssertEqual(a.transport.starts, 1)
+        XCTAssertEqual(a.model.peers, [b.peer], "the list is current right at open")
+        b.model.open()
+        b.transport.show([a.peer])
+        a.model.request(b.peer)
+        let prompted = await until(w) { b.model.phase == .incoming(a.peer) }
+        XCTAssertTrue(prompted)
+        b.model.decline()
+        let declined = await until(w) { a.model.notice == .declined }
+        XCTAssertTrue(declined)
+        journal(for: a, partner: "device-B")
+        a.model.askClearPendingTrade()
+        XCTAssertTrue(a.model.isConfirmingClear)
+        a.model.close()
+        a.model.close()
+        XCTAssertEqual(a.transport.stops, 1)
+        XCTAssertNil(a.model.notice)
+        XCTAssertFalse(a.model.isConfirmingClear)
+        XCTAssertEqual(a.model.phase, .lobby)
     }
 }
