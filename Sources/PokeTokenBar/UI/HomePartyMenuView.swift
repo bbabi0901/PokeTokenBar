@@ -196,8 +196,8 @@ struct HomePartyMenuView<LeadSprite: View>: View {
                 }
                 let caption = HomePartyMenu.leadCaption(store: store)
                 if !caption.isEmpty { singleLine(Text(caption).font(.caption2).foregroundStyle(.secondary)) }
-                if let line = HomePartyMenu.originalTrainerLine(store: store, myName: trainerName ?? TrainerName.current(defaults: .standard, hostName: Host.current().localizedName ?? "Mac")) {
-                    Text(line).font(.caption2).foregroundStyle(.secondary).lineLimit(1).truncationMode(.tail)
+                if let line = HomePartyMenu.originalTrainerLine(store: store, myName: trainerName ?? TrainerName.current(defaults: .standard, hostName: TrainerName.hostName)) {
+                    singleLine(Text(line).font(.caption2).foregroundStyle(.secondary))
                 }
                 if let multiplier = store.growthMultiplier { Badge(l.growthBoost(multiplier), tint: .orange, style: .tinted).fixedSize() }
             } else {

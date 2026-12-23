@@ -43,9 +43,9 @@ enum HomePartyMenu {
     }
 
     /// The lead's "Original Trainer <name>" line (#105); nil for an egg or no lead. `myName` = my own trainer name for my own individuals.
-    static func originalTrainerLine(store: CompanionStore, myName: String) -> String? {
+    static func originalTrainerLine(store: CompanionStore, myName: @autoclosure () -> String) -> String? {
         guard let mon = store.state.party.first(where: { $0.id == store.state.representativeID })?.mon else { return nil }
-        return OriginalTrainerText.line(for: mon.originalTrainer, myName: myName, l: store.l)
+        return OriginalTrainerText.line(for: mon.originalTrainer, myName: mon.originalTrainer == nil ? myName() : "", l: store.l)
     }
 
     static func lead(store: CompanionStore) -> HomePartyRow {

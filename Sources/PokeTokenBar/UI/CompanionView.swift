@@ -1602,7 +1602,7 @@ struct PokemonDetailView: View {
                 valuePair(store.l.gender, store.l.genderLabel(profile.gender))
                 valuePair(store.l.nature, entry.nature?.name(store.language) ?? "—")
             }
-            Text(OriginalTrainerText.line(for: entry.originalTrainer, myName: TrainerName.current(defaults: .standard, hostName: Host.current().localizedName ?? "Mac"), l: store.l))
+            Text(OriginalTrainerText.line(for: entry.originalTrainer, myName: TrainerName.current(defaults: .standard, hostName: TrainerName.hostName), l: store.l))
                 .font(.callout)
             if let prayers = entry.prayers, prayers.count > 0 {
                 VStack(alignment: .leading, spacing: 2) {

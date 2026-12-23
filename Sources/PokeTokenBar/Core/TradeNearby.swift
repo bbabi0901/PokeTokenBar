@@ -92,7 +92,7 @@ final class TradeNearby {
     static func live(defaults: UserDefaults = .standard, displayName: String? = nil,
                      useNetwork: Bool = true, useMultipeer: Bool = true, connectTimeout: Duration = TradeNearby.defaultConnectTimeout) -> TradeNearby {
         let id = deviceID(defaults: defaults)
-        let displayName = displayName ?? TrainerName.current(defaults: defaults, hostName: Host.current().localizedName ?? "Mac")
+        let displayName = displayName ?? TrainerName.current(defaults: defaults, hostName: TrainerName.hostName)
         var transports: [any TradeTransport] = []
         if useNetwork { transports.append(TradeNetworkTransport(deviceID: id, displayName: displayName, readyTimeout: connectTimeout)) }
         if useMultipeer { transports.append(TradeMultipeerTransport(deviceID: id, displayName: displayName)) }
