@@ -48,6 +48,13 @@ cat > "$APP/Contents/Info.plist" <<PLIST
     <key>CFBundleIconFile</key><string>AppIcon</string>
     <key>LSUIElement</key><true/>
     <key>NSHighResolutionCapable</key><true/>
+    <key>NSLocalNetworkUsageDescription</key><string>PokeTokenBar looks for nearby Macs on your local network so you can trade Pokémon with them.</string>
+    <key>NSBonjourServices</key>
+    <array>
+        <string>_ptb-trade-nw._tcp</string>
+        <string>_ptb-trade._tcp</string>
+        <string>_ptb-trade._udp</string>
+    </array>
     <key>CFBundleURLTypes</key>
     <array>
         <dict>
