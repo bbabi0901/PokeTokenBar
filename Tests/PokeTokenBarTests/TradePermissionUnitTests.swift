@@ -88,6 +88,36 @@ final class TradePermissionUnitTests: XCTestCase {
         XCTAssertEqual(reports, [true, false, true, false])
     }
 
+    func test_Given_ADenialThenStop_When_TheNextStartDeniesAgain_Then_ItIsReportedAgain() {
+        let t = TradeNetworkTransport(deviceID: "me", displayName: "Me", readyTimeout: .seconds(1))
+        var reports: [Bool] = []
+        t.onLocalNetworkDenied = { reports.append($0) }
+        t.setDenied(listener: true)
+        t.stop()
+        t.setDenied(browser: true)
+        XCTAssertEqual(reports, [true, true], "stop() forgot the first denial, so the second is a change")
+    }
+
+    func test_Given_EveryListenerAndBrowserState_When_MappedToTheDenialFlag_Then_OnlyPolicyDeniedWaitingTurnsItOnAndReadyOrFailedTurnsItOff() {
+        let policy = NWError.dns(-65570), otherDNS = NWError.dns(-65537), posix = NWError.posix(.EPERM)
+        XCTAssertEqual(TradeNetworkTransport.deniedChange(listener: .waiting(policy)), true)
+        XCTAssertNil(TradeNetworkTransport.deniedChange(listener: .waiting(otherDNS)))
+        XCTAssertNil(TradeNetworkTransport.deniedChange(listener: .waiting(posix)))
+        XCTAssertEqual(TradeNetworkTransport.deniedChange(listener: .ready), false)
+        XCTAssertEqual(TradeNetworkTransport.deniedChange(listener: .failed(policy)), false)
+        XCTAssertEqual(TradeNetworkTransport.deniedChange(listener: .failed(posix)), false)
+        XCTAssertNil(TradeNetworkTransport.deniedChange(listener: .setup))
+        XCTAssertNil(TradeNetworkTransport.deniedChange(listener: .cancelled))
+        XCTAssertEqual(TradeNetworkTransport.deniedChange(browser: .waiting(policy)), true)
+        XCTAssertNil(TradeNetworkTransport.deniedChange(browser: .waiting(otherDNS)))
+        XCTAssertNil(TradeNetworkTransport.deniedChange(browser: .waiting(posix)))
+        XCTAssertEqual(TradeNetworkTransport.deniedChange(browser: .ready), false)
+        XCTAssertEqual(TradeNetworkTransport.deniedChange(browser: .failed(policy)), false)
+        XCTAssertEqual(TradeNetworkTransport.deniedChange(browser: .failed(posix)), false)
+        XCTAssertNil(TradeNetworkTransport.deniedChange(browser: .setup))
+        XCTAssertNil(TradeNetworkTransport.deniedChange(browser: .cancelled))
+    }
+
     func test_Given_TheNavigation_When_TheTradeScreenOpensAndClosesAndReopensSameModel_Then_TheCallbackFiresOnlyOnFlips() throws {
         let nav = PopoverNavigation()
         var flips: [Bool] = []

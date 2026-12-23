@@ -27,6 +27,24 @@ final class TradeNetworkTransport: TradeTransport {
         return false
     }
 
+    /// What a listener state means for the denial flag: true = denied, false = it works or is torn down, nil = leave it as is.
+    static func deniedChange(listener state: NWListener.State) -> Bool? {
+        switch state {
+        case .waiting(let error): isPolicyDenied(error) ? true : nil
+        case .ready, .failed: false
+        default: nil
+        }
+    }
+
+    /// The same for a browser state.
+    static func deniedChange(browser state: NWBrowser.State) -> Bool? {
+        switch state {
+        case .waiting(let error): isPolicyDenied(error) ? true : nil
+        case .ready, .failed: false
+        default: nil
+        }
+    }
+
     /// Internal (not private) so tests can drive the listener/browser combination.
     func setDenied(listener: Bool? = nil, browser: Bool? = nil) {
         let before = listenerDenied || browserDenied
@@ -78,13 +96,10 @@ final class TradeNetworkTransport: TradeTransport {
             l.stateUpdateHandler = { [weak self, weak l] state in
                 MainActor.assumeIsolated {
                     guard let self, let l, self.listener === l else { return }
+                    if let denied = Self.deniedChange(listener: state) { self.setDenied(listener: denied) }
                     switch state {
-                    case .ready:
-                        self.listenerPort = l.port?.rawValue
-                        self.setDenied(listener: false)
-                    case .waiting(let error): if Self.isPolicyDenied(error) { self.setDenied(listener: true) }
+                    case .ready: self.listenerPort = l.port?.rawValue
                     case .failed:
-                        self.setDenied(listener: false)   // torn down: it no longer denies anything
                         l.cancel()
                         self.listener = nil
                         self.listenerPort = nil
@@ -105,12 +120,8 @@ final class TradeNetworkTransport: TradeTransport {
         b.stateUpdateHandler = { [weak self, weak b] state in
             MainActor.assumeIsolated {
                 guard let self, let b, self.browser === b else { return }
-                switch state {
-                case .ready: return self.setDenied(browser: false)
-                case .waiting(let error): if Self.isPolicyDenied(error) { self.setDenied(browser: true) }; return
-                case .failed: self.setDenied(browser: false)
-                default: return
-                }
+                if let denied = Self.deniedChange(browser: state) { self.setDenied(browser: denied) }
+                guard case .failed = state else { return }
                 b.cancel()
                 self.browser = nil
                 self.endpoints.removeAll()
