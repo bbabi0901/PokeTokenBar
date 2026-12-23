@@ -64,6 +64,8 @@ final class TradeNearby {
     nonisolated private static let deviceIDKey = "tradeDeviceID"
 
     let deviceID: String
+    /// What this Mac advertises.
+    let displayName: String
     private(set) var peers: [TradePeer] = []
     var onPeersChanged: (([TradePeer]) -> Void)?
     var onIncomingRequest: ((TradeIncomingRequest) -> Void)?
@@ -72,8 +74,9 @@ final class TradeNearby {
     private let connectTimeout: Duration
     private var lists: [ObjectIdentifier: [TradePeer]] = [:]
 
-    init(deviceID: String, transports: [any TradeTransport], connectTimeout: Duration = TradeNearby.defaultConnectTimeout) {
+    init(deviceID: String, displayName: String = "", transports: [any TradeTransport], connectTimeout: Duration = TradeNearby.defaultConnectTimeout) {
         self.deviceID = deviceID
+        self.displayName = displayName
         self.transports = transports.sorted { $0.kind == .network && $1.kind != .network }
         self.connectTimeout = connectTimeout
         for t in self.transports {
@@ -85,13 +88,15 @@ final class TradeNearby {
         }
     }
 
-    static func live(defaults: UserDefaults = .standard, displayName: String = Host.current().localizedName ?? "Mac",
+    /// `displayName` nil = the trainer name setting (the Mac name when unset).
+    static func live(defaults: UserDefaults = .standard, displayName: String? = nil,
                      useNetwork: Bool = true, useMultipeer: Bool = true, connectTimeout: Duration = TradeNearby.defaultConnectTimeout) -> TradeNearby {
         let id = deviceID(defaults: defaults)
+        let displayName = displayName ?? TrainerName.current(defaults: defaults, hostName: Host.current().localizedName ?? "Mac")
         var transports: [any TradeTransport] = []
         if useNetwork { transports.append(TradeNetworkTransport(deviceID: id, displayName: displayName, readyTimeout: connectTimeout)) }
         if useMultipeer { transports.append(TradeMultipeerTransport(deviceID: id, displayName: displayName)) }
-        return TradeNearby(deviceID: id, transports: transports, connectTimeout: connectTimeout)
+        return TradeNearby(deviceID: id, displayName: displayName, transports: transports, connectTimeout: connectTimeout)
     }
 
     /// Random, made on first use, kept in the settings store (not the save, so it does not travel with a copied save).

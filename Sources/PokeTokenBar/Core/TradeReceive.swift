@@ -56,7 +56,8 @@ extension CompanionStore {
 
     /// Everything that can refuse, with no save write. `giving` = the boxed id this side hands over in the same trade:
     /// its cell counts as free and it is not a duplicate of the incoming one.
-    func prepareReceive(_ slot: Data, partnerSpeciesID: Int?, giving: String? = nil) async -> Result<PreparedTrade, TradeRejection> {
+    /// `myDeviceID` = this Mac's trade device ID: an original trainer with that ID is me, so the record is cleared (#100).
+    func prepareReceive(_ slot: Data, partnerSpeciesID: Int?, giving: String? = nil, myDeviceID: String? = nil) async -> Result<PreparedTrade, TradeRejection> {
         let received: PartySlot
         switch parseReceived(slot, giving: giving) {
         case .failure(let rejection): return .failure(rejection)
@@ -69,6 +70,10 @@ extension CompanionStore {
             arriving.friendship = 0
             arriving.mega = nil   // the stone and the soup stay with the sender (D28)
             arriving.gmax = nil
+            if let ot = arriving.originalTrainer {
+                guard (1...128).contains(ot.id.utf8.count) else { return .failure(.corrupt) }
+                arriving.originalTrainer = ot.id == myDeviceID ? nil : OriginalTrainer(id: ot.id, name: TrainerName.normalized(ot.name, fallback: ""))
+            }
             mon = arriving
             if let target = TradeEvolutionCondition.target(for: arriving, partnerSpeciesID: partnerSpeciesID) {
                 // A candidate whose line is unavailable is refused before the save is touched (D51): it must not arrive un-evolved.

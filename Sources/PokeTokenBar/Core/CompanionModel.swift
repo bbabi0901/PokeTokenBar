@@ -410,6 +410,12 @@ struct PrayerRecord: Codable, Sendable, Equatable {
     var count: Int
 }
 
+/// Who first got an individual (#100, D52): the trainer's device ID and name. Nil on an individual means "I am the original trainer".
+struct OriginalTrainer: Codable, Sendable, Equatable {
+    var id: String
+    var name: String
+}
+
 /// 현재 키우는 포켓몬.
 struct MonState: Codable, Sendable {
     var baseID: Int
@@ -462,6 +468,8 @@ struct MonState: Codable, Sendable {
     /// The Gigantamax form the individual is in (`GigantamaxEntry.value`), nil = its usual look (#88). Absent in old saves; an
     /// unknown value or one that does not fit its species / look reads as nil (`gmaxEntry`).
     var gmax: String?
+    /// The original trainer (#100). Nil = this Mac's player (hatched here, or came back home); set only by a trade.
+    var originalTrainer: OriginalTrainer?
     /// 화면에 이로치로 보여도 되는가 — 위장 중 메타몽은 리빌 전까지 숨긴다. 표시 경로는 전부 이것만 쓴다.
     var displaysShiny: Bool { isShiny && (dittoDisguise == nil || dittoRevealed) }
     // pathIDs 가 비면(손상된 상태 파일) baseID 로 폴백 — 렌더마다 읽히므로 out-of-bounds 크래시 방지.
@@ -536,6 +544,7 @@ struct MonState: Codable, Sendable {
         partyReleases = c.lenient(Int.self, forKey: .partyReleases, default: 0)
         mega = c.lenientOptional(String.self, forKey: .mega)
         gmax = c.lenientOptional(String.self, forKey: .gmax)
+        originalTrainer = c.lenientOptional(OriginalTrainer.self, forKey: .originalTrainer)
         form = PokemonForm.resolved(baseID: baseID, form: PokemonForm.decoded(from: decoder, keys: "form", "unownForm"))
     }
 }
@@ -557,6 +566,8 @@ struct DexEntry: Codable, Sendable, Identifiable {
     var profile: PokemonProfile?
     /// Prayers said over the egg this individual hatched from. Nil = none (and every pre-prayer save).
     var prayers: PrayerRecord?
+    /// The original trainer of the individual (#100). Nil = this Mac's player.
+    var originalTrainer: OriginalTrainer?
     /// 진화 체인 각 종의 다국어 이름(speciesID → langCode → name). 졸업 시 로드된 라인에서 저장 →
     /// 도감의 단계별 스프라이트 밑 이름 표시가 네트워크 없이 즉시 + 언어 전환 대응. 구버전 저장분엔
     /// 없어(nil) 뷰가 line fetch 로 조회 후 백필한다.
@@ -612,6 +623,7 @@ struct DexEntry: Codable, Sendable, Identifiable {
         // 프로필만 손상되면 개체 기록은 보존하고 프로필을 다시 생성한다.
         profile = (try? c.decodeIfPresent(PokemonProfile.self, forKey: .profile)) ?? nil
         prayers = (try? c.decodeIfPresent(PrayerRecord.self, forKey: .prayers)) ?? nil
+        originalTrainer = c.lenientOptional(OriginalTrainer.self, forKey: .originalTrainer)
         // try? — 구버전(최종체 단일 [String:String]) 형식이 남아 있어도 종별 맵 디코딩 실패 시 nil 로
         // 강등(항목 전체 로드는 유지). 뷰가 line 조회로 백필한다.
         names = (try? c.decodeIfPresent([Int: [String: String]].self, forKey: .names)) ?? nil

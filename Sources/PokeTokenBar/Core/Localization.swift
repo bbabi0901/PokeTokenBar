@@ -1318,6 +1318,11 @@ struct L {
     func prayerBornWith(_ n: Int) -> String { t("기도 \(n)번 받고 태어남", "Born after \(n) prayers", "お祈り\(n)回を受けて誕生", "Nació tras \(n) oraciones", "Né après \(n) prières", "Nasceu após \(n) orações", "Geboren nach \(n) Gebeten", "Родился после \(n) молитв") }
     var prayerReachedHeaven: String { t("기도가 하늘에 닿았어요. 아마도요.", "Your prayers reached the heavens. Probably.", "祈りは天に届きました。たぶん。", "Tus plegarias llegaron al cielo. Probablemente.", "Tes prières sont montées jusqu'au ciel. Probablement.", "Suas preces chegaram aos céus. Provavelmente.", "Deine Gebete haben den Himmel erreicht. Vermutlich.", "Молитвы дошли до небес. Наверное.") }
 
+    // MARK: Original trainer (#100)
+    var trainerNameLabel: String { t("트레이너 이름", "Trainer name", "トレーナー名", "Nombre de entrenador", "Nom de dresseur", "Nome do treinador", "Trainername", "Имя тренера") }
+    var originalTrainerLabel: String { t("어버이", "Original Trainer", "おや", "EO", "DO", "TO", "OT", "Исходный тренер") }
+    var trainerUnknown: String { t("알 수 없음", "Unknown", "不明", "Desconocido", "Inconnu", "Desconhecido", "Unbekannt", "Неизвестно") }
+
     /// Prayers per quip (and per usage refresh): the joke advances every 30 prayers.
     static let prayersPerQuip = 30
     static let prayerQuipCount = 11
