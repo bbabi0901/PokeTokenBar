@@ -452,6 +452,39 @@ final class TradeWithdrawScenarioTests: XCTestCase {
         }
     }
 
+    func test_Given_NeitherSideHasOffered_When_ARawConfirmArrives_Then_TheReceiverCancelsWithProtocolViolationTheOtherSeesTheCutAndSavesAreByteIdentical() async throws {
+        for toA in [true, false] {
+            let r = try rig()
+            try r.sa.start()
+            try r.sb.start()
+            await r.link.pump()
+            let beforeA = try bytes(r.fileA), beforeB = try bytes(r.fileB)
+            await r.link.deliver(Data(#"{"type":"confirm","rev":1,"seen":1}"#.utf8), to: toA ? .a : .b)
+            await r.link.pump()
+            XCTAssertEqual(toA ? r.sa.outcome : r.sb.outcome, .cancelled(.protocolViolation), "toA=\(toA)")
+            XCTAssertEqual(toA ? r.sb.outcome : r.sa.outcome, .cancelled(.disconnected), "toA=\(toA)")
+            XCTAssertEqual(try bytes(r.fileA), beforeA)
+            XCTAssertEqual(try bytes(r.fileB), beforeB)
+        }
+    }
+
+    func test_Given_OnlyOneSideHasOffered_When_ARawConfirmArrivesAtEitherSide_Then_TheReceiverCancelsWithProtocolViolationTheOtherSeesTheCutAndSavesAreByteIdentical() async throws {
+        for toOfferer in [true, false] {
+            let r = try rig()
+            try r.sa.start()
+            try r.sb.start()
+            try r.sa.offer(slotID: "kad")   // only A has offered
+            await r.link.pump()
+            let beforeA = try bytes(r.fileA), beforeB = try bytes(r.fileB)
+            await r.link.deliver(Data(#"{"type":"confirm","rev":1,"seen":1}"#.utf8), to: toOfferer ? .a : .b)
+            await r.link.pump()
+            XCTAssertEqual(toOfferer ? r.sa.outcome : r.sb.outcome, .cancelled(.protocolViolation), "toOfferer=\(toOfferer)")
+            XCTAssertEqual(toOfferer ? r.sb.outcome : r.sa.outcome, .cancelled(.disconnected), "toOfferer=\(toOfferer)")
+            XCTAssertEqual(try bytes(r.fileA), beforeA)
+            XCTAssertEqual(try bytes(r.fileB), beforeB)
+        }
+    }
+
     // MARK: Screen level rig
 
     private func device(_ id: String, _ name: String, json: String, world: World) throws -> Device {

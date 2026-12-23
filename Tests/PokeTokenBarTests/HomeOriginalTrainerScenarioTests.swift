@@ -210,6 +210,23 @@ final class HomeOriginalTrainerScenarioTests: XCTestCase {
         XCTAssertLessThanOrEqual(growth.rect.maxY, 236 - 4, "badge bottom inside the card: \(growth.rect)")
     }
 
+    func test_Given_MyOwnLeadAndAnInjectedTrainerNameJo_When_TheHomeIsRendered_Then_TheLineUnderTheNatureReadsOriginalTrainerJoNotTheAppSetting() async throws {
+        let injected = "Jo"
+        let appName = TrainerName.current(defaults: .standard, hostName: Host.current().localizedName ?? "Mac")   // read only
+        XCTAssertNotEqual(appName.lowercased(), injected.lowercased(), "pick another injected name: it must differ from what the app setting gives")
+        let mine = mon("mine", species: 386, nature: .brave)   // no recorded original trainer: my own
+        let s = try store(lead: slot(mine), others: [slot(mon("m1", species: 101))], language: .en, details: TwoTypeDetails())
+        s.update(todayTokensByProvider: ["test": 0], todayDate: "d1", monthTotal: 0, burnTier: .idle, limitWarning: false, hasUsageData: true)
+        let host = mount(CompanionHeader(store: s, spriteStore: SpriteStore(directory: try scratch()), partyStrip: nil, trainerName: injected))
+        let nature = try XCTUnwrap(s.currentNature).name(.en).lowercased()
+        let lines = try await ocrLines(host, anchors: ["original", nature])
+        let natureLine = try XCTUnwrap(lines.first { $0.norm.contains(nature) }, "nature not read: \(lines.map(\.text))")
+        let trainerLine = try XCTUnwrap(lines.first { $0.norm.contains("original") }, "the line was not read: \(lines.map(\.text))")
+        XCTAssertTrue(trainerLine.norm.hasSuffix("jo"), "the injected name shows: \(trainerLine.text)")
+        XCTAssertFalse(trainerLine.norm.contains(appName.lowercased().filter { !$0.isWhitespace }), "not the app setting: \(trainerLine.text)")
+        XCTAssertGreaterThanOrEqual(trainerLine.rect.minY, natureLine.rect.maxY - 2, "under the nature line: \(trainerLine.rect) vs \(natureLine.rect)")
+    }
+
     func test_Given_AnEggAsTheLead_When_TheHomeIsRendered_Then_NoOriginalTrainerTextIsDrawn() async throws {
         let s = try store(lead: eggSlot("egg"), others: [slot(mon("mine", species: 25))], language: .en)
         s.update(todayTokensByProvider: ["test": 0], todayDate: "d1", monthTotal: 0, burnTier: .idle, limitWarning: false, hasUsageData: true)
