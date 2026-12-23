@@ -27,6 +27,7 @@ final class TradeNetworkTransport: TradeTransport {
         return false
     }
 
+    /// Internal (not private) so tests can drive the listener/browser combination.
     func setDenied(listener: Bool? = nil, browser: Bool? = nil) {
         let before = listenerDenied || browserDenied
         if let listener { listenerDenied = listener }
@@ -83,6 +84,7 @@ final class TradeNetworkTransport: TradeTransport {
                         self.setDenied(listener: false)
                     case .waiting(let error): if Self.isPolicyDenied(error) { self.setDenied(listener: true) }
                     case .failed:
+                        self.setDenied(listener: false)   // torn down: it no longer denies anything
                         l.cancel()
                         self.listener = nil
                         self.listenerPort = nil
@@ -106,7 +108,7 @@ final class TradeNetworkTransport: TradeTransport {
                 switch state {
                 case .ready: return self.setDenied(browser: false)
                 case .waiting(let error): if Self.isPolicyDenied(error) { self.setDenied(browser: true) }; return
-                case .failed: break
+                case .failed: self.setDenied(browser: false)
                 default: return
                 }
                 b.cancel()

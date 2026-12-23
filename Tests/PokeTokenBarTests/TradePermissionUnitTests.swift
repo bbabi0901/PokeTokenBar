@@ -73,6 +73,21 @@ final class TradePermissionUnitTests: XCTestCase {
         XCTAssertEqual(reports, [true, false], "no change, no report")
     }
 
+    func test_Given_ADeniedListenerAndBrowser_When_EachIsClearedOnFailureInTurn_Then_TheNoticeClearsOnlyWhenNeitherDenies() {
+        let t = TradeNetworkTransport(deviceID: "me", displayName: "Me", readyTimeout: .seconds(1))
+        var reports: [Bool] = []
+        t.onLocalNetworkDenied = { reports.append($0) }
+        t.setDenied(listener: true)
+        t.setDenied(listener: false)   // what the listener's .failed cleanup does
+        XCTAssertEqual(reports, [true, false], "a failed denied listener clears the notice when the browser is fine")
+        t.setDenied(browser: true)
+        t.setDenied(listener: true)
+        t.setDenied(browser: false)    // the browser's .failed cleanup
+        XCTAssertEqual(reports, [true, false, true], "the listener still denies")
+        t.setDenied(listener: false)
+        XCTAssertEqual(reports, [true, false, true, false])
+    }
+
     func test_Given_TheNavigation_When_TheTradeScreenOpensAndClosesAndReopensSameModel_Then_TheCallbackFiresOnlyOnFlips() throws {
         let nav = PopoverNavigation()
         var flips: [Bool] = []
