@@ -36,6 +36,8 @@ struct SettingsView: View {
     @State private var customScanMatchGeneration = 0
     @FocusState private var customScanFocused: Bool
     @State private var additionalAccountsDraft = ""
+    @State private var trainerNameDraft = ""
+    @FocusState private var trainerNameFocused: Bool
     @FocusState private var additionalAccountsFocused: Bool
     @FocusState private var sessionKeyFocused: Bool
     private var l: L { companion.l }
@@ -188,6 +190,18 @@ struct SettingsView: View {
                 }
                 .labelsHidden().pickerStyle(.menu).fixedSize()
             }
+            Divider()
+            groupRow {
+                Text(l.trainerNameLabel)
+                Spacer()
+                TextField(Self.deviceName, text: $trainerNameDraft)
+                    .textFieldStyle(.roundedBorder).frame(width: 160)
+                    .focused($trainerNameFocused)
+                    .onSubmit { commitTrainerName() }
+            }
+            .onAppear { trainerNameDraft = TrainerName.stored(defaults: .standard) }
+            .onDisappear { commitTrainerName() }
+            .onChange(of: trainerNameFocused) { _, focused in if !focused { commitTrainerName() } }
             Divider()
             groupRow {
                 Text(l.refreshInterval)
@@ -901,6 +915,12 @@ struct SettingsView: View {
         .onChange(of: additionalAccountsFocused) { _, focused in
             if !focused { store.additionalClaudeConfigDirs = additionalAccountsDraft }
         }
+    }
+
+    /// An empty or blank field clears the setting, so the Mac name shows again.
+    private func commitTrainerName() {
+        TrainerName.set(trainerNameDraft, defaults: .standard)
+        trainerNameDraft = TrainerName.stored(defaults: .standard)
     }
 
     private var aboutSupportGroup: some View {

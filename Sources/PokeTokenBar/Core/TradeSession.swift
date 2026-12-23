@@ -31,6 +31,7 @@ final class TradeSession {
     private let store: CompanionStore
     private let channel: any TradeChannel
     private let deviceID: String
+    private let trainerName: String
     private let version: Int
 
     private(set) var outcome: TradeOutcome?
@@ -50,10 +51,11 @@ final class TradeSession {
     private var prepared: PreparedTrade?
     private var iReady = false, partnerReady = false, commitSent = false
 
-    init(store: CompanionStore, channel: any TradeChannel, deviceID: String, protocolVersion: Int = TradeSession.protocolVersion) {
+    init(store: CompanionStore, channel: any TradeChannel, deviceID: String, trainerName: String = "", protocolVersion: Int = TradeSession.protocolVersion) {
         self.store = store
         self.channel = channel
         self.deviceID = deviceID
+        self.trainerName = trainerName
         self.version = protocolVersion
     }
 
@@ -80,7 +82,9 @@ final class TradeSession {
         } else if let egg = store.state.boxes.lazy.flatMap(\.eggs).first(where: { $0.id == slotID }) {
             slot = egg
         } else { throw TradeSessionError.unknownSlot }
-        let data = (try? JSONEncoder().encode(slot)) ?? Data()
+        var sent = slot
+        if sent.mon?.originalTrainer == nil { sent.mon?.originalTrainer = OriginalTrainer(id: deviceID, name: trainerName) }   // stamped on the wire only (D52)
+        let data = (try? JSONEncoder().encode(sent)) ?? Data()
         mine = Offer(id: slotID, slot: data, species: slot.mon?.currentID)
         store.tradeOfferedID = slotID   // the previous offer is free again
         myRev += 1
@@ -142,7 +146,7 @@ final class TradeSession {
                 store.clearPendingTrade()
                 return end(.recovered(applied: false))
             }
-            let result = await store.prepareReceive(journal.receivedSlot, partnerSpeciesID: journal.givenSpeciesID, giving: journal.givenID)
+            let result = await store.prepareReceive(journal.receivedSlot, partnerSpeciesID: journal.givenSpeciesID, giving: journal.givenID, myDeviceID: deviceID)
             guard outcome == nil else { return }   // the session ended while the line was fetched: apply nothing
             var failure: TradeRejection?
             switch result {
@@ -196,7 +200,7 @@ final class TradeSession {
     private func prepareWhenBothConfirmed() async {
         guard iConfirmed, partnerConfirmed, !prepareStarted, let mine, let theirs else { return }
         prepareStarted = true
-        let result = await store.prepareReceive(theirs.slot, partnerSpeciesID: mine.species, giving: mine.id)
+        let result = await store.prepareReceive(theirs.slot, partnerSpeciesID: mine.species, giving: mine.id, myDeviceID: deviceID)
         guard outcome == nil else { return }
         switch result {
         case .failure(let rejection):

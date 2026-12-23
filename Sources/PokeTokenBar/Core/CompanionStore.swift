@@ -391,7 +391,7 @@ final class CompanionStore {
     /// 같은 개체의 영구 DexEntry 가 추가되므로 목록 개수는 그대로 유지된다.
     private var activeDexEntry: DexEntry? {
         guard let active = state.active else { return nil }
-        return DexEntry(
+        var entry = DexEntry(
             id: "active-\(active.baseID)-\(active.currentID)",
             baseID: active.baseID,
             finalID: active.currentID,
@@ -408,6 +408,8 @@ final class CompanionStore {
             form: active.form,
             prayers: active.prayers
         )
+        entry.originalTrainer = active.originalTrainer
+        return entry
     }
 
     var dexEntries: [DexEntry] {

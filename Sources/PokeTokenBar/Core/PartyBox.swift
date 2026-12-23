@@ -291,6 +291,7 @@ extension MonState {
                   usedAtStage: 0, rarity: e.rarity, totalForms: min(12, chain.count),
                   isShiny: e.isShiny, nature: e.nature, profile: profile, form: e.form, prayers: e.prayers)
         caughtAt = e.caughtAt
+        originalTrainer = e.originalTrainer
         names = e.names
         namesVersion = e.namesVersion
     }
@@ -304,6 +305,7 @@ extension DexEntry {
                   chainOrder: reached, rarity: mon.rarity, caughtAt: mon.caughtAt, isShiny: mon.displaysShiny,
                   nature: mon.nature, profile: mon.profile, names: mon.names, form: mon.form,
                   prayers: mon.prayers)
+        originalTrainer = mon.originalTrainer
         namesVersion = mon.namesVersion
     }
 }

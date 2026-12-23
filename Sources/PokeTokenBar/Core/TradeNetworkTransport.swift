@@ -11,7 +11,7 @@ final class TradeNetworkTransport: TradeTransport {
     var boundsItsOwnReadyWait: Bool { true }
 
     private static let serviceType = "_ptb-trade-nw._tcp"
-    private let me: TradePeer
+    private(set) var me: TradePeer
     private let readyTimeout: Duration
     private(set) var listenerPort: UInt16?
     private var listener: NWListener?
