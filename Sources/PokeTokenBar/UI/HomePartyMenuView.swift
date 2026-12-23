@@ -62,6 +62,8 @@ struct HomePartyMenuView<LeadSprite: View>: View {
     let store: CompanionStore
     let eggImminent: Bool
     var spriteStore: SpriteStore = .shared
+    /// My own trainer name for my own individuals; nil = the app setting.
+    private let trainerName: String?
     /// nil = this view owns its controller.
     private let injected: PartyStripController?
     @State private var owned: PartyStripController
@@ -75,13 +77,14 @@ struct HomePartyMenuView<LeadSprite: View>: View {
     static var leadHeight: CGFloat { rowHeight * CGFloat(HomePartyMenu.listSize) + rowGap * CGFloat(HomePartyMenu.listSize - 1) }
 
     init(store: CompanionStore, controller: PartyStripController?, eggImminent: Bool,
-         spriteStore: SpriteStore = .shared, onLayout: (@MainActor (HomePartyLayout) -> Void)? = nil,
+         spriteStore: SpriteStore = .shared, trainerName: String? = nil, onLayout: (@MainActor (HomePartyLayout) -> Void)? = nil,
          @ViewBuilder leadSprite: () -> LeadSprite) {
         self.onLayout = onLayout
         self.store = store
         self.injected = controller
         self.eggImminent = eggImminent
         self.spriteStore = spriteStore
+        self.trainerName = trainerName
         self.leadSprite = leadSprite()
         _owned = State(initialValue: PartyStripController(store: store))
     }
@@ -193,6 +196,9 @@ struct HomePartyMenuView<LeadSprite: View>: View {
                 }
                 let caption = HomePartyMenu.leadCaption(store: store)
                 if !caption.isEmpty { singleLine(Text(caption).font(.caption2).foregroundStyle(.secondary)) }
+                if let line = HomePartyMenu.originalTrainerLine(store: store, myName: trainerName ?? TrainerName.current(defaults: .standard, hostName: Host.current().localizedName ?? "Mac")) {
+                    Text(line).font(.caption2).foregroundStyle(.secondary).lineLimit(1).truncationMode(.tail)
+                }
                 if let multiplier = store.growthMultiplier { Badge(l.growthBoost(multiplier), tint: .orange, style: .tinted).fixedSize() }
             } else {
                 // Egg incubation: progress to hatching; the label and colour switch when it is imminent.

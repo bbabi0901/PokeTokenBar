@@ -95,6 +95,20 @@ final class TradeSession {
         send(TradeWire(type: "offer", slot: data, rev: myRev))
     }
 
+    /// Takes the offer back, like changing it: the rev goes up and both confirms clear. The wire form is an `offer` with a rev and no slot.
+    /// Nothing offered: nothing happens and nothing is sent.
+    func withdraw() throws {
+        try requireActive()
+        guard !prepareStarted else { throw TradeSessionError.tooLate }
+        guard mine != nil else { return }
+        mine = nil
+        store.tradeOfferedID = nil   // the individual is free again
+        myRev += 1
+        iConfirmed = false
+        partnerConfirmed = false
+        send(TradeWire(type: "offer", rev: myRev))
+    }
+
     func confirm() throws {
         try requireActive()
         guard mine != nil, theirs != nil else { throw TradeSessionError.noOffer }
@@ -164,18 +178,24 @@ final class TradeSession {
             }
         case "offer":
             if recovering { return }   // the partner has not seen this side's recover yet
-            guard partnerDevice != nil, !prepareStarted, let slot = m.slot, let rev = m.rev, rev > partnerRev,
-                  let decoded = try? JSONDecoder().decode(PartySlot.self, from: slot), (1...128).contains(decoded.id.utf8.count) else { throw Violation() }   // the id goes into the journal and the trade id
-            theirs = Offer(id: decoded.id, slot: slot, species: decoded.mon?.currentID)
+            guard partnerDevice != nil, !prepareStarted, let rev = m.rev, rev > partnerRev else { throw Violation() }
+            if let slot = m.slot {
+                guard let decoded = try? JSONDecoder().decode(PartySlot.self, from: slot), (1...128).contains(decoded.id.utf8.count) else { throw Violation() }   // the id goes into the journal and the trade id
+                theirs = Offer(id: decoded.id, slot: slot, species: decoded.mon?.currentID)
+                partnerMon = decoded.mon
+                partnerOffer = TradePartnerOffer(speciesID: decoded.mon?.currentID, isEgg: decoded.mon == nil)
+            } else {   // a withdraw: no slot
+                theirs = nil
+                partnerMon = nil
+                partnerOffer = nil
+            }
             partnerRev = rev
-            partnerMon = decoded.mon
-            partnerOffer = TradePartnerOffer(speciesID: decoded.mon?.currentID, isEgg: decoded.mon == nil)
             iConfirmed = false
             partnerConfirmed = false
         case "confirm":
             if recovering { return }
-            guard partnerDevice != nil, mine != nil, theirs != nil, let rev = m.rev, let seen = m.seen else { throw Violation() }
-            guard rev == partnerRev, seen == myRev, !prepareStarted else { return }   // crossed with an offer change: stale
+            guard partnerDevice != nil, myRev > 0, partnerRev > 0, let rev = m.rev, let seen = m.seen else { throw Violation() }   // a confirm means both sides had offered
+            guard mine != nil, theirs != nil, rev == partnerRev, seen == myRev, !prepareStarted else { return }   // crossed with an offer change or a withdraw: stale
             partnerConfirmed = true
             await prepareWhenBothConfirmed()
         case "ready":
