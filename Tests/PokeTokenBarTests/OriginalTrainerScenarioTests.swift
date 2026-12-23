@@ -84,6 +84,8 @@ private func plain(_ id: String, ot: String? = nil) -> String { monBody(id, path
 @MainActor private final class Link {
     var queue: [(to: Int, data: Data)] = []
     var connected = true
+    /// The link dies right before the first message of this type is delivered to this side; that message is lost.
+    var cutBeforeDelivering: (type: String, to: Int)?
     private var closedBy: Int?
     private(set) var chans: [Chan] = []
     init() { chans = [Chan(side: 0, link: self), Chan(side: 1, link: self)] }
@@ -95,6 +97,14 @@ private func plain(_ id: String, ot: String? = nil) -> String { monBody(id, path
         if let who = closedBy { closedBy = nil; await chans[1 - who].onDisconnect?() }
         while connected, !queue.isEmpty {
             let m = queue.removeFirst()
+            if let cut = cutBeforeDelivering, cut.to == m.to,
+               (try? JSONSerialization.jsonObject(with: m.data) as? [String: Any])?["type"] as? String == cut.type {
+                connected = false
+                queue.removeAll()
+                await chans[0].onDisconnect?()
+                await chans[1].onDisconnect?()
+                return
+            }
             await chans[m.to].onReceive?(m.data)
             if let who = closedBy { closedBy = nil; await chans[1 - who].onDisconnect?() }
         }
@@ -358,6 +368,72 @@ final class OriginalTrainerScenarioTests: XCTestCase {
         XCTAssertEqual(try bytes(b.file), beforeB)
         XCTAssertNil(ot(a, "kad"))
         XCTAssertNil(ot(b, "pik"))
+    }
+
+    // MARK: Rework 1
+
+    func test_Given_BReceivedAnIndividualFromAAndMakesItTheRepresentative_When_ReadingItsDexEntry_Then_TheDetailLineShowsYunsuNotBsName() throws {
+        let b = try mac("device-B", "지우", mons: [plain("in", ot: otJSON("device-A", "윤수")), plain("own")])
+        XCTAssertTrue(b.store.moveToParty(slotID: "in"))
+        XCTAssertTrue(b.store.setRepresentative(slotID: "in"))
+        let entry = try XCTUnwrap(b.store.dexEntries.first { b.store.isActiveDexEntry($0) })
+        XCTAssertEqual(entry.originalTrainer, OriginalTrainer(id: "device-A", name: "윤수"))
+        XCTAssertEqual(OriginalTrainerText.line(for: entry.originalTrainer, myName: "지우", l: L(.ko)), "어버이 윤수")
+        // and my own individual as representative still reads as mine
+        XCTAssertTrue(b.store.moveToParty(slotID: "own"))
+        XCTAssertTrue(b.store.setRepresentative(slotID: "own"))
+        let mine = try XCTUnwrap(b.store.dexEntries.first { b.store.isActiveDexEntry($0) })
+        XCTAssertNil(mine.originalTrainer)
+        XCTAssertEqual(OriginalTrainerText.line(for: mine.originalTrainer, myName: "지우", l: L(.ko)), "어버이 지우")
+    }
+
+    func test_Given_AnOriginalTrainerIDOf50HangulCharacters_When_BPrepares_Then_ItIsRejectedAsCorruptByByteCountAndTheSaveIsByteIdentical() async throws {
+        let id = String(repeating: "가", count: 50)
+        XCTAssertEqual(id.count, 50)
+        XCTAssertEqual(id.utf8.count, 150)
+        let b = try mac("device-B", "지우", mons: [plain("pik")])
+        let before = try bytes(b.file)
+        let sb = try await receiveRaw(slot("in", path: [1], ot: otJSON(id, "윤수")), into: b, finish: false)
+        XCTAssertEqual(sb.outcome, .cancelled(.rejected(by: .me, .corrupt)))
+        XCTAssertEqual(try bytes(b.file), before)
+        XCTAssertNil(b.store.state.pendingTrade)
+    }
+
+    func test_Given_AnOriginalTrainerIDOf42HangulCharacters_When_BReceives_Then_ItIsAcceptedWithItsRecord() async throws {
+        let id = String(repeating: "가", count: 42)
+        XCTAssertEqual(id.utf8.count, 126)
+        let b = try mac("device-B", "지우", mons: [plain("pik")])
+        let sb = try await receiveRaw(slot("in", path: [1], ot: otJSON(id, "윤수")), into: b, finish: true)
+        XCTAssertEqual(sb.outcome, .completed(gave: "pik", received: "in", evolvedTo: nil))
+        XCTAssertEqual(ot(b, "in"), OriginalTrainer(id: id, name: "윤수"))
+    }
+
+    func test_Given_CTradesBackAnIndividualOriginallyFromAAndTheLinkDropsBeforeAGetsTheCommit_When_AReconnectsAndRecovers_Then_TheRecordIsClearedOnAInMemoryAndOnDisk() async throws {
+        let a = try mac("device-A", "윤수", mons: [plain("a-spare")])
+        let c = try mac("device-C", "민수", mons: [kadabra("kad", ot: otJSON("device-A", "윤수"))])
+        let link = Link()
+        link.cutBeforeDelivering = ("commit", 0)
+        let sa = TradeSession(store: a.store, channel: link.a, deviceID: a.device, trainerName: a.name)
+        let sc = TradeSession(store: c.store, channel: link.b, deviceID: c.device, trainerName: c.name)
+        try sa.start(); try sc.start()
+        try sa.offer(slotID: "a-spare"); try sc.offer(slotID: "kad")
+        await link.pump()
+        try sa.confirm(); try sc.confirm()
+        await link.pump()
+        XCTAssertEqual(sa.outcome, .interrupted)
+        XCTAssertNotNil(a.store.state.pendingTrade, "A journaled but did not apply")
+        XCTAssertNil(a.store.state.individual(id: "kad"))
+        XCTAssertNil(c.store.state.individual(id: "kad"), "C applied")
+
+        let again = Link()
+        let ra = TradeSession(store: a.store, channel: again.a, deviceID: a.device, trainerName: a.name)
+        let rc = TradeSession(store: c.store, channel: again.b, deviceID: c.device, trainerName: c.name)
+        try ra.start(); try rc.start()
+        await again.pump()
+        XCTAssertEqual(ra.outcome, .recovered(applied: true))
+        XCTAssertNotNil(a.store.state.individual(id: "kad"))
+        XCTAssertNil(ot(a, "kad"), "came home through recovery: cleared")
+        XCTAssertNil(try open(a.file).state.individual(id: "kad")?.originalTrainer, "cleared on disk too")
     }
 
     // MARK: Save export and import keep the record
