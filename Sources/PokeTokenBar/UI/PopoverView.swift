@@ -52,7 +52,13 @@ final class PopoverNavigation {
         }
     }
     /// Non-nil = the trade screen replaces the Box tab's content (the tab stays `.box`). Browsing runs only while it is set.
-    private(set) var tradeScreen: TradeScreenModel?
+    private(set) var tradeScreen: TradeScreenModel? {
+        didSet { if (oldValue == nil) != (tradeScreen == nil) { onKeepsOpenChange?(keepsPopoverOpenOnFocusLoss) } }
+    }
+    /// The popover must not close when focus goes elsewhere (the system's local network prompt, another app) while the trade screen is open.
+    var keepsPopoverOpenOnFocusLoss: Bool { tradeScreen != nil }
+    /// Installed by the app delegate; called when `keepsPopoverOpenOnFocusLoss` flips.
+    @ObservationIgnored var onKeepsOpenChange: ((Bool) -> Void)?
     func openTrade(_ model: TradeScreenModel) {
         tradeScreen?.close()
         tradeScreen = model

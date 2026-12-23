@@ -136,6 +136,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         }
 
         popover.behavior = .transient
+        // While the trade screen is open the popover only closes by our own code (status item click, back button, popover delegate):
+        // `.transient` closes on focus loss, which the local network prompt causes, and `.semitransient` would close on the
+        // status item's mouse-down just before `togglePopover` reopened it.
+        navigation.onKeepsOpenChange = { [weak self] keep in self?.popover.behavior = keep ? .applicationDefined : .transient }
         popover.delegate = self   // didShow: outside-click monitor; didClose: 호스팅 해제 + 모니터 제거
 
         observeStore()
@@ -668,7 +672,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         outsideClickMonitor.start {
             NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
                 Task { @MainActor in
-                    guard let self, self.popover.isShown else { return }
+                    guard let self, self.popover.isShown, !self.navigation.keepsPopoverOpenOnFocusLoss else { return }
                     self.popover.performClose(nil)
                 }
             }

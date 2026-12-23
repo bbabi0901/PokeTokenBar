@@ -52,10 +52,13 @@ protocol TradeTransport: AnyObject {
     func connect(to peer: TradePeer) async throws -> any TradeChannel
     /// True when `connect` bounds its own "link not ready" wait, so `TradeNearby` does not cut it short while the peer's user decides.
     var boundsItsOwnReadyWait: Bool { get }
+    /// true = the OS denied local network access (browsing / advertising cannot proceed), false = it works. Only the Network framework transport reports.
+    var onLocalNetworkDenied: ((Bool) -> Void)? { get set }
 }
 
 extension TradeTransport {
     var boundsItsOwnReadyWait: Bool { false }
+    var onLocalNetworkDenied: ((Bool) -> Void)? { get { nil } set {} }
 }
 
 @MainActor
@@ -69,6 +72,10 @@ final class TradeNearby {
     private(set) var peers: [TradePeer] = []
     var onPeersChanged: (([TradePeer]) -> Void)?
     var onIncomingRequest: ((TradeIncomingRequest) -> Void)?
+    /// True while any transport reports the OS denied local network access; called when that changes.
+    var onLocalNetworkDenied: ((Bool) -> Void)?
+    private var denials: [ObjectIdentifier: Bool] = [:]
+    private var denied = false
 
     let transports: [any TradeTransport]
     private let connectTimeout: Duration
@@ -82,6 +89,14 @@ final class TradeNearby {
         for t in self.transports {
             let key = ObjectIdentifier(t)
             t.onPeersChanged = { [weak self] in self?.lists[key] = $0; self?.recompute() }
+            t.onLocalNetworkDenied = { [weak self] in
+                guard let self else { return }
+                self.denials[key] = $0
+                let now = self.denials.values.contains(true)
+                guard now != self.denied else { return }
+                self.denied = now
+                self.onLocalNetworkDenied?(now)
+            }
             t.onIncoming = { [weak self] request in
                 if let handler = self?.onIncomingRequest { handler(request) } else { request.decline() }
             }
@@ -112,6 +127,8 @@ final class TradeNearby {
     func stop() {
         transports.forEach { $0.stop() }
         lists.removeAll()
+        denials.removeAll()   // the next start decides again
+        denied = false
         recompute()
     }
 

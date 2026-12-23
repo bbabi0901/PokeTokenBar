@@ -8,6 +8,7 @@ final class TradeNetworkTransport: TradeTransport {
     let kind = TradeTransportKind.network
     var onPeersChanged: (([TradePeer]) -> Void)?
     var onIncoming: ((TradeIncomingRequest) -> Void)?
+    var onLocalNetworkDenied: ((Bool) -> Void)?
     var boundsItsOwnReadyWait: Bool { true }
 
     private static let serviceType = "_ptb-trade-nw._tcp"
@@ -18,6 +19,21 @@ final class TradeNetworkTransport: TradeTransport {
     private lazy var handshakes = TradeHandshakeListener { [weak self] in self?.onIncoming?($0) }
     private var browser: NWBrowser?
     private var endpoints: [String: NWEndpoint] = [:]
+    private var listenerDenied = false, browserDenied = false
+
+    /// `kDNSServiceErr_PolicyDenied`: what Network framework reports while local network access is off.
+    static func isPolicyDenied(_ error: NWError) -> Bool {
+        if case .dns(let code) = error { return code == -65570 }
+        return false
+    }
+
+    func setDenied(listener: Bool? = nil, browser: Bool? = nil) {
+        let before = listenerDenied || browserDenied
+        if let listener { listenerDenied = listener }
+        if let browser { browserDenied = browser }
+        let now = listenerDenied || browserDenied
+        if now != before { onLocalNetworkDenied?(now) }
+    }
 
     init(deviceID: String, displayName: String, readyTimeout: Duration) {
         me = TradePeer(deviceID: deviceID, displayName: displayName)
@@ -62,7 +78,10 @@ final class TradeNetworkTransport: TradeTransport {
                 MainActor.assumeIsolated {
                     guard let self, let l, self.listener === l else { return }
                     switch state {
-                    case .ready: self.listenerPort = l.port?.rawValue
+                    case .ready:
+                        self.listenerPort = l.port?.rawValue
+                        self.setDenied(listener: false)
+                    case .waiting(let error): if Self.isPolicyDenied(error) { self.setDenied(listener: true) }
                     case .failed:
                         l.cancel()
                         self.listener = nil
@@ -83,7 +102,13 @@ final class TradeNetworkTransport: TradeTransport {
         }
         b.stateUpdateHandler = { [weak self, weak b] state in
             MainActor.assumeIsolated {
-                guard let self, let b, self.browser === b, case .failed = state else { return }
+                guard let self, let b, self.browser === b else { return }
+                switch state {
+                case .ready: return self.setDenied(browser: false)
+                case .waiting(let error): if Self.isPolicyDenied(error) { self.setDenied(browser: true) }; return
+                case .failed: break
+                default: return
+                }
                 b.cancel()
                 self.browser = nil
                 self.endpoints.removeAll()
@@ -95,6 +120,7 @@ final class TradeNetworkTransport: TradeTransport {
     }
 
     func stop() {
+        listenerDenied = false; browserDenied = false   // the next start decides again
         listener?.cancel(); listener = nil; listenerPort = nil
         browser?.cancel(); browser = nil
         endpoints.removeAll()

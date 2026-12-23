@@ -63,6 +63,7 @@ struct TradeLobbyView: View {
         VStack(alignment: .leading, spacing: 10) {
             TradeTitleRow(title: l.tradeTitle, trailing: model.trainerName, onBack: onBack, backLabel: l.back)
             if case .incoming(let peer) = model.phase { requestBanner(peer, l) }
+            if model.localNetworkDenied { deniedBanner(l) }
             if model.hasPendingTrade { journalBanner(l) }
             if let notice = model.notice {
                 Text(notice.text(in: l)).font(.caption).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
@@ -116,6 +117,21 @@ struct TradeLobbyView: View {
             }
         }
         .padding(8).background(Color.accentColor.opacity(0.12)).clipShape(RoundedRectangle(cornerRadius: 8))
+    }
+
+    private func deniedBanner(_ l: L) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Image(systemName: "exclamationmark.triangle.fill").font(.caption).foregroundStyle(.orange)
+                Text(l.localNetworkDeniedNotice).font(.caption).fixedSize(horizontal: false, vertical: true)
+            }
+            HStack {
+                Spacer()
+                Button(l.localNetworkOpenSettings) { NSWorkspace.shared.open(TradeScreenModel.localNetworkSettingsURL) }
+                    .buttonStyle(.bordered).controlSize(.small)
+            }
+        }
+        .padding(8).background(Color.orange.opacity(0.12)).clipShape(RoundedRectangle(cornerRadius: 8))
     }
 
     private func journalBanner(_ l: L) -> some View {
