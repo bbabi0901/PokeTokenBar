@@ -11,7 +11,7 @@ final class TradeMultipeerTransport: NSObject, TradeTransport {
 
     private static let serviceType = "ptb-trade"
     private static let inviteTimeout: TimeInterval = 30
-    private let me: TradePeer
+    private(set) var me: TradePeer
     private let myPeerID: MCPeerID
     private var advertiser: MCNearbyServiceAdvertiser?
     private var browser: MCNearbyServiceBrowser?

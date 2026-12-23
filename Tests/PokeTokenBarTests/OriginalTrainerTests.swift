@@ -31,3 +31,26 @@ final class OriginalTrainerTests: XCTestCase {
         XCTAssertNil(decoded.originalTrainer)
     }
 }
+
+@MainActor
+final class TradeNearbyDisplayNameTests: XCTestCase {
+    private func me(_ nearby: TradeNearby) -> [TradePeer] {
+        nearby.transports.compactMap { ($0 as? TradeNetworkTransport)?.me ?? ($0 as? TradeMultipeerTransport)?.me }
+    }
+
+    func test_TransportsAdvertiseTheTrainerNameAndAnExplicitNameWins() throws {
+        let name = "ot-nearby-\(UUID().uuidString)"
+        let d = try XCTUnwrap(UserDefaults(suiteName: name))
+        defer { d.removePersistentDomain(forName: name) }
+        TrainerName.set("윤수", defaults: d)
+        let nearby = TradeNearby.live(defaults: d, useNetwork: true, useMultipeer: true)
+        XCTAssertEqual(nearby.transports.count, 2)
+        XCTAssertEqual(me(nearby).count, 2)
+        for peer in me(nearby) {
+            XCTAssertEqual(peer.displayName, "윤수")
+            XCTAssertEqual(peer.deviceID, nearby.deviceID)
+        }
+        let explicit = TradeNearby.live(defaults: d, displayName: "Fixed", useNetwork: true, useMultipeer: true)
+        XCTAssertEqual(me(explicit).map(\.displayName), ["Fixed", "Fixed"])
+    }
+}

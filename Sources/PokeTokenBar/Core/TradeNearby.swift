@@ -70,7 +70,7 @@ final class TradeNearby {
     var onPeersChanged: (([TradePeer]) -> Void)?
     var onIncomingRequest: ((TradeIncomingRequest) -> Void)?
 
-    private let transports: [any TradeTransport]
+    let transports: [any TradeTransport]
     private let connectTimeout: Duration
     private var lists: [ObjectIdentifier: [TradePeer]] = [:]
 
