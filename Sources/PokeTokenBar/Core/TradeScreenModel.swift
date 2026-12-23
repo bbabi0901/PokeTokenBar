@@ -234,7 +234,8 @@ final class TradeScreenModel {
     func toggleOffer(_ slotID: String) {
         guard canOffer(slotID), let session else { return }
         if myOffer == slotID {
-            myOffer = nil   // the protocol has no withdraw message: the partner keeps seeing it, but this side cannot confirm
+            guard (try? session.withdraw()) != nil else { return }
+            myOffer = nil
         } else {
             guard (try? session.offer(slotID: slotID)) != nil else { return }
             myOffer = slotID

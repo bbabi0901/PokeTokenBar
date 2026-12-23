@@ -46,7 +46,7 @@ struct SettingsView: View {
 
     /// 세이브 봉투에 남길 출처 표기 — 어느 Mac에서 내보낸 파일인지 나중에 알아보기 위한 것.
     private static var deviceName: String {
-        Host.current().localizedName ?? ProcessInfo.processInfo.hostName
+        TrainerName.hostName
     }
 
     /// 현재 앱 버전 — 업데이트 적용 여부 확인용으로 설정창 하단에 표기.

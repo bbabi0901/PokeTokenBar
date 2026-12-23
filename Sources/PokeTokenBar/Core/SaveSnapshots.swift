@@ -18,7 +18,7 @@ enum SaveSnapshotManager {
     static let minAutoSnapshotInterval: TimeInterval = 12 * 3600 // 12 hours between auto-snapshots
 
     static var defaultDeviceName: String {
-        Host.current().localizedName ?? ProcessInfo.processInfo.hostName
+        TrainerName.hostName
     }
 
     static var defaultAppVersion: String {

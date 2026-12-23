@@ -480,6 +480,8 @@ struct CompanionHeader: View {
     var spriteStore: SpriteStore = .shared
     /// nil = the header owns its party strip controller.
     var partyStrip: PartyStripController? = nil
+    /// My own trainer name for my own individuals (#105); nil = the app setting.
+    var trainerName: String? = nil
     // 연출 상태 — 부화/진화 순간 흰 플래시 + 스프링 스케일(본가 진화 신 오마주)
     @State private var flashOpacity: Double = 0
     @State private var celebScale: CGFloat = 1
@@ -502,7 +504,7 @@ struct CompanionHeader: View {
     var body: some View {
         let dexLinks = onOpenDexEntry == nil ? [:] : store.dexLinkTargets
         VStack(alignment: .leading, spacing: 6) {
-            HomePartyMenuView(store: store, controller: partyStrip, eggImminent: eggImminent, spriteStore: spriteStore) {
+            HomePartyMenuView(store: store, controller: partyStrip, eggImminent: eggImminent, spriteStore: spriteStore, trainerName: trainerName) {
             SpriteView(speciesID: store.currentSpeciesID, size: 80, bob: true, animated: true,
                        shiny: store.currentIsShiny, spriteStore: spriteStore, form: store.currentSpriteForm,
                        fit: .leadScale(pointsPerPixel: 80.0 / 96.0))
@@ -1600,7 +1602,7 @@ struct PokemonDetailView: View {
                 valuePair(store.l.gender, store.l.genderLabel(profile.gender))
                 valuePair(store.l.nature, entry.nature?.name(store.language) ?? "—")
             }
-            Text(OriginalTrainerText.line(for: entry.originalTrainer, myName: TrainerName.current(defaults: .standard, hostName: Host.current().localizedName ?? "Mac"), l: store.l))
+            Text(OriginalTrainerText.line(for: entry.originalTrainer, myName: TrainerName.current(defaults: .standard, hostName: TrainerName.hostName), l: store.l))
                 .font(.callout)
             if let prayers = entry.prayers, prayers.count > 0 {
                 VStack(alignment: .leading, spacing: 2) {

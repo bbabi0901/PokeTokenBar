@@ -6,6 +6,12 @@ enum TrainerName {
     static let maxLength = 24
     private static let key = "trainerName"
 
+    /// The Mac's name, looked up once per process: `Host.current()` can stall, so no render path may call it repeatedly.
+    static let hostName: String = {
+        let name = Host.current().localizedName ?? ProcessInfo.processInfo.hostName
+        return name.isEmpty ? "Mac" : name
+    }()
+
     /// Trimmed and cut to `maxLength` characters; empty or nil gives `fallback`.
     static func normalized(_ raw: String?, fallback: String) -> String {
         let trimmed = String((raw ?? "").trimmingCharacters(in: .whitespacesAndNewlines).prefix(maxLength))
