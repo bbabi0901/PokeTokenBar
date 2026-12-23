@@ -22,6 +22,8 @@ struct BoxGridView: View {
     let controller: BoxController
     var spriteStore: SpriteStore = .shared
     var onLayout: (@MainActor (BoxGridLayout) -> Void)? = nil
+    /// Shows the [Trade] button left of the page arrows (#102); nil in tests and anywhere without a trade entry.
+    var onTrade: (@MainActor () -> Void)? = nil
 
     private static let space = "boxGrid"
     private static let spacing: CGFloat = 4
@@ -74,6 +76,10 @@ struct BoxGridView: View {
             Text("\(head.filled) / \(head.capacity)")
                 .font(.system(size: 12)).monospacedDigit().foregroundStyle(.secondary)
             Spacer(minLength: 4)
+            if let onTrade {
+                Button(action: onTrade) { Label(l.tradeTitle, systemImage: "arrow.left.arrow.right") }
+                    .buttonStyle(.bordered).controlSize(.small).fixedSize()
+            }
             if store.state.boxes.count > 1 {
                 DexPageButton(forward: false, label: l.dexPagePrev) { controller.goPrevious() }
                     .disabled(!controller.canGoPrevious)

@@ -44,12 +44,22 @@ extension View {
 @MainActor
 @Observable
 final class PopoverNavigation {
-    var showSettings = false { didSet { if showSettings { dexDetailCollectionID = nil; resetDexFilters(); boxCtl = nil } } }
+    var showSettings = false { didSet { if showSettings { dexDetailCollectionID = nil; resetDexFilters(); boxCtl = nil; closeTrade() } } }
     var tab: PopoverTab = .home {
         didSet {
             if tab != .collection { dexDetailCollectionID = nil; resetDexFilters() }
-            if tab != .box { boxCtl = nil }
+            if tab != .box { boxCtl = nil; closeTrade() }
         }
+    }
+    /// Non-nil = the trade screen replaces the Box tab's content (the tab stays `.box`). Browsing runs only while it is set.
+    private(set) var tradeScreen: TradeScreenModel?
+    func openTrade(_ model: TradeScreenModel) {
+        tradeScreen = model
+        model.open()
+    }
+    func closeTrade() {
+        tradeScreen?.close()
+        tradeScreen = nil
     }
     /// The open Box tab's controller (selection / release confirmation). Dropped whenever the box leaves the screen.
     @ObservationIgnored private var boxCtl: BoxController?
@@ -60,7 +70,7 @@ final class PopoverNavigation {
         return made
     }
     /// The usage recap takes over the popover like Settings does; closing the popover drops it.
-    var showingRecap = false { didSet { if showingRecap { dexDetailCollectionID = nil; resetDexFilters(); boxCtl = nil } } }
+    var showingRecap = false { didSet { if showingRecap { dexDetailCollectionID = nil; resetDexFilters(); boxCtl = nil; closeTrade() } } }
     /// The Collection tab's open Pokédex detail page (`DexSpecies.collectionID`); nil = grid.
     /// It lives here so Home sprites can open it, but it only lasts while the collection content is
     /// on screen: leaving the tab or covering it with Settings/Recap drops it —
@@ -96,6 +106,7 @@ final class PopoverNavigation {
     func reset() {
         resetDexFilters()
         boxCtl = nil
+        closeTrade()
         showSettings = false
         expandAdvancedOnOpen = false
         showingRecap = false
@@ -197,7 +208,11 @@ struct PopoverView: View {
             if nav.tab == .collection {
                 CollectionView(store: companion, navigation: nav)
             } else if nav.tab == .box {
-                BoxTabView(store: companion, navigation: nav)
+                if let trade = nav.tradeScreen {
+                    TradeScreenView(store: companion, model: trade) { nav.closeTrade() }
+                } else {
+                    BoxTabView(store: companion, navigation: nav)
+                }
             } else if nav.tab == .bag {
                 BagView(store: companion, nav: nav)
             } else if nav.tab == .shop {
