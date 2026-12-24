@@ -264,14 +264,17 @@ final class HomeLeadCardLayoutScenarioTests: XCTestCase {
         for l in b.card where l.rect.minY > busySprite.minY + 1 && l.rect.midY < busySprite.maxY {
             XCTFail("a line is drawn over the sprite box: \(l.text) \(l.rect) vs \(busySprite)")
         }
-        // No two lines sit on top of each other.
-        let sorted = b.card.sorted { $0.rect.minY < $1.rect.minY }
-        for (upper, lower) in zip(sorted, sorted.dropFirst()) {
-            XCTAssertLessThanOrEqual(upper.rect.maxY, lower.rect.minY + 3, "lines overlap: \(upper.text) \(upper.rect) / \(lower.text) \(lower.rect)")
+        // No two lines sit on top of each other (lines side by side on one row, like the two type badges, are fine).
+        for (i, upper) in b.card.enumerated() {
+            for lower in b.card[(i + 1)...] {
+                let shareColumns = min(upper.rect.maxX, lower.rect.maxX) - max(upper.rect.minX, lower.rect.minX) > 1
+                let overlapRows = min(upper.rect.maxY, lower.rect.maxY) - max(upper.rect.minY, lower.rect.minY)
+                if shareColumns { XCTAssertLessThanOrEqual(overlapRows, 3, "lines overlap: \(upper.text) \(upper.rect) / \(lower.text) \(lower.rect)") }
+            }
         }
-        // The 24 characters: the label and the name are still read, the name cut.
-        let name = try line(b, { $0.norm.hasPrefix("abc") }, "the 24-character name")
-        XCTAssertFalse(name.norm.contains(ot24.lowercased()), "24 characters do not fit in 112pt: \(name.text)")
+        // The original trainer is still shown, in whichever step fits (two lines, or the one-line fallback), and the 24 characters are cut.
+        let ot = try line(b, { $0.norm.contains("original") || $0.norm.hasPrefix("abc") }, "the original trainer")
+        XCTAssertFalse(b.card.contains { $0.norm.contains(ot24.lowercased()) }, "24 characters do not fit in 112pt: \(ot.text)")
     }
 
     // MARK: AC4 — failure paths
