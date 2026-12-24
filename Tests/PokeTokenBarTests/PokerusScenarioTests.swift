@@ -2,12 +2,15 @@ import XCTest
 @testable import PokeTokenBar
 
 // Scenario tests for issue #115, part 1: the pure Pokérus day (D58). Spread / cure / onset on a party, no store, no clock.
+// Neighbours follow the HOME DISPLAY order, not the array order: position 0 = the representative, then the other party slots in
+// array order (`HomePartyMenu.lead` + `rows`). `PokerusRandom.spreads(fromIndex:toIndex:)` indices are display positions.
+// `processDay` takes the party in array order and returns it in array order; `representativeIndex == nil` -> plain array order.
 //
-// Interface these tests assume (new; see report). Party order is `CompanionState.party` order; neighbours are index - 1 / index + 1.
+// Interface these tests assume (new; see report). Neighbours are display position - 1 / + 1.
 //   Core/Pokerus.swift
 //     enum PokerusStatus: Codable, Equatable, Hashable, Sendable { case infected(strainDays: Int, daysLeft: Int), cured }
 //     enum PokerusEvent: Equatable, Hashable, Sendable { case onset(slotID: String), spread(from: String, to: String), cured(slotID: String) }
-//     protocol PokerusRandom { mutating func spreads(fromIndex: Int, toIndex: Int) -> Bool   // one roll per (infected, neighbour) pair, 1/3
+//     protocol PokerusRandom { mutating func spreads(fromIndex: Int, toIndex: Int) -> Bool   // one roll per (infected, neighbour) pair, 1/3; DISPLAY positions
 //                              mutating func onsetHits() -> Bool                              // 1/64, asked only when an onset is possible
 //                              mutating func strainDays() -> Int }                            // 1...4
 //     struct SystemPokerusRandom: PokerusRandom { init() }
@@ -56,27 +59,27 @@ final class PokerusScenarioTests: XCTestCase {
 
     func test_Given_Slot3InfectedAndBothNeighboursSpread_When_ATokenDay_Then_BothGetTheStrainWithFullDaysAndTheSourceLosesADay() {
         let dice = PokerusDice(); dice.spreadPairs = ["2>1", "2>3"]
-        let r = day(five([2: inf(3, 2)]), rep: 4, dice)
+        let r = day(five([2: inf(3, 2)]), rep: 0, dice)
         XCTAssertEqual(pkStatuses(r.party), [nil, inf(3, 3), inf(3, 1), inf(3, 3), nil])
         XCTAssertEqual(Set(r.events), [.spread(from: "p2", to: "p1"), .spread(from: "p2", to: "p3")])
     }
 
     func test_Given_OnlyTheFrontNeighbourSpreads_When_ATokenDay_Then_OnlyTheFrontOneIsInfectedWithStrain4() {
         let dice = PokerusDice(); dice.spreadPairs = ["2>1"]
-        let r = day(five([2: inf(4, 3)]), rep: 4, dice)
+        let r = day(five([2: inf(4, 3)]), rep: 0, dice)
         XCTAssertEqual(pkStatuses(r.party), [nil, inf(4, 4), inf(4, 2), nil, nil])
         XCTAssertEqual(r.events, [.spread(from: "p2", to: "p1")])
     }
 
     func test_Given_OnlyTheBackNeighbourSpreads_When_ATokenDay_Then_OnlyTheBackOneIsInfectedWithStrain2() {
         let dice = PokerusDice(); dice.spreadPairs = ["2>3"]
-        let r = day(five([2: inf(2, 2)]), rep: 4, dice)
+        let r = day(five([2: inf(2, 2)]), rep: 0, dice)
         XCTAssertEqual(pkStatuses(r.party), [nil, nil, inf(2, 1), inf(2, 2), nil])
         XCTAssertEqual(r.events, [.spread(from: "p2", to: "p3")])
     }
 
     func test_Given_NeitherNeighbourSpreads_When_ATokenDay_Then_NobodyIsInfectedAndOnlyTheSourceCountsDown() {
-        let r = day(five([2: inf(3, 2)]), rep: 4, PokerusDice())
+        let r = day(five([2: inf(3, 2)]), rep: 0, PokerusDice())
         XCTAssertEqual(pkStatuses(r.party), [nil, nil, inf(3, 1), nil, nil])
         XCTAssertTrue(r.events.isEmpty)
     }
@@ -84,19 +87,19 @@ final class PokerusScenarioTests: XCTestCase {
     // MARK: AC3 / AC5 - the countdown
 
     func test_Given_3DaysLeft_When_ADayPasses_Then_2DaysLeft() {
-        let r = day(five([1: inf(4, 3)]), rep: 4, PokerusDice())
+        let r = day(five([1: inf(4, 3)]), rep: 0, PokerusDice())
         XCTAssertEqual(pkStatuses(r.party)[1], inf(4, 2))
     }
 
     func test_Given_1DayLeft_When_ADayPasses_Then_CuredAndTheEventSaysSo() {
-        let r = day(five([1: inf(2, 1)]), rep: 4, PokerusDice())
+        let r = day(five([1: inf(2, 1)]), rep: 0, PokerusDice())
         XCTAssertEqual(pkStatuses(r.party)[1], .cured)
         XCTAssertEqual(r.events, [.cured(slotID: "p1")])
     }
 
     func test_Given_1DayLeftAndTheBackNeighbourSpreads_When_ADayPasses_Then_ItSpreadsFirstWithItsOriginalStrainThenIsCured() throws {
         let dice = PokerusDice(); dice.spreadPairs = ["1>2"]
-        let r = day(five([1: inf(3, 1)]), rep: 4, dice)
+        let r = day(five([1: inf(3, 1)]), rep: 0, dice)
         XCTAssertEqual(pkStatuses(r.party), [nil, .cured, inf(3, 3), nil, nil])
         let spread = try XCTUnwrap(r.events.firstIndex(of: .spread(from: "p1", to: "p2")))
         let cured = try XCTUnwrap(r.events.firstIndex(of: .cured(slotID: "p1")))
@@ -156,7 +159,7 @@ final class PokerusScenarioTests: XCTestCase {
 
     func test_Given_EveryRollSpreads_When_ADayRuns_Then_TheNewlyInfectedNeitherSpreadNorCountDownThatDay() {
         let dice = PokerusDice(); dice.alwaysSpread = true
-        let r = day(five([2: inf(4, 4)]), rep: 4, dice)
+        let r = day(five([2: inf(4, 4)]), rep: 0, dice)
         XCTAssertEqual(pkStatuses(r.party), [nil, inf(4, 4), inf(4, 3), inf(4, 4), nil])
         XCTAssertEqual(r.events.count, 2)
     }
@@ -209,5 +212,43 @@ final class PokerusScenarioTests: XCTestCase {
         let r = day([pkSlot("a", inf(3, 1)), pkSlot("b")], rep: 0, dice)
         XCTAssertEqual(pkStatuses(r.party), [.cured, nil])
         XCTAssertEqual(r.events, [.cured(slotID: "a")])
+    }
+
+    // MARK: AC8 - neighbours follow the Home display order
+
+    func test_Given_TheRepresentativeIsStoredAtArrayIndex2OfAFourPartyAndIsInfected_When_EveryRollSpreads_Then_OnlyDisplayPosition1WhichIsArrayIndex0IsInfected() {
+        let dice = PokerusDice(); dice.alwaysSpread = true
+        let party = [pkSlot("m0"), pkSlot("m1"), pkSlot("m2", inf(3, 3)), pkSlot("m3")]
+        let r = day(party, rep: 2, dice)
+        XCTAssertEqual(pkStatuses(r.party), [inf(3, 3), nil, inf(3, 2), nil], "m1 and m3 sit beside it in the array but not on the screen")
+        XCTAssertEqual(r.events, [.spread(from: "m2", to: "m0")])
+    }
+
+    func test_Given_AnInfectedAtDisplayPosition1_When_OnlyThePairsToPosition0And2Spread_Then_TheRepresentativeAndPosition2AreInfected() {
+        let dice = PokerusDice(); dice.spreadPairs = ["1>0", "1>2"]
+        // array [a, b, c], representative c -> display [c, a, b]; a is at display position 1
+        let r = day([pkSlot("a", inf(2, 2)), pkSlot("b"), pkSlot("c")], rep: 2, dice)
+        XCTAssertEqual(pkStatuses(r.party), [inf(2, 1), inf(2, 2), inf(2, 2)])
+        XCTAssertEqual(Set(r.events), [.spread(from: "a", to: "c"), .spread(from: "a", to: "b")])
+    }
+
+    func test_Given_TheInfectedIsFirstInTheArrayAndTheRepresentativeIsTheFirst_When_EveryRollSpreads_Then_OnlyItsBackNeighbourIsInfected() {
+        let dice = PokerusDice(); dice.alwaysSpread = true
+        let r = day([pkSlot("m0", inf(3, 3)), pkSlot("m1"), pkSlot("m2"), pkSlot("m3")], rep: 0, dice)
+        XCTAssertEqual(pkStatuses(r.party), [inf(3, 2), inf(3, 3), nil, nil])
+    }
+
+    func test_Given_TheSameInfectedButTheRepresentativeIsArrayIndex2_When_EveryRollSpreads_Then_ItIsInfectedOnBothSidesOnTheScreen() {
+        let dice = PokerusDice(); dice.alwaysSpread = true
+        // display [m2, m0, m1, m3]: m0 is at position 1 between m2 (the representative) and m1
+        let r = day([pkSlot("m0", inf(3, 3)), pkSlot("m1"), pkSlot("m2"), pkSlot("m3")], rep: 2, dice)
+        XCTAssertEqual(pkStatuses(r.party), [inf(3, 2), inf(3, 3), inf(3, 3), nil])
+    }
+
+    func test_Given_NoRepresentative_When_EveryRollSpreads_Then_NeighboursFollowThePlainArrayOrder() {
+        let dice = PokerusDice(); dice.alwaysSpread = true; dice.onset = true
+        var random = dice
+        let r = Pokerus.processDay(party: [pkSlot("a", inf(3, 3)), pkSlot("b"), pkSlot("c")], representativeIndex: nil, tokensUsed: true, random: &random)
+        XCTAssertEqual(pkStatuses(r.party), [inf(3, 2), inf(3, 3), nil])
     }
 }

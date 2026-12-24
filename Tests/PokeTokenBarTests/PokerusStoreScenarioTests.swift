@@ -13,12 +13,16 @@ import XCTest
 //       Save form is the synthesized Codable: "pokerus":{"infected":{"strainDays":3,"daysLeft":3}} / {"cured":{}}.
 //   Core/CompanionStore.swift
 //     CompanionStore.init(..., pokedexEntryDirectory: URL? = nil, pokerusRandom: any PokerusRandom = SystemPokerusRandom())
-//     update(...): when `hasCurrentProviderData` (and the baseline is set), after the usage of that tick was applied, runs
-//       Pokerus.advance(party: state.party, representativeIndex: state.representativeIndex,
-//                       accumulating: state.pokerusDate.map { PokerusAccumulation(day: $0, tokensUsed: state.pokerusTokensUsed) },
-//                       today: todayDate, tokensUsedNow: <this tick added tokens, as for grantDailyFriendship>, random:)
-//       and stores party, pokerusDate and pokerusTokensUsed. A todayDate that is not a "yyyy-MM-dd" day changes nothing.
-//       Boxes are never touched by the tick.
+//     update(...), when `hasCurrentProviderData` and the baseline is set, in THIS order (boundary order):
+//       1. judge the ended day: Pokerus.advance(party: state.party, representativeIndex: state.representativeIndex,
+//            accumulating: state.pokerusDate.map { PokerusAccumulation(day: $0, tokensUsed: state.pokerusTokensUsed) },
+//            today: todayDate, tokensUsedNow: <this tick's delta > 0>, random:) -> store party, pokerusDate, pokerusTokensUsed;
+//       2. apply the tick's tokens (experience, Exp. Share) under the state the judgment left: a mon cured by the judgment gets x1,
+//          one infected by it gets x2, one that merely counted down (still infected) gets x2;
+//       3. the day's "tokens used" flag is on after a tick with tokens (advance already returns `tokensUsedNow` for a new day;
+//          for the same day it is `flag || tokensUsedNow`).
+//       Spread indices handed to the random source are Home display positions (see PokerusScenarioTests).
+//       A todayDate that is not a "yyyy-MM-dd" day changes nothing. Boxes are never touched by the tick.
 //     Experience: an infected individual receives double experience in its level (representative and Exp. Share share alike),
 //       multiplied with `hasGrowthBoost`. It must not jump a level when it becomes infected (level only moves by what is received).
 
@@ -306,6 +310,64 @@ final class PokerusStoreScenarioTests: XCTestCase {
         push(s, 1_000_000, on: d2)
         XCTAssertNil(status(s, "a")); XCTAssertNil(status(s, "b"))
         XCTAssertEqual(status(s, "boxed-inf"), inf(3, 3))
+    }
+
+    // MARK: Boundary order: the ended day is judged before the first tick of the new day earns experience
+
+    func test_Given_ARepresentativeOnItsLastInfectedDay_When_TheFirstTickOfTheNextDayBrings3Levels_Then_ItIsCuredAndTheTokensCountOnce() throws {
+        let (s, _) = try open(saveJSON(party: [slotJSON("a")], rep: "a"))
+        infect(s, ["a": inf(1, 1)], used: true)
+        push(s, 3 * perLevel, on: d2)
+        XCTAssertEqual(status(s, "a"), .cured)
+        XCTAssertEqual(level(s, "a"), 13, "x1, not x2")
+    }
+
+    func test_Given_ARepresentativeInfectedByTheEndedDaysOnset_When_TheFirstTickOfTheNextDayBrings3Levels_Then_TheTokensCountDouble() throws {
+        let dice = PokerusDice(); dice.onset = true; dice.strain = 3
+        let (s, _) = try open(saveJSON(party: [slotJSON("a")], rep: "a"), dice: dice)
+        infect(s, [:], used: true)
+        push(s, 3 * perLevel, on: d2)
+        XCTAssertEqual(status(s, "a"), inf(3, 3), "infected by the judgment, not counted down by the new day")
+        XCTAssertEqual(level(s, "a"), 16, "x2 from the very first token")
+    }
+
+    func test_Given_ARepresentativeOn2DaysLeft_When_TheFirstTickOfTheNextDayBringsTokens_Then_ItStillCountsDoubleAndHas1DayLeft() throws {
+        let (s, _) = try open(saveJSON(party: [slotJSON("a")], rep: "a"))
+        infect(s, ["a": inf(3, 2)], used: true)
+        push(s, 3 * perLevel, on: d2)
+        XCTAssertEqual(status(s, "a"), inf(3, 1))
+        XCTAssertEqual(level(s, "a"), 16)
+    }
+
+    func test_Given_AnExpSharePartnerInfectedByTheEndedDaysSpread_When_TheFirstTickOfTheNextDayBringsTokens_Then_ItsShareCountsDouble() throws {
+        let dice = PokerusDice(); dice.spreadPairs = ["0>1"]
+        let (s, _) = try open(saveJSON(party: [slotJSON("a"), slotJSON("b")], rep: "a", expShare: true), dice: dice)
+        infect(s, ["a": inf(3, 3)], used: true)
+        push(s, 6 * perLevel, on: d2)
+        XCTAssertEqual(status(s, "b"), inf(3, 3))
+        XCTAssertEqual(level(s, "a"), 22, "the infected representative: 6 levels x2")
+        XCTAssertEqual(level(s, "b"), 16, "half = 3 levels, x2 from the first token (x1 would be 13)")
+    }
+
+    func test_Given_AnExpSharePartnerOnItsLastInfectedDay_When_TheFirstTickOfTheNextDayBringsTokens_Then_ItIsCuredAndItsShareCountsOnce() throws {
+        let (s, _) = try open(saveJSON(party: [slotJSON("a"), slotJSON("b")], rep: "a", expShare: true))
+        infect(s, ["b": inf(2, 1)], used: true)
+        push(s, 6 * perLevel, on: d2)
+        XCTAssertEqual(status(s, "b"), .cured)
+        XCTAssertEqual(level(s, "a"), 16)
+        XCTAssertEqual(level(s, "b"), 13, "half = 3 levels, x1")
+    }
+
+    // MARK: Neighbours follow the Home display order
+
+    func test_Given_TheRepresentativeIsInTheMiddleOfTheArrayAndInfected_When_TheDayEndsWithOnlyDisplayPair0To1Spreading_Then_OnlyArrayIndex0IsInfected() throws {
+        let dice = PokerusDice(); dice.spreadPairs = ["0>1"]
+        let (s, _) = try open(saveJSON(party: [slotJSON("a"), slotJSON("b"), slotJSON("c"), slotJSON("d")], rep: "c"), dice: dice)
+        infect(s, ["c": inf(3, 3)], used: true)
+        push(s, 0, on: d2)
+        XCTAssertEqual(status(s, "a"), inf(3, 3), "display position 1")
+        XCTAssertNil(status(s, "b")); XCTAssertNil(status(s, "d"))
+        XCTAssertEqual(status(s, "c"), inf(3, 2))
     }
 
     // MARK: Validation of a saved status

@@ -21,7 +21,7 @@ import XCTest
 //                                      as a day WITHOUT tokens, oldest first, keeping only the most recent 7 of those days in total;
 //                                      today itself is NOT processed; returns (today, tokensUsedNow).
 final class PokerusCatchUpScenarioTests: XCTestCase {
-    private func advance(_ party: [PartySlot], rep: Int = 4, acc: PokerusAccumulation?, today: String, now: Bool = false,
+    private func advance(_ party: [PartySlot], rep: Int = 0, acc: PokerusAccumulation?, today: String, now: Bool = false,
                          _ dice: PokerusDice = PokerusDice())
         -> (party: [PartySlot], events: [PokerusEvent], accumulating: PokerusAccumulation) {
         var random = dice

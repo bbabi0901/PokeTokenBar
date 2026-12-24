@@ -92,46 +92,49 @@ final class PokerusTradeScenarioTests: XCTestCase {
         XCTAssertNil(a.state.individual(id: "b-mon")?.pokerus, "the other direction too")
     }
 
-    func test_Given_AReceivedPayloadWithoutAPokerusField_When_Prepared_Then_ItIsNone() async throws {
+    func test_Given_AReceivedPayloadWithoutAPokerusField_When_Received_Then_ItIsNone() async throws {
         let m = try mac([])
         let slot = #"{"id":"x","mon":\#(monBody("x", species: 335))}"#
         XCTAssertFalse(slot.contains("pokerus"))
         guard case .success(let prepared) = await m.store.prepareReceive(Data(slot.utf8), partnerSpeciesID: nil) else { return XCTFail("rejected") }
-        XCTAssertNotNil(prepared.mon)
-        XCTAssertNil(prepared.mon?.pokerus)
+        XCTAssertEqual(m.store.placeReceived(prepared), .received(instanceID: "x", evolvedTo: nil))
+        XCTAssertNotNil(m.store.state.individual(id: "x"))
+        XCTAssertNil(pokerus(m.store))
     }
 
-    /// The receiver side of a trade for one raw slot payload (the same receive step the session uses).
-    private func receive(pokerus: String?) async throws -> PreparedTrade {
+    /// The receiver side of a trade for one raw slot payload: the same receive step the session uses, then the placement.
+    /// Returns the receiving store, which now holds individual "x" in its box.
+    private func receive(pokerus: String?) async throws -> CompanionStore {
         let m = try mac([])
         let slot = #"{"id":"x","mon":\#(monBody("x", species: 335, pokerus: pokerus))}"#
         guard case .success(let prepared) = await m.store.prepareReceive(Data(slot.utf8), partnerSpeciesID: nil) else {
             XCTFail("rejected"); throw CancellationError()
         }
-        return prepared
+        XCTAssertEqual(m.store.placeReceived(prepared), .received(instanceID: "x", evolvedTo: nil))
+        let mon = try XCTUnwrap(m.store.state.individual(id: "x"), "the individual arrived intact")
+        XCTAssertEqual(mon.baseID, 335)
+        return m.store
     }
+    private func pokerus(_ s: CompanionStore) -> PokerusStatus? { s.state.individual(id: "x")?.pokerus }
 
     func test_Given_AWellFormedInfectedPayload_When_Received_Then_ItKeepsStrain3AndDays1() async throws {
-        let p = try await receive(pokerus: #"{"infected":{"strainDays":3,"daysLeft":1}}"#)
-        XCTAssertEqual(p.mon?.pokerus, inf(3, 1))
+        let s = try await receive(pokerus: #"{"infected":{"strainDays":3,"daysLeft":1}}"#)
+        XCTAssertEqual(pokerus(s), inf(3, 1))
     }
 
     func test_Given_AStrainOf5_When_Received_Then_ItIsNone() async throws {
-        let p = try await receive(pokerus: #"{"infected":{"strainDays":5,"daysLeft":2}}"#)
-        XCTAssertNotNil(p.mon)
-        XCTAssertNil(p.mon?.pokerus)
+        let s = try await receive(pokerus: #"{"infected":{"strainDays":5,"daysLeft":2}}"#)
+        XCTAssertNil(pokerus(s))
     }
 
     func test_Given_0DaysLeft_When_Received_Then_ItIsNone() async throws {
-        let p = try await receive(pokerus: #"{"infected":{"strainDays":3,"daysLeft":0}}"#)
-        XCTAssertNotNil(p.mon)
-        XCTAssertNil(p.mon?.pokerus)
+        let s = try await receive(pokerus: #"{"infected":{"strainDays":3,"daysLeft":0}}"#)
+        XCTAssertNil(pokerus(s))
     }
 
     func test_Given_MoreDaysLeftThanTheStrain_When_Received_Then_ItIsNone() async throws {
-        let p = try await receive(pokerus: #"{"infected":{"strainDays":2,"daysLeft":3}}"#)
-        XCTAssertNotNil(p.mon)
-        XCTAssertNil(p.mon?.pokerus)
+        let s = try await receive(pokerus: #"{"infected":{"strainDays":2,"daysLeft":3}}"#)
+        XCTAssertNil(pokerus(s))
     }
 
     func test_Given_Pokerus_When_ReadingTheProtocolVersion_Then_StillVersion1() {
