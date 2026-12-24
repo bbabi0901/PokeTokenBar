@@ -294,8 +294,11 @@ final class HomeLeadCardLayoutScenarioTests: XCTestCase {
         let usualLevel = try line(u, { $0.norm.hasPrefix("lv") }, "the usual level row")
         XCTAssertEqual(busyLevel.rect.minY, usualLevel.rect.minY, accuracy: 2, "level row does not move: \(busyLevel.rect) vs \(usualLevel.rect)")
         XCTAssertEqual(busySprite.maxY, usualSprite.maxY, accuracy: 2, "the sprite box's bottom does not move")
-        // The original trainer is still shown, in whichever step fits (two lines, or the one-line fallback), and the 24 characters are cut.
-        let ot = try line(b, { $0.norm.contains("original") || $0.norm.hasPrefix("abc") }, "the original trainer")
+        // D57: with this many lines the two-line trainer does not fit, so the card falls back to the one-line form: the label and the start
+        // of the name on the same row, and no separate name row under it.
+        let ot = try line(b, { $0.norm.contains("original") }, "the original trainer")
+        XCTAssertTrue(ot.norm.contains("abc"), "one-line fallback: the label and the name start share a row: \(ot.text) \(ot.rect)")
+        XCTAssertFalse(b.card.contains { $0.norm.hasPrefix("abc") }, "no separate name row under the label: \(b.card.map(\.text))")
         XCTAssertFalse(b.card.contains { $0.norm.contains(ot24.lowercased()) }, "24 characters do not fit in 112pt: \(ot.text)")
     }
 
