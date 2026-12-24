@@ -189,9 +189,9 @@ final class PokerusStoreScenarioTests: XCTestCase {
 
     // MARK: AC2-AC5 wired through update(): a day is judged after it ends
 
-    func test_Given_ATokenDayAccumulatedAndAnInfectedRepresentative_When_TheNextDayArrivesAndOnlyTheBackSpreads_Then_TheBackIsInfectedTheDayCountsDownAndTheNewDayIsSaved() throws {
-        let dice = PokerusDice(); dice.spreadPairs = ["1>2"]
-        let (s, file) = try open(saveJSON(party: [slotJSON("a"), slotJSON("b"), slotJSON("c")], rep: "b"), dice: dice)
+    func test_Given_ATokenDayAccumulatedAndAnInfectedMiddleIndividual_When_TheNextDayArrivesAndOnlyTheBackSpreads_Then_TheBackIsInfectedTheDayCountsDownAndTheNewDayIsSaved() throws {
+        let dice = PokerusDice(); dice.spreadPairs = ["1>2"]   // display [a, b, c] (a is the representative): b is at position 1, its back neighbour is c
+        let (s, file) = try open(saveJSON(party: [slotJSON("a"), slotJSON("b"), slotJSON("c")], rep: "a"), dice: dice)
         infect(s, ["b": inf(3, 3)], used: true)
         push(s, 1_000_000, on: d2)
         XCTAssertNil(status(s, "a"))
