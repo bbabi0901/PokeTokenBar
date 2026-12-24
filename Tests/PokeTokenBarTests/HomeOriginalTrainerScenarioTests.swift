@@ -168,10 +168,10 @@ final class HomeOriginalTrainerScenarioTests: XCTestCase {
 
     private final class LayoutBox { var layout: HomePartyLayout? }
 
-    func test_Given_ALeadWithA24CharacterTrainerNameAndEveryOtherLine_When_TheHomeIsRendered_Then_TheCardStaysTheSameSizeTheLabelIsRightBelowTheNatureTheNameIsOneTruncatedRowUnderItAndNothingIsClipped() async throws {
+    func test_Given_ALeadWithA24CharacterTrainerNameANatureAndNoGrowthBadge_When_TheHomeIsRendered_Then_TheCardStaysTheSameSizeTheLabelIsRightBelowTheNatureTheNameIsOneTruncatedRowUnderItAndNothingIsClipped() async throws {
         let name = "ABCDEFGHIJKLMNOPQRSTUVWX"   // 24 characters
         XCTAssertEqual(name.count, TrainerName.maxLength)
-        let lead = mon("rec", species: 386, trainer: OriginalTrainer(id: "device-A", name: name), nature: .brave, boost: true)
+        let lead = mon("rec", species: 386, trainer: OriginalTrainer(id: "device-A", name: name), nature: .brave)
         let s = try store(lead: slot(lead), others: [slot(mon("m1", species: 101)), slot(mon("m2", species: 102))], language: .en, details: TwoTypeDetails())
         s.update(todayTokensByProvider: ["test": 0], todayDate: "d1", monthTotal: 0, burnTier: .idle, limitWarning: false, hasUsageData: true)
         let sprites = SpriteStore(directory: try scratch())
@@ -190,7 +190,7 @@ final class HomeOriginalTrainerScenarioTests: XCTestCase {
         // The text, from the header.
         let host = mount(CompanionHeader(store: s, spriteStore: sprites, partyStrip: nil, trainerName: "Jiwoo"))
         let nature = try XCTUnwrap(s.currentNature).name(.en).lowercased()
-        let lines = try await ocrLines(host, anchors: ["original", nature, "growth", "abc"])
+        let lines = try await ocrLines(host, anchors: ["original", nature, "abc"])
         let natureLine = try XCTUnwrap(lines.first { $0.norm == nature || $0.norm.contains(nature) }, "nature not read: \(lines.map(\.text))")
         // D57: the label and the name are two lines; the label sits right below the nature, the name under it, one line, tail-cut.
         let trainerLine = try XCTUnwrap(lines.first { $0.norm.contains("original") }, "the original trainer label not read: \(lines.map(\.text))")
@@ -209,10 +209,6 @@ final class HomeOriginalTrainerScenarioTests: XCTestCase {
             XCTAssertLessThanOrEqual(l.rect.maxX, 112, "text stays inside the 112pt card: \(l.text) \(l.rect)")
             XCTAssertLessThanOrEqual(l.rect.maxY, 236, "text stays inside the 236pt card: \(l.text) \(l.rect)")
         }
-        // The growth badge under the line is still whole inside the card.
-        let growth = try XCTUnwrap(lines.first { $0.norm.contains("growth") }, "the growth badge never read: \(lines.map(\.text))")
-        XCTAssertGreaterThanOrEqual(growth.rect.minY, nameLine.rect.maxY - 1, "the badge sits below the trainer name line: \(growth.rect) vs \(nameLine.rect)")
-        XCTAssertLessThanOrEqual(growth.rect.maxY, 236 - 4, "badge bottom inside the card: \(growth.rect)")
     }
 
     func test_Given_MyOwnLeadAndAnInjectedTrainerNameJoey_When_TheHomeIsRendered_Then_TheLabelUnderTheNatureAndTheNameLineBelowItReadOriginalTrainerJoeyNotTheAppSetting() async throws {

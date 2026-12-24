@@ -272,6 +272,28 @@ final class HomeLeadCardLayoutScenarioTests: XCTestCase {
                 if shareColumns { XCTAssertLessThanOrEqual(overlapRows, 3, "lines overlap: \(upper.text) \(upper.rect) / \(lower.text) \(lower.rect)") }
             }
         }
+        // Every info line is drawn and readable, inside the card: nothing is pushed out or clipped when the card steps down.
+        for (what, pred): (String, (OCRLine) -> Bool) in [
+            ("progress caption", { $0.norm.contains("lv.") || $0.norm.contains("tolv") || $0.norm.contains("togrow") || $0.norm.contains("fullygrown") || $0.norm.contains("tolevel") || $0.norm.contains("tokens") || $0.norm.contains("evolution") || $0.norm.contains("max") }),
+            ("type badge psychic", { $0.norm.contains("psychic") }),
+            ("type badge fighting", { $0.norm.contains("fighting") }),
+            ("form note", { $0.norm.contains("defaultform") || $0.norm.contains("datausesthe") }),
+            ("nature", { $0.norm.contains("brave") }),
+            ("original trainer", { $0.norm.contains("original") }),
+            ("growth badge", { $0.norm.contains("growth") }),
+        ] {
+            let found = b.card.filter(pred)
+            XCTAssertFalse(found.isEmpty, "\(what) is not readable in the busy card: \(b.card.map { "\($0.text) \($0.rect)" })")
+            for l in found {
+                XCTAssertGreaterThanOrEqual(l.rect.minY, b.lead.minY, "\(what) inside at the top: \(l.rect)")
+                XCTAssertLessThanOrEqual(l.rect.maxY, b.lead.maxY - 7, "\(what) is above the card's bottom inset: \(l.rect) in \(b.lead)")
+            }
+        }
+        // The top block sits where it sits on the usual card (the shiny emoji makes the name row about a point taller).
+        let busyLevel = try line(b, { $0.norm.hasPrefix("lv") }, "the busy level row")
+        let usualLevel = try line(u, { $0.norm.hasPrefix("lv") }, "the usual level row")
+        XCTAssertEqual(busyLevel.rect.minY, usualLevel.rect.minY, accuracy: 2, "level row does not move: \(busyLevel.rect) vs \(usualLevel.rect)")
+        XCTAssertEqual(busySprite.maxY, usualSprite.maxY, accuracy: 2, "the sprite box's bottom does not move")
         // The original trainer is still shown, in whichever step fits (two lines, or the one-line fallback), and the 24 characters are cut.
         let ot = try line(b, { $0.norm.contains("original") || $0.norm.hasPrefix("abc") }, "the original trainer")
         XCTAssertFalse(b.card.contains { $0.norm.contains(ot24.lowercased()) }, "24 characters do not fit in 112pt: \(ot.text)")
@@ -325,5 +347,24 @@ final class HomeLeadCardLayoutScenarioTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(name.rect.minY, label.rect.maxY - 2, "the name is under the label: \(name.rect) vs \(label.rect)")
         XCTAssertLessThanOrEqual(r.lead.maxY - name.rect.maxY, 12, "still on the bottom edge")
         assertEveryLineInside(r)
+    }
+
+    func test_Given_TheSameLeadWithAShortAndAWith24CharacterOriginalTrainer_When_BothAreRendered_Then_TheNameRowTheLevelRowAndTheSpriteBoxSitAtTheSameYAndTheBoxIs80Tall() async throws {
+        let ot24 = "ABCDEFGHIJKLMNOPQRSTUVWX"
+        func lead(_ ot: String) throws -> CompanionStore {
+            try store(lead: slot(mon("rec", species: 64, trainer: OriginalTrainer(id: "device-A", name: ot), nature: .calm, name: "Kadabra")),
+                      others: [slot(mon("m1", species: 25))], details: TwoTypeDetails())
+        }
+        let short = try await render(lead("Yunsu"), anchors: ["originaltrainer", "yunsu", "kadabra"])
+        let long = try await render(lead(ot24), anchors: ["originaltrainer", "abc", "kadabra"])
+        for r in [short, long] { assertCard112x236(r, "same size") }
+        for (what, pred): (String, (OCRLine) -> Bool) in [("name row", { $0.norm.contains("kadabra") }), ("level row", { $0.norm.hasPrefix("lv") })] {
+            let a = try line(short, pred, "\(what) (short OT)"), b = try line(long, pred, "\(what) (24-char OT)")
+            XCTAssertEqual(b.rect.minY, a.rect.minY, accuracy: 1, "\(what) does not move with the trainer name: \(b.rect) vs \(a.rect)")
+        }
+        let a = try XCTUnwrap(short.sprite), b = try XCTUnwrap(long.sprite)
+        XCTAssertEqual(b.minY, a.minY, accuracy: 1, "sprite box top does not move: \(b) vs \(a)")
+        XCTAssertEqual(b.maxY, a.maxY, accuracy: 1, "sprite box bottom does not move: \(b) vs \(a)")
+        XCTAssertEqual(b.height, 80, accuracy: 0.5, "the sprite box is not squeezed")
     }
 }
