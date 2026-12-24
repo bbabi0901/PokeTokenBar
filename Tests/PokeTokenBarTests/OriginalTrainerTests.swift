@@ -53,4 +53,14 @@ final class TradeNearbyDisplayNameTests: XCTestCase {
         let explicit = TradeNearby.live(defaults: d, displayName: "Fixed", useNetwork: true, useMultipeer: true)
         XCTAssertEqual(me(explicit).map(\.displayName), ["Fixed", "Fixed"])
     }
+
+    func test_PartsSplitTheLineIntoLabelAndName() {
+        let l = L(.en)
+        let p = OriginalTrainerText.parts(for: OriginalTrainer(id: "d", name: "Yunsu"), myName: "Jiu", l: l)
+        XCTAssertEqual(p.label, l.originalTrainerLabel)
+        XCTAssertEqual(p.name, "Yunsu")
+        XCTAssertEqual(OriginalTrainerText.parts(for: nil, myName: "Jiu", l: l).name, "Jiu")
+        XCTAssertEqual(OriginalTrainerText.parts(for: OriginalTrainer(id: "d", name: ""), myName: "Jiu", l: l).name, l.trainerUnknown)
+        XCTAssertEqual(OriginalTrainerText.line(for: nil, myName: "Jiu", l: l), "\(p.label) Jiu")
+    }
 }

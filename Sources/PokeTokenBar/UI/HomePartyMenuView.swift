@@ -167,54 +167,56 @@ struct HomePartyMenuView<LeadSprite: View>: View {
 
     private func leadCard(_ lead: HomePartyRow) -> some View {
         let l = store.l
-        return VStack(alignment: .leading, spacing: 4) {
-            // The lead is not a row, so a mega-capable lead opens its action row from its name (the only actions it has).
-            let leadHasActions = lead.slotID.map { !PartyStrip.actions(for: $0, in: store.state).isEmpty } ?? false
-            Button { controller.select(lead.slotID) } label: {
-                HStack(spacing: 4) {
-                    Text(lead.name).font(.callout.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7)
-                    if lead.isShiny { Text("✨").font(.system(size: 11)) }
-                    if leadHasActions { Image(systemName: "chevron.down.circle").font(.caption2).foregroundStyle(.secondary) }
+        return VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 4) {
+                // The lead is not a row, so a mega-capable lead opens its action row from its name (the only actions it has).
+                let leadHasActions = lead.slotID.map { !PartyStrip.actions(for: $0, in: store.state).isEmpty } ?? false
+                Button { controller.select(lead.slotID) } label: {
+                    HStack(spacing: 4) {
+                        Text(lead.name).font(.callout.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7)
+                        if lead.isShiny { Text("✨").font(.system(size: 11)) }
+                        if leadHasActions { Image(systemName: "chevron.down.circle").font(.caption2).foregroundStyle(.secondary) }
+                    }
+                    .contentShape(Rectangle())
                 }
-                .contentShape(Rectangle())
+                .buttonStyle(.plain)
+                .disabled(!leadHasActions)
+                if let level = lead.level { Text("Lv.\(level)").font(.caption.weight(.medium)).foregroundStyle(.secondary) }
+                leadSprite.frame(maxWidth: .infinity)
             }
-            .buttonStyle(.plain)
-            .disabled(!leadHasActions)
-            if let level = lead.level { Text("Lv.\(level)").font(.caption.weight(.medium)).foregroundStyle(.secondary) }
-            leadSprite.frame(maxWidth: .infinity)
+            .fixedSize(horizontal: false, vertical: true)   // never squeezed to make room for a roomier block below
             if lead.kind == .mon {
-                let levelTokens = store.state.active.map(store.levelProgressTokens(of:)) ?? (used: 0, total: 1)
-                LabeledProgressBar(value: lead.progress,
-                                   label: CompanionHeader.progressDetail(used: levelTokens.used, total: levelTokens.total))
-                if let text = HomeProgressCaption.make(store: store).text(l) {
-                    singleLine(Text(text).font(.caption2).foregroundStyle(.tertiary))
+                // The info block sits on the card's bottom edge; what is left over goes between it and the sprite.
+                Spacer(minLength: 4)
+                // The roomiest block that fits the card: a form note or a growth badge leaves less height.
+                let info = HomeLeadCardInfo.Content(store: store, lead: lead, trainerName: trainerName)
+                ViewThatFits(in: .vertical) {
+                    HomeLeadCardInfo(content: info, spacing: 6, font: .subheadline, badgeSize: 9, splitTrainer: true)
+                    HomeLeadCardInfo(content: info, spacing: 5, font: .caption2, badgeSize: 8, splitTrainer: true)
+                    HomeLeadCardInfo(content: info, spacing: 4, font: .caption2, badgeSize: 8, splitTrainer: true)
+                    HomeLeadCardInfo(content: info, spacing: 2, font: .caption2, badgeSize: 8, splitTrainer: true)
+                    HomeLeadCardInfo(content: info, spacing: 5, font: .subheadline, badgeSize: 9, splitTrainer: false)
+                    HomeLeadCardInfo(content: info, spacing: 4, font: .caption2, badgeSize: 8, splitTrainer: false)
                 }
-                if !lead.types.isEmpty { TypeBadges(types: lead.types, language: store.language, fitsWidth: true) }
-                if let id = lead.speciesID, !lead.types.isEmpty, !PokemonForm.isDefault(store.currentForm, speciesID: id),
-                   lead.form?.isRegional != true, lead.mega == nil, lead.gmax == nil {   // a regional form's types are its own
-                    singleLine(Text(l.defaultFormDataNote).font(.caption2).foregroundStyle(.secondary))
-                }
-                let caption = HomePartyMenu.leadCaption(store: store)
-                if !caption.isEmpty { singleLine(Text(caption).font(.caption2).foregroundStyle(.secondary)) }
-                if let line = HomePartyMenu.originalTrainerLine(store: store, myName: trainerName ?? TrainerName.current(defaults: .standard, hostName: TrainerName.hostName)) {
-                    singleLine(Text(line).font(.caption2).foregroundStyle(.secondary))
-                }
-                if let multiplier = store.growthMultiplier { Badge(l.growthBoost(multiplier), tint: .orange, style: .tinted).fixedSize() }
+                .layoutPriority(1)
             } else {
-                // Egg incubation: progress to hatching; the label and colour switch when it is imminent.
-                singleLine(Text(eggImminent ? l.eggImminent : l.eggIncubating).font(.caption2)
-                    .foregroundStyle(eggImminent ? AnyShapeStyle(.orange) : AnyShapeStyle(.secondary)))
-                LabeledProgressBar(value: lead.progress,
-                                   label: CompanionHeader.progressDetail(used: store.state.eggUsage, total: store.eggHatchThreshold))
-                if store.isHatchRetryDelayed {
-                    singleLine(Text(l.eggHatchDelayed).font(.caption2).foregroundStyle(.orange))
-                } else {
-                    singleLine(Text(l.eggToHatch(TokenFormatter.compact(store.eggTokensToHatch))).font(.caption2).foregroundStyle(.tertiary))
+                VStack(alignment: .leading, spacing: 4) {
+                    // Egg incubation: progress to hatching; the label and colour switch when it is imminent.
+                    singleLine(Text(eggImminent ? l.eggImminent : l.eggIncubating).font(.caption2)
+                        .foregroundStyle(eggImminent ? AnyShapeStyle(.orange) : AnyShapeStyle(.secondary)))
+                    LabeledProgressBar(value: lead.progress,
+                                       label: CompanionHeader.progressDetail(used: store.state.eggUsage, total: store.eggHatchThreshold))
+                    if store.isHatchRetryDelayed {
+                        singleLine(Text(l.eggHatchDelayed).font(.caption2).foregroundStyle(.orange))
+                    } else {
+                        singleLine(Text(l.eggToHatch(TokenFormatter.compact(store.eggTokensToHatch))).font(.caption2).foregroundStyle(.tertiary))
+                    }
+                    if !store.eggStarted {
+                        singleLine(Text(l.eggFirstRunHint(TokenFormatter.compact(store.eggHatchThreshold))).font(.caption2)
+                            .foregroundStyle(.tertiary))
+                    }
                 }
-                if !store.eggStarted {
-                    singleLine(Text(l.eggFirstRunHint(TokenFormatter.compact(store.eggHatchThreshold))).font(.caption2)
-                        .foregroundStyle(.tertiary))
-                }
+                .padding(.top, 4)
             }
         }
         .padding(.leading, 10).padding(.trailing, 6).padding(.vertical, 8)
