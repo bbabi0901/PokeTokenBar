@@ -17,7 +17,8 @@ extension CompanionStore {
                 if var mon = s.party[i].mon, var profile = mon.profile {
                     // The check has not seen the levels this grants, so evolution can tell what is new (as for the representative).
                     profile.evolutionCheckedLevel = profile.evolutionCheckedLevel ?? profile.level
-                    profile.receiveExperience(half, group: SpeciesGrowth.group(of: mon.currentID), difficulty: difficulty,
+                    let experience = mon.pokerusExperience(half)
+                    profile.receiveExperience(experience, group: SpeciesGrowth.group(of: mon.currentID), difficulty: difficulty,
                                               growthMultiplier: mon.hasGrowthBoost ? PokemonBalance.repeatGrowthMultiplier : 1)
                     if let d = details[mon.currentID] { profile.enrich(with: d) }
                     mon.profile = profile

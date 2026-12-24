@@ -38,7 +38,7 @@ enum TradeEvolutionCondition {
 /// A received individual after parsing and trade evolution, before it touches the save (session prepare step, D28).
 struct PreparedTrade: Sendable {
     fileprivate let slot: PartySlot
-    fileprivate let mon: MonState?
+    let mon: MonState?
     fileprivate let evolvedTo: Int?
     fileprivate let isFinal: Bool
 }
