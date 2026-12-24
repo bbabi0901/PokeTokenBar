@@ -372,17 +372,20 @@ final class PokerusStoreScenarioTests: XCTestCase {
 
     // MARK: Validation of a saved status
 
-    func test_Given_ASaveWithAValidAndThreeOutOfRangeStatuses_When_Opened_Then_OnlyTheValidOneSurvivesAndTheIndividualsStayIntact() throws {
+    func test_Given_ASaveWithAValidAndFiveOutOfRangeStatuses_When_Opened_Then_OnlyTheValidOneSurvivesAndTheIndividualsStayIntact() throws {
         func withStatus(_ id: String, _ json: String) -> String {
             slotJSON(id).replacingOccurrences(of: #""friendship":0,"#, with: #""friendship":0,"pokerus":\#(json),"#)
         }
         let party = [withStatus("ok", #"{"infected":{"strainDays":3,"daysLeft":3}}"#),
                      withStatus("strain9", #"{"infected":{"strainDays":9,"daysLeft":1}}"#),
                      withStatus("left0", #"{"infected":{"strainDays":2,"daysLeft":0}}"#),
-                     withStatus("over", #"{"infected":{"strainDays":1,"daysLeft":2}}"#)]
+                     withStatus("over", #"{"infected":{"strainDays":1,"daysLeft":2}}"#),
+                     withStatus("zero", #"{"infected":{"strainDays":0,"daysLeft":1}}"#),
+                     withStatus("negative", #"{"infected":{"strainDays":-1,"daysLeft":1}}"#)]
         let (s, _) = try open(saveJSON(party: party, rep: "ok"))
-        XCTAssertEqual(s.state.party.count, 4)
+        XCTAssertEqual(s.state.party.count, 6)
         XCTAssertEqual(status(s, "ok"), inf(3, 3))
         XCTAssertNil(status(s, "strain9")); XCTAssertNil(status(s, "left0")); XCTAssertNil(status(s, "over"))
+        XCTAssertNil(status(s, "zero")); XCTAssertNil(status(s, "negative"))
     }
 }

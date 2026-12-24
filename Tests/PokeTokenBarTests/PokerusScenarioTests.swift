@@ -251,4 +251,14 @@ final class PokerusScenarioTests: XCTestCase {
         let r = Pokerus.processDay(party: [pkSlot("a", inf(3, 3)), pkSlot("b"), pkSlot("c")], representativeIndex: nil, tokensUsed: true, random: &random)
         XCTAssertEqual(pkStatuses(r.party), [inf(3, 2), inf(3, 3), nil])
     }
+
+    func test_Given_TwoInfectedWhoseArrayOrderDiffersFromTheDisplayOrder_When_RollsAreMade_Then_RollsAndEventsFollowTheDisplayOrder() {
+        let dice = PokerusDice(); dice.spreadPairs = ["0>1", "2>3"]
+        // array [m0 .. m4], representative m3 -> display [m3, m0, m1, m2, m4]; the infected are m3 (position 0) and m1 (position 2)
+        let party = [pkSlot("m0"), pkSlot("m1", inf(3, 3)), pkSlot("m2"), pkSlot("m3", inf(3, 3)), pkSlot("m4")]
+        let r = day(party, rep: 3, dice)
+        XCTAssertEqual(dice.spreadAsked, ["0>1", "2>3"], "m3 rolls first; m0 is already infected when m1 would roll on it")
+        XCTAssertEqual(r.events, [.spread(from: "m3", to: "m0"), .spread(from: "m1", to: "m2")])
+        XCTAssertEqual(pkStatuses(r.party), [inf(3, 3), inf(3, 2), inf(3, 3), inf(3, 2), nil])
+    }
 }

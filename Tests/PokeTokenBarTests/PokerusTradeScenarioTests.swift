@@ -137,6 +137,16 @@ final class PokerusTradeScenarioTests: XCTestCase {
         XCTAssertNil(pokerus(s))
     }
 
+    func test_Given_AStrainOf0_When_Received_Then_ItIsNone() async throws {
+        let s = try await receive(pokerus: #"{"infected":{"strainDays":0,"daysLeft":1}}"#)
+        XCTAssertNil(pokerus(s))
+    }
+
+    func test_Given_ANegativeStrain_When_Received_Then_ItIsNone() async throws {
+        let s = try await receive(pokerus: #"{"infected":{"strainDays":-1,"daysLeft":1}}"#)
+        XCTAssertNil(pokerus(s))
+    }
+
     func test_Given_Pokerus_When_ReadingTheProtocolVersion_Then_StillVersion1() {
         XCTAssertEqual(TradeSession.protocolVersion, 1)
     }

@@ -130,4 +130,25 @@ final class PokerusCatchUpScenarioTests: XCTestCase {
         XCTAssertEqual(pkStatuses(r.party), [nil, inf(4, 2), inf(4, 1), inf(4, 2), nil])
         XCTAssertEqual(r.accumulating, acc("2026-12-10", true))
     }
+
+    // MARK: The cap of 7 processed days (the most recent ones)
+
+    func test_Given_ATokenDayAccumulatedAndEightEndedDays_When_ItOpensWithEveryRollSpreading_Then_OnlyTheMostRecent7NoTokenDaysCountSoNothingSpread() {
+        let dice = PokerusDice(); dice.alwaysSpread = true
+        // accumulated 12-01 (tokens) .. today 12-09: 8 ended days, only 12-02 ... 12-08 are kept, all without tokens
+        let r = advance(five([2: inf(4, 4)]), acc: acc("2026-12-01", true), today: "2026-12-09", now: false, dice)
+        XCTAssertEqual(pkStatuses(r.party), [nil, nil, .cured, nil, nil], "no spread: the token day fell off the 7 days")
+        XCTAssertEqual(r.events, [.cured(slotID: "p2")])
+        XCTAssertEqual(dice.spreadAsked.count, 0)
+        XCTAssertEqual(r.accumulating, acc("2026-12-09", false))
+    }
+
+    func test_Given_ATokenDayAccumulatedAndExactly7EndedDays_When_ItOpensWithEveryRollSpreading_Then_TheTokenDayIsStillJudgedAndSpreads() {
+        let dice = PokerusDice(); dice.alwaysSpread = true
+        // accumulated 12-01 (tokens) .. today 12-08: 7 ended days, the token day is the oldest of them
+        let r = advance(five([2: inf(4, 4)]), acc: acc("2026-12-01", true), today: "2026-12-08", now: false, dice)
+        XCTAssertEqual(pkStatuses(r.party), [nil, .cured, .cured, .cured, nil], "the neighbours caught it on day 1 and are cured by day 5")
+        XCTAssertEqual(Set(r.events), [.spread(from: "p2", to: "p1"), .spread(from: "p2", to: "p3"),
+                                       .cured(slotID: "p2"), .cured(slotID: "p1"), .cured(slotID: "p3")])
+    }
 }
