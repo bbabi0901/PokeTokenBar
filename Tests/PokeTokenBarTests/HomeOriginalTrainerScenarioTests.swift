@@ -168,7 +168,7 @@ final class HomeOriginalTrainerScenarioTests: XCTestCase {
 
     private final class LayoutBox { var layout: HomePartyLayout? }
 
-    func test_Given_ALeadWithA24CharacterTrainerNameAndEveryOtherLine_When_TheHomeIsRendered_Then_TheCardStaysTheSameSizeTheLineIsOneTruncatedRowRightBelowTheNatureAndNothingIsClipped() async throws {
+    func test_Given_ALeadWithA24CharacterTrainerNameAndEveryOtherLine_When_TheHomeIsRendered_Then_TheCardStaysTheSameSizeTheLabelIsRightBelowTheNatureTheNameIsOneTruncatedRowUnderItAndNothingIsClipped() async throws {
         let name = "ABCDEFGHIJKLMNOPQRSTUVWX"   // 24 characters
         XCTAssertEqual(name.count, TrainerName.maxLength)
         let lead = mon("rec", species: 386, trainer: OriginalTrainer(id: "device-A", name: name), nature: .brave, boost: true)
@@ -190,28 +190,33 @@ final class HomeOriginalTrainerScenarioTests: XCTestCase {
         // The text, from the header.
         let host = mount(CompanionHeader(store: s, spriteStore: sprites, partyStrip: nil, trainerName: "Jiwoo"))
         let nature = try XCTUnwrap(s.currentNature).name(.en).lowercased()
-        let lines = try await ocrLines(host, anchors: ["original", nature, "growth"])
+        let lines = try await ocrLines(host, anchors: ["original", nature, "growth", "abc"])
         let natureLine = try XCTUnwrap(lines.first { $0.norm == nature || $0.norm.contains(nature) }, "nature not read: \(lines.map(\.text))")
-        let trainerLine = try XCTUnwrap(lines.first { $0.norm.contains("original") }, "the original trainer line not read: \(lines.map(\.text))")
+        // D57: the label and the name are two lines; the label sits right below the nature, the name under it, one line, tail-cut.
+        let trainerLine = try XCTUnwrap(lines.first { $0.norm.contains("original") }, "the original trainer label not read: \(lines.map(\.text))")
+        let nameLine = try XCTUnwrap(lines.first { $0.norm.hasPrefix("abc") }, "the original trainer name line not read: \(lines.map(\.text))")
         XCTAssertLessThan(trainerLine.rect.height, 14, "one line high: \(trainerLine)")
+        XCTAssertLessThan(nameLine.rect.height, 14, "one line high: \(nameLine)")
         XCTAssertGreaterThanOrEqual(trainerLine.rect.minY, natureLine.rect.maxY - 2, "below the nature line: \(trainerLine.rect) vs \(natureLine.rect)")
         XCTAssertLessThanOrEqual(trainerLine.rect.minY - natureLine.rect.maxY, 12, "directly below it, nothing in between: \(trainerLine.rect) vs \(natureLine.rect)")
         XCTAssertFalse(lines.contains { $0.rect.minX < 112 && $0.rect.midY > natureLine.rect.maxY && $0.rect.midY < trainerLine.rect.minY }, "no other line between them")
+        XCTAssertGreaterThanOrEqual(nameLine.rect.minY, trainerLine.rect.maxY - 2, "the name is under the label: \(nameLine.rect) vs \(trainerLine.rect)")
         XCTAssertEqual(trainerLine.rect.minX, natureLine.rect.minX, accuracy: 2, "left-aligned with the nature line")
-        XCTAssertFalse(trainerLine.norm.contains(name.lowercased()), "the 24 characters do not fit in 112pt: the tail is cut: \(trainerLine.text)")
-        XCTAssertFalse(trainerLine.norm.contains("jiwoo"), "a received individual shows the recorded name, not mine")
+        XCTAssertEqual(nameLine.rect.minX, natureLine.rect.minX, accuracy: 2, "the name is left-aligned too")
+        XCTAssertFalse(nameLine.norm.contains(name.lowercased()), "the 24 characters do not fit in 112pt: the tail is cut: \(nameLine.text)")
+        XCTAssertFalse(lines.contains { $0.norm.contains("jiwoo") }, "a received individual shows the recorded name, not mine")
         for l in lines where l.rect.minX < 112 && l.rect.minY < 236 {
             XCTAssertLessThanOrEqual(l.rect.maxX, 112, "text stays inside the 112pt card: \(l.text) \(l.rect)")
             XCTAssertLessThanOrEqual(l.rect.maxY, 236, "text stays inside the 236pt card: \(l.text) \(l.rect)")
         }
         // The growth badge under the line is still whole inside the card.
         let growth = try XCTUnwrap(lines.first { $0.norm.contains("growth") }, "the growth badge never read: \(lines.map(\.text))")
-        XCTAssertGreaterThanOrEqual(growth.rect.minY, trainerLine.rect.maxY - 1, "the badge sits below the trainer line: \(growth.rect) vs \(trainerLine.rect)")
+        XCTAssertGreaterThanOrEqual(growth.rect.minY, nameLine.rect.maxY - 1, "the badge sits below the trainer name line: \(growth.rect) vs \(nameLine.rect)")
         XCTAssertLessThanOrEqual(growth.rect.maxY, 236 - 4, "badge bottom inside the card: \(growth.rect)")
     }
 
-    func test_Given_MyOwnLeadAndAnInjectedTrainerNameJo_When_TheHomeIsRendered_Then_TheLineUnderTheNatureReadsOriginalTrainerJoNotTheAppSetting() async throws {
-        let injected = "Jo"
+    func test_Given_MyOwnLeadAndAnInjectedTrainerNameJoey_When_TheHomeIsRendered_Then_TheLabelUnderTheNatureAndTheNameLineBelowItReadOriginalTrainerJoeyNotTheAppSetting() async throws {
+        let injected = "Joey"
         let appName = TrainerName.current(defaults: .standard, hostName: Host.current().localizedName ?? "Mac")   // read only
         XCTAssertNotEqual(appName.lowercased(), injected.lowercased(), "pick another injected name: it must differ from what the app setting gives")
         let mine = mon("mine", species: 386, nature: .brave)   // no recorded original trainer: my own
@@ -219,11 +224,13 @@ final class HomeOriginalTrainerScenarioTests: XCTestCase {
         s.update(todayTokensByProvider: ["test": 0], todayDate: "d1", monthTotal: 0, burnTier: .idle, limitWarning: false, hasUsageData: true)
         let host = mount(CompanionHeader(store: s, spriteStore: SpriteStore(directory: try scratch()), partyStrip: nil, trainerName: injected))
         let nature = try XCTUnwrap(s.currentNature).name(.en).lowercased()
-        let lines = try await ocrLines(host, anchors: ["original", nature])
+        let lines = try await ocrLines(host, anchors: ["original", nature, "joey"])
         let natureLine = try XCTUnwrap(lines.first { $0.norm.contains(nature) }, "nature not read: \(lines.map(\.text))")
-        let trainerLine = try XCTUnwrap(lines.first { $0.norm.contains("original") }, "the line was not read: \(lines.map(\.text))")
-        XCTAssertTrue(trainerLine.norm.hasSuffix("jo"), "the injected name shows: \(trainerLine.text)")
-        XCTAssertFalse(trainerLine.norm.contains(appName.lowercased().filter { !$0.isWhitespace }), "not the app setting: \(trainerLine.text)")
+        let trainerLine = try XCTUnwrap(lines.first { $0.norm.contains("original") }, "the label was not read: \(lines.map(\.text))")
+        let nameLine = try XCTUnwrap(lines.first { $0.norm.contains("joey") }, "the injected name was not read: \(lines.map(\.text))")
+        XCTAssertFalse(nameLine.norm.contains("original"), "the name has its own line under the label: \(nameLine.text)")
+        XCTAssertGreaterThanOrEqual(nameLine.rect.minY, trainerLine.rect.maxY - 2, "the name is under the label: \(nameLine.rect) vs \(trainerLine.rect)")
+        XCTAssertFalse(lines.contains { $0.norm.contains(appName.lowercased().filter { !$0.isWhitespace }) }, "not the app setting: \(lines.map(\.text))")
         XCTAssertGreaterThanOrEqual(trainerLine.rect.minY, natureLine.rect.maxY - 2, "under the nature line: \(trainerLine.rect) vs \(natureLine.rect)")
     }
 
