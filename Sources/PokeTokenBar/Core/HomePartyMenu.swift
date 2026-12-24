@@ -48,6 +48,12 @@ enum HomePartyMenu {
         return OriginalTrainerText.line(for: mon.originalTrainer, myName: mon.originalTrainer == nil ? myName() : "", l: store.l)
     }
 
+    /// `originalTrainerLine` split into label and name; nil for an egg or no lead.
+    static func originalTrainerParts(store: CompanionStore, myName: @autoclosure () -> String) -> (label: String, name: String)? {
+        guard let mon = store.state.party.first(where: { $0.id == store.state.representativeID })?.mon else { return nil }
+        return OriginalTrainerText.parts(for: mon.originalTrainer, myName: mon.originalTrainer == nil ? myName() : "", l: store.l)
+    }
+
     static func lead(store: CompanionStore) -> HomePartyRow {
         row(store.state.party.first { $0.id == store.state.representativeID }, store: store, isLead: true)
     }
