@@ -2,6 +2,7 @@ import SwiftUI
 
 /// The lines under the lead card's sprite: growth bar, progress caption, types, form note, nature, original trainer, growth badge.
 /// Everything is read from the store once (`Content`), because the card builds this block once per fit step.
+@MainActor
 struct HomeLeadCardInfo: View {
     struct Content {
         let progress: Double
