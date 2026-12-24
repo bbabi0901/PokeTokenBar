@@ -381,20 +381,20 @@ final class ShopCleanupScenarioTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: refundBackup(of: f.file).path))
     }
 
-    func test_Given_SaveWithMintsAndCandiesAnd1BUsed_When_BuyingTheFirstExtraBox_ThenTheRefundCountsTowardThePrice() throws {
-        // 3 mints + 2 candies = 1.3B alone cannot pay the 2B box; with 1B of real tokens (2.3B) it can.
-        let f = try open(state(party: [monSlot("p0")], rep: "p0", used: 1 * billion, inventory: Self.oldInventory))
-        XCTAssertEqual(f.store.availableTokens, 2_300_000_000)
+    func test_Given_SaveWithMintsAndCandiesAnd500MUsed_When_BuyingTheFirstExtraBox_ThenTheRefundCountsTowardThePrice() throws {
+        // 3 mints + 1 candy = 0.8B alone and 0.5B of real tokens alone cannot pay the 1B box; together (1.3B) they can.
+        let f = try open(state(party: [monSlot("p0")], rep: "p0", used: 500_000_000, inventory: #"{"mint":3,"rareCandy":1}"#))
+        XCTAssertEqual(f.store.availableTokens, 1_300_000_000)
         XCTAssertTrue(f.store.buyExtraBox())
         XCTAssertEqual(f.store.availableTokens, 300_000_000)
     }
 
-    func test_Given_1_9BTokens_When_BuyingTheFirstExtraBox_ThenItFailsAndTokensStay() throws {
-        let f = try open(saveWithBoxes(1, used: 1_900_000_000))
+    func test_Given_900MTokens_When_BuyingTheFirstExtraBox_ThenItFailsAndTokensStay() throws {
+        let f = try open(saveWithBoxes(1, used: 900_000_000))
         let s = f.store
         XCTAssertFalse(s.canBuyExtraBox)
         XCTAssertFalse(s.buyExtraBox())
-        XCTAssertEqual(s.availableTokens, 1_900_000_000)
+        XCTAssertEqual(s.availableTokens, 900_000_000)
         XCTAssertEqual(s.state.spentTokens, 0)
         XCTAssertEqual(s.state.boxes.count, 1)
     }
