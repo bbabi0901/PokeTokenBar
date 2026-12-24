@@ -24,6 +24,7 @@ struct HomePartyRow: Equatable {
     var mega: String? = nil
     /// The valid `MonState.gmaxEntry` value; nil = its usual look (#88).
     var gmax: String? = nil
+    var pokerusMark: PokerusMark? = nil
 }
 
 /// Frames of the lead card and the five side rows (empty rows included, in order), in the menu's own top-left space.
@@ -88,6 +89,6 @@ enum HomePartyMenu {
                             stripeType: types.lazy.compactMap(PokemonType.init(apiName:)).first,
                             isShiny: mon.displaysShiny, speciesID: mon.currentID,
                             form: PokemonForm.resolved(speciesID: mon.currentID, form: mon.form), mega: megaEntry?.value,
-                            gmax: gmaxEntry?.value)
+                            gmax: gmaxEntry?.value, pokerusMark: PokerusMark.of(mon.pokerus))
     }
 }

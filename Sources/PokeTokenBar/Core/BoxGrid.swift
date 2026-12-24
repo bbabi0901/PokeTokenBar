@@ -56,7 +56,7 @@ enum BoxGrid {
         let mons = source.mons.map {
             BoxGridCell(slotID: $0.profile?.instanceID,
                         kind: .mon(speciesID: $0.currentID, isShiny: $0.displaysShiny, form: $0.specialLook ?? $0.form),
-                        isRepresentative: false)
+                        isRepresentative: false, pokerusMark: PokerusMark.of($0.pokerus))
         }
         let eggs = source.eggs.map { BoxGridCell(slotID: $0.id, kind: .egg, isRepresentative: false) }
         let filled = Array((mons + eggs).prefix(Box.capacity))

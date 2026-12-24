@@ -96,7 +96,9 @@ struct BoxGridView: View {
         StripCellView(cell: cell,
                       selected: cell.slotID != nil && cell.slotID == controller.selectedSlotID,
                       label: cell.slotID.map { slotName($0, l) } ?? "",
-                      emptyLabel: l.partyEmptySlot, spriteStore: spriteStore) {
+                      emptyLabel: l.partyEmptySlot,
+                      pokerusLabel: PokerusText.detail(slotID: cell.slotID, in: store.state, l: l),
+                      spriteStore: spriteStore) {
             controller.select(cell.slotID)
         }
     }

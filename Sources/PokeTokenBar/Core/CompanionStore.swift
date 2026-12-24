@@ -114,6 +114,8 @@ final class CompanionStore {
     /// The dice of the Pokérus day, and the hook for what a tick's judged days produced (#115; notifications hang here).
     @ObservationIgnored var pokerusRandom: any PokerusRandom
     @ObservationIgnored var onPokerusEvents: (([PokerusEvent]) -> Void)?
+    /// Test seam: when set, a companion notification goes here instead of the system notification center.
+    @ObservationIgnored var companionNotificationSink: ((_ title: String, _ body: String) -> Void)?
 
     init(provider: any PokeProviding = PokeAPIClient.shared,
          detailProvider: (any PokemonDetailProviding)? = nil,
@@ -159,6 +161,11 @@ final class CompanionStore {
         refreshPetSubject()
         refreshSnapshots()
         if state.active != nil { displayState = .idle }
+        onPokerusEvents = { [weak self] events in
+            guard let self else { return }
+            let names = Dictionary(self.state.party.map { ($0.id, PartyStrip.displayName(for: $0, language: self.language)) }, uniquingKeysWith: { a, _ in a })
+            for n in PokerusText.notifications(for: events, names: names, l: self.l) { self.notifyCompanionEvent(n.title, n.body, showsOnPet: false) }
+        }
     }
 
     static func defaultURL() -> URL {
@@ -1449,8 +1456,9 @@ final class CompanionStore {
             eventSeq += 1
             latestEvent = CompanionEvent(seq: eventSeq, text: body, at: clock())
         }
+        guard defaults.object(forKey: "companionNotifications") as? Bool ?? true else { return }
+        if let companionNotificationSink { companionNotificationSink(title, body); return }
         guard AppEnv.isBundledApp else { return }
-        guard UserDefaults.standard.object(forKey: "companionNotifications") as? Bool ?? true else { return }
         notifSeq += 1
         let content = UNMutableNotificationContent()
         content.title = title

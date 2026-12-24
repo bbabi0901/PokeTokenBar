@@ -12,6 +12,7 @@ struct PartyStripCell: Equatable {
     let slotID: String?
     let kind: Kind
     let isRepresentative: Bool
+    var pokerusMark: PokerusMark? = nil
 }
 
 struct PartyStripAction: Equatable {
@@ -55,7 +56,8 @@ enum PartyStrip {
             let kind: PartyStripCell.Kind = slot.mon.map {
                 .mon(speciesID: $0.currentID, isShiny: $0.displaysShiny, form: $0.specialLook ?? $0.form)
             } ?? .egg
-            return PartyStripCell(slotID: slot.id, kind: kind, isRepresentative: slot.id == rep)
+            return PartyStripCell(slotID: slot.id, kind: kind, isRepresentative: slot.id == rep,
+                                  pokerusMark: PokerusMark.of(slot.mon?.pokerus))
         }
         let empties = (filled.count..<CompanionState.maxPartySize).map { _ in
             PartyStripCell(slotID: nil, kind: .empty, isRepresentative: false)

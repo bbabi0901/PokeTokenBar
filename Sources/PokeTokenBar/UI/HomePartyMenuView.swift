@@ -257,6 +257,9 @@ struct HomePartyMenuView<LeadSprite: View>: View {
                         HStack(spacing: 4) {
                             Text(row.name).font(.caption.weight(.semibold)).lineLimit(1).truncationMode(.tail)
                             if row.isShiny { Text("✨").font(.system(size: 9)) }
+                            if let mark = row.pokerusMark {
+                                PokerusMarkView(mark: mark, label: PokerusText.detail(slotID: row.slotID, in: store.state, l: store.l) ?? "", size: 7, horizontalPadding: 4)
+                            }
                             Spacer(minLength: 2)
                             if let level = row.level { Text("Lv.\(level)").font(.caption2).foregroundStyle(.secondary).fixedSize() }
                         }
