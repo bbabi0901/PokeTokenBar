@@ -819,7 +819,7 @@ final class CompanionStore {
         // The ended day is judged before this tick's tokens land (Pokérus multiplies by the post-judgment state).
         var pokerusJudged = false
         func judgePokerus(tokensUsedNow: Bool) {
-            guard !pokerusJudged, hasCurrentProviderData, state.installBaselineSet, Pokerus.isDay(todayDate) else { return }
+            guard !pokerusJudged, hasCurrentProviderData, Pokerus.isDay(todayDate) else { return }
             pokerusJudged = true
             advancePokerus(todayDate: todayDate, tokensUsedNow: tokensUsedNow)
         }
