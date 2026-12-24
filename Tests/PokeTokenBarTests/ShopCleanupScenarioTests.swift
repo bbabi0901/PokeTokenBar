@@ -8,7 +8,7 @@ import XCTest
 // Interface these tests assume (see report):
 //   Core/CompanionModel.swift
 //     ItemKind: `.shinyCharm` and (#63) `.expShare` remain (`.rareCandy` and `.mint` are removed)
-//     ShinyCharm.price == 10_000_000_000
+//     ShinyCharm.price == 5_000_000_000
 //     ShopEntry.extraBox                       // new case, no payload; `ShopEntry` stays Hashable
 //     enum ExtraBox { static let maxBoxes = 10   // boxes in total, the free first one included
 //                     static func price(forPurchased: Int) -> Int }   // base price (difficulty 1.0) of the next extra box,
@@ -120,50 +120,51 @@ final class ShopCleanupScenarioTests: XCTestCase {
 
     // MARK: AC2
 
-    func test_Given_ShopDifficulty1_When_ReadingCharmPrice_Then10B() throws {
+    func test_Given_ShopDifficulty1_When_ReadingCharmPrice_Then5B() throws {
         let f = try open(saveWithBoxes(1, used: 0))
-        XCTAssertEqual(ShinyCharm.price, 10 * billion)
-        XCTAssertEqual(f.store.price(of: ItemKind.shinyCharm), 10 * billion)
-    }
-
-    func test_Given_ShopDifficultyHalf_When_ReadingCharmPrice_Then5B() throws {
-        let f = try open(saveWithBoxes(1, used: 0), shopDifficulty: 0.5)
+        XCTAssertEqual(ShinyCharm.price, 5 * billion)
         XCTAssertEqual(f.store.price(of: ItemKind.shinyCharm), 5 * billion)
     }
 
-    func test_Given_9BAndShopDifficulty1_When_BuyingTheCharm_ThenFailsAndNothingIsDebited() throws {
-        let f = try open(saveWithBoxes(1, used: 9 * billion))
+    func test_Given_ShopDifficultyHalf_When_ReadingCharmPrice_Then2_5B() throws {
+        let f = try open(saveWithBoxes(1, used: 0), shopDifficulty: 0.5)
+        XCTAssertEqual(f.store.price(of: ItemKind.shinyCharm), 2_500_000_000)
+    }
+
+    func test_Given_4BAndShopDifficulty1_When_BuyingTheCharm_ThenFailsAndNothingIsDebited() throws {
+        let f = try open(saveWithBoxes(1, used: 4 * billion))
         XCTAssertFalse(f.store.canBuy(.shinyCharm))
         XCTAssertFalse(f.store.buy(.shinyCharm))
-        XCTAssertEqual(f.store.availableTokens, 9 * billion)
+        XCTAssertEqual(f.store.availableTokens, 4 * billion)
         XCTAssertNil(f.store.state.inventory["shinyCharm"])
     }
 
-    func test_Given_9BAndShopDifficultyHalf_When_BuyingTheCharm_ThenBoughtFor5B() throws {
-        let f = try open(saveWithBoxes(1, used: 9 * billion), shopDifficulty: 0.5)
+    func test_Given_3BAndShopDifficultyHalf_When_BuyingTheCharm_ThenBoughtFor2_5B() throws {
+        let f = try open(saveWithBoxes(1, used: 3 * billion), shopDifficulty: 0.5)
         XCTAssertTrue(f.store.buy(.shinyCharm))
-        XCTAssertEqual(f.store.availableTokens, 4 * billion)
+        XCTAssertEqual(f.store.availableTokens, 500_000_000)
         XCTAssertEqual(f.store.state.inventory["shinyCharm"], 1)
     }
 
     // MARK: AC3
 
-    func test_Given_OneBoxAnd3B_When_BuyingAnExtraBox_ThenTwoBoxes1BLeftAndNextPriceIs2_5B() throws {
+    func test_Given_OneBoxAnd3B_When_BuyingAnExtraBox_ThenTwoBoxes2BLeftAndNextPriceIs1_25B() throws {
         let f = try open(saveWithBoxes(1, used: 3 * billion))
         let s = f.store
-        XCTAssertEqual(s.extraBoxPrice, 2 * billion)
+        XCTAssertEqual(s.extraBoxPrice, 1 * billion)
         XCTAssertTrue(s.canBuyExtraBox)
         XCTAssertTrue(s.buyExtraBox())
         XCTAssertEqual(s.state.boxes.count, 2)
         XCTAssertTrue(s.state.boxes[1].mons.isEmpty && s.state.boxes[1].eggs.isEmpty)
-        XCTAssertEqual(s.availableTokens, 1 * billion)
-        XCTAssertEqual(s.extraBoxPrice, 2_500_000_000)
+        XCTAssertEqual(s.availableTokens, 2 * billion)
+        XCTAssertEqual(s.extraBoxPrice, 1_250_000_000)
     }
 
-    func test_Given_PlentyOfTokens_When_BuyingNineExtraBoxesInARow_ThenPricesFollowTheTableAndTotal62_5B() throws {
+    func test_Given_PlentyOfTokens_When_BuyingNineExtraBoxesInARow_ThenPricesFollowTheTableAndTotal31_25B() throws {
         let f = try open(saveWithBoxes(1, used: 100 * billion))
         let s = f.store
-        let table = [20, 25, 40, 60, 80, 100, 100, 100, 100].map { $0 * billion / 10 }
+        let table = [1_000_000_000, 1_250_000_000, 2_000_000_000, 3_000_000_000, 4_000_000_000,
+                     5_000_000_000, 5_000_000_000, 5_000_000_000, 5_000_000_000]
         XCTAssertEqual((0..<9).map { ExtraBox.price(forPurchased: $0) }, table)
         for (i, price) in table.enumerated() {
             let before = s.availableTokens
@@ -172,24 +173,24 @@ final class ShopCleanupScenarioTests: XCTestCase {
             XCTAssertEqual(before - s.availableTokens, price, "debit of extra box #\(i + 1)")
             XCTAssertEqual(s.state.boxes.count, i + 2)
         }
-        XCTAssertEqual(s.availableTokens, 100 * billion - 62_500_000_000)
+        XCTAssertEqual(s.availableTokens, 100 * billion - 31_250_000_000)
         XCTAssertEqual(ExtraBox.maxBoxes, 10)
     }
 
     func test_Given_ShopDifficultyHalfAndPlentyOfTokens_When_ReadingBoxPrices_ThenEachIsHalfTheTableValue() throws {
         let f = try open(saveWithBoxes(1, used: 100 * billion), shopDifficulty: 0.5)
         let s = f.store
-        XCTAssertEqual(s.extraBoxPrice, 1 * billion)
+        XCTAssertEqual(s.extraBoxPrice, 500_000_000)
         XCTAssertTrue(s.buyExtraBox())
-        XCTAssertEqual(s.extraBoxPrice, 1_250_000_000)
-        XCTAssertEqual(s.availableTokens, 99 * billion)
+        XCTAssertEqual(s.extraBoxPrice, 625_000_000)
+        XCTAssertEqual(s.availableTokens, 99_500_000_000)
     }
 
-    func test_Given_FourExtraBoxesBought_When_ReadingTheNextPrice_Then8B() throws {
+    func test_Given_FourExtraBoxesBought_When_ReadingTheNextPrice_Then4B() throws {
         let f = try open(saveWithBoxes(5, used: 50 * billion))
-        XCTAssertEqual(f.store.extraBoxPrice, 8 * billion)
+        XCTAssertEqual(f.store.extraBoxPrice, 4 * billion)
         XCTAssertTrue(f.store.buyExtraBox())
-        XCTAssertEqual(f.store.availableTokens, 42 * billion)
+        XCTAssertEqual(f.store.availableTokens, 46 * billion)
     }
 
     func test_Given_TenBoxesAndPlentyOfTokens_When_BuyingAnExtraBox_ThenFailsAndNothingChanges() throws {
@@ -203,7 +204,7 @@ final class ShopCleanupScenarioTests: XCTestCase {
     }
 
     func test_Given_ExactlyTheFirstBoxPrice_When_BuyingAnExtraBox_ThenSucceedsAndWalletIsEmpty() throws {
-        let f = try open(saveWithBoxes(1, used: 2 * billion))
+        let f = try open(saveWithBoxes(1, used: 1 * billion))
         XCTAssertTrue(f.store.buyExtraBox())
         XCTAssertEqual(f.store.availableTokens, 0)
     }
@@ -213,7 +214,7 @@ final class ShopCleanupScenarioTests: XCTestCase {
         XCTAssertTrue(f.store.buyExtraBox())
         let reopened = try makeStore(file: f.file)
         XCTAssertEqual(reopened.state.boxes.count, 2)
-        XCTAssertEqual(reopened.availableTokens, 1 * billion)
+        XCTAssertEqual(reopened.availableTokens, 2 * billion)
     }
 
     // MARK: AC4

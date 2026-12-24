@@ -30,7 +30,7 @@ import XCTest
 //         static func entry(pokemonID: Int) -> GigantamaxEntry?
 //         static func entry(speciesID: Int, value: String) -> GigantamaxEntry?
 //         static let soupItemName: String                                  // "max-soup" = the inventory key
-//         static let soupBasePrice: Int                                    // 2_500_000_000 (D22)
+//         static let soupBasePrice: Int                                    // 1_250_000_000 (D56)
 //         static let soupSpriteName: String                                // "max-mushrooms" (PokeAPI item sprite)
 //         static func soupName(_ language: AppLanguage) -> String          // 8 languages written by hand: en "Max Soup", ko "다이스프", ja "ダイスープ"
 //         static func nameResource(_ entry: GigantamaxEntry) -> PokemonNameResource   // kind .gmaxForm ("pokemon-form-gmax", path "pokemon-form"), name String(formID)
@@ -317,7 +317,7 @@ final class GigantamaxScenarioTests: XCTestCase {
 
     func test_Given_the_Max_Soup_When_reading_name_price_and_sprite_Then_8_languages_resolve_and_the_icon_is_max_mushrooms() {
         XCTAssertEqual(Gigantamax.soupItemName, "max-soup")
-        XCTAssertEqual(Gigantamax.soupBasePrice, 2_500_000_000)
+        XCTAssertEqual(Gigantamax.soupBasePrice, 1_250_000_000)
         XCTAssertEqual(Gigantamax.soupSpriteName, "max-mushrooms")
         XCTAssertEqual(Gigantamax.soupName(.en), "Max Soup")
         XCTAssertEqual(Gigantamax.soupName(.ko), "다이스프")
@@ -336,25 +336,27 @@ final class GigantamaxScenarioTests: XCTestCase {
         XCTAssertEqual(s.maxSoupCount, 0)
     }
 
-    func test_Given_3B_tokens_When_buying_Max_Soup_Then_5_hundred_million_remain_and_one_soup_is_owned() throws {
+    func test_Given_3B_tokens_When_buying_Max_Soup_Then_it_costs_1_25B_and_a_second_fits_but_a_third_does_not() throws {
         let s = try store(makeState(used: 3 * gBillion))
-        XCTAssertEqual(s.maxSoupPrice, 2_500_000_000)
-        XCTAssertEqual(s.price(of: ShopEntry.maxSoup), 2_500_000_000)
+        XCTAssertEqual(s.maxSoupPrice, 1_250_000_000)
+        XCTAssertEqual(s.price(of: ShopEntry.maxSoup), 1_250_000_000)
         XCTAssertTrue(s.canBuyMaxSoup)
         XCTAssertTrue(s.buyMaxSoup())
-        XCTAssertEqual(s.availableTokens, 500_000_000)
+        XCTAssertEqual(s.availableTokens, 1_750_000_000)
         XCTAssertEqual(s.maxSoupCount, 1)
         XCTAssertEqual(s.state.inventory[soup], 1)
-        XCTAssertFalse(s.buyMaxSoup(), "the wallet is empty now")
-        XCTAssertEqual(s.maxSoupCount, 1)
+        XCTAssertTrue(s.buyMaxSoup(), "a consumable stacks while the wallet covers it")
+        XCTAssertEqual(s.availableTokens, 500_000_000)
+        XCTAssertFalse(s.buyMaxSoup(), "500M is short of the 1.25B price")
+        XCTAssertEqual(s.maxSoupCount, 2)
         XCTAssertEqual(s.availableTokens, 500_000_000)
     }
 
-    func test_Given_10B_tokens_When_buying_Max_Soup_three_times_Then_it_stacks_to_3_and_the_shop_still_sells_it() throws {
-        let s = try store(makeState(used: 10 * gBillion))
+    func test_Given_5B_tokens_When_buying_Max_Soup_three_times_Then_it_stacks_to_3_and_the_shop_still_sells_it() throws {
+        let s = try store(makeState(used: 5 * gBillion))
         for _ in 0..<3 { XCTAssertTrue(s.buyMaxSoup()) }
         XCTAssertEqual(s.maxSoupCount, 3)
-        XCTAssertEqual(s.availableTokens, 10 * gBillion - 3 * 2_500_000_000)
+        XCTAssertEqual(s.availableTokens, 5 * gBillion - 3 * 1_250_000_000)
         XCTAssertTrue(s.shopEntries(for: .evolutionItems).contains(.maxSoup), "a consumable never leaves the shop")
         XCTAssertTrue(s.buyMaxSoup())
         XCTAssertEqual(s.maxSoupCount, 4)
@@ -362,31 +364,31 @@ final class GigantamaxScenarioTests: XCTestCase {
         XCTAssertFalse(s.canBuyMaxSoup)
     }
 
-    func test_Given_2B_tokens_When_buying_Max_Soup_Then_it_fails_and_nothing_changes_and_exactly_the_price_works() throws {
-        let s = try store(makeState(used: 2 * gBillion))
+    func test_Given_1B_tokens_When_buying_Max_Soup_Then_it_fails_and_nothing_changes_and_exactly_the_price_works() throws {
+        let s = try store(makeState(used: 1 * gBillion))
         XCTAssertFalse(s.canBuyMaxSoup)
         XCTAssertFalse(s.buyMaxSoup())
-        XCTAssertEqual(s.availableTokens, 2 * gBillion)
+        XCTAssertEqual(s.availableTokens, 1 * gBillion)
         XCTAssertEqual(s.maxSoupCount, 0)
         XCTAssertTrue(s.shopEntries(for: .evolutionItems).contains(.maxSoup))
-        let exact = try store(makeState(used: 2_500_000_000))
+        let exact = try store(makeState(used: 1_250_000_000))
         XCTAssertTrue(exact.canBuyMaxSoup)
         XCTAssertTrue(exact.buyMaxSoup())
         XCTAssertEqual(exact.availableTokens, 0)
     }
 
-    func test_Given_shop_difficulty_2_When_reading_the_Max_Soup_price_Then_it_is_25B_times_2() throws {
-        let s = try store(makeState(used: 4 * gBillion))
+    func test_Given_shop_difficulty_2_When_reading_the_Max_Soup_price_Then_it_is_1_25B_times_2() throws {
+        let s = try store(makeState(used: 2 * gBillion))
         s.setShopDifficulty(2)
-        XCTAssertEqual(s.maxSoupPrice, 5_000_000_000)
-        XCTAssertEqual(s.price(of: ShopEntry.maxSoup), 5_000_000_000)
+        XCTAssertEqual(s.maxSoupPrice, 2_500_000_000)
+        XCTAssertEqual(s.price(of: ShopEntry.maxSoup), 2_500_000_000)
         XCTAssertFalse(s.canBuyMaxSoup)
         XCTAssertFalse(s.buyMaxSoup())
-        XCTAssertEqual(s.availableTokens, 4 * gBillion)
-        let rich = try store(makeState(used: 6 * gBillion))
+        XCTAssertEqual(s.availableTokens, 2 * gBillion)
+        let rich = try store(makeState(used: 3 * gBillion))
         rich.setShopDifficulty(2)
         XCTAssertTrue(rich.buyMaxSoup())
-        XCTAssertEqual(rich.availableTokens, 1 * gBillion)
+        XCTAssertEqual(rich.availableTokens, 500_000_000)
     }
 
     // MARK: AC3 action row and toggle

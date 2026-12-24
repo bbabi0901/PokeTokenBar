@@ -361,7 +361,7 @@ final class HideRarityScenarioTests: XCTestCase {
         let eggs = s.shopEntries.filter { if case .egg = $0 { return true } else { return false } }
         XCTAssertEqual(eggs, [ShopEntry.egg(nil)])
         XCTAssertEqual(FreshEgg.shopTiers, [nil])
-        XCTAssertEqual(s.price(of: .egg(nil)), 1_000_000_000, "same price as today's normal egg")
+        XCTAssertEqual(s.price(of: .egg(nil)), 500_000_000, "the normal egg's halved price (D56)")
     }
 
     func test_GivenEveryLanguage_WhenReadingTheOnlyEggsNameAndDescription_ThenNeitherNamesARarity() {

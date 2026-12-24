@@ -24,7 +24,7 @@ import XCTest
 //     struct MegaStone: Hashable, Sendable {
 //         let itemName: String                       // PokeAPI item name = inventory key = sprite name
 //         init(_ itemName: String)
-//         var basePrice: Int                         // 2_500_000_000 (D22); the shop multiplies by the shop difficulty
+//         var basePrice: Int                         // 1_250_000_000 (D56); the shop multiplies by the shop difficulty
 //         var spriteName: String                     // == itemName (sprites/items/<name>.png)
 //         func displayName(_ language: AppLanguage) -> String   // PokeAPI names; pt / ru fall back to English
 //     }
@@ -406,7 +406,7 @@ final class MegaEvolutionScenarioTests: XCTestCase {
         let expected: [AppLanguage: String] = [.ko: "리자몽나이트X", .en: "Charizardite X", .ja: "リザードナイトＸ", .es: "Charizardita X",
                                                .fr: "Dracaufite X", .de: "Gluraknit X", .pt: "Charizardite X", .ru: "Charizardite X"]
         for language in AppLanguage.allCases { XCTAssertEqual(zardX.displayName(language), expected[language], "\(language)") }
-        XCTAssertEqual(zardX.basePrice, 2_500_000_000)
+        XCTAssertEqual(zardX.basePrice, 1_250_000_000)
         XCTAssertEqual(zardX.spriteName, "charizardite-x")
         for language in AppLanguage.allCases {
             XCTAssertFalse(MegaEvolutions.groupTitle(language).isEmpty, "\(language)")
@@ -441,13 +441,13 @@ final class MegaEvolutionScenarioTests: XCTestCase {
         XCTAssertFalse(s.shopEntries(for: .evolutionItems).contains(.megaStone(MegaStone("venusaurite"))))
     }
 
-    func test_Given_Charizard_registered_and_3B_tokens_When_buying_Charizardite_X_Then_5_hundred_million_remain_X_leaves_the_shop_Y_stays_and_the_bag_holds_X() throws {
+    func test_Given_Charizard_registered_and_3B_tokens_When_buying_Charizardite_X_Then_1_75B_remain_X_leaves_the_shop_Y_stays_and_the_bag_holds_X() throws {
         let s = try store(makeState(dex: [dexEntry([4, 5, 6])], used: 3 * megaBillion))
-        XCTAssertEqual(s.price(of: zardX), 2_500_000_000)
-        XCTAssertEqual(s.price(of: ShopEntry.megaStone(zardX)), 2_500_000_000)
+        XCTAssertEqual(s.price(of: zardX), 1_250_000_000)
+        XCTAssertEqual(s.price(of: ShopEntry.megaStone(zardX)), 1_250_000_000)
         XCTAssertTrue(s.canBuy(zardX))
         XCTAssertTrue(s.buy(zardX))
-        XCTAssertEqual(s.availableTokens, 500_000_000)
+        XCTAssertEqual(s.availableTokens, 1_750_000_000)
         XCTAssertTrue(s.ownsMegaStone(zardX))
         XCTAssertFalse(s.ownsMegaStone(zardY))
         XCTAssertFalse(s.shopEntries(for: .evolutionItems).contains(.megaStone(zardX)))
@@ -455,28 +455,28 @@ final class MegaEvolutionScenarioTests: XCTestCase {
         XCTAssertEqual(s.bagMegaStones, [zardX])
         XCTAssertEqual(s.state.inventory["charizardite-x"], 1)
         XCTAssertFalse(s.buy(zardX), "one purchase per stone")
-        XCTAssertEqual(s.availableTokens, 500_000_000)
+        XCTAssertEqual(s.availableTokens, 1_750_000_000)
         XCTAssertEqual(s.state.inventory["charizardite-x"], 1)
     }
 
-    func test_Given_Charizard_registered_and_2B_tokens_When_buying_Then_it_fails_and_nothing_changes() throws {
-        let s = try store(makeState(dex: [dexEntry([4, 5, 6])], used: 2 * megaBillion))
+    func test_Given_Charizard_registered_and_1B_tokens_When_buying_Then_it_fails_and_nothing_changes() throws {
+        let s = try store(makeState(dex: [dexEntry([4, 5, 6])], used: 1 * megaBillion))
         XCTAssertFalse(s.canBuy(zardX))
         XCTAssertFalse(s.buy(zardX))
-        XCTAssertEqual(s.availableTokens, 2 * megaBillion)
+        XCTAssertEqual(s.availableTokens, 1 * megaBillion)
         XCTAssertFalse(s.ownsMegaStone(zardX))
         XCTAssertEqual(s.bagMegaStones, [])
         XCTAssertTrue(s.shopEntries(for: .evolutionItems).contains(.megaStone(zardX)))
-        XCTAssertTrue(try store(makeState(dex: [dexEntry([4, 5, 6])], used: 2_500_000_000)).canBuy(zardX), "exactly the price")
+        XCTAssertTrue(try store(makeState(dex: [dexEntry([4, 5, 6])], used: 1_250_000_000)).canBuy(zardX), "exactly the price")
     }
 
-    func test_Given_shop_difficulty_2_When_reading_the_price_Then_it_is_25B_times_2() throws {
-        let s = try store(makeState(dex: [dexEntry([4, 5, 6])], used: 4 * megaBillion))
+    func test_Given_shop_difficulty_2_When_reading_the_price_Then_it_is_1_25B_times_2() throws {
+        let s = try store(makeState(dex: [dexEntry([4, 5, 6])], used: 2 * megaBillion))
         s.setShopDifficulty(2)
-        XCTAssertEqual(s.price(of: zardX), 5_000_000_000)
+        XCTAssertEqual(s.price(of: zardX), 2_500_000_000)
         XCTAssertFalse(s.canBuy(zardX))
         XCTAssertFalse(s.buy(zardX))
-        XCTAssertEqual(s.availableTokens, 4 * megaBillion)
+        XCTAssertEqual(s.availableTokens, 2 * megaBillion)
     }
 
     // MARK: AC3 actions
