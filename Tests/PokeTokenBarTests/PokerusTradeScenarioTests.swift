@@ -4,9 +4,9 @@ import XCTest
 // Scenario tests for issue #115, part 4 (AC6): Pokérus travels with a traded individual (D58). Two real stores on temp saves, two real
 // `TradeSession`s over an in-memory paired channel. Protocol version stays 1. No new interface beyond MonState.pokerus (see part 1).
 
-private func line(_ id: Int) -> EvoLine { EvoLine(baseID: id, tree: EvoNode(speciesID: id, children: []), rarity: .common, names: [id: ["en": "P\(id)"]]) }
+private func singleLine(_ id: Int) -> EvoLine { EvoLine(baseID: id, tree: EvoNode(speciesID: id, children: []), rarity: .common, names: [id: ["en": "P\(id)"]]) }
 private struct Provider: PokeProviding {
-    func line(baseSpeciesID: Int) async throws -> EvoLine { line(baseSpeciesID) }
+    func line(baseSpeciesID: Int) async throws -> EvoLine { singleLine(baseSpeciesID) }
     func baseSpeciesIndex() async throws -> [BaseSpecies] { [] }
     func baseSpecies(id: Int) async throws -> BaseSpecies? { nil }
 }
