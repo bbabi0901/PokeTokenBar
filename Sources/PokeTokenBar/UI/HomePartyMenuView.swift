@@ -193,6 +193,7 @@ struct HomePartyMenuView<LeadSprite: View>: View {
                     leadInfo(lead, spacing: 6, font: .subheadline, badgeSize: 9, splitTrainer: true)
                     leadInfo(lead, spacing: 5, font: .caption2, badgeSize: 8, splitTrainer: true)
                     leadInfo(lead, spacing: 4, font: .caption2, badgeSize: 8, splitTrainer: true)
+                    leadInfo(lead, spacing: 2, font: .caption2, badgeSize: 8, splitTrainer: true)
                     leadInfo(lead, spacing: 5, font: .subheadline, badgeSize: 9, splitTrainer: false)
                     leadInfo(lead, spacing: 4, font: .caption2, badgeSize: 8, splitTrainer: false)
                 }
