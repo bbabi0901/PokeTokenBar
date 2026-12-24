@@ -69,7 +69,7 @@ final class ShinyCharmTests: XCTestCase {
     }
 
     func testConstants() {
-        XCTAssertEqual(ShinyCharm.price, 10_000_000_000)
+        XCTAssertEqual(ShinyCharm.price, 5_000_000_000)
         XCTAssertEqual(ShinyCharm.shinyDenominator, 48)
         XCTAssertEqual(ItemKind.shinyCharm.spriteName, "shiny-charm")
     }
@@ -84,8 +84,8 @@ final class ShinyCharmTests: XCTestCase {
         XCTAssertTrue(s.buy(.shinyCharm))
         XCTAssertTrue(s.ownsShinyCharm)
         XCTAssertEqual(s.itemCount(.shinyCharm), 1)
-        XCTAssertEqual(s.state.spentTokens, ShinyCharm.price, "지갑에서 10B 차감")
-        XCTAssertEqual(s.availableTokens, 5_000_000_000)
+        XCTAssertEqual(s.state.spentTokens, ShinyCharm.price, "지갑에서 5B 차감")
+        XCTAssertEqual(s.availableTokens, 10_000_000_000)
         XCTAssertFalse(s.shopEntries.contains(.item(.shinyCharm)), "산 부적은 상점에서 빠진다")
     }
 
@@ -101,7 +101,7 @@ final class ShinyCharmTests: XCTestCase {
     }
 
     func testCanBuyNeedsEnoughTokens() {
-        let s = store(used: 9_000_000_000)   // 10B 미만
+        let s = store(used: 4_000_000_000)   // 5B 미만
         XCTAssertFalse(s.canBuy(.shinyCharm))
         XCTAssertFalse(s.buy(.shinyCharm))
         XCTAssertFalse(s.ownsShinyCharm)

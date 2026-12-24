@@ -73,8 +73,8 @@ enum EvolutionItem: String, Codable, Sendable, CaseIterable, Hashable {
         }
     }
 
-    /// Price at shop difficulty 1.0 (D22): 1.5B for use items and the Everstone, 2B for held level-up items, held trade items and the Peat Block.
-    var basePrice: Int { role == .heldLevelUp || role == .heldTrade || self == .peatBlock ? 2_000_000_000 : 1_500_000_000 }
+    /// Price at shop difficulty 1.0 (D56): 1B for every item.
+    var basePrice: Int { 1_000_000_000 }
 
     var spriteName: String { rawValue }
     var fallbackEmoji: String { role == .use ? "💎" : "🪨" }

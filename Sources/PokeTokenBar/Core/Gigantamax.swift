@@ -15,7 +15,7 @@ struct GigantamaxEntry: Equatable, Sendable {
 enum Gigantamax {
     /// PokeAPI has no Max Soup item: the key, price, icon and the 8 names are written by hand (D48).
     static let soupItemName = "max-soup"
-    static let soupBasePrice = 2_500_000_000   // D22; the shop multiplies by the difficulty
+    static let soupBasePrice = 1_250_000_000   // D56; the shop multiplies by the difficulty
     static let soupSpriteName = "max-mushrooms"
 
     static func soupName(_ language: AppLanguage) -> String {

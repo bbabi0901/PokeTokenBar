@@ -27,7 +27,7 @@ final class FreshEggTests: XCTestCase {
         return CompanionStore(provider: FreshEggNoProvider(), clock: { self.now }, fileURL: url, rng: SeededRNG(seed: 7))
     }
 
-    func testPriceIsOneBillion() { XCTAssertEqual(FreshEgg.price, 1_000_000_000) }
+    func testPriceIsHalfBillion() { XCTAssertEqual(FreshEgg.price, 500_000_000) }
 
     /// [핵심] 알 구매 = 알 한 칸 추가: 키우던 개체는 그대로 활성이고, 방출 기록이 생기지 않으며,
     /// 확률 가중(collectedFinals)은 불변이다.
@@ -73,7 +73,7 @@ final class FreshEggTests: XCTestCase {
 
     /// 잔액이 가격 미만이면 불가 — 활성 유지.
     func testCannotRerollWithoutFunds() {
-        let s = store(used: 500_000_000)   // 1B 미만
+        let s = store(used: 400_000_000)   // 0.5B 미만
         XCTAssertFalse(s.canBuyFreshEgg)
         XCTAssertFalse(s.buyFreshEgg())
         XCTAssertNotNil(s.state.active, "활성 유지")
