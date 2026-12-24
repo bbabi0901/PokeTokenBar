@@ -111,6 +111,9 @@ final class CompanionStore {
     private(set) var growthDifficulty: Double
     /// 상점 배율 — 아이템·알 가격에 곱한다. 낮을수록 싸다.
     private(set) var shopDifficulty: Double
+    /// The dice of the Pokérus day, and the hook for what a tick's judged days produced (#115; notifications hang here).
+    @ObservationIgnored var pokerusRandom: any PokerusRandom
+    @ObservationIgnored var onPokerusEvents: (([PokerusEvent]) -> Void)?
 
     init(provider: any PokeProviding = PokeAPIClient.shared,
          detailProvider: (any PokemonDetailProviding)? = nil,
@@ -120,7 +123,9 @@ final class CompanionStore {
          dittoDisguiseRollingEnabled: Bool = AppEnv.isBundledApp,
          defaults: UserDefaults = .standard,
          pokedexEntryProvider: (any PokedexEntryProviding)? = nil,
-         pokedexEntryDirectory: URL? = nil) {
+         pokedexEntryDirectory: URL? = nil,
+         pokerusRandom: any PokerusRandom = SystemPokerusRandom()) {
+        self.pokerusRandom = pokerusRandom
         self.provider = provider
         self.detailProvider = detailProvider ?? (provider as? any PokemonDetailProviding)
         self.pokedexEntryProvider = pokedexEntryProvider ?? (provider as? any PokedexEntryProviding)
@@ -811,6 +816,13 @@ final class CompanionStore {
         // provider 데이터만 담는다. stale snapshot이나 today == nil carrier만 있는 refresh는
         // ledger의 기준점을 움직일 수 있는 관측으로 취급하지 않는다.
         let hasCurrentProviderData = hasUsageData && !todayTokensByProvider.isEmpty
+        // The ended day is judged before this tick's tokens land (Pokérus multiplies by the post-judgment state).
+        var pokerusJudged = false
+        func judgePokerus(tokensUsedNow: Bool) {
+            guard !pokerusJudged, hasCurrentProviderData, Pokerus.isDay(todayDate) else { return }
+            pokerusJudged = true
+            advancePokerus(todayDate: todayDate, tokensUsedNow: tokensUsedNow)
+        }
         if !state.installBaselineSet {
             // 설치 기준선 — 실제 데이터가 도착한 시점의 today 를 baseline 으로(이전 사용량 미카운트).
             // 데이터 도착 전(기동 직후 빈 새로고침)에는 잡지 않는다.
@@ -858,6 +870,7 @@ final class CompanionStore {
                     }
                     state.claimedTodayTokensByProvider = newLedger
                     let delta = todayTokensByProvider.values.reduce(0, +)
+                    judgePokerus(tokensUsedNow: delta > 0)
                     if delta > 0 {
                         grantDailyFriendship(todayDate: todayDate)
                         countSegments(delta: delta)   // before the level-up is judged (#70)
@@ -891,6 +904,7 @@ final class CompanionStore {
                         ledger[providerID] = current
                     }
                     state.claimedTodayTokensByProvider = ledger
+                    judgePokerus(tokensUsedNow: delta > 0)
                     if delta > 0 {
                         grantDailyFriendship(todayDate: todayDate)
                         countSegments(delta: delta)   // before the level-up is judged (#70)
@@ -905,6 +919,7 @@ final class CompanionStore {
                 }
             }
         }
+        judgePokerus(tokensUsedNow: false)
         // 이벤트(진화/졸업/부화) 창 만료 — .levelUp 창이 끝날 때 문구 플래그를 함께 정리한다.
         // justEvolvedTo 는 여기(창 만료)에서만 지운다: 과거엔 매 update() 초입에 무조건 nil 로 밀어,
         // 진화 후 4초 창 도중 update 틱이 끼면 "…(으)로 진화했어요"→"성장했어요"로 되돌아갔다(회귀 #4).
@@ -944,7 +959,8 @@ final class CompanionStore {
         guard var a = state.active else { return }
         let (group, multiplier) = (group(of: a), growthMultiplier(of: a))
         if let profile = a.profile { a.profile?.evolutionCheckedLevel = profile.evolutionCheckedLevel ?? profile.level }
-        a.profile?.receiveExperience(delta, group: group, difficulty: growthDifficulty, growthMultiplier: multiplier)
+        let experience = a.pokerusExperience(delta)
+        a.profile?.receiveExperience(experience, group: group, difficulty: growthDifficulty, growthMultiplier: multiplier)
         if let details = pokemonDetailsByID[a.currentID] { a.profile?.enrich(with: details) }
         state.active = a
         guard let line = currentLine else { save(); return }

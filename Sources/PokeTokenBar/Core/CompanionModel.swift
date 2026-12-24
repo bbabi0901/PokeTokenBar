@@ -470,6 +470,8 @@ struct MonState: Codable, Sendable {
     var gmax: String?
     /// The original trainer (#100). Nil = this Mac's player (hatched here, or came back home); set only by a trade.
     var originalTrainer: OriginalTrainer?
+    /// Pokérus (#115, D58). Nil = none; absent in old saves, and an out-of-range saved status reads as nil (`PokerusStatus.init(from:)`).
+    var pokerus: PokerusStatus?
     /// 화면에 이로치로 보여도 되는가 — 위장 중 메타몽은 리빌 전까지 숨긴다. 표시 경로는 전부 이것만 쓴다.
     var displaysShiny: Bool { isShiny && (dittoDisguise == nil || dittoRevealed) }
     // pathIDs 가 비면(손상된 상태 파일) baseID 로 폴백 — 렌더마다 읽히므로 out-of-bounds 크래시 방지.
@@ -545,6 +547,7 @@ struct MonState: Codable, Sendable {
         mega = c.lenientOptional(String.self, forKey: .mega)
         gmax = c.lenientOptional(String.self, forKey: .gmax)
         originalTrainer = c.lenientOptional(OriginalTrainer.self, forKey: .originalTrainer)
+        pokerus = c.lenientOptional(PokerusStatus.self, forKey: .pokerus)
         form = PokemonForm.resolved(baseID: baseID, form: PokemonForm.decoded(from: decoder, keys: "form", "unownForm"))
     }
 }
@@ -713,6 +716,9 @@ struct CompanionState: Codable, Sendable {
     var releasedMonCount = 0
     // The todayDate on which the day's friendship was granted (#68); nil = never. One grant per day.
     var friendshipDate: String?
+    /// The day Pokérus is accumulating ("yyyy-MM-dd") and whether tokens were used on it (#115). Nil / false in old saves.
+    var pokerusDate: String?
+    var pokerusTokensUsed = false
     /// Individuals released per species at the time of release, eggs excluded (#70, Bisharp). Only releases after this field existed count.
     /// Saved with the species id as a string key.
     var releasedBySpecies: [Int: Int] = [:]
@@ -780,6 +786,8 @@ struct CompanionState: Codable, Sendable {
         dexCompletionsSeeded = c.lenient(Bool.self, forKey: .dexCompletionsSeeded, default: false)
         releasedMonCount   = max(0, c.lenient(Int.self, forKey: .releasedMonCount, default: 0))
         friendshipDate     = c.lenientOptional(String.self, forKey: .friendshipDate)
+        pokerusDate        = c.lenientOptional(String.self, forKey: .pokerusDate)
+        pokerusTokensUsed  = c.lenient(Bool.self, forKey: .pokerusTokensUsed, default: false)
         // One bad entry (a non-numeric key or value) costs only itself.
         releasedBySpecies  = c.lenient([String: Lossy<Int>].self, forKey: .releasedBySpecies, default: [:])
             .reduce(into: [:]) { result, entry in
