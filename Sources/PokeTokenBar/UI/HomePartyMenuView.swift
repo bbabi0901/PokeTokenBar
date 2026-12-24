@@ -63,7 +63,7 @@ struct HomePartyMenuView<LeadSprite: View>: View {
     let eggImminent: Bool
     var spriteStore: SpriteStore = .shared
     /// My own trainer name for my own individuals; nil = the app setting.
-    let trainerName: String?
+    private let trainerName: String?
     /// nil = this view owns its controller.
     private let injected: PartyStripController?
     @State private var owned: PartyStripController
@@ -189,13 +189,14 @@ struct HomePartyMenuView<LeadSprite: View>: View {
                 // The info block sits on the card's bottom edge; what is left over goes between it and the sprite.
                 Spacer(minLength: 4)
                 // The roomiest block that fits the card: a form note or a growth badge leaves less height.
+                let info = HomeLeadCardInfo.Content(store: store, lead: lead, trainerName: trainerName)
                 ViewThatFits(in: .vertical) {
-                    leadInfo(lead, spacing: 6, font: .subheadline, badgeSize: 9, splitTrainer: true)
-                    leadInfo(lead, spacing: 5, font: .caption2, badgeSize: 8, splitTrainer: true)
-                    leadInfo(lead, spacing: 4, font: .caption2, badgeSize: 8, splitTrainer: true)
-                    leadInfo(lead, spacing: 2, font: .caption2, badgeSize: 8, splitTrainer: true)
-                    leadInfo(lead, spacing: 5, font: .subheadline, badgeSize: 9, splitTrainer: false)
-                    leadInfo(lead, spacing: 4, font: .caption2, badgeSize: 8, splitTrainer: false)
+                    HomeLeadCardInfo(content: info, spacing: 6, font: .subheadline, badgeSize: 9, splitTrainer: true)
+                    HomeLeadCardInfo(content: info, spacing: 5, font: .caption2, badgeSize: 8, splitTrainer: true)
+                    HomeLeadCardInfo(content: info, spacing: 4, font: .caption2, badgeSize: 8, splitTrainer: true)
+                    HomeLeadCardInfo(content: info, spacing: 2, font: .caption2, badgeSize: 8, splitTrainer: true)
+                    HomeLeadCardInfo(content: info, spacing: 5, font: .subheadline, badgeSize: 9, splitTrainer: false)
+                    HomeLeadCardInfo(content: info, spacing: 4, font: .caption2, badgeSize: 8, splitTrainer: false)
                 }
                 .layoutPriority(1)
             } else {
@@ -225,7 +226,7 @@ struct HomePartyMenuView<LeadSprite: View>: View {
         .clipShape(RoundedRectangle(cornerRadius: 10))
     }
 
-    func singleLine(_ text: Text) -> some View {
+    private func singleLine(_ text: Text) -> some View {
         text.lineLimit(1).minimumScaleFactor(0.6).truncationMode(.tail)
     }
 
