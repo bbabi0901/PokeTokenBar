@@ -7,7 +7,6 @@ extension CompanionStore {
         let accumulating = state.pokerusDate.map { PokerusAccumulation(day: $0, tokensUsed: state.pokerusTokensUsed) }
         let result = Pokerus.advance(party: state.party, representativeIndex: state.representativeIndex, accumulating: accumulating,
                                      today: todayDate, tokensUsedNow: tokensUsedNow, random: &random)
-        pokerusRandom = random
         mutateState {
             $0.party = result.party
             $0.pokerusDate = result.accumulating.day

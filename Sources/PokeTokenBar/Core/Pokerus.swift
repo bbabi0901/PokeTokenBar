@@ -83,13 +83,16 @@ enum Pokerus {
         var party = party
         var events: [PokerusEvent] = []
         func status(_ i: Int) -> PokerusStatus? { party.indices.contains(i) ? party[i].mon?.pokerus : nil }
-        let before = party.indices.filter { if case .infected = status($0) { return true } else { return false } }
+        // Neighbours are the Home's display order: the representative first, then the others in party order.
+        let order = displayOrder(count: party.count, representativeIndex: representativeIndex)
+        let before = order.filter { if case .infected = status($0) { return true } else { return false } }
 
         if tokensUsed {
             for i in before {
-                guard case .infected(let strain, _)? = status(i) else { continue }
-                for j in [i - 1, i + 1] where party.indices.contains(j) && party[j].mon != nil && status(j) == nil {
-                    guard random.spreads(fromIndex: i, toIndex: j) else { continue }
+                guard case .infected(let strain, _)? = status(i), let p = order.firstIndex(of: i) else { continue }
+                for q in [p - 1, p + 1] where order.indices.contains(q) {
+                    let j = order[q]
+                    guard party[j].mon != nil, status(j) == nil, random.spreads(fromIndex: p, toIndex: q) else { continue }
                     party[j].mon?.pokerus = .infected(strainDays: strain, daysLeft: strain)
                     events.append(.spread(from: party[i].id, to: party[j].id))
                 }
@@ -143,6 +146,13 @@ enum Pokerus {
             events += day.events
         }
         return (party, events, fresh)
+    }
+
+    /// Party array indices in the Home's display order (`HomePartyMenu.lead` + `rows`): the representative, then the rest in array order.
+    static func displayOrder(count: Int, representativeIndex: Int?) -> [Int] {
+        let all = Array(0..<count)
+        guard let r = representativeIndex, all.contains(r) else { return all }
+        return [r] + all.filter { $0 != r }
     }
 
     static func isDay(_ key: String) -> Bool { dayNumber(key) != nil }
