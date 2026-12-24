@@ -10,8 +10,9 @@ private struct Provider: PokeProviding {
     func baseSpeciesIndex() async throws -> [BaseSpecies] { [] }
     func baseSpecies(id: Int) async throws -> BaseSpecies? { nil }
 }
-private func monBody(_ id: String, species: Int) -> String {
-    #"{"baseID":\#(species),"pathIDs":[\#(species)],"plannedPathIDs":[\#(species)],"stageIndex":0,"usedAtStage":0,"rarity":"common","totalForms":1,"isShiny":false,"nature":"hardy","friendship":0,"profile":{"instanceID":"\#(id)","seed":4242,"ivs":{"hp":1,"attack":2,"defense":3,"specialAttack":4,"specialDefense":5,"speed":6},"abilityIsHidden":false,"level":12,"growthTokens":0,"experienceTokens":0,"evolutionCheckedLevel":12,"moves":[]}}"#
+private func monBody(_ id: String, species: Int, pokerus: String? = nil) -> String {
+    let extra = pokerus.map { #","pokerus":\#($0)"# } ?? ""
+    return #"{"baseID":\#(species),"pathIDs":[\#(species)],"plannedPathIDs":[\#(species)],"stageIndex":0,"usedAtStage":0,"rarity":"common","totalForms":1,"isShiny":false,"nature":"hardy","friendship":0\#(extra),"profile":{"instanceID":"\#(id)","seed":4242,"ivs":{"hp":1,"attack":2,"defense":3,"specialAttack":4,"specialDefense":5,"speed":6},"abilityIsHidden":false,"level":12,"growthTokens":0,"experienceTokens":0,"evolutionCheckedLevel":12,"moves":[]}}"#
 }
 private func save(box: [String]) -> String {
     let me = #"{"id":"me","mon":\#(monBody("me", species: 335))}"#
@@ -98,6 +99,39 @@ final class PokerusTradeScenarioTests: XCTestCase {
         guard case .success(let prepared) = await m.store.prepareReceive(Data(slot.utf8), partnerSpeciesID: nil) else { return XCTFail("rejected") }
         XCTAssertNotNil(prepared.mon)
         XCTAssertNil(prepared.mon?.pokerus)
+    }
+
+    /// The receiver side of a trade for one raw slot payload (the same receive step the session uses).
+    private func receive(pokerus: String?) async throws -> PreparedTrade {
+        let m = try mac([])
+        let slot = #"{"id":"x","mon":\#(monBody("x", species: 335, pokerus: pokerus))}"#
+        guard case .success(let prepared) = await m.store.prepareReceive(Data(slot.utf8), partnerSpeciesID: nil) else {
+            XCTFail("rejected"); throw CancellationError()
+        }
+        return prepared
+    }
+
+    func test_Given_AWellFormedInfectedPayload_When_Received_Then_ItKeepsStrain3AndDays1() async throws {
+        let p = try await receive(pokerus: #"{"infected":{"strainDays":3,"daysLeft":1}}"#)
+        XCTAssertEqual(p.mon?.pokerus, inf(3, 1))
+    }
+
+    func test_Given_AStrainOf5_When_Received_Then_ItIsNone() async throws {
+        let p = try await receive(pokerus: #"{"infected":{"strainDays":5,"daysLeft":2}}"#)
+        XCTAssertNotNil(p.mon)
+        XCTAssertNil(p.mon?.pokerus)
+    }
+
+    func test_Given_0DaysLeft_When_Received_Then_ItIsNone() async throws {
+        let p = try await receive(pokerus: #"{"infected":{"strainDays":3,"daysLeft":0}}"#)
+        XCTAssertNotNil(p.mon)
+        XCTAssertNil(p.mon?.pokerus)
+    }
+
+    func test_Given_MoreDaysLeftThanTheStrain_When_Received_Then_ItIsNone() async throws {
+        let p = try await receive(pokerus: #"{"infected":{"strainDays":2,"daysLeft":3}}"#)
+        XCTAssertNotNil(p.mon)
+        XCTAssertNil(p.mon?.pokerus)
     }
 
     func test_Given_Pokerus_When_ReadingTheProtocolVersion_Then_StillVersion1() {

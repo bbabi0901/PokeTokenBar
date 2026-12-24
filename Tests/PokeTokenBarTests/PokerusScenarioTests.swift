@@ -16,7 +16,9 @@ import XCTest
 //                                                  random: inout R) -> (party: [PartySlot], events: [PokerusEvent])
 //     }
 //   Core/CompanionModel.swift: MonState.pokerus: PokerusStatus?   (nil = none)
-// Day order: spread (tokens only) -> every infected party individual loses 1 day, 0 = cured -> onset (tokens only).
+// Day order: spread (tokens only) -> every infected party individual loses 1 day, 0 = cured -> onset (tokens only; judged AFTER the
+// countdown, so someone cured the same day no longer blocks it). Wire / save form of a status is Swift's synthesized Codable:
+//   {"infected":{"strainDays":4,"daysLeft":2}} and {"cured":{}}; an out-of-range one (strain not 1...4, daysLeft < 1 or > strain) decodes to none.
 
 /// A scripted random source: each (from, to) spread roll, the onset roll and the strain are separate Givens. Records every roll.
 final class PokerusDice: PokerusRandom {
@@ -192,5 +194,20 @@ final class PokerusScenarioTests: XCTestCase {
         let r = day([pkSlot("a"), pkSlot("b", .cured), pkSlot("c")], rep: 1, dice)
         XCTAssertEqual(pkStatuses(r.party), [nil, .cured, nil])
         XCTAssertTrue(r.events.isEmpty)
+    }
+
+    func test_Given_AnInfectedNonRepresentativeOn1DayLeftAndTheOnsetHitting_When_ATokenDay_Then_ItIsCuredFirstAndTheRepresentativeIsThenInfected() {
+        let dice = PokerusDice(); dice.onset = true; dice.strain = 2
+        let r = day([pkSlot("a", inf(3, 1)), pkSlot("b")], rep: 1, dice)
+        XCTAssertEqual(pkStatuses(r.party), [.cured, inf(2, 2)])
+        XCTAssertTrue(r.events.contains(.cured(slotID: "a")))
+        XCTAssertTrue(r.events.contains(.onset(slotID: "b")))
+    }
+
+    func test_Given_TheRepresentativeIsTheOneCuredTodayAndTheOnsetHitting_When_ATokenDay_Then_ItIsImmuneAndNobodyIsInfected() {
+        let dice = PokerusDice(); dice.onset = true; dice.strain = 4
+        let r = day([pkSlot("a", inf(3, 1)), pkSlot("b")], rep: 0, dice)
+        XCTAssertEqual(pkStatuses(r.party), [.cured, nil])
+        XCTAssertEqual(r.events, [.cured(slotID: "a")])
     }
 }

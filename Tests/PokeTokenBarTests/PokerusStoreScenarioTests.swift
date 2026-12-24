@@ -7,13 +7,18 @@ import XCTest
 // Interface these tests assume (new; see report):
 //   Core/CompanionModel.swift
 //     MonState.pokerus: PokerusStatus?        // optional save key; absent / unreadable = nil. Survives evolution and box moves untouched.
-//     CompanionState.pokerusDate: String?     // the last day processed ("yyyy-MM-dd"), saved; nil in old saves
+//     CompanionState.pokerusDate: String?        // the day being accumulated ("yyyy-MM-dd"); saved; nil in old saves
+//     CompanionState.pokerusTokensUsed: Bool      // whether tokens were used on that day; saved; absent = false
+//     A status read from a save that is out of range (strainDays not 1...4, daysLeft < 1 or > strainDays) reads as nil.
+//       Save form is the synthesized Codable: "pokerus":{"infected":{"strainDays":3,"daysLeft":3}} / {"cured":{}}.
 //   Core/CompanionStore.swift
 //     CompanionStore.init(..., pokedexEntryDirectory: URL? = nil, pokerusRandom: any PokerusRandom = SystemPokerusRandom())
 //     update(...): when `hasCurrentProviderData` (and the baseline is set), after the usage of that tick was applied, runs
-//       Pokerus.advance(party: state.party, representativeIndex: state.representativeIndex, lastDay: state.pokerusDate, today: todayDate,
-//                       tokensUsedToday: <this tick added tokens, the same notion as grantDailyFriendship>, random:) and stores party + pokerusDate.
-//       A todayDate that is not a "yyyy-MM-dd" day changes nothing. Boxes are never touched by the tick.
+//       Pokerus.advance(party: state.party, representativeIndex: state.representativeIndex,
+//                       accumulating: state.pokerusDate.map { PokerusAccumulation(day: $0, tokensUsed: state.pokerusTokensUsed) },
+//                       today: todayDate, tokensUsedNow: <this tick added tokens, as for grantDailyFriendship>, random:)
+//       and stores party, pokerusDate and pokerusTokensUsed. A todayDate that is not a "yyyy-MM-dd" day changes nothing.
+//       Boxes are never touched by the tick.
 //     Experience: an infected individual receives double experience in its level (representative and Exp. Share share alike),
 //       multiplied with `hasGrowthBoost`. It must not jump a level when it becomes infected (level only moves by what is received).
 
@@ -75,8 +80,8 @@ final class PokerusStoreScenarioTests: XCTestCase {
         return (store, file)
     }
 
-    /// Sets statuses by instance id (party or box) and marks `d1` as already processed, then saves.
-    private func infect(_ s: CompanionStore, _ statuses: [String: PokerusStatus], processed: String? = "2026-12-01") {
+    /// Sets statuses by instance id (party or box) and the day being accumulated (`processed`, with its token flag `used`), then saves.
+    private func infect(_ s: CompanionStore, _ statuses: [String: PokerusStatus], processed: String? = "2026-12-01", used: Bool = false) {
         s.mutateState { state in
             for (id, status) in statuses {
                 guard var mon = state.individual(id: id) else { return XCTFail("no \(id)") }
@@ -84,6 +89,7 @@ final class PokerusStoreScenarioTests: XCTestCase {
                 state.setIndividual(id: id, mon)
             }
             state.pokerusDate = processed
+            state.pokerusTokensUsed = used
         }
         s.save()
     }
@@ -177,45 +183,92 @@ final class PokerusStoreScenarioTests: XCTestCase {
         XCTAssertEqual(status(s, "b"), inf(4, 3)); XCTAssertEqual(status(s, "c"), .cured)
     }
 
-    // MARK: AC2-AC5 wired through update(), AC8 once a day / boxes
+    // MARK: AC2-AC5 wired through update(): a day is judged after it ends
 
-    func test_Given_AnInfectedRepresentativeBetweenTwoIndividuals_When_TheNextDayHasTokensAndOnlyTheBackSpreads_Then_TheBackIsInfectedTheDayCountsDownAndItIsSaved() throws {
+    func test_Given_ATokenDayAccumulatedAndAnInfectedRepresentative_When_TheNextDayArrivesAndOnlyTheBackSpreads_Then_TheBackIsInfectedTheDayCountsDownAndTheNewDayIsSaved() throws {
         let dice = PokerusDice(); dice.spreadPairs = ["1>2"]
         let (s, file) = try open(saveJSON(party: [slotJSON("a"), slotJSON("b"), slotJSON("c")], rep: "b"), dice: dice)
-        infect(s, ["b": inf(3, 3)])
+        infect(s, ["b": inf(3, 3)], used: true)
         push(s, 1_000_000, on: d2)
-        XCTAssertEqual(status(s, "a"), nil)
+        XCTAssertNil(status(s, "a"))
         XCTAssertEqual(status(s, "b"), inf(3, 2))
         XCTAssertEqual(status(s, "c"), inf(3, 3))
         XCTAssertEqual(s.state.pokerusDate, d2)
+        XCTAssertTrue(s.state.pokerusTokensUsed, "today's first tick used tokens")
         let reopened = try open("", file: file).store
         XCTAssertEqual(status(reopened, "c"), inf(3, 3))
         XCTAssertEqual(reopened.state.pokerusDate, d2)
+        XCTAssertTrue(reopened.state.pokerusTokensUsed)
     }
 
-    func test_Given_NoInfectionAndAnOnsetHitWithStrain2_When_TheNextDayHasTokens_Then_TheRepresentativeIsInfectedFor2DaysWithoutCountingDown() throws {
+    func test_Given_ATokenDayAccumulatedAndNoInfectionAndAnOnsetHitWithStrain2_When_TheNextDayArrives_Then_TheRepresentativeIsInfectedFor2DaysWithoutCountingDown() throws {
         let dice = PokerusDice(); dice.onset = true; dice.strain = 2
         let (s, _) = try open(saveJSON(party: [slotJSON("a"), slotJSON("b")], rep: "b"), dice: dice)
-        infect(s, [:])
-        push(s, 1_000_000, on: d2)
+        infect(s, [:], used: true)
+        push(s, 0, on: d2)
         XCTAssertEqual(status(s, "b"), inf(2, 2))
         XCTAssertNil(status(s, "a"))
+        XCTAssertFalse(s.state.pokerusTokensUsed, "the new day starts without tokens")
     }
 
-    func test_Given_ADayWithoutTokensAndEveryRollHitting_When_TheNextDayArrives_Then_OnlyTheCountdownHappens() throws {
+    func test_Given_ANoTokenDayAccumulatedAndEveryRollHitting_When_TheNextDayArrives_Then_OnlyTheCountdownHappens() throws {
         let dice = PokerusDice(); dice.alwaysSpread = true; dice.onset = true; dice.strain = 4
         let (s, _) = try open(saveJSON(party: [slotJSON("a"), slotJSON("b"), slotJSON("c")], rep: "a"), dice: dice)
-        infect(s, ["b": inf(3, 3)])
-        push(s, 0, on: d2)
+        infect(s, ["b": inf(3, 3)], used: false)
+        push(s, 5_000_000, on: d2)
         XCTAssertNil(status(s, "a")); XCTAssertNil(status(s, "c"))
         XCTAssertEqual(status(s, "b"), inf(3, 2))
         XCTAssertEqual(s.state.pokerusDate, d2)
     }
 
-    func test_Given_TheDayWasJudged_When_MoreTokensComeTheSameDayWithEveryRollHitting_Then_NothingChanges() throws {
+    func test_Given_TheDayStartedWithATickOf0TokensAndALaterTickUsedTokens_When_TheNextDayArrivesWithEveryRollSpreading_Then_ThatDayWasATokenDay() throws {
         let dice = PokerusDice()
         let (s, _) = try open(saveJSON(party: [slotJSON("a"), slotJSON("b"), slotJSON("c")], rep: "a"), dice: dice)
-        infect(s, ["b": inf(4, 3)])
+        infect(s, ["b": inf(4, 3)], used: false)
+        push(s, 0, on: d1)
+        XCTAssertFalse(s.state.pokerusTokensUsed)
+        push(s, 1_000_000, on: d1)
+        XCTAssertTrue(s.state.pokerusTokensUsed)
+        XCTAssertEqual(status(s, "b"), inf(4, 3), "nothing is judged before the date moves")
+        XCTAssertNil(status(s, "a")); XCTAssertNil(status(s, "c"))
+        dice.alwaysSpread = true
+        push(s, 0, on: d2)
+        XCTAssertEqual(status(s, "a"), inf(4, 4)); XCTAssertEqual(status(s, "c"), inf(4, 4))
+        XCTAssertEqual(status(s, "b"), inf(4, 2))
+    }
+
+    func test_Given_TheDayIsNotOverAndEveryRollHitting_When_TokensAreUsedTodayAgainAndAgain_Then_NothingIsJudgedAndTheFlagIsSaved() throws {
+        let dice = PokerusDice(); dice.alwaysSpread = true; dice.onset = true; dice.strain = 4
+        let (s, file) = try open(saveJSON(party: [slotJSON("a"), slotJSON("b"), slotJSON("c")], rep: "a"), dice: dice)
+        infect(s, ["b": inf(4, 3)], used: false)
+        push(s, 1_000_000, on: d1)
+        push(s, 2_000_000, on: d1)
+        XCTAssertEqual(status(s, "b"), inf(4, 3))
+        XCTAssertNil(status(s, "a")); XCTAssertNil(status(s, "c"))
+        XCTAssertEqual(dice.spreadAsked.count + dice.onsetAsked, 0)
+        XCTAssertEqual(s.state.pokerusDate, d1)
+        XCTAssertTrue(try open("", file: file).store.state.pokerusTokensUsed)
+    }
+
+    func test_Given_AnOldSaveThatNeverAccumulatedADay_When_TheFirstUpdateArrives_Then_NothingIsJudgedAndTodayStartsWithTheTicksFlag() throws {
+        let dice = PokerusDice(); dice.alwaysSpread = true; dice.onset = true
+        let (s, _) = try open(saveJSON(party: [slotJSON("a"), slotJSON("b")], rep: "a"), dice: dice)
+        s.mutateState { state in
+            guard var m = state.individual(id: "b") else { return }
+            m.pokerus = inf(3, 3); state.setIndividual(id: "b", m)
+        }
+        XCTAssertNil(s.state.pokerusDate)
+        push(s, 1_000_000, on: d2)
+        XCTAssertEqual(status(s, "b"), inf(3, 3))
+        XCTAssertNil(status(s, "a"))
+        XCTAssertEqual(s.state.pokerusDate, d2)
+        XCTAssertTrue(s.state.pokerusTokensUsed)
+    }
+
+    func test_Given_TheNewDayWasJudged_When_AnotherTickComesTheSameNewDayWithEveryRollHitting_Then_NothingChanges() throws {
+        let dice = PokerusDice()
+        let (s, _) = try open(saveJSON(party: [slotJSON("a"), slotJSON("b"), slotJSON("c")], rep: "a"), dice: dice)
+        infect(s, ["b": inf(4, 3)], used: true)
         push(s, 1_000_000, on: d2)
         XCTAssertEqual(status(s, "b"), inf(4, 2))
         dice.alwaysSpread = true; dice.onset = true
@@ -224,20 +277,21 @@ final class PokerusStoreScenarioTests: XCTestCase {
         XCTAssertNil(status(s, "a")); XCTAssertNil(status(s, "c"))
     }
 
-    func test_Given_TheClockGoesBackADay_When_UpdatedWithEveryRollHitting_Then_PokerusIsUntouchedAndTheLastDayStays() throws {
+    func test_Given_TheClockGoesBackADay_When_UpdatedWithEveryRollHitting_Then_PokerusIsUntouchedAndTheAccumulatedDayAndFlagStay() throws {
         let dice = PokerusDice(); dice.alwaysSpread = true; dice.onset = true
         let (s, _) = try open(saveJSON(party: [slotJSON("a"), slotJSON("b")], rep: "a"), dice: dice)
-        infect(s, ["b": inf(3, 3)], processed: "2026-12-05")
+        infect(s, ["b": inf(3, 3)], processed: "2026-12-05", used: false)
         push(s, 1_000_000, on: "2026-12-04")
         XCTAssertEqual(status(s, "b"), inf(3, 3))
         XCTAssertNil(status(s, "a"))
         XCTAssertEqual(s.state.pokerusDate, "2026-12-05")
+        XCTAssertFalse(s.state.pokerusTokensUsed)
     }
 
-    func test_Given_AnInfectedInTheBoxAndOneInTheParty_When_ADayWithTokensAndEveryRollSpreadingPasses_Then_TheBoxedOneKeepsItsDaysAndNoOneBoxedIsInfected() throws {
+    func test_Given_AnInfectedInTheBoxAndOneInTheParty_When_ATokenDayEndsWithEveryRollSpreading_Then_TheBoxedOneKeepsItsDaysAndNoOneBoxedIsInfected() throws {
         let dice = PokerusDice(); dice.alwaysSpread = true
         let (s, _) = try open(saveJSON(party: [slotJSON("a"), slotJSON("b")], rep: "a", box: [monOnly("boxed-inf"), monOnly("boxed-none")]), dice: dice)
-        infect(s, ["boxed-inf": inf(4, 4), "b": inf(2, 2)])
+        infect(s, ["boxed-inf": inf(4, 4), "b": inf(2, 2)], used: true)
         push(s, 1_000_000, on: d2)
         XCTAssertEqual(status(s, "boxed-inf"), inf(4, 4), "frozen in the box")
         XCTAssertNil(status(s, "boxed-none"), "a boxed individual is not infected")
@@ -245,12 +299,28 @@ final class PokerusStoreScenarioTests: XCTestCase {
         XCTAssertEqual(status(s, "a"), inf(2, 2), "the party neighbour still catches it")
     }
 
-    func test_Given_AnInfectedOnlyInTheBox_When_ADayWithTokensAndEveryRollHittingPasses_Then_ItDoesNotSpreadToTheParty() throws {
+    func test_Given_AnInfectedOnlyInTheBox_When_ATokenDayEndsWithEveryRollHitting_Then_ItDoesNotSpreadToTheParty() throws {
         let dice = PokerusDice(); dice.alwaysSpread = true
         let (s, _) = try open(saveJSON(party: [slotJSON("a"), slotJSON("b")], rep: "a", box: [monOnly("boxed-inf")]), dice: dice)
-        infect(s, ["boxed-inf": inf(3, 3)])
+        infect(s, ["boxed-inf": inf(3, 3)], used: true)
         push(s, 1_000_000, on: d2)
         XCTAssertNil(status(s, "a")); XCTAssertNil(status(s, "b"))
         XCTAssertEqual(status(s, "boxed-inf"), inf(3, 3))
+    }
+
+    // MARK: Validation of a saved status
+
+    func test_Given_ASaveWithAValidAndThreeOutOfRangeStatuses_When_Opened_Then_OnlyTheValidOneSurvivesAndTheIndividualsStayIntact() throws {
+        func withStatus(_ id: String, _ json: String) -> String {
+            slotJSON(id).replacingOccurrences(of: #""friendship":0,"#, with: #""friendship":0,"pokerus":\#(json),"#)
+        }
+        let party = [withStatus("ok", #"{"infected":{"strainDays":3,"daysLeft":3}}"#),
+                     withStatus("strain9", #"{"infected":{"strainDays":9,"daysLeft":1}}"#),
+                     withStatus("left0", #"{"infected":{"strainDays":2,"daysLeft":0}}"#),
+                     withStatus("over", #"{"infected":{"strainDays":1,"daysLeft":2}}"#)]
+        let (s, _) = try open(saveJSON(party: party, rep: "ok"))
+        XCTAssertEqual(s.state.party.count, 4)
+        XCTAssertEqual(status(s, "ok"), inf(3, 3))
+        XCTAssertNil(status(s, "strain9")); XCTAssertNil(status(s, "left0")); XCTAssertNil(status(s, "over"))
     }
 }

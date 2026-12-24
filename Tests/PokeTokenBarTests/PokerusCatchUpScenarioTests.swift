@@ -1,86 +1,133 @@
 import XCTest
 @testable import PokeTokenBar
 
-// Scenario tests for issue #115, part 2: calendar days, catch-up and "once per day" (D58). Uses the helpers of PokerusScenarioTests.
+// Scenario tests for issue #115, part 2: a day is judged AFTER it ends; accumulation, catch-up, once per day (D58).
+// Uses the helpers of PokerusScenarioTests.
 //
 // Interface these tests assume (new; see report):
 //   Core/Pokerus.swift
+//     struct PokerusAccumulation: Equatable, Sendable { var day: String; var tokensUsed: Bool }   // the day being accumulated ("yyyy-MM-dd")
 //     enum Pokerus {
 //         static let maxCatchUpDays = 7
-//         /// Days are "yyyy-MM-dd" keys (`LocalUsageReader.todayKey()` form). `lastDay` = the last day processed (nil = never).
-//         /// today <= lastDay (same day, or the clock went back) -> nothing changes, nothing rolls, `lastDay` is returned as it was.
-//         /// Otherwise the most recent min(7, days since lastDay) days up to and including `today` are processed in order; every day
-//         /// before today counts as a day WITHOUT tokens (the app was off), `today` uses `tokensUsedToday`. lastDay nil -> only `today`.
-//         static func advance<R: PokerusRandom>(party: [PartySlot], representativeIndex: Int?, lastDay: String?, today: String,
-//                                               tokensUsedToday: Bool, random: inout R)
-//             -> (party: [PartySlot], events: [PokerusEvent], lastDay: String)
+//         static func advance<R: PokerusRandom>(party: [PartySlot], representativeIndex: Int?, accumulating: PokerusAccumulation?,
+//                                               today: String, tokensUsedNow: Bool, random: inout R)
+//             -> (party: [PartySlot], events: [PokerusEvent], accumulating: PokerusAccumulation)
 //     }
+//   Rules of `advance`:
+//     accumulating nil (first run)  -> nothing is processed; returns (today, tokensUsedNow).
+//     today == accumulating.day     -> nothing is processed, no roll; returns (day, tokensUsed || tokensUsedNow).
+//     today <  accumulating.day     -> clock went back: nothing processed; returns `accumulating` exactly as given.
+//     today >  accumulating.day     -> processes the accumulated day with its own flag, then every day strictly between it and today
+//                                      as a day WITHOUT tokens, oldest first, keeping only the most recent 7 of those days in total;
+//                                      today itself is NOT processed; returns (today, tokensUsedNow).
 final class PokerusCatchUpScenarioTests: XCTestCase {
-    private func advance(_ party: [PartySlot], rep: Int = 4, from last: String?, to today: String, tokens: Bool = false, _ dice: PokerusDice = PokerusDice())
-        -> (party: [PartySlot], events: [PokerusEvent], lastDay: String) {
+    private func advance(_ party: [PartySlot], rep: Int = 4, acc: PokerusAccumulation?, today: String, now: Bool = false,
+                         _ dice: PokerusDice = PokerusDice())
+        -> (party: [PartySlot], events: [PokerusEvent], accumulating: PokerusAccumulation) {
         var random = dice
-        return Pokerus.advance(party: party, representativeIndex: rep, lastDay: last, today: today, tokensUsedToday: tokens, random: &random)
+        return Pokerus.advance(party: party, representativeIndex: rep, accumulating: acc, today: today, tokensUsedNow: now, random: &random)
     }
     private func five(_ at: [Int: PokerusStatus]) -> [PartySlot] { (0..<5).map { pkSlot("p\($0)", at[$0]) } }
+    private func acc(_ day: String, _ used: Bool) -> PokerusAccumulation { PokerusAccumulation(day: day, tokensUsed: used) }
 
-    // MARK: AC3
+    // MARK: AC3 - countdown across days
 
-    func test_Given_3DaysLeft_When_TheNextDayArrivesWithoutTokens_Then_2DaysLeftAndTheDayIsRecorded() {
-        let r = advance(five([1: inf(4, 3)]), from: "2026-12-09", to: "2026-12-10")
+    func test_Given_3DaysLeftAndANoTokenDayAccumulated_When_TheNextDayArrives_Then_2DaysLeftAndTheNewDayStartsAccumulating() {
+        let r = advance(five([1: inf(4, 3)]), acc: acc("2026-12-09", false), today: "2026-12-10", now: true)
         XCTAssertEqual(pkStatuses(r.party)[1], inf(4, 2))
-        XCTAssertEqual(r.lastDay, "2026-12-10")
+        XCTAssertEqual(r.accumulating, acc("2026-12-10", true))
     }
 
-    func test_Given_3DaysLeft_When_ThreeDaysPassAcrossAMonthEnd_Then_Cured() {
-        let r = advance(five([1: inf(4, 3)]), from: "2026-12-30", to: "2027-01-02")
+    func test_Given_3DaysLeft_When_ThreeDaysAreProcessedAcrossAMonthEnd_Then_CuredOnTheThirdAndTodayIsNotCounted() {
+        // 12-30 (accumulated) + 12-31 + 01-01 skipped = 3 processed days; 01-02 is today
+        let r = advance(five([1: inf(4, 3), 3: inf(4, 4)]), acc: acc("2026-12-30", false), today: "2027-01-02")
         XCTAssertEqual(pkStatuses(r.party)[1], .cured)
+        XCTAssertEqual(pkStatuses(r.party)[3], inf(4, 1), "4 days left minus 3 processed days: today did not count")
         XCTAssertEqual(r.events, [.cured(slotID: "p1")])
-        XCTAssertEqual(r.lastDay, "2027-01-02")
+        XCTAssertEqual(r.accumulating, acc("2027-01-02", false))
     }
 
-    func test_Given_4DaysLeft_When_ThreeDaysPass_Then_1DayLeftNotCured() {
-        let r = advance(five([1: inf(4, 4)]), from: "2026-12-30", to: "2027-01-02")
-        XCTAssertEqual(pkStatuses(r.party)[1], inf(4, 1))
-    }
-
-    func test_Given_4DaysLeft_When_TenDaysPass_Then_Cured() {
-        let r = advance(five([1: inf(4, 4)]), from: "2026-12-01", to: "2026-12-11")
+    func test_Given_4DaysLeftAndAStrain4_When_TheGapIsTenDays_Then_Cured() {
+        let r = advance(five([1: inf(4, 4)]), acc: acc("2026-12-01", false), today: "2026-12-11")
         XCTAssertEqual(pkStatuses(r.party)[1], .cured)
         XCTAssertEqual(r.events, [.cured(slotID: "p1")])
     }
 
-    func test_Given_NoDayEverProcessed_When_TheFirstDayArrives_Then_OnlyThatOneDayCountsDown() {
-        let r = advance(five([1: inf(3, 3)]), from: nil, to: "2026-12-10")
-        XCTAssertEqual(pkStatuses(r.party)[1], inf(3, 2))
-        XCTAssertEqual(r.lastDay, "2026-12-10")
-    }
+    // MARK: AC8 - judged after the day ends
 
-    // MARK: AC8 - once a day, never backwards, skipped days have no tokens
-
-    func test_Given_TheDayWasAlreadyProcessed_When_TheSameDayComesAgainEvenWithTokensAndHittingRolls_Then_NothingChanges() {
-        let dice = PokerusDice(); dice.alwaysSpread = true; dice.onset = true; dice.strain = 4
-        let first = advance(five([2: inf(3, 3)]), from: "2026-12-09", to: "2026-12-10", tokens: true, dice)
-        let second = advance(first.party, from: first.lastDay, to: "2026-12-10", tokens: true, dice)
-        XCTAssertEqual(pkStatuses(second.party), pkStatuses(first.party))
-        XCTAssertTrue(second.events.isEmpty)
-        XCTAssertEqual(second.lastDay, "2026-12-10")
-        XCTAssertNotEqual(pkStatuses(first.party), pkStatuses(five([2: inf(3, 3)])), "the first run did change something")
-    }
-
-    func test_Given_TheClockWentBackTwoDays_When_Advancing_Then_NothingChangesAndTheLastDayStays() {
-        let dice = PokerusDice(); dice.alwaysSpread = true; dice.onset = true
+    func test_Given_TheFirstTickOfTheDayHadNoTokensAndALaterTickUsedThem_When_TheNextDayArrivesWithEveryRollSpreading_Then_ThatDayIsJudgedAsATokenDay() {
+        let dice = PokerusDice(); dice.alwaysSpread = true
         let party = five([2: inf(3, 3)])
-        let r = advance(party, from: "2026-12-10", to: "2026-12-08", tokens: true, dice)
+        let first = advance(party, acc: acc("2026-12-10", false), today: "2026-12-10", now: false, dice)
+        XCTAssertEqual(first.accumulating, acc("2026-12-10", false))
+        let later = advance(first.party, acc: first.accumulating, today: "2026-12-10", now: true, dice)
+        XCTAssertEqual(later.accumulating, acc("2026-12-10", true), "the flag is switched on")
+        XCTAssertEqual(pkStatuses(later.party), pkStatuses(party), "nothing is judged before the date moves")
+        XCTAssertEqual(dice.spreadAsked.count + dice.onsetAsked, 0, "no roll yet")
+        let next = advance(later.party, acc: later.accumulating, today: "2026-12-11", now: false, dice)
+        XCTAssertEqual(pkStatuses(next.party), [nil, inf(3, 3), inf(3, 2), inf(3, 3), nil])
+        XCTAssertEqual(next.accumulating, acc("2026-12-11", false))
+    }
+
+    func test_Given_ANoTokenDayAccumulated_When_TheNextDayArrivesWithEveryRollHitting_Then_OnlyTheCountdownHappens() {
+        let dice = PokerusDice(); dice.alwaysSpread = true; dice.onset = true; dice.strain = 4
+        let r = advance(five([2: inf(3, 3)]), acc: acc("2026-12-10", false), today: "2026-12-11", now: true, dice)
+        XCTAssertEqual(pkStatuses(r.party), [nil, nil, inf(3, 2), nil, nil])
+        XCTAssertTrue(r.events.isEmpty)
+        XCTAssertEqual(r.accumulating, acc("2026-12-11", true))
+    }
+
+    func test_Given_ATokenDayAndTheTodayTicksUsingTokens_When_StillOnTheSameDay_Then_NoSpreadCountdownOrOnsetHappens() {
+        let dice = PokerusDice(); dice.alwaysSpread = true; dice.onset = true; dice.strain = 2
+        let party = five([2: inf(3, 3)])
+        let r = advance(party, acc: acc("2026-12-10", true), today: "2026-12-10", now: true, dice)
         XCTAssertEqual(pkStatuses(r.party), pkStatuses(party))
         XCTAssertTrue(r.events.isEmpty)
-        XCTAssertEqual(r.lastDay, "2026-12-10")
-        XCTAssertEqual(dice.spreadAsked.count + dice.onsetAsked, 0, "no roll was made")
+        XCTAssertEqual(r.accumulating, acc("2026-12-10", true))
+        XCTAssertEqual(dice.spreadAsked.count + dice.onsetAsked, 0)
     }
 
-    func test_Given_TheAppWasOffFor3Days_When_ItOpensOnATokenDayWithEveryRollSpreading_Then_OnlyTodayCanSpread() {
+    func test_Given_ATokenDayAccumulatedAndATickWithoutTokens_When_StillOnTheSameDay_Then_TheFlagStaysOn() {
+        let r = advance(five([:]), acc: acc("2026-12-10", true), today: "2026-12-10", now: false)
+        XCTAssertEqual(r.accumulating, acc("2026-12-10", true))
+    }
+
+    func test_Given_NothingAccumulatedYet_When_TheFirstTickArrives_Then_NothingIsProcessedAndTodayStartsWithItsFlag() {
+        let dice = PokerusDice(); dice.alwaysSpread = true; dice.onset = true
+        let party = five([1: inf(3, 3)])
+        let r = advance(party, acc: nil, today: "2026-12-10", now: true, dice)
+        XCTAssertEqual(pkStatuses(r.party), pkStatuses(party))
+        XCTAssertEqual(r.accumulating, acc("2026-12-10", true))
+        XCTAssertEqual(dice.spreadAsked.count + dice.onsetAsked, 0)
+    }
+
+    func test_Given_ADayWasJudgedAtTheRollover_When_TheSameNewDayComesAgainWithEveryRollHitting_Then_NothingChanges() {
+        let dice = PokerusDice(); dice.alwaysSpread = true; dice.onset = true; dice.strain = 4
+        let first = advance(five([2: inf(3, 3)]), acc: acc("2026-12-09", true), today: "2026-12-10", now: true, dice)
+        XCTAssertNotEqual(pkStatuses(first.party), pkStatuses(five([2: inf(3, 3)])), "the rollover did change something")
+        let asked = dice.spreadAsked.count + dice.onsetAsked
+        let second = advance(first.party, acc: first.accumulating, today: "2026-12-10", now: true, dice)
+        XCTAssertEqual(pkStatuses(second.party), pkStatuses(first.party))
+        XCTAssertTrue(second.events.isEmpty)
+        XCTAssertEqual(second.accumulating, first.accumulating)
+        XCTAssertEqual(dice.spreadAsked.count + dice.onsetAsked, asked, "no new roll")
+    }
+
+    func test_Given_TheClockWentBackTwoDays_When_Advancing_Then_NothingChangesAndTheAccumulatedDayAndFlagStay() {
+        let dice = PokerusDice(); dice.alwaysSpread = true; dice.onset = true
+        let party = five([2: inf(3, 3)])
+        let r = advance(party, acc: acc("2026-12-10", false), today: "2026-12-08", now: true, dice)
+        XCTAssertEqual(pkStatuses(r.party), pkStatuses(party))
+        XCTAssertTrue(r.events.isEmpty)
+        XCTAssertEqual(r.accumulating, acc("2026-12-10", false), "the tick's tokens are not written onto the future day")
+        XCTAssertEqual(dice.spreadAsked.count + dice.onsetAsked, 0)
+    }
+
+    func test_Given_ATokenDayAccumulatedAndAppOffTwoMoreDays_When_ItOpensWithEveryRollSpreading_Then_OnlyTheAccumulatedDayCanSpread() {
         let dice = PokerusDice(); dice.alwaysSpread = true
-        let r = advance(five([2: inf(4, 4)]), from: "2026-12-07", to: "2026-12-10", tokens: true, dice)
-        // two skipped days count down (4 -> 2), today spreads at 2 days left (neighbours start at their full 4) and counts down to 1
-        XCTAssertEqual(pkStatuses(r.party), [nil, inf(4, 4), inf(4, 1), inf(4, 4), nil])
+        let r = advance(five([2: inf(4, 4)]), acc: acc("2026-12-07", true), today: "2026-12-10", now: true, dice)
+        // 12-07 spreads (source 3, neighbours start at 4); 12-08 and 12-09 are no-token days: source 1, neighbours 2; 12-10 is not processed
+        XCTAssertEqual(pkStatuses(r.party), [nil, inf(4, 2), inf(4, 1), inf(4, 2), nil])
+        XCTAssertEqual(r.accumulating, acc("2026-12-10", true))
     }
 }
