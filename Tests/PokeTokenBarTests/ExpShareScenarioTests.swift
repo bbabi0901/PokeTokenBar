@@ -7,7 +7,7 @@ import XCTest
 // Interface these tests assume (see report):
 //   Core/CompanionModel.swift
 //     ItemKind.expShare                        // rawValue "expShare", stored in `state.inventory["expShare"]`; ItemKind.allCases == [shinyCharm, expShare]
-//     enum ExpShare { static let price = 3_000_000_000 }   // difficulty 1.0; `price(of: .expShare)` = price x shop difficulty
+//     enum ExpShare { static let price = 1_500_000_000 }   // difficulty 1.0; `price(of: .expShare)` = price x shop difficulty
 //     CompanionState.expShareEnabled: Bool     // save key "expShareEnabled", the on/off toggle (absent -> false)
 //   Core/CompanionStore.swift
 //     var ownsExpShare: Bool                   // itemCount(.expShare) > 0
@@ -182,16 +182,16 @@ final class ExpShareScenarioTests: XCTestCase {
 
     // MARK: AC1 — buying
 
-    func test_Given_35BTokens_When_BuyingExpShare_Then5BLeftOffTheShopAndInTheBagEnabled() throws {
+    func test_Given_35BTokens_When_BuyingExpShare_Then2BLeftOffTheShopAndInTheBagEnabled() throws {
         let f = try open(esSave(party: [esMon("a", path: bulbPath, planned: bulbPlan, exp: start(8))], rep: "a",
                                 owned: nil, enabled: nil, used: 3_500 * esM))
         let s = f.store
-        XCTAssertEqual(ExpShare.price, 3 * billion)
-        XCTAssertEqual(s.price(of: ItemKind.expShare), 3 * billion)
+        XCTAssertEqual(ExpShare.price, 1_500 * esM)
+        XCTAssertEqual(s.price(of: ItemKind.expShare), 1_500 * esM)
         XCTAssertTrue(s.shopEntries.contains(.item(.expShare)))
         XCTAssertTrue(s.canBuy(.expShare))
         XCTAssertTrue(s.buy(.expShare))
-        XCTAssertEqual(s.availableTokens, 500 * esM)
+        XCTAssertEqual(s.availableTokens, 2_000 * esM)
         XCTAssertFalse(s.shopEntries.contains(.item(.expShare)), "gone from the shop")
         XCTAssertEqual(s.itemCount(.expShare), 1)
         XCTAssertTrue(s.ownedItems.contains { $0.kind == .expShare && $0.count == 1 })
@@ -201,31 +201,31 @@ final class ExpShareScenarioTests: XCTestCase {
         let reopened = try launch(file: f.file)
         XCTAssertTrue(reopened.ownsExpShare)
         XCTAssertTrue(reopened.isExpShareEnabled)
-        XCTAssertEqual(reopened.availableTokens, 500 * esM)
+        XCTAssertEqual(reopened.availableTokens, 2_000 * esM)
     }
 
-    func test_Given_ShopDifficultyHalf_When_ReadingAndBuying_Then15BAndA2BWalletLeaves500M() throws {
+    func test_Given_ShopDifficultyHalf_When_ReadingAndBuying_Then750MAndA2BWalletLeaves1250M() throws {
         let f = try open(esSave(party: [esMon("a", path: bulbPath, planned: bulbPlan, exp: start(8))], rep: "a",
                                 owned: nil, enabled: nil, used: 2 * billion), shopDifficulty: 0.5)
-        XCTAssertEqual(f.store.price(of: ItemKind.expShare), 1_500 * esM)
+        XCTAssertEqual(f.store.price(of: ItemKind.expShare), 750 * esM)
         XCTAssertTrue(f.store.buy(.expShare))
-        XCTAssertEqual(f.store.availableTokens, 500 * esM)
+        XCTAssertEqual(f.store.availableTokens, 1_250 * esM)
     }
 
-    func test_Given_Exactly3B_When_BuyingExpShare_ThenItSucceedsAndTheWalletIsEmpty() throws {
+    func test_Given_Exactly1_5B_When_BuyingExpShare_ThenItSucceedsAndTheWalletIsEmpty() throws {
         let f = try open(esSave(party: [esMon("a", path: bulbPath, planned: bulbPlan, exp: start(8))], rep: "a",
-                                owned: nil, enabled: nil, used: 3 * billion))
+                                owned: nil, enabled: nil, used: 1_500 * esM))
         XCTAssertTrue(f.store.buy(.expShare))
         XCTAssertEqual(f.store.availableTokens, 0)
     }
 
-    func test_Given_29B_When_BuyingExpShare_ThenItFailsAndTheTokensStay() throws {
+    func test_Given_14B_When_BuyingExpShare_ThenItFailsAndTheTokensStay() throws {
         let f = try open(esSave(party: [esMon("a", path: bulbPath, planned: bulbPlan, exp: start(8))], rep: "a",
-                                owned: nil, enabled: nil, used: 2_900 * esM))
+                                owned: nil, enabled: nil, used: 1_400 * esM))
         let s = f.store
         XCTAssertFalse(s.canBuy(.expShare))
         XCTAssertFalse(s.buy(.expShare))
-        XCTAssertEqual(s.availableTokens, 2_900 * esM)
+        XCTAssertEqual(s.availableTokens, 1_400 * esM)
         XCTAssertEqual(s.itemCount(.expShare), 0)
         XCTAssertFalse(s.ownsExpShare)
         XCTAssertFalse(s.isExpShareEnabled)

@@ -11,7 +11,7 @@ import XCTest
 //       // pure, offline. Uses the device's local calendar date of `date`: true when that date is within one day of a full moon
 //       // (a 3-day window, +-1 day tolerance on the astronomical date) AND the local hour is 18...23 or 0..<6 (night = not 06:00..<18:00).
 //   Core/EvolutionItems.swift
-//     EvolutionItem.peatBlock     // rawValue "peat-block" (also the inventory key), role .use, basePrice 2_000_000_000 (20B x shop difficulty),
+//     EvolutionItem.peatBlock     // rawValue "peat-block" (also the inventory key), role .use, basePrice 1_000_000_000 (10B x shop difficulty),
 //                                 // displayName en "Peat Block", ko "피트블록", every language non-empty
 //       // The item list is now 26 items (22 of role .use). Peat Block has NO row in `ItemEvolutions` (it is gated by the moon, not by a species table).
 //     canUseItem(.peatBlock, on:) / useItem(.peatBlock, on:) / itemTargets(for: .peatBlock) additionally require:
@@ -658,10 +658,10 @@ final class SpecialEvolutionScenarioTests: XCTestCase {
 
     // MARK: AC4 — the shop
 
-    func test_Given_25BTokens_When_BuyingAPeatBlock_Then_500MLeftAndOneInTheBag() throws {
-        let f = try open(save(party: [mon("u", path: ursaring, level: 40)], rep: "u", used: 2_500_000_000))
+    func test_Given_1_5BTokens_When_BuyingAPeatBlock_Then_500MLeftAndOneInTheBag() throws {
+        let f = try open(save(party: [mon("u", path: ursaring, level: 40)], rep: "u", used: 1_500_000_000))
         let s = f.store
-        XCTAssertEqual(EvolutionItem.peatBlock.basePrice, 2 * billion)
+        XCTAssertEqual(EvolutionItem.peatBlock.basePrice, 1 * billion)
         XCTAssertEqual(EvolutionItem.peatBlock.role, .use)
         XCTAssertEqual(EvolutionItem.peatBlock.rawValue, "peat-block")
         XCTAssertTrue(s.shopEntries.contains(.evolutionItem(.peatBlock)))
@@ -672,33 +672,33 @@ final class SpecialEvolutionScenarioTests: XCTestCase {
         XCTAssertEqual(try launch(file: f.file).itemCount(.peatBlock), 1)
     }
 
-    func test_Given_ShopDifficultyHalfAnd19BTokens_When_BuyingPeatBlocks_Then_10BEachAndTheSecondFailsFor19B() throws {
-        let f = try open(save(party: [mon("u", path: ursaring, level: 40)], rep: "u", used: 1_900_000_000), shopDifficulty: 0.5)
+    func test_Given_ShopDifficultyHalfAnd900MTokens_When_BuyingPeatBlocks_Then_500MEachAndTheSecondFails() throws {
+        let f = try open(save(party: [mon("u", path: ursaring, level: 40)], rep: "u", used: 900_000_000), shopDifficulty: 0.5)
         let s = f.store
-        XCTAssertEqual(s.price(of: EvolutionItem.peatBlock), 1 * billion)
+        XCTAssertEqual(s.price(of: EvolutionItem.peatBlock), 500_000_000)
         XCTAssertTrue(s.buy(.peatBlock))
-        XCTAssertEqual(s.availableTokens, 900_000_000)
+        XCTAssertEqual(s.availableTokens, 400_000_000)
         XCTAssertFalse(s.buy(.peatBlock))
         XCTAssertEqual(s.itemCount(.peatBlock), 1)
-        XCTAssertEqual(s.availableTokens, 900_000_000)
+        XCTAssertEqual(s.availableTokens, 400_000_000)
     }
 
-    func test_Given_19BTokens_When_BuyingAPeatBlockAtDifficulty1_Then_ItFailsAndNothingChanges() throws {
-        let f = try open(save(party: [mon("u", path: ursaring, level: 40)], rep: "u", used: 1_900_000_000))
+    func test_Given_900MTokens_When_BuyingAPeatBlockAtDifficulty1_Then_ItFailsAndNothingChanges() throws {
+        let f = try open(save(party: [mon("u", path: ursaring, level: 40)], rep: "u", used: 900_000_000))
         let s = f.store
         XCTAssertFalse(s.canBuy(.peatBlock))
         XCTAssertFalse(s.buy(.peatBlock))
-        XCTAssertEqual(s.availableTokens, 1_900_000_000)
+        XCTAssertEqual(s.availableTokens, 900_000_000)
         XCTAssertEqual(s.itemCount(.peatBlock), 0)
     }
 
-    func test_Given_6BTokens_When_BuyingTwoPeatBlocks_Then_BothAreKeptAndTheShopStillSellsOne() throws {
-        let f = try open(save(party: [mon("u", path: ursaring, level: 40)], rep: "u", used: 6 * billion))
+    func test_Given_3BTokens_When_BuyingTwoPeatBlocks_Then_BothAreKeptAndTheShopStillSellsOne() throws {
+        let f = try open(save(party: [mon("u", path: ursaring, level: 40)], rep: "u", used: 3 * billion))
         let s = f.store
         XCTAssertTrue(s.buy(.peatBlock))
         XCTAssertTrue(s.buy(.peatBlock))
         XCTAssertEqual(s.itemCount(.peatBlock), 2)
-        XCTAssertEqual(s.availableTokens, 2 * billion)
+        XCTAssertEqual(s.availableTokens, 1 * billion)
         XCTAssertTrue(s.shopEntries.contains(.evolutionItem(.peatBlock)))
     }
 

@@ -203,13 +203,13 @@ final class ShopBagTabsScenarioTests: XCTestCase {
         XCTAssertEqual(ShopTab.evolutionItems.title(.en), "Evolution Items")
     }
 
-    func test_GivenOneBillionTokens_WhenCheckingThunderStone_ThenBuyIsDisabledUntilTheBalanceCoversIt() throws {
-        let short = try store(used: billion)
-        XCTAssertEqual(short.price(of: .thunderStone), 1_500_000_000)
+    func test_GivenJustUnderOneBillionTokens_WhenCheckingThunderStone_ThenBuyIsDisabledUntilTheBalanceCoversIt() throws {
+        let short = try store(used: 999_999_999)
+        XCTAssertEqual(short.price(of: .thunderStone), 1_000_000_000)
         XCTAssertFalse(short.canBuy(.thunderStone))
         XCTAssertFalse(short.buy(.thunderStone))
         XCTAssertEqual(short.itemCount(.thunderStone), 0)
-        XCTAssertTrue(try store(used: 1_500_000_000).canBuy(.thunderStone))
+        XCTAssertTrue(try store(used: 1_000_000_000).canBuy(.thunderStone))
     }
 
     // MARK: Rendered wiring
@@ -380,10 +380,10 @@ final class ShopBagTabsScenarioTests: XCTestCase {
         return 1
     }
 
-    func test_GivenOneAndTwoBillionTokens_WhenTheEvolutionShopRowsAreRendered_ThenThunderStonesBuyLabelIsGreyedOnlyWhenShort() async throws {
+    func test_GivenJustUnderOneAndTwoBillionTokens_WhenTheEvolutionShopRowsAreRendered_ThenThunderStonesBuyLabelIsGreyedOnlyWhenShort() async throws {
         var ink: [Bool: Double] = [:]   // short? -> darkest Buy-label ink on Thunder Stone's row
         for short in [true, false] {
-            let s = try store(used: short ? billion : 2 * billion)
+            let s = try store(used: short ? 999_999_999 : 2 * billion)
             XCTAssertEqual(!s.canBuy(.thunderStone), short)
             let (host, window) = mount(VStack(spacing: 0) { ShopEvolutionList(store: s) }, height: 1600)
             defer { window.close() }
