@@ -19,6 +19,6 @@ struct PokerusMarkView: View {
             .overlay { if !infected { Capsule().strokeBorder(Color.secondary.opacity(0.5), lineWidth: 1) } }
             .fixedSize()
             .help(label)
-            .accessibilityLabel(label)
+            .accessibilityLabel(label.isEmpty ? PokerusText.badge : label)
     }
 }

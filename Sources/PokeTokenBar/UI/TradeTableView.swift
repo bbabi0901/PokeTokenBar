@@ -134,7 +134,9 @@ struct TradeTableView: View {
                         ForEach(0..<5, id: \.self) { column in
                             let cell = cells[row * 5 + column]
                             StripCellView(cell: cell, selected: cell.slotID != nil && cell.slotID == model.myOffer, label: "",
-                                          emptyLabel: l.partyEmptySlot, spriteStore: spriteStore) {
+                                          emptyLabel: l.partyEmptySlot,
+                                          pokerusLabel: PokerusText.detail(slotID: cell.slotID, in: store.state, l: l),
+                                          spriteStore: spriteStore) {
                                 if let id = cell.slotID { model.toggleOffer(id) }
                             }
                         }

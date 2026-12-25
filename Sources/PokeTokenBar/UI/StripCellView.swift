@@ -38,8 +38,8 @@ struct StripCellView: View {
                         }
                     }
                     .overlay(alignment: .topTrailing) {
-                        if let mark = cell.pokerusMark, let pokerusLabel {
-                            PokerusMarkView(mark: mark, label: pokerusLabel, size: 6, horizontalPadding: 3).padding(3)
+                        if let mark = cell.pokerusMark {
+                            PokerusMarkView(mark: mark, label: pokerusLabel ?? "", size: 6, horizontalPadding: 3).padding(3)
                         }
                     }
                     .overlay { if selected { shape.strokeBorder(Color.accentColor, lineWidth: 1.5) } }
