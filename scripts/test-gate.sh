@@ -100,8 +100,46 @@ for f in "${LOGIC_CORE[@]}"; do
   [[ -f "$f" ]] || { echo "✗ LOGIC_CORE path does not exist: $f" >&2; exit 1; }
 done
 
+# A locked screen stalls Vision OCR (40-55 render tests then fail in a cascade) and a system sleep makes
+# network and timing tests time out. Neither says anything about the code, so such a run is INVALID, not
+# failed (#108: 5 of the broken full runs were a screen lock, 3 a system sleep). Only an explicit "true"
+# counts as locked, so a machine without the key (or without ioreg) is never refused.
+screen_locked() { ioreg -n Root -d1 -a 2>/dev/null | grep -A1 IOConsoleLocked | grep -q '<true/>'; }
+slept_since() { pmset -g log 2>/dev/null | awk -v s="$1" '($1" "$2) >= s && /Entering Sleep/ { f=1 } END { exit !f }'; }
+INVALID_EXIT=3
+
+if screen_locked; then
+  echo "✗ RUN INVALID: the screen is locked. Unlock it and rerun (OCR tests hang on a locked screen)." >&2
+  exit "$INVALID_EXIT"
+fi
+
+RUN_START=$(date "+%Y-%m-%d %H:%M:%S")
+LOCK_SEEN=$(mktemp)
+( while sleep 5; do if screen_locked; then date "+%H:%M:%S" > "$LOCK_SEEN"; fi; done ) &
+LOCK_WATCH=$!
+trap 'kill "$LOCK_WATCH" 2>/dev/null || true; rm -f "$LOCK_SEEN"' EXIT
+
+# caffeinate keeps the display and the system awake for the run (which also holds off the idle lock).
+# It cannot stop a manual lock or a closed lid; the check after the run catches those.
+KEEP_AWAKE=()
+if command -v caffeinate >/dev/null 2>&1; then KEEP_AWAKE=(caffeinate -dims); fi
+
 echo "▶ swift test (--enable-code-coverage)"
-swift test --enable-code-coverage
+TEST_RC=0
+${KEEP_AWAKE[@]+"${KEEP_AWAKE[@]}"} swift test --enable-code-coverage || TEST_RC=$?
+kill "$LOCK_WATCH" 2>/dev/null || true
+
+if [[ "$TEST_RC" -ne 0 ]]; then
+  if [[ -s "$LOCK_SEEN" ]]; then
+    echo "✗ RUN INVALID: the screen was locked during the run (seen at $(cat "$LOCK_SEEN")). Rerun with the screen unlocked." >&2
+    exit "$INVALID_EXIT"
+  fi
+  if slept_since "$RUN_START"; then
+    echo "✗ RUN INVALID: the system slept during the run. Rerun and keep the Mac awake." >&2
+    exit "$INVALID_EXIT"
+  fi
+  exit "$TEST_RC"
+fi
 
 PROF=$(find .build -name 'default.profdata' | head -1)
 # dSYM 안에도 같은 이름의 DWARF 바이너리가 있어 head -1 이 그걸 집으면 llvm-cov 가 실패한다 → 제외.
