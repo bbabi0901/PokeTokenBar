@@ -9,6 +9,9 @@ import XCTest
 ///                         timeout: TimeInterval = 15, attempts: Int = 3) throws -> [VNRecognizedTextObservation]
 ///     static func withTimeout<T: Sendable>(_ timeout: TimeInterval, attempts: Int,
 ///                                          _ run: @escaping @Sendable () throws -> T) throws -> T
+///     /// New for #108 AC5: pure, the lock state is injected. The timeout failure's description is built from it
+///     /// with the live lock state at the moment of the timeout.
+///     static func timeoutMessage(screenLocked: Bool) -> String
 ///   }
 final class TestOCRScenarioTests: XCTestCase {
     private final class Counter: @unchecked Sendable {
@@ -68,7 +71,7 @@ final class TestOCRScenarioTests: XCTestCase {
     func test_GivenARunThatNeverReturns_WhenWaitingWith0_3sTimeoutAndTwoAttempts_ThenFailsWithin2sAfterTwoAttempts() {
         let gate = makeBlocker()
         let counter = Counter()
-        let clock = ContinuousClock()
+        let clock = SuspendingClock()   // ContinuousClock counts system sleep, the helper's DispatchTime does not
         let start = clock.now
         XCTAssertThrowsError(try TestOCR.withTimeout(0.3, attempts: 2) { () -> Int in
             _ = counter.next()
@@ -90,5 +93,20 @@ final class TestOCRScenarioTests: XCTestCase {
         }
         XCTAssertEqual(value, "ok")
         XCTAssertEqual(counter.value, 2)
+    }
+
+    // #108 AC5 (failure path)
+    func test_Given_TheScreenWasLockedAtTheTimeout_When_BuildingTheTimeoutMessage_Then_ItSaysTheRunIsInvalidBecauseTheScreenIsLocked() {
+        let locked = TestOCR.timeoutMessage(screenLocked: true).lowercased()
+        XCTAssertTrue(locked.contains("screen is locked"), locked)
+        XCTAssertTrue(locked.contains("invalid"), locked)
+    }
+
+    func test_Given_TheScreenWasNotLockedAtTheTimeout_When_BuildingTheTimeoutMessage_Then_ItDiffersFromTheLockedOneAndDoesNotBlameTheLock() {
+        let locked = TestOCR.timeoutMessage(screenLocked: true)
+        let unlocked = TestOCR.timeoutMessage(screenLocked: false)
+        XCTAssertNotEqual(unlocked, locked)
+        XCTAssertFalse(unlocked.lowercased().contains("locked"), unlocked)
+        XCTAssertFalse(unlocked.isEmpty)
     }
 }
