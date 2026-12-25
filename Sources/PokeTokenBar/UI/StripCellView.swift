@@ -13,6 +13,8 @@ struct StripCellView: View {
     /// Tooltip and accessibility label of a filled cell.
     let label: String
     let emptyLabel: String
+    /// The mark's label and help; nil = this grid draws no Pokérus mark (the trade table).
+    var pokerusLabel: String? = nil
     let spriteStore: SpriteStore
     let onTap: () -> Void
 
@@ -33,6 +35,11 @@ struct StripCellView: View {
                     .overlay(alignment: .topLeading) {
                         if cell.isRepresentative {
                             Image(systemName: "star.fill").font(.system(size: 9)).foregroundStyle(.yellow).padding(3)
+                        }
+                    }
+                    .overlay(alignment: .topTrailing) {
+                        if let mark = cell.pokerusMark {
+                            PokerusMarkView(mark: mark, label: pokerusLabel ?? "", size: 6, horizontalPadding: 3).padding(3)
                         }
                     }
                     .overlay { if selected { shape.strokeBorder(Color.accentColor, lineWidth: 1.5) } }
