@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import IOKit
 import Vision
 
 /// Vision OCR for tests, with a timeout. Vision can block forever inside `TextRecognition` (#29), and a
@@ -13,13 +14,29 @@ enum TestOCR {
             switch self {
             case .timedOut(let attempts) where attempts > 0:
                 return "Vision OCR did not finish within the timeout after \(attempts) attempt(s). "
-                    + "Vision text recognition is stuck in this process (#29). Rerun the tests."
+                    + TestOCR.timeoutMessage(screenLocked: TestOCR.isScreenLocked())
             case .timedOut:
                 return "Vision OCR is stuck in this process since an earlier timeout (#29). Rerun the tests."
             }
         }
 
         var errorDescription: String? { description }
+    }
+
+    /// The tail of the timeout message. A locked screen stalls Vision, which is the common cause of a whole run of
+    /// OCR failures (#108); a rerun is the fix either way.
+    static func timeoutMessage(screenLocked: Bool) -> String {
+        screenLocked
+            ? "The screen is locked, so this run is invalid (Vision stalls while locked). Rerun with the screen unlocked."
+            : "Vision text recognition is stuck in this process (#29). Rerun the tests."
+    }
+
+    /// `IOConsoleLocked` on the IORegistry root, true while the login window or lock screen is up.
+    static func isScreenLocked() -> Bool {
+        let root = IORegistryGetRootEntry(kIOMainPortDefault)
+        defer { IOObjectRelease(root) }
+        let value = IORegistryEntryCreateCFProperty(root, "IOConsoleLocked" as CFString, kCFAllocatorDefault, 0)
+        return (value?.takeRetainedValue() as? Bool) ?? false
     }
 
     /// Holds a non-Sendable value that only one attempt touches at a time.

@@ -207,8 +207,8 @@ final class UpdateChecker {
         process.standardOutput = FileHandle.nullDevice
         process.standardError = FileHandle.nullDevice
         do { try process.run() } catch { return false }
-        let deadline = Date().addingTimeInterval(timeout)
-        while process.isRunning && Date() < deadline { Thread.sleep(forTimeInterval: 0.1) }
+        let deadline = DispatchTime.now() + timeout
+        while process.isRunning && DispatchTime.now() < deadline { Thread.sleep(forTimeInterval: 0.1) }
         if process.isRunning { process.terminate(); return false }
         return process.terminationStatus == 0
     }

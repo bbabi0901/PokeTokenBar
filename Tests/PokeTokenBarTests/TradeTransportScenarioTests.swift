@@ -539,7 +539,7 @@ final class TradeTransportLoopbackScenarioTests: XCTestCase {
         XCTAssertNil(r.error)
         let ca = try XCTUnwrap(r.channelA)
         try await eventually("B accepted channel") { r.channelB.value != nil }
-        XCTAssertEqual(a.peers.first?.displayName, "Bravo Mac", "the display name travels in the advertisement")
+        XCTAssertEqual(a.peers.first { $0.deviceID == b.deviceID }?.displayName, "Bravo Mac", "the display name travels in the advertisement")
         try await tradeKadabraForPikachu(ca, try XCTUnwrap(r.channelB.value))
     }
 
@@ -560,9 +560,21 @@ final class TradeTransportLoopbackScenarioTests: XCTestCase {
         try await eventually("A sees B") { a.peers.contains { $0.deviceID == b.deviceID } }
         try await Task.sleep(for: .seconds(3))   // give the second transport time to report the same device
         XCTAssertEqual(a.peers.filter { $0.deviceID == b.deviceID }.count, 1)
-        XCTAssertEqual(a.peers.count, 1, "A itself is not listed")
+        XCTAssertFalse(a.peers.contains { $0.deviceID == a.deviceID }, "A itself is not listed")
         b.stop()
-        try await eventually("B gone from A's list", timeout: 40) { a.peers.isEmpty }
+        try await eventually("B gone from A's list", timeout: 40) { !a.peers.contains { $0.deviceID == b.deviceID } }
+    }
+
+    // AC3 (#108): a foreign peer advertising on the same service must not change what is asserted about B.
+    func test_Given_AThirdAdvertiserOnTheSameService_When_AListsPeers_Then_BIsStillListedOnceAndAIsNeverListed() async throws {
+        let a = try live("Alpha Mac"), b = try live("Bravo Mac"), c = try live("Charlie Mac")
+        a.start(); b.start(); c.start()
+        try await eventually("A sees B and C") {
+            a.peers.contains { $0.deviceID == b.deviceID } && a.peers.contains { $0.deviceID == c.deviceID }
+        }
+        XCTAssertEqual(a.peers.filter { $0.deviceID == b.deviceID }.count, 1)
+        XCTAssertEqual(a.peers.first { $0.deviceID == b.deviceID }?.displayName, "Bravo Mac")
+        XCTAssertFalse(a.peers.contains { $0.deviceID == a.deviceID }, "A itself is not listed")
     }
 
     // AC5
@@ -587,7 +599,7 @@ final class TradeTransportLoopbackScenarioTests: XCTestCase {
         let a = try live("Alpha Mac", multipeer: false), b = try live("Bravo Mac", multipeer: false)
         a.start(); b.start()
         try await eventually("A sees B") { a.peers.contains { $0.deviceID == b.deviceID } }
-        do { _ = try await a.connect(to: try XCTUnwrap(a.peers.first)); XCTFail("should not connect") } catch { XCTAssertEqual(error as? TradeNearbyError, .declined) }
+        do { _ = try await a.connect(to: try XCTUnwrap(a.peers.first { $0.deviceID == b.deviceID })); XCTFail("should not connect") } catch { XCTAssertEqual(error as? TradeNearbyError, .declined) }
     }
 
     // AC6

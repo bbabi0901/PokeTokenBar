@@ -610,9 +610,9 @@ read_when:
   막으려 백그라운드 드레인으로 바꾸면서 세마포어에 2초 상한을 걸었더니, **종료를 무한정 기다리던 이전 동작에서
   값을 얻던 경우가 nil 이 됐다**(실측 회귀). 셸이 exit 해도 rc 가 띄운 백그라운드 잡(zsh-async·zinit turbo 등)이
   stdout write end 를 쥐고 있으면 EOF 가 늦게 온다 — 드레인은 **전체 타임아웃의 남은 예산**을 줘야 한다
-  (실측: 고정 2초 → nil / 남은 예산 → 4.03초에 값). 그리고 포기할 땐 `handle.close()` 로 리더를 깨워라 —
-  안 닫으면 `readDataToEndOfFile` 에 박힌 워커 스레드가 호출마다 하나씩 영구히 쌓인다(재시도가 타이머로
-  반복되는 상주 앱에서는 하루 수백 개).
+  (실측: 고정 2초 → nil / 남은 예산 → 4.03초에 값). 그리고 포기할 땐 **`handle.close()` 로 리더를 깨우지 마라**
+  (#108 로 정정) — 다른 스레드가 읽는 핸들을 닫는 것이 `NSFileHandleOperationException`(Swift 가 못 잡는 ObjC
+  예외 → 프로세스 abort)의 레이스다. 리더는 `try? handle.readToEnd()` 로 읽고(`readDataToEndOfFile()` 은 같은 예외를 던진다), 포기할 땐 **쓰는 쪽(자식)을 `terminate()`**, 인터랙티브 셸처럼 SIGTERM 을 무시할 수 있으면 짧은 유예 뒤 **`SIGKILL`** 해 리더가 EOF 를 받게 한다. 핸들은 리더 클로저가 쥐므로 해제 걱정이 없고, 손자가 쓰기 끝을 쥐고 있으면 리더 스레드는 그 손자가 끝날 때 정리된다.
 - **두 개의 완화책을 동시에 바꾸면 각각은 옳아도 조합이 회귀가 된다.** 이름 가지치기 목록을 줄이면서(정확성)
   깊이 상한을 함께 올렸더니(여유) 열거량이 수백 배로 뛰었다 — 각 변경은 단독으로는 무해했고, 폭을 잡던 것이
   이름 목록이었는데 그걸 줄이는 순간 깊이가 유일한 제어가 됐기 때문이다. 완화책을 조정할 땐 **어느 쪽이 실제로
@@ -882,6 +882,16 @@ read_when:
   회귀 테스트도 **그 await 를 실제로 지나는 진입점**으로 써라 — `hatch(baseID:)` 경로 테스트는
   `chooseBase()` 를 안 지나 통과하면서 아무것도 지키지 않았다(`testImportDuringSpeciesRollDiscardsTheHatch`).
 
+- **안쪽 `[weak self]` 만으로는 바깥 클로저가 self 를 쥔다 (#108).** `Timer(...) { _ in Task { @MainActor
+  [weak self] in … } }` 에서 `[weak self]` 는 `Task` 클로저의 캡처 목록이라, 그 `self` 를 *바깥* 클로저가 이미
+  강하게 캡처해서 넘긴다 — 타이머가 RunLoop 에 붙어 있는 한 `UsageStore` 가 해제되지 않았다(전체 실행에서
+  285개 생존, 관계없는 테스트 도중 갱신 781회 → `CursorAuthenticationTests` 의 정적 훅과 겹쳐 실패). 단독
+  실행엔 누수가 없어 통과한다. 고침: 약한 캡처를 **가장 바깥 클로저**에(`{ [weak self] _ in Task { … self?… } }`).
+  가드: `UsageStoreLifetimeScenarioTests`(자동 갱신 store·`suspendPolling` store 둘 다 놓으면 해제). 스윕:
+  `Timer`·`NotificationCenter.addObserver(forName:)`·상주 `Task` 루프 전수 — 나머지는 모두 바깥에서 이미 약하게
+  잡거나(`PokeTokenBarApp`·`FloatingPetPanel`) 앱 수명 싱글턴이다. 새 반복 클로저는 "놓으면 해제되는가"를
+  약한 참조 테스트로 먼저 확인하라.
+
 ## 프로세스·인스턴스
 
 - **LaunchAgent의 등록 성공과 실행 성공은 별개다.** macOS 26.5에서 PokeTokenBar 2.5.7 자체 서명
@@ -930,6 +940,16 @@ read_when:
   `writeAndFlush` 로 묶는다. `AppLog.writeAndFlush` 는 테스트된 `backend.writeAndFlush` 를
   타야 한다 — `write()`+`flush()` 두 번째 쌍은 가드가 안 되고, `flush()` 만 빼면 스위트가
   초록인데 #174 가 다시 산다. (#174)
+
+- **벽시계 기한은 잠자기를 넘으면 한꺼번에 만료된다 (#108).** `Date().addingTimeInterval(8)` 와 `Date() <
+  deadline` 로 대기 기한을 재면, 맥이 잠든 사이 흐른 시간이 한 번에 지나 깨어나는 순간 기한이 끝난다(그 시점의
+  타임아웃 분기가 같이 터진다). 기한은 잠자기를 세지 않는 단조 시계(`DispatchTime.now() + timeout`,
+  `SuspendingClock`)로 잰다 — `BinaryLocator.shellMarkedOutput` 을 옮겼다. 테스트에서 경과를 재는 쪽도 같은
+  시계를 쓴다(`ContinuousClock` 은 잠자기를 센다). 전체 실행 깨짐의 대부분은 이 머신에서 화면 잠금(5회)과
+  잠자기(3회)였고, 게이트 스크립트 쪽 보호(잠금·잠자기가 있었으면 실행 무효)는 별도로 제안한다. 스윕:
+  같은 형태의 `ProcessRunner`·`UpdateChecker.run`·`CursorUsageAPI` 페이지네이션 기한도 `DispatchTime` 으로 옮겼다.
+  남은 `Date()` 비교(`claudeLimitsBackoffUntil`·`additionalBackoff`)는 대기 기한이 아니라 "벽시계 시각 이후 재시도"
+  백오프라 잠자기 후 만료가 오히려 맞다.
 
 ## 표시·UI
 
@@ -1194,6 +1214,11 @@ read_when:
   밖·히트 영역 안 지점에 합성 마우스 이벤트를 보내 액션 발화를 확인한다. 스윕: 같은 형태의 나머지
   (`questionmark.circle` 키체인 도움말, 검색 지우기 `xmark.circle.fill`)는 채워진 원형 글리프라 라벨
   프레임이 이미 아이콘 전체라 제외.
+
+- **계속 움직이는 뷰를 고정 시각에 한 번 캡처하면 값이 위상에 따라 달라진다 (#108).** `BoxHomeLayoutScenarioTests`
+  는 0.9초 주기로 3pt 오르내리는 대표 스프라이트를 고정 2.5초 뒤 한 번 캡처해 좌표를 ±1.0 으로 비교했다 —
+  부하가 걸리면 위상이 달라져 실패한다(고정 대기 금지의 한 형태). **한 주기 이상 여러 번 샘플링해 쉬는 자세
+  (가장 아래)로 비교**하거나 위상과 무관한 측정값을 비교하라. 증명은 캡처 앞에 0.6초를 더 기다려도 통과하는 것.
 
 ## 에너지 (상시 표시 애니메이션)
 
