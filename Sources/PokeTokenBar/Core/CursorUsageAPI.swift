@@ -146,7 +146,7 @@ enum CursorUsageAPI {
         // The dashboard endpoint expects epoch milliseconds as strings; ISO8601 makes it return 500.
         let startDate = epochMillisecondString(modifiedSince)
         let endDate = epochMillisecondString(Date())
-        let deadline = Date().addingTimeInterval(fetchDeadline)
+        let deadline = DispatchTime.now() + fetchDeadline
         var page = 1
         var globalIndex = 0
         var collected: [LocalUsageReader.Entry] = []
@@ -154,7 +154,7 @@ enum CursorUsageAPI {
         var authIndex = 0
 
         while page <= maxPages {
-            guard Date() < deadline else {
+            guard DispatchTime.now() < deadline else {
                 return .failure("pagination deadline exceeded after page \(page - 1)")
             }
 

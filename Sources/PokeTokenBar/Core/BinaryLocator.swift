@@ -116,8 +116,10 @@ enum BinaryLocator {
 
     /// 셸을 띄워 stdout 을 통째로 돌려준다(마커 추출은 호출자 몫). 값을 **여러 개** 받는 스크립트는
     /// 마커가 여러 쌍이라 `parseMarkedPath`(첫 쌍만) 로는 못 읽으므로 원문이 필요하다.
-    private static func shellMarkedOutput(script: String, arguments: [String], label: String) -> String? {
-        let shell = ProcessInfo.processInfo.environment["SHELL"] ?? "/bin/zsh"
+    /// 기한은 `DispatchTime`(잠자기를 세지 않는 단조 시계)으로 잰다 — 벽시계는 깨어나는 순간 한꺼번에 만료된다.
+    static func shellMarkedOutput(script: String, arguments: [String], label: String,
+                                  shell: String? = nil, timeout: TimeInterval = 8) -> String? {
+        let shell = shell ?? ProcessInfo.processInfo.environment["SHELL"] ?? "/bin/zsh"
         guard FileManager.default.isExecutableFile(atPath: shell) else { return nil }
 
         let process = Process()
@@ -138,24 +140,23 @@ enum BinaryLocator {
         let drained = DispatchSemaphore(value: 0)
         let handle = output.fileHandleForReading
         DispatchQueue.global().async {
-            box.data = handle.readDataToEndOfFile()
+            box.data = (try? handle.readToEnd()) ?? Data()
             drained.signal()
         }
 
-        let deadline = Date().addingTimeInterval(8)
-        while process.isRunning && Date() < deadline { Thread.sleep(forTimeInterval: 0.05) }
+        let deadline = DispatchTime.now() + timeout
+        while process.isRunning && DispatchTime.now() < deadline { Thread.sleep(forTimeInterval: 0.05) }
         if process.isRunning {
+            // 핸들을 닫지 않는다 — 다른 스레드가 읽는 핸들을 닫으면 `NSFileHandleOperationException` 으로 abort.
+            // 자식을 죽여 리더가 EOF 를 받게 한다(핸들은 리더 클로저가 쥔다).
             process.terminate()
-            try? handle.close()            // 리더 스레드 해제 — 안 닫으면 영구 블록된 채 남는다.
             AppLog.write("\(label) timed out")
             return nil
         }
         // 드레인은 **남은 예산 전체**를 준다. 셸이 종료해도 rc 가 띄운 백그라운드 잡(zsh-async·zinit turbo
         // 등)이 stdout write end 를 계속 쥐고 있으면 EOF 가 늦게 온다 — 여기에 짧은 별도 상한을 두면
         // 종료를 무한정 기다리던 이전 동작에서 값을 얻던 사용자가 nil 을 받는다(실측 회귀).
-        let remaining = max(0, deadline.timeIntervalSinceNow)
-        guard drained.wait(timeout: .now() + remaining) == .success else {
-            try? handle.close()
+        guard drained.wait(timeout: deadline) == .success else {
             AppLog.write("\(label) output drain timed out")
             return nil
         }

@@ -78,8 +78,8 @@ enum ProcessRunner {
         // write 가 실패해도 아래 폴링이 종료/타임아웃으로 처리하므로 무해.
         try? stdinPipe.fileHandleForWriting.write(contentsOf: Data(payload.utf8))
 
-        let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline {
+        let deadline = DispatchTime.now() + timeout
+        while DispatchTime.now() < deadline {
             let raw = (try? Data(contentsOf: outURL)) ?? Data()
             if let response = try Self.jsonRPCResultData(in: raw, responseID: responseID) {
                 return response
