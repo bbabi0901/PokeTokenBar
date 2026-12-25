@@ -231,4 +231,66 @@ final class PokerusMarkRenderScenarioTests: XCTestCase {
         XCTAssertTrue(r.card.contains { $0.norm.contains(longest.name(.en).lowercased()) }, "the whole nature name is read: \(r.card.map(\.text))")
         try assertMarkBesideNature(r, nature: longest.name(.en))
     }
+
+    // MARK: AC2 - the cell draws the mark itself (pixels, no OCR; the label is only help text and does not gate drawing)
+
+    private struct Pixels {
+        let width: Int, height: Int, bytes: [UInt8]
+        /// Pixel (x, y) in points (3 px per point) of the cell, top-left origin.
+        func differs(from o: Pixels, where inRegion: (Int, Int) -> Bool) -> Bool {
+            for y in 0..<height { for x in 0..<width where inRegion(x / 3, y / 3) {
+                let k = (y * width + x) * 4
+                if bytes[k..<k + 4] != o.bytes[k..<k + 4] { return true }
+            } }
+            return false
+        }
+    }
+
+    /// A 60 x 60 `StripCellView` with no `pokerusLabel`, sprites from an empty directory (the placeholder sprite, nothing downloaded).
+    private func renderCell(_ kind: PartyStripCell.Kind, mark: PokerusMark?) async throws -> Pixels {
+        let cell = PartyStripCell(slotID: "c", kind: kind, isRepresentative: false, pokerusMark: mark)
+        let view = StripCellView(cell: cell, selected: false, label: "cell", emptyLabel: "empty",
+                                 spriteStore: SpriteStore(directory: try scratch()), onTap: {})
+        let host = NSHostingView(rootView: AnyView(view.frame(width: 60, height: 60)
+            .background(Color.white).environment(\.colorScheme, .light)))
+        host.frame = NSRect(x: 0, y: 0, width: 60, height: 60)
+        let window = NSWindow(contentRect: host.frame, styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.appearance = NSAppearance(named: .aqua)
+        window.contentView = host
+        window.setFrameOrigin(NSPoint(x: -10000, y: -10000))
+        window.orderFront(nil)
+        addTeardownBlock { @MainActor in window.close() }
+        try await Task.sleep(for: .milliseconds(800))
+        host.layoutSubtreeIfNeeded()
+        let bitmap = try XCTUnwrap(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 180, pixelsHigh: 180, bitsPerSample: 8, samplesPerPixel: 4,
+                                                    hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 720, bitsPerPixel: 32))
+        bitmap.size = host.bounds.size
+        host.cacheDisplay(in: host.bounds, to: bitmap)
+        return Pixels(width: 180, height: 180, bytes: Array(UnsafeBufferPointer(start: try XCTUnwrap(bitmap.bitmapData), count: 720 * 180)))
+    }
+
+    func test_Given_TheSameMonCellInfectedCuredAndNoneWithNoLabel_When_TheCellIsRendered_Then_TheTopRightCornerDiffersForEachMarkAndNothingElseChanges() async throws {
+        let kind = PartyStripCell.Kind.mon(speciesID: 92, isShiny: false, form: nil)
+        let none = try await renderCell(kind, mark: nil)
+        let again = try await renderCell(kind, mark: nil)
+        let infected = try await renderCell(kind, mark: .infected)
+        let cured = try await renderCell(kind, mark: .cured)
+        let topRight = { (x: Int, y: Int) in x >= 24 && y < 20 }
+        let elsewhere = { (x: Int, y: Int) in !topRight(x, y) }
+        let all = { (_: Int, _: Int) in true }
+        XCTAssertFalse(none.differs(from: again, where: all), "Given: the same cell renders the same twice (the comparison is deterministic)")
+        XCTAssertTrue(infected.differs(from: none, where: topRight), "infected is drawn in the top-right corner without any label")
+        XCTAssertTrue(cured.differs(from: none, where: topRight), "cured is drawn in the top-right corner without any label")
+        XCTAssertTrue(infected.differs(from: cured, where: topRight), "infected and cured look different")
+        XCTAssertFalse(infected.differs(from: none, where: elsewhere), "an infected mark touches nothing outside the top-right corner")
+        XCTAssertFalse(cured.differs(from: none, where: elsewhere), "a cured mark touches nothing outside the top-right corner")
+    }
+
+    func test_Given_AnEggCellAndAnEmptyCellWithNoMark_When_EachIsRenderedTwice_Then_TheRendersAreIdentical() async throws {
+        for kind in [PartyStripCell.Kind.egg, .empty] {
+            let a = try await renderCell(kind, mark: nil), b = try await renderCell(kind, mark: nil)
+            XCTAssertFalse(a.differs(from: b, where: { _, _ in true }), "\(kind) renders deterministically")
+        }
+    }
 }
