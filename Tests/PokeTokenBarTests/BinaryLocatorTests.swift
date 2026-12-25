@@ -66,4 +66,29 @@ final class BinaryLocatorTests: XCTestCase {
         XCTAssertTrue(paths.contains { $0.contains("/.asdf/shims/ccusage") })
         XCTAssertTrue(paths.contains { $0.contains("/.volta/bin/ccusage") })
     }
+
+    /// SIGTERM 을 무시하는 셸(인터랙티브 셸 모사)도 기한+유예 안에 반환하고 프로세스가 사라진다.
+    func testShellIgnoringSigtermIsKilledAfterGrace() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let pidFile = dir.appendingPathComponent("pid").path
+        let shell = dir.appendingPathComponent("stubborn-sh")
+        try "#!/bin/sh\ntrap '' TERM\necho $$ > '\(pidFile)'\nsleep 5\n"
+            .write(to: shell, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: shell.path)
+
+        let start = DispatchTime.now()
+        let out = BinaryLocator.shellMarkedOutput(script: "", arguments: [], label: "test",
+                                                  shell: shell.path, timeout: 0.5)
+        let elapsed = Double(DispatchTime.now().uptimeNanoseconds - start.uptimeNanoseconds) / 1e9
+
+        XCTAssertNil(out)
+        XCTAssertLessThan(elapsed, 1.5)
+        let pid = try XCTUnwrap(Int32(try String(contentsOfFile: pidFile, encoding: .utf8)
+            .trimmingCharacters(in: .whitespacesAndNewlines)))
+        var gone = false
+        for _ in 0..<50 where !gone { gone = kill(pid, 0) != 0; if !gone { Thread.sleep(forTimeInterval: 0.02) } }
+        XCTAssertTrue(gone, "the SIGTERM-ignoring shell must be SIGKILLed")
+    }
 }

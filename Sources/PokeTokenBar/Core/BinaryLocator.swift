@@ -148,8 +148,13 @@ enum BinaryLocator {
         while process.isRunning && DispatchTime.now() < deadline { Thread.sleep(forTimeInterval: 0.05) }
         if process.isRunning {
             // 핸들을 닫지 않는다 — 다른 스레드가 읽는 핸들을 닫으면 `NSFileHandleOperationException` 으로 abort.
-            // 자식을 죽여 리더가 EOF 를 받게 한다(핸들은 리더 클로저가 쥔다).
+            // 쓰는 쪽(셸)을 죽여 리더가 EOF 를 받게 한다. 인터랙티브 셸은 SIGTERM 을 무시할 수 있으므로
+            // (bash 문서) 짧은 유예 뒤에도 살아 있으면 SIGKILL. 남는 경우: 셸이 띄운 손자가 파이프 쓰기 끝을
+            // 쥐고 있으면 리더 스레드는 그 손자가 끝날 때까지 블록된다(핸들은 리더 클로저가 쥐므로 누수·크래시는 없다).
             process.terminate()
+            let grace = DispatchTime.now() + 0.2
+            while process.isRunning && DispatchTime.now() < grace { Thread.sleep(forTimeInterval: 0.02) }
+            if process.isRunning { kill(process.processIdentifier, SIGKILL) }
             AppLog.write("\(label) timed out")
             return nil
         }
