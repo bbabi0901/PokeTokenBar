@@ -196,6 +196,19 @@ final class BoxHomeLayoutScenarioTests: XCTestCase {
                                   width: Double($0.maxX - $0.minX + 1) / 2, height: Double($0.maxY - $0.minY + 1) / 2) }
     }
 
+    /// The lead sprite bobs 3pt every 0.9 s, so one capture lands on a phase that depends on timing and load (#108).
+    /// Sample for longer than one period and return the resting position (the lowest one, bob offset 0).
+    private func restingInkBounds(_ host: NSHostingView<AnyView>, _ ink: Ink, in rect: CGRect, what: String) async throws -> CGRect {
+        var resting: CGRect?
+        let clock = ContinuousClock()
+        let end = clock.now + .milliseconds(1900)
+        repeat {
+            if let r = inkBounds(try capture(host), ink, in: rect), r.maxY > (resting?.maxY ?? -.infinity) { resting = r }
+            try await Task.sleep(for: .milliseconds(50))
+        } while clock.now < end
+        return try XCTUnwrap(resting, "\(what) never drew")
+    }
+
     private func boxLayout(_ s: CompanionStore, _ sprites: SpriteStore, height: CGFloat = 520) async throws -> (NSHostingView<AnyView>, BoxGridLayout) {
         let collected = LayoutBox()
         let host = mount(BoxGridView(store: s, controller: BoxController(store: s), spriteStore: sprites) { collected.layout = $0 }, height: height)
@@ -484,7 +497,7 @@ final class BoxHomeLayoutScenarioTests: XCTestCase {
             s.update(todayTokensByProvider: ["test": 0], todayDate: "d1", monthTotal: 0, burnTier: .idle, limitWarning: false, hasUsageData: true)
             let host = mount(CompanionHeader(store: s, spriteStore: sprites, partyStrip: nil), height: 420)
             try await Task.sleep(for: .milliseconds(2500))
-            let seen = try XCTUnwrap(inkBounds(try capture(host), ink, in: CGRect(x: 0, y: 0, width: 112, height: 250)), "\(anchor) never drew")
+            let seen = try await restingInkBounds(host, ink, in: CGRect(x: 0, y: 0, width: 112, height: 250), what: "\(anchor)")
             XCTAssertEqual(seen.width, Double(w) * 80 / 96, accuracy: 1, "\(anchor) whole, not clipped: \(seen)")
             XCTAssertEqual(seen.height, Double(h) * 80 / 96, accuracy: 1, "\(anchor): \(seen)")
             XCTAssertLessThanOrEqual(seen.maxX, 112, "\(anchor) inside the card")
