@@ -18,8 +18,7 @@ actor SpriteStore {
     nonisolated let directory: URL
 
     init(directory: URL? = nil) {
-        let d = directory ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("PokeTokenBar/sprites")
+        let d = directory ?? AppStatePaths.directory().appendingPathComponent("sprites")
         self.directory = d
         try? FileManager.default.createDirectory(at: d, withIntermediateDirectories: true)
     }
@@ -71,6 +70,7 @@ actor SpriteStore {
         if let d = try? Data(contentsOf: file) { remember(key, d); return d }
         if confirmedMissing.contains(key) { return nil }
         let url = Self.spriteURL(speciesID: speciesID, animated: animated, shiny: shiny, form: form, back: back)
+        guard AppEnv.allowsLiveContentFetch else { return nil }   // closed gate is not a 404: record nothing
         guard let (d, resp) = try? await URLSession.shared.data(from: url) else { return nil }
         let status = (resp as? HTTPURLResponse)?.statusCode
         if status == 404 { confirmedMissing.insert(key) }
@@ -98,7 +98,8 @@ actor SpriteStore {
         if let d = mem[key] { touch(key); return d }
         let file = directory.appendingPathComponent("\(key).png")
         if let d = try? Data(contentsOf: file) { remember(key, d); return d }
-        guard let url = URL(string: "\(itemBase)/\(itemName).png"),
+        guard AppEnv.allowsLiveContentFetch,
+              let url = URL(string: "\(itemBase)/\(itemName).png"),
               let (d, resp) = try? await URLSession.shared.data(from: url),
               (resp as? HTTPURLResponse)?.statusCode == 200, !d.isEmpty else { return nil }
         try? d.write(to: file, options: .atomic)
@@ -112,7 +113,8 @@ actor SpriteStore {
         if let d = mem[key] { touch(key); return d }
         let file = directory.appendingPathComponent("egg.png")
         if let d = try? Data(contentsOf: file) { remember(key, d); return d }
-        guard let url = URL(string: "\(Self.base)/egg.png"),
+        guard AppEnv.allowsLiveContentFetch,
+              let url = URL(string: "\(Self.base)/egg.png"),
               let (d, resp) = try? await URLSession.shared.data(from: url),
               (resp as? HTTPURLResponse)?.statusCode == 200, !d.isEmpty else { return nil }
         try? d.write(to: file, options: .atomic)
@@ -139,8 +141,7 @@ actor SpriteStore {
 @MainActor
 enum SpriteLoader {
     static let cacheDir: URL = {
-        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("PokeTokenBar/sprites")
+        AppStatePaths.directory().appendingPathComponent("sprites")
     }()
 
     /// 동기 시드와 async 로드가 NSImage 를 공유해 파일 읽기와 이미지 객체 생성을 반복하지 않는다.

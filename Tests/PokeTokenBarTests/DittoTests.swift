@@ -367,7 +367,8 @@ final class DittoRevealTests: XCTestCase {
 
     /// 메타몽(#132)은 REST 폴백 부화 후보에서 제외(위장 리빌 전용) — 가드는 네트워크 전 조기 반환.
     func testDittoExcludedFromRestFallback() async throws {
-        let result = try await PokeAPIClient().baseSpecies(id: PokemonOdds.dittoSpeciesID)
+        let result = try await PokeAPIClient(baseIndexFile: FileManager.default.temporaryDirectory
+            .appendingPathComponent("ditto-\(UUID().uuidString)-base-index.json")).baseSpecies(id: PokemonOdds.dittoSpeciesID)
         XCTAssertNil(result, "메타몽은 일반 부화 후보 아님")
     }
 }

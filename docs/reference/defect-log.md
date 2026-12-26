@@ -1666,3 +1666,16 @@ read_when:
   Core files, PR for `chore/logic-core-stage4`). Fix: the gate fails before the test run when any `LOGIC_CORE`
   path does not exist. Data-only files (`*Table.swift`) show no row in the report because they have no
   executable lines; that is expected, not a missing path.
+- **Content fetches and default state paths need the same environment gate as credential calls.** The limits
+  providers were gated by `AppEnv.allowsLiveLimitsFetch`, but sprite downloads (`SpriteStore`), PokéAPI
+  (`PokeAPIClient`, `PokemonNameClient`) and status pages (`ProviderStatusChecker`) used `URLSession.shared` ungated,
+  so any test that did not inject a transport fell through to the real network (slow, flaky, and a 404 recorded
+  as `confirmedMissing`). `CursorUsageAPI` also sent the local Cursor bearer token ungated, and several stores
+  defaulted to `.applicationSupportDirectory`, so a test without an injected path read the real save and caches.
+  Fix: `AppEnv.allowsLiveContentFetch` at the network boundary only (cache reads stay open; a closed gate returns
+  nil without recording a 404, clients throw `URLError(.notConnectedToInternet)`), `allowsLiveLimitsFetch` in
+  `CursorUsageAPI.perform`, and every default path through `AppStatePaths.directory()`, which is a per-process temp
+  dir inside a test process. Tests that stub the transport set `AppEnv.allowLiveFetchForTesting` and reset it in
+  `defer`. Guard: the source scans in `NetworkAndStateGateScenarioTests` (every `URLSession` file checks a gate,
+  no `.applicationSupportDirectory` outside `AppStatePaths`, no test names the real folder) and
+  `SpriteNetworkGateScenarioTests`. A new network call or state path must use these, not a new allow-list entry.

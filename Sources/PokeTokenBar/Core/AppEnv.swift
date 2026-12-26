@@ -34,6 +34,23 @@ enum AppEnv {
         isBundledApp || isParityRun || allowLiveFetchForTesting
     }
 
+    /// Whether public content (sprites, PokéAPI, status pages) may be downloaded. Closed only inside a
+    /// test process (`swift test`) unless parity or the test flag opens it; the bundled app and a raw
+    /// `swift run` binary keep downloading as before. Without it a test that does not inject a transport
+    /// downloads for real. Check it at the network boundary only, so cache reads stay open.
+    static func allowsLiveContentFetch(isTestProcess: Bool = AppEnv.isTestProcess,
+                                       isParityRun: Bool = AppEnv.isParityRun,
+                                       testFlag: Bool = AppEnv.allowLiveFetchForTesting) -> Bool {
+        !isTestProcess || isParityRun || testFlag
+    }
+
+    static var allowsLiveContentFetch: Bool { allowsLiveContentFetch() }
+
+    /// True inside an XCTest process (`swift test`), never in the app or a raw `swift run` binary.
+    static var isTestProcess: Bool {
+        NSClassFromString("XCTestCase") != nil
+    }
+
     /// Whether a store may read and write its file. Always true for an injected path, which is how
     /// tests check persistence against a temporary file. A store that fell back to its default
     /// (user) path persists only in the app bundle, so `swift test` never reads or rewrites the
