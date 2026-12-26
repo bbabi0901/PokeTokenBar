@@ -95,9 +95,11 @@ enum BoxGrid {
     }
 }
 
-/// Box paging, selection and the inline release confirmation.
+/// Box paging, selection, multi-select mode and the inline release confirmations.
 /// Every method re-checks that the selected slot is still in the shown box first: `store.release` and
 /// `store.moveToParty` only look at the id, so a stale selection must never reach them.
+/// Multi-select picks are re-checked the same way at request and confirm time (`releasablePicked`):
+/// a pick that moved, vanished or is now the trade's offered/given slot is not released.
 @MainActor @Observable
 final class BoxController {
     enum Stage { case actions, confirmingRelease, confirmingBulkRelease }
@@ -134,12 +136,18 @@ final class BoxController {
     }
 
     func togglePick(_ slotID: String?) {
-        guard isSelecting, let slotID, isShown(slotID), slotID != store.tradeOfferedID else { return }
+        guard isSelecting, let slotID, isShown(slotID), slotID != store.tradeOfferedID,
+              slotID != store.state.pendingTrade?.givenID else { return }
         if !picked.insert(slotID).inserted { picked.remove(slotID) }
         stage = .actions
     }
 
-    var canReleasePicked: Bool { isSelecting && !picked.isEmpty }
+    /// Picks that may still be released right now, sorted. The bar count, the confirmation and the release all use this.
+    var releasablePicked: [String] {
+        picked.filter { isShown($0) && $0 != store.tradeOfferedID && $0 != store.state.pendingTrade?.givenID }.sorted()
+    }
+
+    var canReleasePicked: Bool { isSelecting && !releasablePicked.isEmpty }
 
     func requestBulkRelease() {
         if canReleasePicked { stage = .confirmingBulkRelease }
@@ -147,8 +155,8 @@ final class BoxController {
 
     /// Releases the picks still in the shown box; one that moved or vanished meanwhile is skipped.
     func confirmBulkRelease() {
-        guard isSelecting, stage == .confirmingBulkRelease else { return }
-        store.release(slotIDs: picked.filter(isShown).sorted())
+        guard canReleasePicked, stage == .confirmingBulkRelease else { return }
+        store.release(slotIDs: releasablePicked)
         isSelecting = false
         picked = []
         clear()

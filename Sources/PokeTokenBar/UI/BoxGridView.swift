@@ -83,11 +83,17 @@ struct BoxGridView: View {
                 .font(.system(size: 12)).monospacedDigit().foregroundStyle(.secondary)
             if let n = StorageNotice.cellsLeft(for: store.state, surface: .boxHeader) { CellsLeftCapsule(text: l.storageCellsLeft(n)) }
             Spacer(minLength: 4)
-            Button(controller.isSelecting ? l.boxSelectDone : l.boxSelect) { controller.toggleSelecting() }
-                .buttonStyle(.bordered).controlSize(.small).fixedSize()
+            Button { controller.toggleSelecting() } label: {
+                Image(systemName: controller.isSelecting ? "checkmark.circle.fill" : "checkmark.circle")
+                    .foregroundStyle(controller.isSelecting ? Color.accentColor : Color.primary)
+            }
+            .buttonStyle(.bordered).controlSize(.small).fixedSize()
+            .accessibilityLabel(controller.isSelecting ? l.boxSelectDone : l.boxSelect)
+            .help(controller.isSelecting ? l.boxSelectDone : l.boxSelect)
             if let onTrade, !controller.isSelecting {
-                Button(action: onTrade) { Label(l.tradeTitle, systemImage: "arrow.left.arrow.right") }
+                Button(action: onTrade) { Image(systemName: "arrow.left.arrow.right") }
                     .buttonStyle(.bordered).controlSize(.small).fixedSize()
+                    .accessibilityLabel(l.tradeTitle).help(l.tradeTitle)
             }
             if store.state.boxes.count > 1 {
                 DexPageButton(forward: false, label: l.dexPagePrev) { controller.goPrevious() }
@@ -120,7 +126,7 @@ struct BoxGridView: View {
     // MARK: bulk row
 
     private func bulkRow(_ l: L) -> some View {
-        let n = controller.picked.count
+        let n = controller.releasablePicked.count
         return HStack(spacing: 8) {
             if controller.stage == .confirmingBulkRelease {
                 Text(l.boxBulkReleaseConfirm(n)).font(.caption2).foregroundStyle(.secondary).lineLimit(2)
