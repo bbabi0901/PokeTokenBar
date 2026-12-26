@@ -5,8 +5,10 @@ import XCTest
 //
 // Interface pinned for the implementer (no seam is needed: a URLProtocol registered with
 // `URLProtocol.registerClass` intercepts `URLSession.shared`, which the code under test uses):
-//   Core/AppEnv.swift  `static var allowsLiveContentFetch: Bool`
-//       = isBundledApp || isParityRun || allowLiveFetchForTesting. Checked at the network boundary only
+//   Core/AppEnv.swift  `static func allowsLiveContentFetch(isTestProcess:isParityRun:testFlag:) -> Bool`
+//       = !isTestProcess || isParityRun || testFlag (every argument defaults to the live AppEnv value), plus
+//       `static var allowsLiveContentFetch: Bool` = the call with no arguments. Outside a test process
+//       (bundled app and `swift run`) downloads stay open as on fork/v2. Checked at the network boundary only
 //       (cache reads stay open). Used by SpriteStore.data(speciesID:…) / data(itemName:) / eggData(),
 //       PokeAPIClient.get(_:) and fetchBaseIndex(), PokemonNameClient.download(_:).
 //   Gate closed: SpriteStore returns nil without recording a 404; PokeAPIClient / PokemonNameClient throw
@@ -62,16 +64,44 @@ final class SpriteNetworkGateScenarioTests: XCTestCase {
             .appendingPathComponent("net-gate-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         NetGateStubProtocol.reset()
+        // Registered first = consulted last: anything the stub does not claim fails locally, never on the network.
+        URLProtocol.registerClass(OfflineCatchAllProtocol.self)
         URLProtocol.registerClass(NetGateStubProtocol.self)
     }
 
     override func tearDown() {
         URLProtocol.unregisterClass(NetGateStubProtocol.self)
+        URLProtocol.unregisterClass(OfflineCatchAllProtocol.self)
         AppEnv.allowLiveFetchForTesting = false
         try? FileManager.default.removeItem(at: dir)
     }
 
     private func probeRequests() -> [URL] { NetGateStubProtocol.requests(containing: "githubusercontent.com") }
+
+    // MARK: gate formula — !isTestProcess || isParityRun || testFlag
+
+    func test_Given_not_a_test_process_and_no_other_input_When_the_gate_is_asked_Then_it_is_open() {
+        XCTAssertTrue(AppEnv.allowsLiveContentFetch(isTestProcess: false, isParityRun: false, testFlag: false),
+                      "the bundled app and a dev swift run keep downloading")
+    }
+
+    func test_Given_a_test_process_and_a_parity_run_When_the_gate_is_asked_Then_it_is_open() {
+        XCTAssertTrue(AppEnv.allowsLiveContentFetch(isTestProcess: true, isParityRun: true, testFlag: false))
+    }
+
+    func test_Given_a_test_process_and_the_test_flag_When_the_gate_is_asked_Then_it_is_open() {
+        XCTAssertTrue(AppEnv.allowsLiveContentFetch(isTestProcess: true, isParityRun: false, testFlag: true))
+    }
+
+    func test_Given_a_test_process_with_neither_parity_nor_the_flag_When_the_gate_is_asked_Then_it_is_closed() {
+        XCTAssertFalse(AppEnv.allowsLiveContentFetch(isTestProcess: true, isParityRun: false, testFlag: false))
+    }
+
+    func test_Given_swift_test_by_default_When_the_no_argument_gate_is_read_Then_it_is_closed() throws {
+        try XCTSkipIf(AppEnv.isParityRun, "PTB_PARITY=1 opens the gate on purpose")
+        XCTAssertTrue(AppEnv.isTestProcess)
+        XCTAssertFalse(AppEnv.allowsLiveContentFetch)
+    }
 
     // MARK: AC1 — gate closed
 
