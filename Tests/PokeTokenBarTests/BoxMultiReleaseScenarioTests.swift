@@ -1,0 +1,397 @@
+import XCTest
+@testable import PokeTokenBar
+
+// Scenario tests for issue #129 (multi-select release in the Box tab, D60).
+// Saves are raw JSON literals in temp dirs, never the real save; no network.
+//
+// Interface these tests assume (see report):
+//   Core/BoxGrid.swift
+//     BoxController: private(set) isSelecting: Bool; private(set) picked: Set<String>; Stage gains .confirmingBulkRelease
+//                    toggleSelecting(); togglePick(_ slotID: String?); var canReleasePicked: Bool
+//                    requestBulkRelease(); confirmBulkRelease(); cancelBulkRelease()
+//     BoxGrid.cells(forBoxAt:in:picked: Set<String> = [])  // sets BoxGridCell.isPicked
+//     PartyStripCell.isPicked: Bool (default false)
+//   Core/CompanionStore.swift  release(slotIDs: [String]) -> Int   (@discardableResult)
+//   Core/Localization.swift    L.boxSelect, L.boxSelectDone, L.boxPickedCount(_ n: Int), L.boxBulkReleaseConfirm(_ n: Int)
+
+private let epoch = Date(timeIntervalSince1970: 1_700_000_000)
+private let stubLine = EvoLine(baseID: 19, tree: EvoNode(speciesID: 19, children: []), rarity: .common,
+                               names: [19: ["en": "Rattata"]])
+
+private func monJSON(_ id: String, base: Int) -> String {
+    #"{"baseID":\#(base),"pathIDs":[\#(base)],"plannedPathIDs":[\#(base)],"stageIndex":0,"usedAtStage":1000,"rarity":"common","totalForms":1,"isShiny":false,"nature":"modest","profile":{"instanceID":"\#(id)","seed":42,"ivs":{"hp":1,"attack":2,"defense":3,"specialAttack":4,"specialDefense":5,"speed":6},"abilityIsHidden":false,"level":20,"growthTokens":1000,"moves":[]}}"#
+}
+private func slotJSON(_ id: String, base: Int = 1) -> String { #"{"id":"\#(id)","mon":\#(monJSON(id, base: base))}"# }
+private func eggJSON(_ id: String) -> String { #"{"id":"\#(id)","egg":{"usage":0}}"# }
+private func boxJSON(mons: [String] = [], eggs: [String] = []) -> String {
+    #"{"mons":[\#(mons.map { monJSON($0, base: 19) }.joined(separator: ","))],"eggs":[\#(eggs.map(eggJSON).joined(separator: ","))]}"#
+}
+private func saveJSON(party: [String]? = nil, boxes: [String], released: Int = 0, language: AppLanguage = .en) -> String {
+    let p = (party ?? [slotJSON("bulb")]).joined(separator: ",")
+    return #"{"saveVersion":2,"language":"\#(language.rawValue)","installBaselineSet":true,"lastDate":"d1","claimedTodayTokensByProvider":{"test":0},"usedSinceInstall":0,"spentTokens":0,"releasedMonCount":\#(released),"party":[\#(p)],"boxes":[\#(boxes.joined(separator: ","))],"representativeID":"bulb","dex":[]}"#
+}
+private func ids(_ prefix: String, _ range: Range<Int>) -> [String] { range.map { "\(prefix)\($0)" } }
+
+@MainActor
+private func eggTotal(_ s: CompanionStore) -> Int {
+    s.state.party.filter { $0.mon == nil }.count + s.state.boxes.reduce(0) { $0 + $1.eggs.count }
+}
+@MainActor
+private func boxedIDs(_ s: CompanionStore, _ i: Int = 0) -> [String] {
+    s.state.boxes[i].mons.compactMap { $0.profile?.instanceID } + s.state.boxes[i].eggs.map(\.id)
+}
+
+@MainActor
+final class BoxMultiReleaseScenarioTests: XCTestCase {
+    private var saveFile: URL?
+
+    private func openStore(_ json: String) throws -> CompanionStore {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("box-multi-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: dir) }
+        let file = dir.appendingPathComponent("companion-state.json")
+        try Data(json.utf8).write(to: file)
+        saveFile = file
+        let suite = "box-multi-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        addTeardownBlock { defaults.removePersistentDomain(forName: suite) }
+        return CompanionStore(provider: StubProvider(value: stubLine), clock: { epoch }, fileURL: file,
+                              rng: SeededRNG(seed: 7), dittoDisguiseRollingEnabled: false, defaults: defaults)
+    }
+
+    /// Box 1 with 20 Pokemon m0...m19 (cell i holds m<i>).
+    private func twentyMons(released: Int = 0) throws -> (CompanionStore, BoxController) {
+        let s = try openStore(saveJSON(boxes: [boxJSON(mons: ids("m", 0..<20))], released: released))
+        return (s, BoxController(store: s))
+    }
+
+    // MARK: AC1 mode
+
+    func test_GivenBoxOpen_When_ToggleSelectingTwice_Then_ModeIsOnThenOff() throws {
+        let (_, c) = try twentyMons()
+        XCTAssertFalse(c.isSelecting)
+        c.toggleSelecting()
+        XCTAssertTrue(c.isSelecting)
+        c.toggleSelecting()
+        XCTAssertFalse(c.isSelecting)
+    }
+
+    func test_GivenSingleSelectionWithReleaseConfirmationOpen_When_EnteringTheMode_Then_SelectionAndStageAreDropped() throws {
+        let (_, c) = try twentyMons()
+        c.select("m4")
+        c.requestRelease()
+        XCTAssertEqual(c.stage, .confirmingRelease)
+        c.toggleSelecting()
+        XCTAssertNil(c.selectedSlotID)
+        XCTAssertEqual(c.stage, .actions)
+        XCTAssertTrue(c.picked.isEmpty)
+    }
+
+    func test_GivenPicksAndBulkConfirmationOpen_When_LeavingTheMode_Then_PicksAreDroppedAndStageIsActions() throws {
+        let (_, c) = try twentyMons()
+        c.toggleSelecting()
+        c.togglePick("m1"); c.togglePick("m2")
+        c.requestBulkRelease()
+        XCTAssertEqual(c.stage, .confirmingBulkRelease)
+        c.toggleSelecting()
+        XCTAssertFalse(c.isSelecting)
+        XCTAssertTrue(c.picked.isEmpty)
+        XCTAssertEqual(c.stage, .actions)
+        c.toggleSelecting()
+        XCTAssertTrue(c.picked.isEmpty, "Given: re-entering must not resurrect old picks")
+    }
+
+    func test_GivenSelectingMode_When_SelectIsCalled_Then_ItDoesNothing() throws {
+        let (_, c) = try twentyMons()
+        c.toggleSelecting()
+        c.select("m3")
+        XCTAssertNil(c.selectedSlotID)
+        XCTAssertEqual(c.stage, .actions)
+    }
+
+    // MARK: AC2 picking
+
+    func test_GivenBox1With20Mons_When_EnteringModeAndTappingCells3_7_12ThenTapping7Again_Then_3PickedThen2() throws {
+        let (s, c) = try twentyMons()
+        let cells = BoxGrid.cells(forBoxAt: 0, in: s.state)
+        c.toggleSelecting()
+        for i in [3, 7, 12] { c.togglePick(cells[i].slotID) }
+        XCTAssertEqual(c.picked, ["m3", "m7", "m12"])
+        c.togglePick(cells[7].slotID)
+        XCTAssertEqual(c.picked, ["m3", "m12"])
+        let marked = BoxGrid.cells(forBoxAt: 0, in: s.state, picked: c.picked)
+        XCTAssertEqual(marked.enumerated().filter { $0.element.isPicked }.map(\.offset), [3, 12])
+        XCTAssertFalse(BoxGrid.cells(forBoxAt: 0, in: s.state).contains { $0.isPicked }, "no picks given -> nothing marked")
+    }
+
+    func test_GivenSelectingMode_When_TappingAnEmptyCellOrNilID_Then_NothingIsPicked() throws {
+        let (s, c) = try twentyMons()
+        let cells = BoxGrid.cells(forBoxAt: 0, in: s.state)
+        XCTAssertNil(cells[25].slotID)
+        c.toggleSelecting()
+        c.togglePick(cells[25].slotID)
+        c.togglePick(nil)
+        c.togglePick("no-such-id")
+        XCTAssertTrue(c.picked.isEmpty)
+    }
+
+    func test_GivenTradeOfferedMon_When_TappedInTheMode_Then_ItIsNotPickedButOthersAre() throws {
+        let (s, c) = try twentyMons()
+        s.tradeOfferedID = "m5"
+        c.toggleSelecting()
+        c.togglePick("m5")
+        XCTAssertTrue(c.picked.isEmpty)
+        c.togglePick("m6")
+        XCTAssertEqual(c.picked, ["m6"])
+    }
+
+    func test_GivenNotInTheMode_When_TogglePick_Then_NothingIsPicked() throws {
+        let (_, c) = try twentyMons()
+        c.togglePick("m2")
+        XCTAssertTrue(c.picked.isEmpty)
+        XCTAssertFalse(c.isSelecting)
+    }
+
+    func test_GivenMonInAnotherBox_When_TappedWhileBox1IsShown_Then_ItIsNotPicked() throws {
+        let s = try openStore(saveJSON(boxes: [boxJSON(mons: ["a0"]), boxJSON(mons: ["b0"])]))
+        let c = BoxController(store: s)
+        c.toggleSelecting()
+        c.togglePick("b0")
+        XCTAssertTrue(c.picked.isEmpty)
+        c.togglePick("a0")
+        XCTAssertEqual(c.picked, ["a0"])
+    }
+
+    func test_GivenPicksInBox1_When_PagingToBox2AndBackBySwipeAndArrows_Then_ModeStaysOnAndPicksAreCleared() throws {
+        let s = try openStore(saveJSON(boxes: [boxJSON(mons: ["a0", "a1"]), boxJSON(mons: ["b0"]), boxJSON(mons: ["c0"])]))
+        let c = BoxController(store: s)
+        c.toggleSelecting()
+        c.togglePick("a0")
+        c.goNext()
+        XCTAssertEqual(c.boxIndex, 1)
+        XCTAssertTrue(c.isSelecting)
+        XCTAssertTrue(c.picked.isEmpty)
+        c.togglePick("b0")
+        c.page(by: 1)
+        XCTAssertEqual(c.boxIndex, 2)
+        XCTAssertTrue(c.isSelecting)
+        XCTAssertTrue(c.picked.isEmpty)
+        c.togglePick("c0")
+        c.goPrevious()
+        XCTAssertTrue(c.isSelecting)
+        XCTAssertTrue(c.picked.isEmpty)
+    }
+
+    func test_GivenBulkConfirmationOpen_When_Paging_Then_StageReturnsToActions() throws {
+        let s = try openStore(saveJSON(boxes: [boxJSON(mons: ["a0"]), boxJSON(mons: ["b0"])]))
+        let c = BoxController(store: s)
+        c.toggleSelecting()
+        c.togglePick("a0")
+        c.requestBulkRelease()
+        c.goNext()
+        XCTAssertEqual(c.stage, .actions)
+        XCTAssertTrue(c.isSelecting)
+    }
+
+    // MARK: AC3 bar
+
+    func test_Given0Picks_When_CheckingCanReleaseAndRequesting_Then_DisabledAndNoConfirmationOpens() throws {
+        let (_, c) = try twentyMons()
+        c.toggleSelecting()
+        XCTAssertFalse(c.canReleasePicked)
+        c.requestBulkRelease()
+        XCTAssertEqual(c.stage, .actions)
+        c.togglePick("m1")
+        XCTAssertTrue(c.canReleasePicked)
+        c.togglePick("m1")
+        XCTAssertFalse(c.canReleasePicked, "back to 0 picks disables it again")
+    }
+
+    func test_GivenNoPicksAndNotInTheMode_When_ConfirmBulkRelease_Then_NothingIsReleased() throws {
+        let (s, c) = try twentyMons()
+        c.toggleSelecting()
+        c.confirmBulkRelease()   // no request, no picks
+        XCTAssertEqual(s.state.boxes[0].mons.count, 20)
+        XCTAssertEqual(s.state.releasedMonCount, 0)
+        c.togglePick("m1")
+        c.confirmBulkRelease()   // picks but never requested
+        XCTAssertEqual(s.state.boxes[0].mons.count, 20, "confirm without the confirmation stage must not release")
+        XCTAssertTrue(c.isSelecting)
+    }
+
+    func test_Given2PicksAndConfirmationOpen_When_Cancel_Then_NothingReleasedPicksKeptStillPicking() throws {
+        let (s, c) = try twentyMons()
+        c.toggleSelecting()
+        c.togglePick("m8"); c.togglePick("m9")
+        c.requestBulkRelease()
+        XCTAssertEqual(c.stage, .confirmingBulkRelease)
+        c.cancelBulkRelease()
+        XCTAssertEqual(c.stage, .actions)
+        XCTAssertTrue(c.isSelecting)
+        XCTAssertEqual(c.picked, ["m8", "m9"])
+        XCTAssertEqual(s.state.boxes[0].mons.count, 20)
+    }
+
+    // MARK: AC4 release
+
+    func test_Given3Picked_When_Confirming_Then_Box17ThoseIdsGoneDexKeepsSpeciesModeOff() throws {
+        let (s, c) = try twentyMons()
+        c.toggleSelecting()
+        for id in ["m3", "m7", "m12"] { c.togglePick(id) }
+        c.requestBulkRelease()
+        c.confirmBulkRelease()
+        XCTAssertEqual(s.state.boxes[0].mons.count, 17)
+        XCTAssertTrue(Set(boxedIDs(s)).isDisjoint(with: ["m3", "m7", "m12"]))
+        XCTAssertTrue(Set(boxedIDs(s)).isSuperset(of: ids("m", 0..<20).filter { !["m3", "m7", "m12"].contains($0) }))
+        let released = s.state.dex.filter { ["m3", "m7", "m12"].contains($0.id) }
+        XCTAssertEqual(released.count, 3)
+        XCTAssertTrue(released.allSatisfy { $0.releasedAt != nil && $0.baseID == 19 })
+        XCTAssertEqual(s.state.releasedMonCount, 3)
+        XCTAssertFalse(c.isSelecting)
+        XCTAssertTrue(c.picked.isEmpty)
+        XCTAssertEqual(c.stage, .actions)
+    }
+
+    func test_Given3Picked_When_Confirming_Then_TheSaveFileHoldsTheResult() throws {
+        let (_, c) = try twentyMons()
+        c.toggleSelecting()
+        for id in ["m0", "m1", "m2"] { c.togglePick(id) }
+        c.requestBulkRelease(); c.confirmBulkRelease()
+        let onDisk = try JSONDecoder().decode(CompanionState.self, from: Data(contentsOf: XCTUnwrap(saveFile)))
+        XCTAssertEqual(onDisk.boxes[0].mons.count, 17)
+        XCTAssertEqual(onDisk.releasedMonCount, 3)
+    }
+
+    func test_GivenReleasedCount3And8Picked_When_Confirming_Then_2FreeEggsAreAdded() throws {
+        let (s, c) = try twentyMons(released: 3)
+        XCTAssertEqual(eggTotal(s), 0)
+        c.toggleSelecting()
+        for id in ids("m", 0..<8) { c.togglePick(id) }
+        c.requestBulkRelease(); c.confirmBulkRelease()
+        XCTAssertEqual(s.state.releasedMonCount, 11)
+        XCTAssertEqual(eggTotal(s), 2)
+    }
+
+    func test_GivenReleasedCount0And4Picked_When_Confirming_Then_NoFreeEgg_AndCount1With4_Then_One() throws {
+        let (s0, c0) = try twentyMons(released: 0)
+        c0.toggleSelecting()
+        for id in ids("m", 0..<4) { c0.togglePick(id) }
+        c0.requestBulkRelease(); c0.confirmBulkRelease()
+        XCTAssertEqual(eggTotal(s0), 0)
+        let (s1, c1) = try twentyMons(released: 1)
+        c1.toggleSelecting()
+        for id in ids("m", 0..<4) { c1.togglePick(id) }
+        c1.requestBulkRelease(); c1.confirmBulkRelease()
+        XCTAssertEqual(s1.state.releasedMonCount, 5)
+        XCTAssertEqual(eggTotal(s1), 1)
+    }
+
+    func test_GivenReleasedCount3AndPicked2MonsPlus3Eggs_When_Confirming_Then_EggsAreRemovedButNotCountedSoOneFreeEgg() throws {
+        let s = try openStore(saveJSON(boxes: [boxJSON(mons: ["m0", "m1", "m2"], eggs: ["e0", "e1", "e2", "e3"])], released: 3))
+        let c = BoxController(store: s)
+        XCTAssertEqual(eggTotal(s), 4)
+        c.toggleSelecting()
+        for id in ["m0", "m1", "e0", "e1", "e2"] { c.togglePick(id) }
+        c.requestBulkRelease(); c.confirmBulkRelease()
+        XCTAssertEqual(s.state.releasedMonCount, 5, "eggs are not counted")
+        XCTAssertTrue(Set(boxedIDs(s)).isDisjoint(with: ["m0", "m1", "e0", "e1", "e2"]))
+        XCTAssertEqual(eggTotal(s), 4 - 3 + 1, "3 eggs gone, 1 free egg")
+        XCTAssertFalse(s.state.dex.contains { $0.id.hasPrefix("e") }, "an egg leaves nothing in the dex")
+    }
+
+    func test_GivenOnlyEggsPickedAtCount4_When_Confirming_Then_CountStaysAndNoFreeEgg() throws {
+        let s = try openStore(saveJSON(boxes: [boxJSON(eggs: ["e0", "e1", "e2"])], released: 4))
+        let c = BoxController(store: s)
+        c.toggleSelecting()
+        for id in ["e0", "e1", "e2"] { c.togglePick(id) }
+        c.requestBulkRelease(); c.confirmBulkRelease()
+        XCTAssertEqual(s.state.releasedMonCount, 4)
+        XCTAssertEqual(eggTotal(s), 0)
+    }
+
+    func test_GivenPickThatVanishedBeforeConfirm_When_Confirming_Then_ItIsSkippedAndTheRestReleased() throws {
+        let (s, c) = try twentyMons()
+        c.toggleSelecting()
+        for id in ["m1", "m2", "m3"] { c.togglePick(id) }
+        c.requestBulkRelease()
+        XCTAssertTrue(s.release(slotID: "m2"))   // gone meanwhile (traded away / released elsewhere)
+        c.confirmBulkRelease()
+        XCTAssertEqual(s.state.boxes[0].mons.count, 17)
+        XCTAssertTrue(Set(boxedIDs(s)).isDisjoint(with: ["m1", "m2", "m3"]))
+        XCTAssertEqual(s.state.releasedMonCount, 3, "m2 counted once, not twice")
+        XCTAssertFalse(c.isSelecting)
+    }
+
+    func test_GivenPickThatMovedToTheParty_When_Confirming_Then_ItIsStillReleasedByIdOrSkippedButNeverCrashesAndOthersGo() throws {
+        let (s, c) = try twentyMons()
+        c.toggleSelecting()
+        c.togglePick("m1"); c.togglePick("m2")
+        c.requestBulkRelease()
+        XCTAssertTrue(s.moveToParty(slotID: "m2"))
+        c.confirmBulkRelease()
+        XCTAssertFalse(boxedIDs(s).contains("m1"))
+        XCTAssertEqual(s.state.boxes[0].mons.count, 18, "m1 gone, m2 left the box for the party")
+    }
+
+    func test_GivenFullStorageAndReleasedCount0_When_Releasing5_Then_TheFreeEggFitsIntoAFreedCell() throws {
+        let party = [slotJSON("bulb")] + (1..<CompanionState.maxPartySize).map { slotJSON("p\($0)", base: 19) }
+        let s = try openStore(saveJSON(party: party, boxes: [boxJSON(mons: ids("f", 0..<Box.capacity))]))
+        XCTAssertEqual(s.state.freeCells, 0)
+        let c = BoxController(store: s)
+        c.toggleSelecting()
+        for id in ids("f", 0..<5) { c.togglePick(id) }
+        c.requestBulkRelease(); c.confirmBulkRelease()
+        XCTAssertEqual(s.state.releasedMonCount, 5)
+        XCTAssertEqual(s.state.boxes[0].mons.count, Box.capacity - 5)
+        XCTAssertEqual(s.state.boxes[0].eggs.count, 1)
+        XCTAssertEqual(s.state.boxes[0].filled, Box.capacity - 4)
+    }
+
+    // MARK: store.release(slotIDs:)
+
+    func test_GivenMonsAndUnknownId_When_ReleaseSlotIDs_Then_ReturnsNumberReleased() throws {
+        let (s, _) = try twentyMons()
+        XCTAssertEqual(s.release(slotIDs: ["m0", "nope", "m1"]), 2)
+        XCTAssertEqual(s.state.boxes[0].mons.count, 18)
+        XCTAssertEqual(s.release(slotIDs: []), 0)
+        XCTAssertEqual(s.release(slotIDs: ["m0"]), 0, "already gone")
+    }
+
+    func test_GivenTradeOfferedMon_When_ReleaseSlotIDsIncludesIt_Then_ItStaysAndIsNotCounted() throws {
+        let (s, _) = try twentyMons()
+        s.tradeOfferedID = "m4"
+        XCTAssertEqual(s.release(slotIDs: ["m4", "m5", "m6"]), 2)
+        XCTAssertTrue(boxedIDs(s).contains("m4"))
+        XCTAssertEqual(s.state.releasedMonCount, 2)
+    }
+
+    // MARK: AC5 strings
+
+    func test_GivenKorean_When_ReadingTheStrings_Then_TheExactTextsAreUsed() {
+        let l = L(.ko)
+        XCTAssertEqual(l.boxSelect, "선택")
+        XCTAssertEqual(l.boxSelectDone, "완료")
+        XCTAssertEqual(l.boxPickedCount(3), "3마리 선택")
+        XCTAssertEqual(l.boxBulkReleaseConfirm(12), "12마리를 내보낼까요? 되돌릴 수 없어요")
+    }
+
+    func test_GivenEveryLanguage_When_ReadingTheStrings_Then_NonEmptyDistinctAndTheNumberAppears() {
+        let all = AppLanguage.allCases
+        XCTAssertEqual(all.count, 8)
+        XCTAssertEqual(Set(all.map { L($0).boxSelect }).count, 8)
+        XCTAssertEqual(Set(all.map { L($0).boxSelectDone }).count, 8)
+        XCTAssertEqual(Set(all.map { L($0).boxPickedCount(3) }).count, 8)
+        XCTAssertEqual(Set(all.map { L($0).boxBulkReleaseConfirm(3) }).count, 8)
+        for lang in all {
+            let l = L(lang)
+            XCTAssertFalse(l.boxSelect.isEmpty, "\(lang)")
+            XCTAssertFalse(l.boxSelectDone.isEmpty, "\(lang)")
+            XCTAssertNotEqual(l.boxSelect, l.boxSelectDone, "\(lang)")
+            XCTAssertTrue(l.boxPickedCount(3).contains("3"), "\(lang)")
+            XCTAssertTrue(l.boxPickedCount(27).contains("27"), "\(lang)")
+            XCTAssertFalse(l.boxPickedCount(27).contains("3"), "\(lang)")
+            XCTAssertTrue(l.boxBulkReleaseConfirm(5).contains("5"), "\(lang)")
+            XCTAssertTrue(l.boxBulkReleaseConfirm(14).contains("14"), "\(lang)")
+        }
+    }
+}
