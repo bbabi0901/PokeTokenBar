@@ -15,22 +15,23 @@ struct ShopTabPicker: View {
     }
 }
 
-/// Search field above the tab row (shop and bag); looks like the Pokédex filter field.
+/// Rounded search field with a clear button; the Pokédex filter and the shop / bag search share it.
 @MainActor
-struct ShopSearchField: View {
-    let l: L
-    @Binding var query: String
+struct SearchField: View {
+    let placeholder: String
+    let clearLabel: String
+    @Binding var text: String
 
     var body: some View {
         HStack(spacing: 4) {
             Image(systemName: "magnifyingglass").foregroundStyle(.secondary).font(.system(size: 13))
-            TextField(l.shopSearchPlaceholder, text: $query).textFieldStyle(.plain).font(.system(size: 13))
-            if !query.isEmpty {
-                Button { query = "" } label: {
+            TextField(placeholder, text: $text).textFieldStyle(.plain).font(.system(size: 13))
+            if !text.isEmpty {
+                Button { text = "" } label: {
                     Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary).font(.system(size: 13))
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(l.clearFilters)
+                .accessibilityLabel(clearLabel)
             }
         }
         .padding(.horizontal, 6).padding(.vertical, 4)
@@ -93,7 +94,7 @@ struct MegaStoneShopRow: View {
     let stone: MegaStone
 
     var body: some View {
-        SimpleShopRow(store: store, spriteName: stone.spriteName, name: stone.displayName(store.language),
+        SimpleShopRow(store: store, spriteName: stone.spriteName, name: store.shopEntryName(.megaStone(stone)),
                       price: store.price(of: stone), canBuy: store.canBuy(stone)) { _ = store.buy(stone) }
     }
 }
@@ -104,7 +105,7 @@ struct MaxSoupShopRow: View {
     let store: CompanionStore
 
     var body: some View {
-        SimpleShopRow(store: store, spriteName: Gigantamax.soupSpriteName, name: Gigantamax.soupName(store.language),
+        SimpleShopRow(store: store, spriteName: Gigantamax.soupSpriteName, name: store.shopEntryName(.maxSoup),
                       price: store.maxSoupPrice, canBuy: store.canBuyMaxSoup) { _ = store.buyMaxSoup() }
     }
 }
@@ -156,7 +157,7 @@ struct ShopEvolutionRow: View {
 
     var body: some View {
         let l = store.l
-        let name = item.displayName(store.language)
+        let name = store.shopEntryName(.evolutionItem(item))
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
                 HStack(spacing: 8) {
@@ -235,7 +236,7 @@ struct BagMegaStoneRow: View {
     var body: some View {
         HStack(spacing: 8) {
             ItemIconView(spriteName: stone.spriteName, fallbackEmoji: "💎", size: 22)
-            Text(stone.displayName(store.language)).font(.callout.weight(.semibold)).lineLimit(1)
+            Text(store.shopEntryName(.megaStone(stone))).font(.callout.weight(.semibold)).lineLimit(1)
             Spacer(minLength: 0)
             Text(MegaEvolutions.ownedText(store.language)).font(.caption2.weight(.semibold)).foregroundStyle(.green)
         }
@@ -254,7 +255,7 @@ struct BagMaxSoupRow: View {
     var body: some View {
         HStack(spacing: 8) {
             ItemIconView(spriteName: Gigantamax.soupSpriteName, fallbackEmoji: "🍲", size: 22)
-            Text(Gigantamax.soupName(store.language)).font(.callout.weight(.semibold)).lineLimit(1)
+            Text(store.shopEntryName(.maxSoup)).font(.callout.weight(.semibold)).lineLimit(1)
             Spacer(minLength: 0)
             Text("×\(count)").font(.caption.weight(.semibold)).foregroundStyle(.secondary).monospacedDigit()
         }

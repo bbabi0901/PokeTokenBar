@@ -26,7 +26,7 @@ struct ShopView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 10) {
                 walletHeader(l)
-                ShopSearchField(l: l, query: $search.query)
+                SearchField(placeholder: l.shopSearchPlaceholder, clearLabel: l.clearFilters, text: $search.query)
                 if search.isSearching {
                     let results = store.shopSearchResults(search.query)
                     if results.isEmpty { ShopSearchNoResult(l: l) }
@@ -134,7 +134,7 @@ struct ExtraBoxCard: View {
                 Image(systemName: "shippingbox.fill").font(.system(size: 22)).foregroundStyle(.secondary)
                     .frame(width: 30, height: 30)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(l.extraBoxName).font(.callout.weight(.semibold))
+                    Text(store.shopEntryName(.extraBox)).font(.callout.weight(.semibold))
                     Text(l.extraBoxDescription(boxes))
                         .font(.caption).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -219,7 +219,7 @@ struct EggCard: View {
                 SpriteView(speciesID: nil, size: 26, spriteStore: spriteStore)
                     .frame(width: 30, height: 30)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(l.eggName(tier)).font(.callout.weight(.semibold))
+                    Text(store.shopEntryName(.egg(tier))).font(.callout.weight(.semibold))
                     Text(l.eggDescription(tier))
                         .font(.caption).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)

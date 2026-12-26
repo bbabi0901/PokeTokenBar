@@ -24,7 +24,7 @@ struct BagView: View {
         // 고정 높이 — 컬렉션과 동일(팝오버 재오픈 시 fitting size 축소 방지).
         ScrollView {
             VStack(alignment: .leading, spacing: 8) {
-                ShopSearchField(l: store.l, query: $search.query)
+                SearchField(placeholder: store.l.shopSearchPlaceholder, clearLabel: store.l.clearFilters, text: $search.query)
                 if search.isSearching {
                     let results = store.bagSearchResults(search.query)
                     if results.isEmpty { ShopSearchNoResult(l: store.l) }
@@ -89,7 +89,7 @@ private struct ItemCard: View {
             HStack(alignment: .top, spacing: 10) {
                 ItemIconView(kind: kind, size: 30)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(l.itemName(kind)).font(.callout.weight(.semibold))
+                    Text(store.shopEntryName(.item(kind))).font(.callout.weight(.semibold))
                     Text(l.itemDescription(kind))
                         .font(.caption).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -139,7 +139,7 @@ struct EvolutionItemCard: View {
             HStack(spacing: 8) {
                 HStack(spacing: 8) {
                     ItemIconView(item: item, size: 22)
-                    Text(count > 0 ? "\(item.displayName(store.language)) ×\(count)" : item.displayName(store.language)).font(.callout.weight(.semibold)).lineLimit(1)
+                    Text(count > 0 ? "\(store.shopEntryName(.evolutionItem(item))) ×\(count)" : store.shopEntryName(.evolutionItem(item))).font(.callout.weight(.semibold)).lineLimit(1)
                     Spacer(minLength: 0)
                 }
                 .contentShape(Rectangle())
