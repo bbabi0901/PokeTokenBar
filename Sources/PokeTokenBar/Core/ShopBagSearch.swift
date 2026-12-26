@@ -40,17 +40,26 @@ extension CompanionStore {
         }
     }
 
-    /// Everything on sale whose name matches: the basic tab, then the evolution tab, original order within.
-    func shopSearchResults(_ query: String) -> [ShopEntry] {
-        ShopTab.allCases.flatMap { shopEntries(for: $0) }.filter { ShopSearch.matches(name: shopEntryName($0), query: query) }
+    /// The evolution tab's entries in screen order: mega stones, then each group (Max Soup closes `.other`).
+    func shopEvolutionTabEntries() -> [ShopEntry] {
+        shopMegaStones.map { .megaStone($0) } + shopEvolutionSections().flatMap { section in
+            section.items.map { ShopEntry.evolutionItem($0) } + (section.group == .other ? [ShopEntry.maxSoup] : [])
+        }
     }
 
-    /// Only what the bag holds (owned items, owned or held evolution items, mega stones, Max Soup).
+    /// The bag's evolution tab in screen order: mega stones, owned groups, then Max Soup.
+    func bagEvolutionTabEntries() -> [ShopEntry] {
+        bagMegaStones.map { .megaStone($0) } + bagEvolutionSections().flatMap { $0.items.map { ShopEntry.evolutionItem($0) } }
+            + (maxSoupCount > 0 ? [ShopEntry.maxSoup] : [])
+    }
+
+    /// Everything on sale whose name matches, in the order the tabs draw it (basic tab, then evolution tab).
+    func shopSearchResults(_ query: String) -> [ShopEntry] {
+        (shopEntries(for: .basic) + shopEvolutionTabEntries()).filter { ShopSearch.matches(name: shopEntryName($0), query: query) }
+    }
+
+    /// Only what the bag holds, in the order the bag draws it (owned items, then the evolution tab).
     func bagSearchResults(_ query: String) -> [ShopEntry] {
-        var all: [ShopEntry] = ownedItems.map { .item($0.kind) }
-        all += bagEvolutionItems.map { .evolutionItem($0) }
-        all += bagMegaStones.map { .megaStone($0) }
-        if maxSoupCount > 0 { all.append(.maxSoup) }
-        return all.filter { ShopSearch.matches(name: shopEntryName($0), query: query) }
+        (ownedItems.map { ShopEntry.item($0.kind) } + bagEvolutionTabEntries()).filter { ShopSearch.matches(name: shopEntryName($0), query: query) }
     }
 }
