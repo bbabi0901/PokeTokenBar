@@ -36,6 +36,23 @@ private let repoRoot = URL(fileURLWithPath: #filePath)
 
 // MARK: - Stubs
 
+/// Catch-all registered BEFORE the stub (URLProtocol consults the latest registration first): anything the
+/// stub does not claim lands here, fails, and is recorded, so an open gate can never reach the real network.
+private final class UnstubbedRequestGuard: URLProtocol, @unchecked Sendable {
+    private static let lock = NSLock()
+    nonisolated(unsafe) private static var seen: [URL] = []
+    static var requests: [URL] { lock.withLock { seen } }
+    static func reset() { lock.withLock { seen = [] } }
+    override class func canInit(with request: URLRequest) -> Bool { ["http", "https"].contains(request.url?.scheme) }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func startLoading() {
+        if let url = request.url { Self.lock.withLock { Self.seen.append(url) } }
+        client?.urlProtocol(self, didFailWithError: URLError(.notConnectedToInternet))
+    }
+    override func stopLoading() {}
+}
+
+
 private struct OfflineProvider: PokeProviding, PokemonDetailProviding {
     func line(baseSpeciesID: Int) async throws -> EvoLine { throw URLError(.notConnectedToInternet) }
     func baseSpeciesIndex() async throws -> [BaseSpecies] { [] }
@@ -208,12 +225,19 @@ final class SpeciesRange1025ScenarioTests: XCTestCase {
         super.setUp()
         GraphQLStubProtocol.state.configure(.failing)
         SpriteStubProtocol.state.configure(png: Data())
+        UnstubbedRequestGuard.reset()
+        URLProtocol.registerClass(UnstubbedRequestGuard.self)   // first = lowest priority: catches what no stub claims
         URLProtocol.registerClass(GraphQLStubProtocol.self)
         URLProtocol.registerClass(SpriteStubProtocol.self)
         RESTStubProtocol.state.configure()
         URLProtocol.registerClass(RESTStubProtocol.self)
+        AppEnv.allowLiveFetchForTesting = true   // the gate opens only behind the stubs above
     }
     override func tearDown() {
+        AppEnv.allowLiveFetchForTesting = false
+        let escaped = UnstubbedRequestGuard.requests
+        URLProtocol.unregisterClass(UnstubbedRequestGuard.self)
+        XCTAssertEqual(escaped, [], "a request escaped the stubs")
         URLProtocol.unregisterClass(GraphQLStubProtocol.self)
         URLProtocol.unregisterClass(SpriteStubProtocol.self)
         URLProtocol.unregisterClass(RESTStubProtocol.self)

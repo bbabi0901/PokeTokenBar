@@ -50,6 +50,20 @@ private let oldBackViewTitles = [
 
 @MainActor
 final class NoSulkScenarioTests: XCTestCase {
+    /// Opens the live-content gate (closed under `swift test`) only behind `stub`; a request the stub does not claim
+    /// is caught by `UnstubbedRequestGuard` and fails the test in teardown. Everything is reset afterwards.
+    private func openGateBehind(_ stub: URLProtocol.Type) {
+        UnstubbedRequestGuard.reset()
+        URLProtocol.registerClass(UnstubbedRequestGuard.self)
+        URLProtocol.registerClass(stub)
+        AppEnv.allowLiveFetchForTesting = true
+        addTeardownBlock {
+            AppEnv.allowLiveFetchForTesting = false
+            URLProtocol.unregisterClass(stub)
+            URLProtocol.unregisterClass(UnstubbedRequestGuard.self)
+            XCTAssertEqual(UnstubbedRequestGuard.requests, [], "a request escaped the stub")
+        }
+    }
     private let clock = Clock0()
 
     private func makeStore(defaults: UserDefaults? = nil) async throws -> CompanionStore {
@@ -207,8 +221,7 @@ final class NoSulkScenarioTests: XCTestCase {
     }
 
     func test_GivenTheServerAnswers404ForSpecies10BackOnly_WhenAskingBackAvailability_ThenOnly10IsUnavailable() async throws {
-        URLProtocol.registerClass(BackSpriteStubProtocol.self)
-        addTeardownBlock { URLProtocol.unregisterClass(BackSpriteStubProtocol.self) }
+        openGateBehind(BackSpriteStubProtocol.self)
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("nosulk-sprites-\(UUID())")
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         addTeardownBlock { try? FileManager.default.removeItem(at: dir) }
@@ -304,8 +317,7 @@ final class NoSulkScenarioTests: XCTestCase {
     /// Detail of `id` (25 or 10). Both have a red front PNG on disk; only 25 has a blue back PNG on disk,
     /// and the stub answers 404 for every network sprite (10's back, every GIF), so 10's back is confirmed missing.
     private func drawnDetail(id: Int, facing: DexSpriteFacing) async throws -> DrawnDetail {
-        URLProtocol.registerClass(BackSpriteStubProtocol.self)
-        addTeardownBlock { URLProtocol.unregisterClass(BackSpriteStubProtocol.self) }
+        openGateBehind(BackSpriteStubProtocol.self)
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("nosulk-drawn-\(UUID())")
         let spriteDir = dir.appendingPathComponent("sprites")
         try FileManager.default.createDirectory(at: spriteDir, withIntermediateDirectories: true)
@@ -457,7 +469,8 @@ final class NoSulkScenarioTests: XCTestCase {
 
     /// Every network sprite is 404, so only the seeded files exist.
     private final class AllMissingProtocol: URLProtocol, @unchecked Sendable {
-        override class func canInit(with request: URLRequest) -> Bool { request.url?.host == "raw.githubusercontent.com" }
+        // pokeapi.co: the detail asks for form names, which are not under test; the stub answers 404 so nothing leaves.
+    override class func canInit(with request: URLRequest) -> Bool { ["raw.githubusercontent.com", "pokeapi.co"].contains(request.url?.host) }
         override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
         override func startLoading() {
             let response = HTTPURLResponse(url: request.url!, statusCode: 404, httpVersion: nil, headerFields: nil)!
@@ -471,8 +484,7 @@ final class NoSulkScenarioTests: XCTestCase {
     /// Detail of `speciesID` owning `entries`; `files` maps a cache file name (`25-shs`) to its colour.
     private func drawnCustom(speciesID: Int, entries: [DexEntry], files: [String: RGB], selectedShiny: Bool,
                              facing: DexSpriteFacing, shinyBackMissing: Bool) async throws -> NSHostingView<AnyView> {
-        URLProtocol.registerClass(AllMissingProtocol.self)
-        addTeardownBlock { URLProtocol.unregisterClass(AllMissingProtocol.self) }
+        openGateBehind(AllMissingProtocol.self)
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("nosulk-custom-\(UUID())")
         let spriteDir = dir.appendingPathComponent("sprites")
         try FileManager.default.createDirectory(at: spriteDir, withIntermediateDirectories: true)
@@ -592,9 +604,26 @@ final class NoSulkScenarioTests: XCTestCase {
     }
 }
 
+/// Catch-all registered BEFORE the stub (URLProtocol consults the latest registration first): anything the
+/// stub does not claim lands here, fails, and is recorded, so an open gate can never reach the real network.
+private final class UnstubbedRequestGuard: URLProtocol, @unchecked Sendable {
+    private static let lock = NSLock()
+    nonisolated(unsafe) private static var seen: [URL] = []
+    static var requests: [URL] { lock.withLock { seen } }
+    static func reset() { lock.withLock { seen = [] } }
+    override class func canInit(with request: URLRequest) -> Bool { ["http", "https"].contains(request.url?.scheme) }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func startLoading() {
+        if let url = request.url { Self.lock.withLock { Self.seen.append(url) } }
+        client?.urlProtocol(self, didFailWithError: URLError(.notConnectedToInternet))
+    }
+    override func stopLoading() {}
+}
+
 /// Answers sprite URLs per argument: species 25's back sprite exists, species 10's does not (404).
 private final class BackSpriteStubProtocol: URLProtocol, @unchecked Sendable {
-    override class func canInit(with request: URLRequest) -> Bool { request.url?.host == "raw.githubusercontent.com" }
+    // pokeapi.co: the detail asks for form names, which are not under test; the stub answers 404 so nothing leaves.
+    override class func canInit(with request: URLRequest) -> Bool { ["raw.githubusercontent.com", "pokeapi.co"].contains(request.url?.host) }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
     override func startLoading() {
         let url = request.url!

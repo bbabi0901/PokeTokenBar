@@ -647,7 +647,9 @@ final class GigantamaxScenarioTests: XCTestCase {
         let plainName = s.displayName
         XCTAssertNil(s.representativeSubject.form)
         XCTAssertTrue(s.gigantamax("rep", to: try gentry(10196)))
-        XCTAssertEqual(s.displayName, Gigantamax.label(try gentry(10196), language: .en))
+        // displayName hands the line's species name to the label; with the shared name store not loaded (the live
+        // name-file download is gated under swift test) the label composes identifier + that species name.
+        XCTAssertEqual(s.displayName, Gigantamax.label(try gentry(10196), language: .en, speciesName: "Charizard"))
         XCTAssertNotEqual(s.displayName, plainName)
         XCTAssertEqual(s.currentSpriteForm, PokemonForm.gmaxLook("gmax"))
         XCTAssertEqual(s.representativeSubject.form, PokemonForm.gmaxLook("gmax"))
