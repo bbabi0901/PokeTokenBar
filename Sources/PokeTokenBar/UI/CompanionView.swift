@@ -938,6 +938,15 @@ struct DexScrollPager {
         return result
     }
 
+    /// One event on `axis`. An event of the other axis is not consumed (it scrolls as usual) but still reaches
+    /// the pager with 0: a gesture's began/ended events often carry no delta, and skipping them would leave
+    /// the one-page-per-gesture latch set, so the next gesture would do nothing.
+    mutating func step(dx: CGFloat, dy: CGFloat, axis: ScrollPagerAxis, precise: Bool,
+                       phase: NSEvent.Phase, momentumPhase: NSEvent.Phase) -> (step: Int, consumed: Bool) {
+        let delta = axis.delta(dx: dx, dy: dy)
+        return (step(deltaY: delta ?? 0, precise: precise, phase: phase, momentumPhase: momentumPhase), delta != nil)
+    }
+
     static func pageAfterScroll(current: Int, pageCount: Int, step: Int) -> Int {
         min(max(0, current + step), max(0, pageCount - 1))
     }
@@ -985,14 +994,11 @@ private struct ScrollWheelPager: NSViewRepresentable {
                 guard let self, let window = self.window, event.window === window,
                       self.bounds.contains(self.convert(event.locationInWindow, from: nil))
                 else { return event }
-                // An event of the other axis still reaches the pager with 0: a gesture's began/ended events
-                // often carry no delta, and skipping them would leave the one-page-per-gesture latch set.
-                let delta = self.axis.delta(dx: event.scrollingDeltaX, dy: event.scrollingDeltaY)
-                let step = self.pager.step(deltaY: delta ?? 0,
-                                           precise: event.hasPreciseScrollingDeltas,
-                                           phase: event.phase, momentumPhase: event.momentumPhase)
-                if step != 0 { self.onStep?(step) }
-                return delta == nil ? event : nil
+                let result = self.pager.step(dx: event.scrollingDeltaX, dy: event.scrollingDeltaY, axis: self.axis,
+                                             precise: event.hasPreciseScrollingDeltas,
+                                             phase: event.phase, momentumPhase: event.momentumPhase)
+                if result.step != 0 { self.onStep?(result.step) }
+                return result.consumed ? nil : event
             }
         }
     }
