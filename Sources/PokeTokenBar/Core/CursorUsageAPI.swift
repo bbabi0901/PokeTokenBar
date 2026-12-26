@@ -421,6 +421,8 @@ enum CursorUsageAPI {
     }
 
     private static func perform(_ request: URLRequest) async -> (Data, Int)? {
+        // Limits network boundary: this call carries the local Cursor bearer token.
+        guard AppEnv.allowsLiveLimitsFetch else { return nil }
         do {
             let (data, response) = try await session.data(for: request)
             let status = (response as? HTTPURLResponse)?.statusCode ?? 0

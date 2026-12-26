@@ -85,6 +85,7 @@ actor PokemonNameClient: PokemonNameProviding {
     }
 
     static func download(_ url: URL) async throws -> Data {
+        guard AppEnv.allowsLiveContentFetch else { throw URLError(.notConnectedToInternet) }
         var request = URLRequest(url: url)
         request.timeoutInterval = 15
         let (data, response) = try await URLSession.shared.data(for: request)

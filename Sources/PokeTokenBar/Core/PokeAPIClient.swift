@@ -155,10 +155,7 @@ actor PokeAPIClient: PokeProviding, PokemonDetailProviding, PokedexEntryProvidin
         self.baseIndexFile = baseIndexFile ?? Self.defaultBaseIndexFile
     }
     private static let defaultBaseIndexFile: URL = {
-        let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("PokeTokenBar")
-        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        return dir.appendingPathComponent("base-index.json")
+        AppStatePaths.directory().appendingPathComponent("base-index.json")
     }()
     /// `maxID` is the upper bound of the range the entries were fetched for. A file without it (written before
     /// the range grew past #649) or with another bound is not current: it is refetched, and only used offline.
@@ -263,6 +260,7 @@ actor PokeAPIClient: PokeProviding, PokemonDetailProviding, PokedexEntryProvidin
     }
 
     private func fetchBaseIndex() async throws -> [BaseSpecies] {
+        guard AppEnv.allowsLiveContentFetch else { throw URLError(.notConnectedToInternet) }
         // 공식 GraphQL — evolves_from IS NULL(=base) + id ≤ 전국도감 상한
         guard let url = URL(string: "https://graphql.pokeapi.co/v1beta2") else { throw URLError(.badURL) }
         var req = URLRequest(url: url)
@@ -298,6 +296,7 @@ actor PokeAPIClient: PokeProviding, PokemonDetailProviding, PokedexEntryProvidin
     }
 
     private func get<T: Decodable>(_ url: URL) async throws -> T {
+        guard AppEnv.allowsLiveContentFetch else { throw URLError(.notConnectedToInternet) }
         var req = URLRequest(url: url)
         req.timeoutInterval = 15
         let (data, _) = try await URLSession.shared.data(for: req)
