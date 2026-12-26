@@ -7,7 +7,7 @@ import XCTest
 // Interface these tests assume (see report):
 //   Core/BoxGrid.swift
 //     BoxController: private(set) isSelecting: Bool; private(set) picked: Set<String>; Stage gains .confirmingBulkRelease
-//                    toggleSelecting(); togglePick(_ slotID: String?); var canReleasePicked: Bool
+//                    toggleSelecting(); togglePick(_ slotID: String?); var releasablePicked: [String]; var canReleasePicked: Bool
 //                    requestBulkRelease(); confirmBulkRelease(); cancelBulkRelease()
 //     BoxGrid.cells(forBoxAt:in:picked: Set<String> = [])  // sets BoxGridCell.isPicked
 //     PartyStripCell.isPicked: Bool (default false)
@@ -322,7 +322,7 @@ final class BoxMultiReleaseScenarioTests: XCTestCase {
         XCTAssertFalse(c.isSelecting)
     }
 
-    func test_GivenPickThatMovedToTheParty_When_Confirming_Then_ItIsStillReleasedByIdOrSkippedButNeverCrashesAndOthersGo() throws {
+    func test_GivenPickThatMovedToTheParty_When_Confirming_Then_ItStaysInThePartyUntouchedAndOnlyTheOtherIsReleased() throws {
         let (s, c) = try twentyMons()
         c.toggleSelecting()
         c.togglePick("m1"); c.togglePick("m2")
@@ -331,6 +331,84 @@ final class BoxMultiReleaseScenarioTests: XCTestCase {
         c.confirmBulkRelease()
         XCTAssertFalse(boxedIDs(s).contains("m1"))
         XCTAssertEqual(s.state.boxes[0].mons.count, 18, "m1 gone, m2 left the box for the party")
+        XCTAssertTrue(s.state.party.contains { $0.id == "m2" }, "m2 must still be in the party")
+        XCTAssertEqual(s.state.releasedMonCount, 1, "exactly the one really released")
+        XCTAssertNil(s.state.dex.first { $0.id == "m2" }, "m2 was never released: no released dex entry")
+        XCTAssertNotNil(s.state.dex.first { $0.id == "m1" }?.releasedAt)
+    }
+
+    // MARK: releasablePicked (the count shown must equal the count released)
+
+    func test_Given3PickedAndOneMovedToTheParty_When_ReadingReleasablePicked_Then_2AndSortedAndConfirmReleasesExactlyThose() throws {
+        let (s, c) = try twentyMons()
+        c.toggleSelecting()
+        for id in ["m3", "m12", "m7"] { c.togglePick(id) }
+        XCTAssertEqual(c.releasablePicked, ["m12", "m3", "m7"], "sorted as strings")
+        XCTAssertTrue(s.moveToParty(slotID: "m7"))
+        XCTAssertEqual(c.releasablePicked, ["m12", "m3"])
+        XCTAssertEqual(c.releasablePicked.count, 2)
+        XCTAssertTrue(c.canReleasePicked)
+        c.requestBulkRelease()
+        c.confirmBulkRelease()
+        XCTAssertEqual(s.state.releasedMonCount, 2)
+        XCTAssertTrue(s.state.party.contains { $0.id == "m7" })
+    }
+
+    func test_Given2PickedAndOneBecomesTradeOffered_When_Confirming_Then_ReleasablePickedIs1AndTheOfferedOneStaysInTheBox() throws {
+        let (s, c) = try twentyMons()
+        c.toggleSelecting()
+        c.togglePick("m4"); c.togglePick("m9")
+        s.tradeOfferedID = "m9"
+        XCTAssertEqual(c.releasablePicked, ["m4"])
+        c.requestBulkRelease()
+        XCTAssertEqual(c.stage, .confirmingBulkRelease)
+        c.confirmBulkRelease()
+        XCTAssertEqual(s.state.releasedMonCount, 1)
+        XCTAssertTrue(boxedIDs(s).contains("m9"))
+        XCTAssertFalse(boxedIDs(s).contains("m4"))
+    }
+
+    func test_Given2PickedAndOneBecomesThePendingTradesGivenSlot_When_ReadingReleasablePicked_Then_1AndItStaysInTheBox() throws {
+        let (s, c) = try twentyMons()
+        c.toggleSelecting()
+        c.togglePick("m5"); c.togglePick("m6")
+        s.beginPendingTrade(PendingTrade(tradeID: "t", partnerDeviceID: "d", givenID: "m6", receivedID: "r", receivedSlot: Data("{}".utf8), givenSpeciesID: 19))
+        XCTAssertEqual(c.releasablePicked, ["m5"])
+        c.requestBulkRelease(); c.confirmBulkRelease()
+        XCTAssertEqual(s.state.releasedMonCount, 1)
+        XCTAssertTrue(boxedIDs(s).contains("m6"))
+    }
+
+    func test_GivenPendingTradesGivenSlot_When_TappedInTheMode_Then_ItIsNotPickedButOthersAre() throws {
+        let (s, c) = try twentyMons()
+        s.beginPendingTrade(PendingTrade(tradeID: "t", partnerDeviceID: "d", givenID: "m8", receivedID: "r", receivedSlot: Data("{}".utf8), givenSpeciesID: 19))
+        c.toggleSelecting()
+        c.togglePick("m8")
+        XCTAssertTrue(c.picked.isEmpty)
+        XCTAssertTrue(c.releasablePicked.isEmpty)
+        c.togglePick("m9")
+        XCTAssertEqual(c.picked, ["m9"])
+        XCTAssertEqual(c.releasablePicked, ["m9"])
+    }
+
+    func test_GivenAllPicksBecameUnreleasable_When_RequestingOrConfirming_Then_DisabledNoConfirmationAndNothingReleased() throws {
+        let (s, c) = try twentyMons()
+        c.toggleSelecting()
+        c.togglePick("m1"); c.togglePick("m2")
+        XCTAssertTrue(s.moveToParty(slotID: "m1"))
+        s.tradeOfferedID = "m2"
+        XCTAssertTrue(c.releasablePicked.isEmpty)
+        XCTAssertFalse(c.canReleasePicked)
+        c.requestBulkRelease()
+        XCTAssertEqual(c.stage, .actions, "the confirmation must not open for an empty release")
+        // confirmation already open, then everything becomes unreleasable
+        s.tradeOfferedID = nil
+        c.requestBulkRelease()
+        XCTAssertEqual(c.stage, .confirmingBulkRelease)
+        XCTAssertTrue(s.moveToParty(slotID: "m2"))
+        c.confirmBulkRelease()
+        XCTAssertEqual(s.state.releasedMonCount, 0)
+        XCTAssertEqual(s.state.boxes[0].mons.count, 18)
     }
 
     func test_GivenFullStorageAndReleasedCount0_When_Releasing5_Then_TheFreeEggFitsIntoAFreedCell() throws {
@@ -392,6 +470,17 @@ final class BoxMultiReleaseScenarioTests: XCTestCase {
             XCTAssertFalse(l.boxPickedCount(27).contains("3"), "\(lang)")
             XCTAssertTrue(l.boxBulkReleaseConfirm(5).contains("5"), "\(lang)")
             XCTAssertTrue(l.boxBulkReleaseConfirm(14).contains("14"), "\(lang)")
+        }
+    }
+
+    // Russian: a count before a noun needs case/number agreement (1 / 2-4 / 5-20 / 21 / 22-24 / 25+), so the
+    // strings put the number LAST after a colon, where it needs no agreement: "Выбрано: N",
+    // "Отпустить покемонов: N? Это нельзя отменить." Same text for every n.
+    func test_GivenRussian_When_ReadingCountStringsForVariousN_Then_NumberLastFormWithoutDeclension() {
+        let l = L(.ru)
+        for n in [1, 2, 5, 11, 21, 22, 25] {
+            XCTAssertEqual(l.boxPickedCount(n), "Выбрано: \(n)")
+            XCTAssertEqual(l.boxBulkReleaseConfirm(n), "Отпустить покемонов: \(n)? Это нельзя отменить.")
         }
     }
 }
