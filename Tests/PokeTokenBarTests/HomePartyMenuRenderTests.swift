@@ -103,6 +103,9 @@ final class HomePartyMenuRenderTests: XCTestCase {
                                       ["de": "Glutexo-Flammenkönig"], ["de": "Pikachu-Blitzgewitter"]]
         let ru: [[String: String]] = [["ru": "Айвизавр-Лиственный"], ["ru": "Раттикейт-Громовержец"], ["ru": "Пиджи-Небесный-странник"],
                                       ["ru": "Чармилеон-Огненный-владыка"], ["ru": "Пикачу-Грозовой"]]
+        // Manual PR-image export: real sprites are the point, so open the content gate for this run.
+        AppEnv.allowLiveFetchForTesting = true
+        defer { AppEnv.allowLiveFetchForTesting = false }
         let spriteCache = SpriteStore.shared
         for dark in [false, true] {
             let tag = dark ? "dark" : "light"

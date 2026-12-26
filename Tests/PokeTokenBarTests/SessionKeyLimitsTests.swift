@@ -545,11 +545,12 @@ final class SessionKeyStoreLocationTests: XCTestCase {
     }
 
     /// 공백만 있는 값은 무시 — `URL(fileURLWithPath:)` 가 CWD 상대경로로 해석하는 것을 막는다.
-    func testBlankStateDirFallsBackToAppSupport() {
+    func testBlankStateDirFallsBackToDefaultStateDir() {
         setenv("PTB_STATE_DIR", "   ", 1)
         defer { unsetenv("PTB_STATE_DIR") }
         XCTAssertEqual(SessionKeyStore().fileURL.lastPathComponent, "session-key.json")
-        XCTAssertTrue(SessionKeyStore().fileURL.path.contains("Application Support"),
-                      "공백 값은 무시하고 기본 위치를 쓴다")
+        XCTAssertEqual(SessionKeyStore().fileURL.deletingLastPathComponent().resolvingSymlinksInPath().path,
+                       AppStatePaths.directory().resolvingSymlinksInPath().path,
+                       "공백 값은 무시하고 기본 위치를 쓴다")
     }
 }
