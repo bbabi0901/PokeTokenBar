@@ -1813,6 +1813,14 @@ struct L {
           "Equipo y cajas llenos", "Équipe et boîtes pleines", "Equipe e caixas cheias",
           "Team und Boxen sind voll", "Команда и боксы заполнены")
     }
+    /// 박스 머리줄·알 카드의 "자리가 얼마 안 남음" 알약.
+    func storageCellsLeft(_ n: Int) -> String {
+        t("남은 칸 \(n)", "\(n) left", "残り\(n)マス", "Quedan \(n)", "\(n) restantes", "Restam \(n)", "Noch \(n) frei", "Осталось \(n)")
+    }
+    /// 알 카드가 가득 찼을 때 박스 탭으로 가는 작은 버튼.
+    var shopTidyBoxes: String {
+        t("박스 정리", "Tidy boxes", "ボックス整理", "Ordenar cajas", "Ranger les boîtes", "Organizar caixas", "Boxen aufräumen", "Убрать в боксах")
+    }
     /// 알 구매 확인 — 무엇을 사는지와 어디에 들어가는지만 말한다.
     func eggBuyConfirm(_ eggName: String, destination: EggDestination) -> String {
         switch destination {
