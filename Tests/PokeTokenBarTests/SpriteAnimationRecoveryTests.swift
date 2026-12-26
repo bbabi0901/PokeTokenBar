@@ -54,12 +54,14 @@ final class SpriteAnimationRecoveryTests: XCTestCase {
     override func setUp() {
         super.setUp()
         AnimationRecoveryURLProtocol.state.configure([])
+        URLProtocol.registerClass(OfflineCatchAllProtocol.self)   // anything the stub does not claim fails locally
         URLProtocol.registerClass(AnimationRecoveryURLProtocol.self)
         AppEnv.allowLiveFetchForTesting = true   // the stub is the transport
     }
     override func tearDown() {
         AppEnv.allowLiveFetchForTesting = false
         URLProtocol.unregisterClass(AnimationRecoveryURLProtocol.self)
+        URLProtocol.unregisterClass(OfflineCatchAllProtocol.self)
         AnimationRecoveryURLProtocol.state.configure([])
         super.tearDown()
     }

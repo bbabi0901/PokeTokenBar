@@ -21,12 +21,14 @@ final class BaseIndexCacheTests: XCTestCase {
     override func setUp() {
         super.setUp()
         OfflineGraphQLProtocol.reset()
+        URLProtocol.registerClass(OfflineCatchAllProtocol.self)   // anything the stub does not claim fails locally
         URLProtocol.registerClass(OfflineGraphQLProtocol.self)
         AppEnv.allowLiveFetchForTesting = true   // keep exercising the real request path against the offline stub
     }
     override func tearDown() {
         AppEnv.allowLiveFetchForTesting = false
         URLProtocol.unregisterClass(OfflineGraphQLProtocol.self)
+        URLProtocol.unregisterClass(OfflineCatchAllProtocol.self)
         super.tearDown()
     }
 
