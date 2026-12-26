@@ -28,9 +28,6 @@ enum EggPurchase {
     }
 
     @MainActor
-    static func openTidy(nav: PopoverNavigation) { nav.tab = .box }
-
-    @MainActor
     static func destination(store: CompanionStore) -> EggDestination {
         store.state.party.count < CompanionState.maxPartySize ? .party : .box
     }

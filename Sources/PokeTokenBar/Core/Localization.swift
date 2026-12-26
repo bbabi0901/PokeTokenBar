@@ -1815,7 +1815,7 @@ struct L {
     }
     /// 박스 머리줄·알 카드의 "자리가 얼마 안 남음" 알약.
     func storageCellsLeft(_ n: Int) -> String {
-        t("남은 칸 \(n)", "\(n) left", "残り\(n)マス", "Quedan \(n)", "\(n) restantes", "Restam \(n)", "Noch \(n) frei", "Осталось \(n)")
+        t("남은 칸 \(n)", "\(n) left", "残り\(n)マス", n == 1 ? "Queda 1" : "Quedan \(n)", n == 1 ? "1 restante" : "\(n) restantes", n == 1 ? "Resta 1" : "Restam \(n)", "Noch \(n) frei", "Осталось \(n)")
     }
     /// 알 카드가 가득 찼을 때 박스 탭으로 가는 작은 버튼.
     var shopTidyBoxes: String {
