@@ -67,6 +67,15 @@ private func waitUntil(timeout: TimeInterval = 3, _ condition: @MainActor @escap
     return await condition()
 }
 
+private final class ShedSent: @unchecked Sendable { var titles: [String] = [] }
+
+/// A state that really has no box: init and decoding both normalize `boxes: []` into one empty box.
+private func stateWithoutBoxes(party: [String]) throws -> CompanionState {
+    var s = try decodeState(party: party, boxes: [])
+    s.boxes = []
+    return s
+}
+
 @MainActor
 final class StorageFullScenarioTests: XCTestCase {
     private func store(_ json: String) throws -> CompanionStore {
@@ -89,11 +98,16 @@ final class StorageFullScenarioTests: XCTestCase {
     }
 
     /// Representative Nincada at Lv.19 plus `others`; one level-up takes it to Lv.20 (Ninjask + Shedinja edge).
-    private func levelNincada(others: [String], boxes: [String]) async throws -> CompanionStore {
+    private func levelNincada(others: [String], boxes: [String], noBoxes: Bool = false, sent: ShedSent? = nil) async throws -> CompanionStore {
         let nincada = monSlot("r", path: [290], level: 19).replacingOccurrences(of: #""plannedPathIDs":[290]"#, with: #""plannedPathIDs":[290,291]"#)
         let s = try store(saveJSON(party: [nincada] + others, boxes: boxes))
         push(s, 0)
         _ = await waitUntil { !s.hasActive || s.currentLine != nil }
+        if noBoxes {
+            s.mutateState { $0.boxes = [] }   // loading normalizes `[]` into one empty box, so empty it after
+            XCTAssertTrue(s.state.boxes.isEmpty, "Given: truly no box")
+        }
+        if let sent { s.companionNotificationSink = { title, _ in sent.titles.append(title) } }
         let amount = PokemonBalance.cumulativeAtStart(of: 20, group: SpeciesGrowth.group(of: 291), difficulty: 1, growthMultiplier: 1)
             - PokemonBalance.cumulativeAtStart(of: 19, group: SpeciesGrowth.group(of: 291), difficulty: 1, growthMultiplier: 1)
         push(s, amount)
@@ -119,10 +133,11 @@ final class StorageFullScenarioTests: XCTestCase {
     }
 
     func test_Given_FullPartyAndNoBox_When_NincadaReachesLv20_Then_AFirstBoxIsCreatedHoldingTheShedinja() async throws {
-        let s = try await levelNincada(others: fivePartyMons(), boxes: [])
+        let s = try await levelNincada(others: fivePartyMons(), boxes: [], noBoxes: true)
         XCTAssertEqual(s.state.boxes.count, 1)
-        XCTAssertEqual(s.state.boxes[0].mons.map(\.currentID), [292])
-        XCTAssertEqual(s.state.boxes[0].mons.first?.profile?.level, 20)
+        let first = try XCTUnwrap(s.state.boxes.first)
+        XCTAssertEqual(first.mons.map(\.currentID), [292])
+        XCTAssertEqual(first.mons.first?.profile?.level, 20)
         XCTAssertTrue(s.state.ownsSpecies(292))
     }
 
@@ -133,8 +148,29 @@ final class StorageFullScenarioTests: XCTestCase {
         XCTAssertEqual(s.state.boxes[1].mons.count, 11)
     }
 
+    func test_Given_FullPartyAndTwoBoxesWithRoom_When_NincadaReachesLv20_Then_TheFirstBoxGetsIt() async throws {
+        let s = try await levelNincada(others: fivePartyMons(), boxes: [boxJSON(mons: 10, tag: "a"), boxJSON(mons: 12, tag: "c")])
+        XCTAssertEqual(s.state.boxes[0].mons.count, 11)
+        XCTAssertEqual(s.state.boxes[0].mons.last?.currentID, 292)
+        XCTAssertEqual(s.state.boxes[1].mons.count, 12)
+        XCTAssertFalse(s.state.boxes[1].mons.contains { $0.currentID == 292 })
+    }
+
+    func test_Given_APartySlotOrABoxCell_When_NincadaReachesLv20_Then_ExactlyOneSameTitledShedinjaNotificationEitherWay() async throws {
+        let inParty = ShedSent(), inBox = ShedSent()
+        let a = try await levelNincada(others: (1...4).map { monSlot("o\($0)") }, boxes: [boxJSON(mons: 12)], sent: inParty)
+        XCTAssertEqual(a.state.party.last?.mon?.currentID, 292)
+        let b = try await levelNincada(others: fivePartyMons(), boxes: [boxJSON(mons: 12)], sent: inBox)
+        XCTAssertEqual(b.state.boxes[0].mons.last?.currentID, 292)
+        let title = a.l.shedinjaAppearedTitle
+        XCTAssertEqual(inParty.titles.filter { $0 == title }.count, 1, "\(inParty.titles)")
+        XCTAssertEqual(inBox.titles.filter { $0 == title }.count, 1, "\(inBox.titles)")
+    }
+
     func test_Given_PartyAndTheOnlyBoxFull_When_NincadaReachesLv20_Then_NoShedinjaAndNothingElseChanges() async throws {
-        let s = try await levelNincada(others: fivePartyMons(), boxes: [boxJSON(mons: 30)])
+        let sent = ShedSent()
+        let s = try await levelNincada(others: fivePartyMons(), boxes: [boxJSON(mons: 30)], sent: sent)
+        XCTAssertFalse(sent.titles.contains(s.l.shedinjaAppearedTitle), "no Shedinja, no Shedinja notification: \(sent.titles)")
         XCTAssertEqual(s.state.party.count, 6)
         XCTAssertEqual(s.state.party[0].mon?.currentID, 291, "Ninjask")
         XCTAssertEqual(s.state.boxes.count, 1)
@@ -158,6 +194,9 @@ final class StorageFullScenarioTests: XCTestCase {
         let all = AppLanguage.allCases.map { row.conditionText($0) }
         XCTAssertFalse(all.contains(""))
         XCTAssertEqual(Set(all).count, all.count, "each language reads differently")
+        let boxWord: [AppLanguage: String] = [.ko: "박스", .en: "box", .ja: "ボックス", .es: "caja", .fr: "boîte", .pt: "caixa", .de: "Box", .ru: "бокс"]
+        XCTAssertEqual(Set(boxWord.keys), Set(AppLanguage.allCases))
+        for (lang, word) in boxWord { XCTAssertTrue(row.conditionText(lang).contains(word), "\(lang): \(row.conditionText(lang))") }
     }
 
     // MARK: AC2 - free cells
@@ -174,7 +213,8 @@ final class StorageFullScenarioTests: XCTestCase {
     }
 
     func test_Given_Party6AndNoBoxes_When_ReadingFreeCells_Then_30() throws {
-        let s = try decodeState(party: (0..<6).map { monSlot($0 == 0 ? "r" : "p\($0)") }, boxes: [])
+        let s = try stateWithoutBoxes(party: (0..<6).map { monSlot($0 == 0 ? "r" : "p\($0)") })
+        XCTAssertTrue(s.boxes.isEmpty)
         XCTAssertEqual(s.freeCells, 30, "the free first box counts as 30, like hasRoomForEgg")
         XCTAssertTrue(s.hasRoomForEgg)
     }
@@ -216,7 +256,8 @@ final class StorageFullScenarioTests: XCTestCase {
     func test_Given_PlentyOfRoomOrNoBoxes_When_AskingTheBoxHeader_Then_Nil() throws {
         let roomy = try decodeState(party: [monSlot("r")], boxes: [boxJSON(mons: 3)])
         XCTAssertNil(StorageNotice.cellsLeft(for: roomy, surface: .boxHeader))
-        let none = try decodeState(party: (0..<6).map { monSlot($0 == 0 ? "r" : "p\($0)") }, boxes: [])
+        let none = try stateWithoutBoxes(party: (0..<6).map { monSlot($0 == 0 ? "r" : "p\($0)") })
+        XCTAssertTrue(none.boxes.isEmpty)
         XCTAssertNil(StorageNotice.cellsLeft(for: none, surface: .boxHeader), "30 free, never above 5")
     }
 
@@ -229,6 +270,15 @@ final class StorageFullScenarioTests: XCTestCase {
             XCTAssertNotEqual(l.storageCellsLeft(3), l.storageCellsLeft(5), "\(lang)")
         }
         XCTAssertEqual(Set(AppLanguage.allCases.map { L($0).storageCellsLeft(3) }).count, AppLanguage.allCases.count)
+    }
+
+    func test_Given_OneOrThreeCellsLeft_When_ReadingEsFrPt_Then_SingularAndPluralFormsAgree() {
+        XCTAssertEqual(L(.es).storageCellsLeft(1), "Queda 1")
+        XCTAssertEqual(L(.fr).storageCellsLeft(1), "1 restante")
+        XCTAssertEqual(L(.pt).storageCellsLeft(1), "Resta 1")
+        XCTAssertEqual(L(.es).storageCellsLeft(3), "Quedan 3")
+        XCTAssertEqual(L(.fr).storageCellsLeft(3), "3 restantes")
+        XCTAssertEqual(L(.pt).storageCellsLeft(3), "Restam 3")
     }
 
     // MARK: AC4 - tidy button
