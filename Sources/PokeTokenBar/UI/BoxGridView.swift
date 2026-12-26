@@ -31,7 +31,7 @@ struct BoxGridView: View {
 
     var body: some View {
         let l = store.l
-        let cells = BoxGrid.cells(forBoxAt: controller.boxIndex, in: store.state)
+        let cells = BoxGrid.cells(forBoxAt: controller.boxIndex, in: store.state, picked: controller.picked)
         let head = BoxGrid.header(forBoxAt: controller.boxIndex, in: store.state)
         let report = onLayout
         VStack(alignment: .leading, spacing: 6) {
@@ -50,7 +50,13 @@ struct BoxGridView: View {
                     }
                 }
             }
-            if let id = controller.selectedSlotID, BoxGrid.boxIndex(of: id, in: store.state) == controller.boxIndex {
+            if controller.isSelecting {
+                bulkRow(l)
+                    .background(GeometryReader { proxy in
+                        Color.clear.preference(key: BoxGridFramesKey.self,
+                                               value: .init(actionArea: proxy.frame(in: .named(Self.space))))
+                    })
+            } else if let id = controller.selectedSlotID, BoxGrid.boxIndex(of: id, in: store.state) == controller.boxIndex {
                 actionRow(id, l)
                     .background(GeometryReader { proxy in
                         Color.clear.preference(key: BoxGridFramesKey.self,
@@ -77,7 +83,9 @@ struct BoxGridView: View {
                 .font(.system(size: 12)).monospacedDigit().foregroundStyle(.secondary)
             if let n = StorageNotice.cellsLeft(for: store.state, surface: .boxHeader) { CellsLeftCapsule(text: l.storageCellsLeft(n)) }
             Spacer(minLength: 4)
-            if let onTrade {
+            Button(controller.isSelecting ? l.boxSelectDone : l.boxSelect) { controller.toggleSelecting() }
+                .buttonStyle(.bordered).controlSize(.small).fixedSize()
+            if let onTrade, !controller.isSelecting {
                 Button(action: onTrade) { Label(l.tradeTitle, systemImage: "arrow.left.arrow.right") }
                     .buttonStyle(.bordered).controlSize(.small).fixedSize()
             }
@@ -100,13 +108,38 @@ struct BoxGridView: View {
                       emptyLabel: l.partyEmptySlot,
                       pokerusLabel: PokerusText.detail(slotID: cell.slotID, in: store.state, l: l),
                       spriteStore: spriteStore) {
-            controller.select(cell.slotID)
+            if controller.isSelecting { controller.togglePick(cell.slotID) } else { controller.select(cell.slotID) }
         }
     }
 
     private func slotName(_ id: String, _ l: L) -> String {
         let shown = BoxGrid.displayName(for: id, in: store.state, language: store.language)
         return shown.isEmpty ? l.partyEgg : shown
+    }
+
+    // MARK: bulk row
+
+    private func bulkRow(_ l: L) -> some View {
+        let n = controller.picked.count
+        return HStack(spacing: 8) {
+            if controller.stage == .confirmingBulkRelease {
+                Text(l.boxBulkReleaseConfirm(n)).font(.caption2).foregroundStyle(.secondary).lineLimit(2)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Button(l.partyRelease) { controller.confirmBulkRelease() }
+                    .buttonStyle(.borderedProminent).controlSize(.small).tint(.red).fixedSize()
+                Button(l.cancel) { controller.cancelBulkRelease() }
+                    .buttonStyle(.borderless).controlSize(.small).fixedSize()
+            } else {
+                Text(l.boxPickedCount(n)).font(.caption.weight(.semibold))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Button(l.partyRelease) { controller.requestBulkRelease() }
+                    .buttonStyle(.borderedProminent).controlSize(.small).tint(.red).fixedSize()
+                    .disabled(!controller.canReleasePicked)
+            }
+        }
+        .padding(6)
+        .background(Color.secondary.opacity(0.06))
+        .clipShape(RoundedRectangle(cornerRadius: 8))
     }
 
     // MARK: action row

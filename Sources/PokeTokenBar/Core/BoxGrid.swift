@@ -51,14 +51,15 @@ private extension PartyStripAction.Kind {
 
 enum BoxGrid {
     /// Always `Box.capacity` cells: individuals, then eggs, then empties.
-    static func cells(forBoxAt index: Int, in state: CompanionState) -> [BoxGridCell] {
+    static func cells(forBoxAt index: Int, in state: CompanionState, picked: Set<String> = []) -> [BoxGridCell] {
         let source = state.boxes[index]
         let mons = source.mons.map {
             BoxGridCell(slotID: $0.profile?.instanceID,
                         kind: .mon(speciesID: $0.currentID, isShiny: $0.displaysShiny, form: $0.specialLook ?? $0.form),
-                        isRepresentative: false, pokerusMark: PokerusMark.of($0.pokerus))
+                        isRepresentative: false, pokerusMark: PokerusMark.of($0.pokerus),
+                        isPicked: $0.profile.map { picked.contains($0.instanceID) } ?? false)
         }
-        let eggs = source.eggs.map { BoxGridCell(slotID: $0.id, kind: .egg, isRepresentative: false) }
+        let eggs = source.eggs.map { BoxGridCell(slotID: $0.id, kind: .egg, isRepresentative: false, isPicked: picked.contains($0.id)) }
         let filled = Array((mons + eggs).prefix(Box.capacity))
         let empties = (filled.count..<Box.capacity).map { _ in
             BoxGridCell(slotID: nil, kind: .empty, isRepresentative: false)
@@ -99,28 +100,62 @@ enum BoxGrid {
 /// `store.moveToParty` only look at the id, so a stale selection must never reach them.
 @MainActor @Observable
 final class BoxController {
-    enum Stage { case actions, confirmingRelease }
+    enum Stage { case actions, confirmingRelease, confirmingBulkRelease }
 
     private let store: CompanionStore
     private(set) var boxIndex = 0
     private(set) var selectedSlotID: String?
     private(set) var stage: Stage = .actions
+    /// Multi-select mode (D60): taps pick cells of the shown box instead of selecting one.
+    private(set) var isSelecting = false
+    private(set) var picked: Set<String> = []
 
     init(store: CompanionStore) { self.store = store }
 
     var canGoPrevious: Bool { boxIndex > 0 }
     var canGoNext: Bool { boxIndex < store.state.boxes.count - 1 }
 
-    func goPrevious() { if canGoPrevious { boxIndex -= 1; clear() } }
-    func goNext() { if canGoNext { boxIndex += 1; clear() } }
+    func goPrevious() { if canGoPrevious { boxIndex -= 1; clear(); picked = [] } }
+    func goNext() { if canGoNext { boxIndex += 1; clear(); picked = [] } }
     func page(by step: Int) {
         if step > 0 { goNext() } else if step < 0 { goPrevious() }
     }
 
     func select(_ slotID: String?) {
-        guard let slotID, isShown(slotID) else { return }
+        guard !isSelecting, let slotID, isShown(slotID) else { return }
         selectedSlotID = selectedSlotID == slotID ? nil : slotID
         stage = .actions
+    }
+
+    func toggleSelecting() {
+        isSelecting.toggle()
+        picked = []
+        clear()
+    }
+
+    func togglePick(_ slotID: String?) {
+        guard isSelecting, let slotID, isShown(slotID), slotID != store.tradeOfferedID else { return }
+        if !picked.insert(slotID).inserted { picked.remove(slotID) }
+        stage = .actions
+    }
+
+    var canReleasePicked: Bool { isSelecting && !picked.isEmpty }
+
+    func requestBulkRelease() {
+        if canReleasePicked { stage = .confirmingBulkRelease }
+    }
+
+    /// Releases the picks still in the shown box; one that moved or vanished meanwhile is skipped.
+    func confirmBulkRelease() {
+        guard isSelecting, stage == .confirmingBulkRelease else { return }
+        store.release(slotIDs: picked.filter(isShown).sorted())
+        isSelecting = false
+        picked = []
+        clear()
+    }
+
+    func cancelBulkRelease() {
+        if stage == .confirmingBulkRelease { stage = .actions }
     }
 
     func perform(_ kind: BoxGridAction.Kind) {

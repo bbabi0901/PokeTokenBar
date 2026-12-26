@@ -13,6 +13,8 @@ struct PartyStripCell: Equatable {
     let kind: Kind
     let isRepresentative: Bool
     var pokerusMark: PokerusMark? = nil
+    /// Ticked in the Box tab's multi-select mode.
+    var isPicked: Bool = false
 }
 
 struct PartyStripAction: Equatable {
