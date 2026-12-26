@@ -217,6 +217,21 @@ final class BoxSwipeScenarioTests: XCTestCase {
         XCTAssertEqual(c.stage, .actions)
     }
 
+    func test_GivenSelectedCellInBox3WithReleaseConfirmationOpen_When_PositiveDxGestureMovesToBox2_Then_NothingSelected_AndStageActions() throws {
+        let c = try controller(boxes: 3)
+        c.page(by: 1); c.page(by: 1)
+        c.select("egg2")
+        c.requestRelease()
+        XCTAssertEqual(c.boxIndex, 2)
+        XCTAssertEqual(c.selectedSlotID, "egg2")
+        XCTAssertEqual(c.stage, .confirmingRelease)
+        var pager = DexScrollPager()
+        feed(&pager, c, dx: threshold, phase: .began)
+        XCTAssertEqual(c.boxIndex, 1)
+        XCTAssertNil(c.selectedSlotID)
+        XCTAssertEqual(c.stage, .actions)
+    }
+
     func test_GivenSelectedCellInLastBox_When_NextGestureAtTheEnd_Then_SelectionKept() throws {
         let c = try controller(boxes: 2)
         c.page(by: 1)
