@@ -181,6 +181,73 @@ final class ShopBagSearchScenarioTests: XCTestCase {
         XCTAssertEqual(s.bagSearchResults("돌"), [])
     }
 
+    // MARK: AC4 bag data (mutants: owned vs all general items / mega stones, soup gate)
+
+    func test_Given_ABagWithOnlyAFireStone_When_SearchingAnUnownedGeneralItemsName_Then_NothingAppears() throws {
+        let s = try store(inventory: ["fire-stone": 1])
+        XCTAssertEqual(s.bagSearchResults("학습"), [], "Exp. Share is sold but not owned")
+        XCTAssertEqual(s.bagSearchResults("부적"), [], "a different unowned item and query: the Shiny Charm")
+        let owner = try store(inventory: ["expShare": 1])
+        XCTAssertEqual(owner.bagSearchResults("학습"), [.item(.expShare)], "fixture: owning it finds it")
+        XCTAssertEqual(owner.bagSearchResults("부적"), [])
+    }
+
+    func test_Given_ABagWithoutMaxSoup_When_SearchingTheSoupName_Then_NothingAppearsUntilOneIsOwned() throws {
+        let none = try store(inventory: ["fire-stone": 1])
+        XCTAssertEqual(none.bagSearchResults("다이스프"), [])
+        XCTAssertEqual(try store(.en, inventory: ["fire-stone": 1]).bagSearchResults("Max Soup"), [])
+        XCTAssertEqual(try store(inventory: [Gigantamax.soupItemName: 1]).bagSearchResults("다이스프"), [.maxSoup])
+    }
+
+    func test_Given_ABagHoldingOneMegaStone_When_SearchingTheFragmentTheStonesShare_Then_OnlyTheOwnedOneAppears() throws {
+        let x = MegaStone("charizardite-x"), b = MegaStone("blastoisinite")
+        XCTAssertEqual(try store(inventory: ["charizardite-x": 1]).bagSearchResults("나이트"), [.megaStone(x)])
+        XCTAssertEqual(try store(inventory: ["blastoisinite": 1]).bagSearchResults("나이트"), [.megaStone(b)])
+        XCTAssertEqual(try store(inventory: ["blastoisinite": 1]).bagSearchResults("리자몽"), [], "the unowned Charizardite is not listed")
+    }
+
+    func test_Given_ABagWithNoMegaStone_When_SearchingTheSharedFragment_Then_NothingAppears() throws {
+        XCTAssertEqual(try store(inventory: ["fire-stone": 1]).bagSearchResults("나이트"), [])
+        XCTAssertEqual(try store(.en, inventory: ["shinyCharm": 1]).bagSearchResults("ite"), [])
+    }
+
+    // MARK: Order = the tab order, inside a tab the order the tab draws (issue default)
+
+    func test_Given_TheEnglishShopWithACharizardReached_When_SearchingA_Then_ResultsFollowTheTabsScreenOrder() throws {
+        let s = try store(.en, held: [("zard", 6, .razorFang)])
+        let results = s.shopSearchResults("a")
+        func matches(_ e: ShopEntry) -> Bool { ShopSearch.matches(name: s.shopEntryName(e), query: "a") }
+        let basic = s.shopEntries(for: .basic).filter(matches)
+        let screen: [ShopEntry] = s.shopMegaStones.map { .megaStone($0) }
+            + s.shopEvolutionSections().flatMap { section in
+                section.items.map { ShopEntry.evolutionItem($0) } + (section.group == .other ? [ShopEntry.maxSoup] : [])
+            }.filter(matches)
+        XCTAssertFalse(s.shopMegaStones.isEmpty, "fixture: Charizard reached, so its stones are on sale")
+        XCTAssertEqual(results, basic + screen)
+        let cuff = try XCTUnwrap(results.firstIndex(of: .evolutionItem(.galaricaCuff)))
+        let fang = try XCTUnwrap(results.firstIndex(of: .evolutionItem(.razorFang)))
+        let mega = try XCTUnwrap(results.firstIndex { if case .megaStone = $0 { true } else { false } })
+        let stone = try XCTUnwrap(results.firstIndex(of: .evolutionItem(.dawnStone)))
+        let soup = try XCTUnwrap(results.firstIndex(of: .maxSoup))
+        XCTAssertLessThan(mega, stone, "mega stones first")
+        XCTAssertLessThan(stone, cuff, "stones section, then use items")
+        XCTAssertLessThan(cuff, fang, "use items before held items, whatever the prices")
+        XCTAssertLessThan(fang, soup, "Max Soup closes the list")
+    }
+
+    func test_Given_ABagWithACharmAStoneAUseItemAHeldItemAndSoup_When_SearchingA_Then_ResultsFollowTheBagsScreenOrder() throws {
+        let s = try store(.en, inventory: ["shinyCharm": 1, "charizardite-x": 1, "galarica-cuff": 1, "dawn-stone": 1, Gigantamax.soupItemName: 1],
+                          held: [("zard", 6, .razorFang)])
+        XCTAssertEqual(s.bagSearchResults("a"), [
+            .item(.shinyCharm),
+            .megaStone(MegaStone("charizardite-x")),
+            .evolutionItem(.dawnStone),
+            .evolutionItem(.galaricaCuff),
+            .evolutionItem(.razorFang),
+            .maxSoup,
+        ])
+    }
+
     // MARK: AC5 clearing
 
     func test_Given_TheEvolutionTabIsOpen_When_ATermIsTypedAndThenCleared_Then_TheTabRowComesBackOnTheSameTab() {
@@ -308,5 +375,12 @@ final class ShopBagSearchScenarioTests: XCTestCase {
         defer { window.close() }
         let text = try await SearchRender.text(host, anchors: [s.l.shopSearchNoResult])
         XCTAssertFalse(text.localizedCaseInsensitiveContains("Charm"), text)
+    }
+
+    func test_Given_TheBagWithoutAQuery_When_Rendered_Then_TheSearchPlaceholderSitsAboveTheTabRow() async throws {
+        let s = try store(.en, inventory: ["shinyCharm": 1])
+        let (host, window) = SearchRender.mount(BagView(store: s, nav: PopoverNavigation()))
+        defer { window.close() }
+        _ = try await SearchRender.text(host, anchors: [s.l.shopSearchPlaceholder, "Basic", "Evolution Items"])
     }
 }
