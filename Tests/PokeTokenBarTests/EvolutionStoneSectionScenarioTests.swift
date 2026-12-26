@@ -8,7 +8,7 @@ import XCTest
 //   Core/ShopBagTabs.swift
 //     enum EvolutionItemGroup: CaseIterable { case stones, useItems, heldLevelUp, trade, other }   // in this order
 //       .stones.items   = fire, water, thunder, leaf, moon, sun, shiny, dusk, dawn, ice stone (EvolutionItem order)
-//       .useItems.items = the remaining role .use items, EvolutionItem order
+//       .useItems.items = the old group (role .use except peatBlock) minus the ten stones, EvolutionItem order
 //   Core/Localization.swift  L.evolutionGroupStones (ko "진화의 돌"); L.evolutionGroupUse becomes ko "사용 도구"; 8 languages, five titles distinct per language
 
 private let tenStones: [EvolutionItem] = [.fireStone, .waterStone, .thunderStone, .leafStone, .moonStone,
@@ -26,11 +26,13 @@ final class EvolutionStoneSectionScenarioTests: XCTestCase {
         let sections = try store().shopEvolutionSections()
         XCTAssertEqual(sections.map(\.group), [.stones, .useItems, .heldLevelUp, .trade, .other])
         XCTAssertEqual(sections[0].items, tenStones)
-        let use = EvolutionItem.allCases.filter { $0.role == .use && !tenStones.contains($0) }
+        // The old "Stones & Use Items" group: role .use except peatBlock, which has always been grouped under "other".
+        let oldGroup = EvolutionItem.allCases.filter { $0.role == .use && $0 != .peatBlock }
+        let use = oldGroup.filter { !tenStones.contains($0) }
         XCTAssertEqual(sections[1].items, use)
         XCTAssertEqual(use.count, 13)
         XCTAssertTrue(Set(sections[0].items).isDisjoint(with: sections[1].items))
-        XCTAssertEqual(Set(sections[0].items + sections[1].items), Set(EvolutionItem.allCases.filter { $0.role == .use }),
+        XCTAssertEqual(Set(sections[0].items + sections[1].items), Set(oldGroup),
                        "together they are the old single group")
         XCTAssertEqual(sections[2].items, [.razorFang, .razorClaw, .ovalStone], "other groups unchanged")
         XCTAssertEqual(sections[4].items, [.everstone, .peatBlock])
