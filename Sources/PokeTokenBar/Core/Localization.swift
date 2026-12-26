@@ -1775,7 +1775,10 @@ struct L {
     var spendableTokens: String { t("쓸 수 있는 토큰", "Spendable tokens", "使えるトークン", "Tokens disponibles", "Tokens disponibles", "Tokens disponíveis", "Verfügbare Tokens", "Доступно токенов") }
     var shopTabBasic: String { t("기본", "Basic", "基本", "Básicos", "Basiques", "Básicos", "Basis", "Основные") }
     var shopTabEvolutionItems: String { t("진화 도구", "Evolution Items", "進化アイテム", "Objetos de evolución", "Objets d'évolution", "Itens de evolução", "Entwicklungsitems", "Предметы эволюции") }
-    var evolutionGroupUse: String { t("진화의 돌·사용 도구", "Stones & Use Items", "進化の石・使うアイテム", "Piedras y objetos de uso", "Pierres et objets à utiliser", "Pedras e itens de uso", "Steine & Nutzitems", "Камни и предметы") }
+    var evolutionGroupStones: String { t("진화의 돌", "Evolution Stones", "進化の石", "Piedras evolutivas", "Pierres d'évolution", "Pedras de evolução", "Entwicklungssteine", "Камни эволюции") }
+    var evolutionGroupUse: String { t("사용 도구", "Use Items", "使うアイテム", "Objetos de uso", "Objets à utiliser", "Itens de uso", "Nutzitems", "Предметы") }
+    var shopSearchPlaceholder: String { t("도구 검색", "Search items", "どうぐを検索", "Buscar objetos", "Rechercher un objet", "Buscar itens", "Items suchen", "Поиск предметов") }
+    var shopSearchNoResult: String { t("결과 없음", "No results", "結果なし", "Sin resultados", "Aucun résultat", "Sem resultados", "Keine Ergebnisse", "Нет результатов") }
     var evolutionGroupHeld: String { t("지닌 채 진화", "Held Level-Up Items", "持たせて進化", "Objetos para llevar", "Objets à tenir", "Itens para segurar", "Tragen & Aufleveln", "С собой при уровне") }
     var evolutionGroupTrade: String { t("교환", "Trade", "交換", "Intercambio", "Échange", "Troca", "Tausch", "Обмен") }
     var evolutionGroupOther: String { t("기타", "Other", "その他", "Otros", "Autres", "Outros", "Sonstige", "Прочее") }
