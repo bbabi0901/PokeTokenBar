@@ -113,6 +113,9 @@ final class BoxController {
 
     func goPrevious() { if canGoPrevious { boxIndex -= 1; clear() } }
     func goNext() { if canGoNext { boxIndex += 1; clear() } }
+    func page(by step: Int) {
+        if step > 0 { goNext() } else if step < 0 { goPrevious() }
+    }
 
     func select(_ slotID: String?) {
         guard let slotID, isShown(slotID) else { return }
