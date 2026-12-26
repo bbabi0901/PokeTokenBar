@@ -487,7 +487,7 @@ final class TradeReceiveScenarioTests: XCTestCase {
         for item in tradeItems { XCTAssertTrue(entries.contains(.evolutionItem(item)), "\(item)") }
         XCTAssertFalse(s.shopEntries(for: .basic).contains(.evolutionItem(.metalCoat)))
         let sections = s.shopEvolutionSections()
-        XCTAssertEqual(sections.map(\.group), [.useItems, .heldLevelUp, .trade, .other])
+        XCTAssertEqual(sections.map(\.group), [.stones, .useItems, .heldLevelUp, .trade, .other])
         XCTAssertEqual(Set(try XCTUnwrap(sections.first { $0.group == .trade }).items), Set(tradeItems))
         XCTAssertFalse(sections.first { $0.group == .heldLevelUp }?.items.contains(.metalCoat) ?? true)
     }
