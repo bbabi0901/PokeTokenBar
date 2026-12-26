@@ -75,6 +75,7 @@ struct BoxGridView: View {
             Text(l.boxName(head.number)).font(.system(size: 13, weight: .semibold))
             Text("\(head.filled) / \(head.capacity)")
                 .font(.system(size: 12)).monospacedDigit().foregroundStyle(.secondary)
+            if let n = StorageNotice.cellsLeft(for: store.state, surface: .boxHeader) { CellsLeftCapsule(text: l.storageCellsLeft(n)) }
             Spacer(minLength: 4)
             if let onTrade {
                 Button(action: onTrade) { Label(l.tradeTitle, systemImage: "arrow.left.arrow.right") }
@@ -166,5 +167,18 @@ struct BoxGridView: View {
         case .revertMega, .revertGigantamax: l.partyRevertMega
         case .gigantamax: l.partyGigantamax
         }
+    }
+}
+
+/// The orange "N cells left" pill (box header, shop egg card).
+@MainActor
+struct CellsLeftCapsule: View {
+    let text: String
+    var body: some View {
+        Text(text).font(.system(size: 10, weight: .semibold)).foregroundStyle(.orange)
+            .padding(.horizontal, 6).padding(.vertical, 2)
+            .background(Capsule().fill(Color.orange.opacity(0.15)))
+            .overlay(Capsule().strokeBorder(Color.orange.opacity(0.5), lineWidth: 0.5))
+            .fixedSize()
     }
 }

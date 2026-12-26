@@ -11,6 +11,9 @@ enum EggPurchaseStatus: Equatable {
         case .notEnoughTokens: l.notEnoughTokens
         }
     }
+
+    /// The full-storage hint comes with a way to make room.
+    var offersTidy: Bool { self == .noRoom }
 }
 
 enum EggDestination: Equatable { case party, box }

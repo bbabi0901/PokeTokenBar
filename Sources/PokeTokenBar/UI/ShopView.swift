@@ -219,7 +219,10 @@ struct EggCard: View {
                 SpriteView(speciesID: nil, size: 26, spriteStore: spriteStore)
                     .frame(width: 30, height: 30)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(store.shopEntryName(.egg(tier))).font(.callout.weight(.semibold))
+                    HStack(spacing: 6) {
+                        Text(store.shopEntryName(.egg(tier))).font(.callout.weight(.semibold))
+                        if let n = StorageNotice.cellsLeft(for: store.state, surface: .eggCard) { CellsLeftCapsule(text: l.storageCellsLeft(n)) }
+                    }
                     Text(l.eggDescription(tier))
                         .font(.caption).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -238,16 +241,22 @@ struct EggCard: View {
         switch card.stage {
         case .idle:
             let status = EggPurchase.status(tier: tier, store: store)
-            HStack {
-                Text("\(l.shopPriceLabel) \(TokenFormatter.compact(price))")
-                    .font(.caption2).foregroundStyle(.tertiary).monospacedDigit()
-                Spacer()
-                if let reason = status.reasonText(in: l) {
-                    Text(reason).font(.caption2).foregroundStyle(.tertiary)
-                        .fixedSize(horizontal: false, vertical: true)
-                } else {
-                    Button(l.buy) { card.buy() }
-                        .buttonStyle(.bordered).controlSize(.small)
+            VStack(alignment: .leading, spacing: 6) {
+                HStack {
+                    Text("\(l.shopPriceLabel) \(TokenFormatter.compact(price))")
+                        .font(.caption2).foregroundStyle(.tertiary).monospacedDigit()
+                    Spacer()
+                    if let reason = status.reasonText(in: l) {
+                        Text(reason).font(.caption2).foregroundStyle(.tertiary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    } else {
+                        Button(l.buy) { card.buy() }
+                            .buttonStyle(.bordered).controlSize(.small)
+                    }
+                }
+                if status.offersTidy {
+                    Button(l.shopTidyBoxes) { EggPurchase.openTidy(nav: nav) }
+                        .buttonStyle(.bordered).controlSize(.small).fixedSize()
                 }
             }
         case .confirm:
@@ -262,4 +271,9 @@ struct EggCard: View {
             }
         }
     }
+}
+
+extension EggPurchase {
+    @MainActor
+    static func openTidy(nav: PopoverNavigation) { nav.tab = .box }
 }

@@ -20,7 +20,7 @@ import XCTest
 //       var partyType: PokemonType? = nil     // another party individual with this type (.fairy, .dark)
 //       var gender: PokemonGender? = nil
 //       var stats: StatsComparison? = nil
-//       var shed: Bool = false                // the extra Shedinja edge: spawns in an empty party slot when the main Nincada edge fires
+//       var shed: Bool = false                // the extra Shedinja edge: spawns in an empty party slot, else in the first box with room (D60) when the main Nincada edge fires
 //       var category: HiddenEvolutionCategory { get }   // friendship if friendship; else move if move; else party if partySpecies/partyType/shed;
 //                                                       // else genderStats if gender/stats; else timeOfDay
 //       func conditionText(_ language: AppLanguage) -> String   // the revealed condition, every language non-empty
@@ -36,7 +36,7 @@ import XCTest
 //     Level evolution (evolveByLevel and the Exp. Share path) additionally applies HiddenEvolutions on a level-up (or at Lv.100 on the next update):
 //       friendship rows need friendship >= 6 (any individual, representative or not); a row with timeOfDay needs the representative and the
 //       clock time of day; party rows look at the OTHER party individuals' current species / types (SpeciesTypes), never the box;
-//       an Everstone blocks all of it; a row with `shed` additionally creates a Shedinja in an empty party slot. The planned path (hatch roll)
+//       an Everstone blocks all of it; a row with `shed` additionally creates a Shedinja in an empty party slot or, with a full party, the first box with room (D60). The planned path (hatch roll)
 //       is not used for hidden or item branches (D8). Nymphia (#700: friendship + fairy in party) wins over Espeon / Umbreon.
 //     struct EvolutionRow: Equatable { let speciesID: Int; let condition: EvolutionCondition }
 //     enum EvolutionCondition: Equatable { case level(Int); case item(EvolutionItem, inBag: Bool); case trade
@@ -430,13 +430,16 @@ final class HiddenEvolutionScenarioTests: XCTestCase {
         XCTAssertTrue(s.state.ownsSpecies(292), "registered in the Pokedex")
     }
 
-    func test_Given_RepNincada19AndAFullParty_When_ItReaches20_Then_NinjaskOnly() async throws {
+    // D60: with a full party the Shedinja goes to the first box with room. The "party and every box full -> Ninjask only,
+    // no Shedinja" case is covered by StorageFullScenarioTests.test_Given_PartyAndTheOnlyBoxFull_When_NincadaReachesLv20_Then_NoShedinjaAndNothingElseChanges.
+    func test_Given_RepNincada19AndAFullPartyAndABoxWithRoom_When_ItReaches20_Then_NinjaskInThePartyAndShedinjaInTheBox() async throws {
         let others = (1...5).map { mon("o\($0)", path: [4], level: 3) }
         let s = try await repLevelUp(path: [290], planned: [290, 291], level: 19, others: others)
         XCTAssertEqual(s.state.party.count, 6)
         XCTAssertEqual(rep(s), 291)
         XCTAssertFalse(s.state.party.contains { $0.mon?.currentID == 292 })
-        XCTAssertTrue(s.state.boxes[0].mons.isEmpty, "no Shedinja in the box either")
+        XCTAssertEqual(s.state.boxes[0].mons.map(\.currentID), [292], "the Shedinja lands in the first box")
+        XCTAssertTrue(s.state.ownsSpecies(292), "registered in the Pokedex")
     }
 
     func test_Given_RepCombeeMaleAndFemale_When_EachReaches21_Then_VespiquenOnlyForTheFemale() async throws {
