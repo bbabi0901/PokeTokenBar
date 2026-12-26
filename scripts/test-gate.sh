@@ -33,6 +33,7 @@ LOGIC_CORE=(
   "Sources/PokeTokenBar/Core/PokerusStore.swift"
   "Sources/PokeTokenBar/Core/PokerusMark.swift"
   "Sources/PokeTokenBar/Core/PokerusText.swift"
+  "Sources/PokeTokenBar/Core/ShopBagSearch.swift"
   "Sources/PokeTokenBar/Core/PokedexRegion.swift"
   "Sources/PokeTokenBar/Core/DexCell.swift"
   "Sources/PokeTokenBar/Core/SpeciesTypes.swift"
