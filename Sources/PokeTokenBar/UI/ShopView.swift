@@ -7,14 +7,17 @@ import SwiftUI
 struct ShopView: View {
     let store: CompanionStore
     let nav: PopoverNavigation
-    @State private var tab: ShopTab
+    @State private var search: ShopSearchState
+    @State private var resultRows: ExpandedItemRow
     private let initialExpanded: EvolutionItem?
 
-    init(store: CompanionStore, nav: PopoverNavigation, initialTab: ShopTab = .basic, initialExpanded: EvolutionItem? = nil) {
+    init(store: CompanionStore, nav: PopoverNavigation, initialTab: ShopTab = .basic, initialExpanded: EvolutionItem? = nil,
+         initialQuery: String = "") {
         self.store = store
         self.nav = nav
         self.initialExpanded = initialExpanded
-        _tab = State(initialValue: initialTab)
+        _search = State(initialValue: ShopSearchState(tab: initialTab, query: initialQuery))
+        _resultRows = State(initialValue: ExpandedItemRow(expanded: initialExpanded))
     }
 
     var body: some View {
@@ -23,32 +26,47 @@ struct ShopView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 10) {
                 walletHeader(l)
-                ShopTabPicker(language: store.language, tab: $tab)
-                if tab == .basic {
-                    // shopEntries = 알 · 이로치 부적(미보유) · 추가 박스(10개 미만)를 가격 오름차순으로 병합한 단일 목록.
-                    // 알은 항상 포함되고(즉시 액션이라 ItemKind 가 아님), 살 수 없을 때는
-                    // EggCard 가 사유를 보여주고 구매 버튼만 비활성으로 둔다.
-                    ForEach(store.shopEntries(for: .basic), id: \.self) { entry in
-                        switch entry {
-                        case .item(let kind):
-                            ShopItemCard(store: store, icon: ItemIconView(kind: kind, size: 30), name: l.itemName(kind),
-                                         description: l.itemDescription(kind), price: store.price(of: kind) ?? 0,
-                                         canBuy: store.canBuy(kind)) { _ = store.buy(kind) }
-                        case .evolutionItem, .megaStone, .maxSoup:
-                            EmptyView()   // listed on the Evolution Items tab
-                        case .egg(let tier):
-                            EggCard(store: store, nav: nav, tier: tier)
-                        case .extraBox:
-                            ExtraBoxCard(store: store)
-                        }
-                    }
+                SearchField(placeholder: l.shopSearchPlaceholder, clearLabel: l.clearFilters, text: $search.query)
+                if search.isSearching {
+                    let results = store.shopSearchResults(search.query)
+                    if results.isEmpty { ShopSearchNoResult(l: l) }
+                    ForEach(results, id: \.self) { entryRow($0) }
                 } else {
-                    ShopEvolutionList(store: store, initialExpanded: initialExpanded)
+                    ShopTabPicker(language: store.language, tab: $search.tab)
+                    if search.tab == .basic {
+                        // shopEntries = 알 · 이로치 부적(미보유) · 추가 박스(10개 미만)를 가격 오름차순으로 병합한 단일 목록.
+                        // 알은 항상 포함되고(즉시 액션이라 ItemKind 가 아님), 살 수 없을 때는
+                        // EggCard 가 사유를 보여주고 구매 버튼만 비활성으로 둔다.
+                        ForEach(store.shopEntries(for: .basic), id: \.self) { entryRow($0) }
+                    } else {
+                        ShopEvolutionList(store: store, initialExpanded: initialExpanded)
+                    }
                 }
             }
             .reservesScrollerLane()
         }
         .frame(height: 520)
+    }
+
+    @ViewBuilder
+    private func entryRow(_ entry: ShopEntry) -> some View {
+        let l = store.l
+        switch entry {
+        case .item(let kind):
+            ShopItemCard(store: store, icon: ItemIconView(kind: kind, size: 30), name: store.shopEntryName(entry),
+                         description: l.itemDescription(kind), price: store.price(of: kind) ?? 0,
+                         canBuy: store.canBuy(kind)) { _ = store.buy(kind) }
+        case .evolutionItem(let item):
+            ShopEvolutionRow(store: store, item: item, isExpanded: resultRows.expanded == item) { resultRows.tap(item) }
+        case .megaStone(let stone):
+            MegaStoneShopRow(store: store, stone: stone)
+        case .maxSoup:
+            MaxSoupShopRow(store: store)
+        case .egg(let tier):
+            EggCard(store: store, nav: nav, tier: tier)
+        case .extraBox:
+            ExtraBoxCard(store: store)
+        }
     }
 
     private func walletHeader(_ l: L) -> some View {
@@ -116,7 +134,7 @@ struct ExtraBoxCard: View {
                 Image(systemName: "shippingbox.fill").font(.system(size: 22)).foregroundStyle(.secondary)
                     .frame(width: 30, height: 30)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(l.extraBoxName).font(.callout.weight(.semibold))
+                    Text(store.shopEntryName(.extraBox)).font(.callout.weight(.semibold))
                     Text(l.extraBoxDescription(boxes))
                         .font(.caption).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -201,7 +219,7 @@ struct EggCard: View {
                 SpriteView(speciesID: nil, size: 26, spriteStore: spriteStore)
                     .frame(width: 30, height: 30)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(l.eggName(tier)).font(.callout.weight(.semibold))
+                    Text(store.shopEntryName(.egg(tier))).font(.callout.weight(.semibold))
                     Text(l.eggDescription(tier))
                         .font(.caption).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)

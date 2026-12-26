@@ -15,6 +15,41 @@ struct ShopTabPicker: View {
     }
 }
 
+/// Rounded search field with a clear button; the Pokédex filter and the shop / bag search share it.
+@MainActor
+struct SearchField: View {
+    let placeholder: String
+    let clearLabel: String
+    @Binding var text: String
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Image(systemName: "magnifyingglass").foregroundStyle(.secondary).font(.system(size: 13))
+            TextField(placeholder, text: $text).textFieldStyle(.plain).font(.system(size: 13))
+            if !text.isEmpty {
+                Button { text = "" } label: {
+                    Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary).font(.system(size: 13))
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(clearLabel)
+            }
+        }
+        .padding(.horizontal, 6).padding(.vertical, 4)
+        .background(Color(nsColor: .controlBackgroundColor))
+        .clipShape(RoundedRectangle(cornerRadius: 6))
+        .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Color.secondary.opacity(0.2), lineWidth: 0.5))
+    }
+}
+
+@MainActor
+struct ShopSearchNoResult: View {
+    let l: L
+    var body: some View {
+        Text(l.shopSearchNoResult).font(.callout).foregroundStyle(.secondary)
+            .frame(maxWidth: .infinity).padding(.vertical, 28)
+    }
+}
+
 @MainActor
 private struct GroupHeader: View {
     let title: String
@@ -24,7 +59,7 @@ private struct GroupHeader: View {
     }
 }
 
-/// Shop [Evolution Items]: three groups of compact rows; tapping a row opens its description, one at a time.
+/// Shop [Evolution Items]: grouped compact rows; tapping a row opens its description, one at a time.
 @MainActor
 struct ShopEvolutionList: View {
     let store: CompanionStore
@@ -54,23 +89,23 @@ struct ShopEvolutionList: View {
 
 /// A mega stone for sale: bought once, then it moves to the bag.
 @MainActor
-private struct MegaStoneShopRow: View {
+struct MegaStoneShopRow: View {
     let store: CompanionStore
     let stone: MegaStone
 
     var body: some View {
-        SimpleShopRow(store: store, spriteName: stone.spriteName, name: stone.displayName(store.language),
+        SimpleShopRow(store: store, spriteName: stone.spriteName, name: store.shopEntryName(.megaStone(stone)),
                       price: store.price(of: stone), canBuy: store.canBuy(stone)) { _ = store.buy(stone) }
     }
 }
 
 /// Max Soup (#88): always for sale; several can be owned.
 @MainActor
-private struct MaxSoupShopRow: View {
+struct MaxSoupShopRow: View {
     let store: CompanionStore
 
     var body: some View {
-        SimpleShopRow(store: store, spriteName: Gigantamax.soupSpriteName, name: Gigantamax.soupName(store.language),
+        SimpleShopRow(store: store, spriteName: Gigantamax.soupSpriteName, name: store.shopEntryName(.maxSoup),
                       price: store.maxSoupPrice, canBuy: store.canBuyMaxSoup) { _ = store.buyMaxSoup() }
     }
 }
@@ -113,7 +148,7 @@ private struct SimpleShopRow: View {
 }
 
 @MainActor
-private struct ShopEvolutionRow: View {
+struct ShopEvolutionRow: View {
     let store: CompanionStore
     let item: EvolutionItem
     let isExpanded: Bool
@@ -122,7 +157,7 @@ private struct ShopEvolutionRow: View {
 
     var body: some View {
         let l = store.l
-        let name = item.displayName(store.language)
+        let name = store.shopEntryName(.evolutionItem(item))
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
                 HStack(spacing: 8) {
@@ -178,18 +213,7 @@ struct BagEvolutionList: View {
         }
         if !stones.isEmpty {
             GroupHeader(title: MegaEvolutions.groupTitle(store.language))
-            ForEach(stones, id: \.self) { stone in
-                HStack(spacing: 8) {
-                    ItemIconView(spriteName: stone.spriteName, fallbackEmoji: "💎", size: 22)
-                    Text(stone.displayName(store.language)).font(.callout.weight(.semibold)).lineLimit(1)
-                    Spacer(minLength: 0)
-                    Text(MegaEvolutions.ownedText(store.language)).font(.caption2.weight(.semibold)).foregroundStyle(.green)
-                }
-                .padding(.horizontal, 10).padding(.vertical, 6)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Color.secondary.opacity(0.06))
-                .clipShape(RoundedRectangle(cornerRadius: 10))
-            }
+            ForEach(stones, id: \.self) { BagMegaStoneRow(store: store, stone: $0) }
         }
         ForEach(sections, id: \.group) { section in
             GroupHeader(title: section.group.title(store.language))
@@ -199,16 +223,45 @@ struct BagEvolutionList: View {
         }
         if soup > 0 {
             if !sections.contains(where: { $0.group == .other }) { GroupHeader(title: EvolutionItemGroup.other.title(store.language)) }
-            HStack(spacing: 8) {
-                ItemIconView(spriteName: Gigantamax.soupSpriteName, fallbackEmoji: "🍲", size: 22)
-                Text(Gigantamax.soupName(store.language)).font(.callout.weight(.semibold)).lineLimit(1)
-                Spacer(minLength: 0)
-                Text("×\(soup)").font(.caption.weight(.semibold)).foregroundStyle(.secondary).monospacedDigit()
-            }
-            .padding(.horizontal, 10).padding(.vertical, 6)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color.secondary.opacity(0.06))
-            .clipShape(RoundedRectangle(cornerRadius: 10))
+            BagMaxSoupRow(store: store, count: soup)
         }
+    }
+}
+
+@MainActor
+struct BagMegaStoneRow: View {
+    let store: CompanionStore
+    let stone: MegaStone
+
+    var body: some View {
+        HStack(spacing: 8) {
+            ItemIconView(spriteName: stone.spriteName, fallbackEmoji: "💎", size: 22)
+            Text(store.shopEntryName(.megaStone(stone))).font(.callout.weight(.semibold)).lineLimit(1)
+            Spacer(minLength: 0)
+            Text(MegaEvolutions.ownedText(store.language)).font(.caption2.weight(.semibold)).foregroundStyle(.green)
+        }
+        .padding(.horizontal, 10).padding(.vertical, 6)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.secondary.opacity(0.06))
+        .clipShape(RoundedRectangle(cornerRadius: 10))
+    }
+}
+
+@MainActor
+struct BagMaxSoupRow: View {
+    let store: CompanionStore
+    let count: Int
+
+    var body: some View {
+        HStack(spacing: 8) {
+            ItemIconView(spriteName: Gigantamax.soupSpriteName, fallbackEmoji: "🍲", size: 22)
+            Text(store.shopEntryName(.maxSoup)).font(.callout.weight(.semibold)).lineLimit(1)
+            Spacer(minLength: 0)
+            Text("×\(count)").font(.caption.weight(.semibold)).foregroundStyle(.secondary).monospacedDigit()
+        }
+        .padding(.horizontal, 10).padding(.vertical, 6)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.secondary.opacity(0.06))
+        .clipShape(RoundedRectangle(cornerRadius: 10))
     }
 }

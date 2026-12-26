@@ -5,41 +5,61 @@ import SwiftUI
 struct BagView: View {
     let store: CompanionStore
     let nav: PopoverNavigation
-    @State private var tab: ShopTab
+    @State private var search: ShopSearchState
+    @State private var resultRows: BagRowState
     private let initialExpanded: EvolutionItem?
     private let initialChoosing: EvolutionItem?
 
     init(store: CompanionStore, nav: PopoverNavigation, initialTab: ShopTab = .basic,
-         initialExpanded: EvolutionItem? = nil, initialChoosing: EvolutionItem? = nil) {
+         initialExpanded: EvolutionItem? = nil, initialChoosing: EvolutionItem? = nil, initialQuery: String = "") {
         self.store = store
         self.nav = nav
         self.initialExpanded = initialExpanded
         self.initialChoosing = initialChoosing
-        _tab = State(initialValue: initialTab)
+        _search = State(initialValue: ShopSearchState(tab: initialTab, query: initialQuery))
+        _resultRows = State(initialValue: BagRowState(expanded: initialExpanded, choosing: initialChoosing))
     }
 
     var body: some View {
         // 고정 높이 — 컬렉션과 동일(팝오버 재오픈 시 fitting size 축소 방지).
         ScrollView {
             VStack(alignment: .leading, spacing: 8) {
-                ShopTabPicker(language: store.language, tab: $tab)
-                if tab == .basic {
-                    if store.ownedItems.isEmpty {
-                        if store.bagEvolutionSections().isEmpty && store.bagMegaStones.isEmpty && store.maxSoupCount == 0 { emptyState } else {
-                            Text(store.l.bagBasicEmpty).font(.callout).foregroundStyle(.secondary)
-                                .frame(maxWidth: .infinity).padding(.vertical, 28)
-                        }
-                    }
-                    ForEach(store.ownedItems, id: \.kind) { item in
-                        ItemCard(store: store, kind: item.kind)
-                    }
+                SearchField(placeholder: store.l.shopSearchPlaceholder, clearLabel: store.l.clearFilters, text: $search.query)
+                if search.isSearching {
+                    let results = store.bagSearchResults(search.query)
+                    if results.isEmpty { ShopSearchNoResult(l: store.l) }
+                    ForEach(results, id: \.self) { resultRow($0) }
                 } else {
-                    BagEvolutionList(store: store, initialExpanded: initialExpanded, initialChoosing: initialChoosing)
+                    ShopTabPicker(language: store.language, tab: $search.tab)
+                    if search.tab == .basic {
+                        if store.ownedItems.isEmpty {
+                            if store.bagEvolutionSections().isEmpty && store.bagMegaStones.isEmpty && store.maxSoupCount == 0 { emptyState } else {
+                                Text(store.l.bagBasicEmpty).font(.callout).foregroundStyle(.secondary)
+                                    .frame(maxWidth: .infinity).padding(.vertical, 28)
+                            }
+                        }
+                        ForEach(store.ownedItems, id: \.kind) { item in
+                            ItemCard(store: store, kind: item.kind)
+                        }
+                    } else {
+                        BagEvolutionList(store: store, initialExpanded: initialExpanded, initialChoosing: initialChoosing)
+                    }
                 }
             }
             .reservesScrollerLane()
         }
         .frame(height: 520)
+    }
+
+    @ViewBuilder
+    private func resultRow(_ entry: ShopEntry) -> some View {
+        switch entry {
+        case .item(let kind): ItemCard(store: store, kind: kind)
+        case .evolutionItem(let item): EvolutionItemCard(store: store, item: item, rows: $resultRows)
+        case .megaStone(let stone): BagMegaStoneRow(store: store, stone: stone)
+        case .maxSoup: BagMaxSoupRow(store: store, count: store.maxSoupCount)
+        case .egg, .extraBox: EmptyView()   // never in the bag
+        }
     }
 
     /// 빈 가방 — 움직이는 잠만보(143) + 안내(특정 아이템명 미언급, 확장 대비).
@@ -69,7 +89,7 @@ private struct ItemCard: View {
             HStack(alignment: .top, spacing: 10) {
                 ItemIconView(kind: kind, size: 30)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(l.itemName(kind)).font(.callout.weight(.semibold))
+                    Text(store.shopEntryName(.item(kind))).font(.callout.weight(.semibold))
                     Text(l.itemDescription(kind))
                         .font(.caption).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -119,7 +139,7 @@ struct EvolutionItemCard: View {
             HStack(spacing: 8) {
                 HStack(spacing: 8) {
                     ItemIconView(item: item, size: 22)
-                    Text(count > 0 ? "\(item.displayName(store.language)) ×\(count)" : item.displayName(store.language)).font(.callout.weight(.semibold)).lineLimit(1)
+                    Text(count > 0 ? "\(store.shopEntryName(.evolutionItem(item))) ×\(count)" : store.shopEntryName(.evolutionItem(item))).font(.callout.weight(.semibold)).lineLimit(1)
                     Spacer(minLength: 0)
                 }
                 .contentShape(Rectangle())

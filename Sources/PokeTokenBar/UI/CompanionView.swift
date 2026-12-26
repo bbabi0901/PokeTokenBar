@@ -758,33 +758,7 @@ struct CollectionView: View {
 
     private var filterToolbar: some View {
         HStack(spacing: 6) {
-            HStack(spacing: 4) {
-                Image(systemName: "magnifyingglass")
-                    .foregroundStyle(.secondary)
-                    .font(.system(size: 13))
-                TextField(store.l.dexSearchPlaceholder, text: $searchText)
-                    .textFieldStyle(.plain)
-                    .font(.system(size: 13))
-                if !searchText.isEmpty {
-                    Button {
-                        searchText = ""
-                    } label: {
-                        Image(systemName: "xmark.circle.fill")
-                            .foregroundStyle(.secondary)
-                            .font(.system(size: 13))
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(store.l.clearFilters)
-                }
-            }
-            .padding(.horizontal, 6)
-            .padding(.vertical, 4)
-            .background(Color(nsColor: .controlBackgroundColor))
-            .clipShape(RoundedRectangle(cornerRadius: 6))
-            .overlay(
-                RoundedRectangle(cornerRadius: 6)
-                    .strokeBorder(Color.secondary.opacity(0.2), lineWidth: 0.5)
-            )
+            SearchField(placeholder: store.l.dexSearchPlaceholder, clearLabel: store.l.clearFilters, text: $searchText)
 
             Button {
                 withAnimation(.easeInOut(duration: 0.15)) {

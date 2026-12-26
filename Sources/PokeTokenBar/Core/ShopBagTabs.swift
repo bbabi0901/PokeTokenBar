@@ -14,12 +14,12 @@ enum ShopTab: CaseIterable {
 }
 
 enum EvolutionItemGroup: CaseIterable {
-    case useItems, heldLevelUp, trade, other
+    case stones, useItems, heldLevelUp, trade, other
 
     var items: [EvolutionItem] {
         EvolutionItem.allCases.filter {
             let group: EvolutionItemGroup = $0 == .peatBlock ? .other
-                : $0.role == .use ? .useItems : $0.role == .heldLevelUp ? .heldLevelUp : $0.role == .heldTrade ? .trade : .other
+                : $0.role == .use ? ($0.isStone ? .stones : .useItems) : $0.role == .heldLevelUp ? .heldLevelUp : $0.role == .heldTrade ? .trade : .other
             return group == self
         }
     }
@@ -27,12 +27,17 @@ enum EvolutionItemGroup: CaseIterable {
     func title(_ language: AppLanguage) -> String {
         let l = L(language)
         switch self {
+        case .stones: return l.evolutionGroupStones
         case .useItems: return l.evolutionGroupUse
         case .heldLevelUp: return l.evolutionGroupHeld
         case .trade: return l.evolutionGroupTrade
         case .other: return l.evolutionGroupOther
         }
     }
+}
+
+private extension EvolutionItem {
+    var isStone: Bool { [.fireStone, .waterStone, .thunderStone, .leafStone, .moonStone, .sunStone, .shinyStone, .duskStone, .dawnStone, .iceStone].contains(self) }
 }
 
 struct EvolutionItemSection: Equatable {
