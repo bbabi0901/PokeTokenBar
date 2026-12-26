@@ -985,13 +985,14 @@ private struct ScrollWheelPager: NSViewRepresentable {
                 guard let self, let window = self.window, event.window === window,
                       self.bounds.contains(self.convert(event.locationInWindow, from: nil))
                 else { return event }
-                guard let delta = self.axis.delta(dx: event.scrollingDeltaX, dy: event.scrollingDeltaY)
-                else { return event }
-                let step = self.pager.step(deltaY: delta,
+                // An event of the other axis still reaches the pager with 0: a gesture's began/ended events
+                // often carry no delta, and skipping them would leave the one-page-per-gesture latch set.
+                let delta = self.axis.delta(dx: event.scrollingDeltaX, dy: event.scrollingDeltaY)
+                let step = self.pager.step(deltaY: delta ?? 0,
                                            precise: event.hasPreciseScrollingDeltas,
                                            phase: event.phase, momentumPhase: event.momentumPhase)
                 if step != 0 { self.onStep?(step) }
-                return nil
+                return delta == nil ? event : nil
             }
         }
     }
