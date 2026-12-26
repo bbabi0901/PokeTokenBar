@@ -670,8 +670,10 @@ struct BoxTabView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            BoxGridView(store: store, controller: navigation.boxController(for: store), spriteStore: spriteStore,
+            let controller = navigation.boxController(for: store)
+            BoxGridView(store: store, controller: controller, spriteStore: spriteStore,
                         onTrade: { navigation.openTrade(TradeScreenModel(store: store, nearby: .live())) })
+                .background(ScrollWheelPager(axis: .horizontal) { step in controller.page(by: step) })
             Spacer(minLength: 0)
         }
         .frame(height: 520)
@@ -945,16 +947,33 @@ struct DexScrollPager {
     }
 }
 
+/// Which scroll axis pages. Horizontal ignores mostly-vertical gestures so they scroll as usual.
+enum ScrollPagerAxis {
+    case vertical, horizontal
+
+    func delta(dx: CGFloat, dy: CGFloat) -> CGFloat? {
+        switch self {
+        case .vertical: return dy
+        case .horizontal: return abs(dx) > abs(dy) ? dx : nil
+        }
+    }
+}
+
 /// Background view that feeds scroll events over its bounds to `onStep`. A local monitor (not a
 /// `scrollWheel(with:)` override) keeps clicks and hover on the cells above it untouched.
 private struct ScrollWheelPager: NSViewRepresentable {
+    var axis: ScrollPagerAxis = .vertical
     let onStep: (Int) -> Void
 
     func makeNSView(context: Context) -> PagerView { PagerView() }
-    func updateNSView(_ view: PagerView, context: Context) { view.onStep = onStep }
+    func updateNSView(_ view: PagerView, context: Context) {
+        view.onStep = onStep
+        view.axis = axis
+    }
 
     final class PagerView: NSView {
         var onStep: ((Int) -> Void)?
+        var axis: ScrollPagerAxis = .vertical
         private var pager = DexScrollPager()
         private var monitor: Any?
 
@@ -966,7 +985,9 @@ private struct ScrollWheelPager: NSViewRepresentable {
                 guard let self, let window = self.window, event.window === window,
                       self.bounds.contains(self.convert(event.locationInWindow, from: nil))
                 else { return event }
-                let step = self.pager.step(deltaY: event.scrollingDeltaY,
+                guard let delta = self.axis.delta(dx: event.scrollingDeltaX, dy: event.scrollingDeltaY)
+                else { return event }
+                let step = self.pager.step(deltaY: delta,
                                            precise: event.hasPreciseScrollingDeltas,
                                            phase: event.phase, momentumPhase: event.momentumPhase)
                 if step != 0 { self.onStep?(step) }
