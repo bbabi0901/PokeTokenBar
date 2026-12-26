@@ -34,12 +34,17 @@ enum AppEnv {
         isBundledApp || isParityRun || allowLiveFetchForTesting
     }
 
-    /// Whether public content (sprites, PokéAPI, status pages) may be downloaded. Same rule as the
-    /// limits gate, but for requests that carry no credentials: without it a test that does not inject
-    /// a transport downloads for real. Check it at the network boundary only, so cache reads stay open.
-    static var allowsLiveContentFetch: Bool {
-        isBundledApp || isParityRun || allowLiveFetchForTesting
+    /// Whether public content (sprites, PokéAPI, status pages) may be downloaded. Closed only inside a
+    /// test process (`swift test`) unless parity or the test flag opens it; the bundled app and a raw
+    /// `swift run` binary keep downloading as before. Without it a test that does not inject a transport
+    /// downloads for real. Check it at the network boundary only, so cache reads stay open.
+    static func allowsLiveContentFetch(isTestProcess: Bool = AppEnv.isTestProcess,
+                                       isParityRun: Bool = AppEnv.isParityRun,
+                                       testFlag: Bool = AppEnv.allowLiveFetchForTesting) -> Bool {
+        !isTestProcess || isParityRun || testFlag
     }
+
+    static var allowsLiveContentFetch: Bool { allowsLiveContentFetch() }
 
     /// True inside an XCTest process (`swift test`), never in the app or a raw `swift run` binary.
     static var isTestProcess: Bool {
