@@ -9,6 +9,10 @@ enum AppStatePaths {
         let dir: URL
         if !override.isEmpty {
             dir = URL(fileURLWithPath: override, isDirectory: true)
+        } else if AppEnv.isTestProcess {
+            // swift test must never resolve the user's real folder.
+            dir = URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true)
+                .appendingPathComponent("PokeTokenBar-tests-\(ProcessInfo.processInfo.processIdentifier)", isDirectory: true)
         } else {
             dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
                 .appendingPathComponent("PokeTokenBar")
