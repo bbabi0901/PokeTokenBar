@@ -42,11 +42,55 @@ final class BoxSwipeScenarioTests: XCTestCase {
     }
 
     /// One scroll event through the whole chain, as the view's monitor would feed it.
+    @discardableResult
     private func feed(_ pager: inout DexScrollPager, _ c: BoxController, dx: CGFloat, dy: CGFloat = 0,
                       precise: Bool = true, phase: NSEvent.Phase = .changed,
-                      momentum: NSEvent.Phase = []) {
-        guard let delta = ScrollPagerAxis.horizontal.delta(dx: dx, dy: dy) else { return }
-        c.page(by: pager.step(deltaY: delta, precise: precise, phase: phase, momentumPhase: momentum))
+                      momentum: NSEvent.Phase = []) -> Bool {
+        let r = pager.step(dx: dx, dy: dy, axis: .horizontal, precise: precise, phase: phase, momentumPhase: momentum)
+        c.page(by: r.step)
+        return r.consumed
+    }
+
+    // MARK: latch reset / consumed (view-wiring defect)
+
+    func test_Given3BoxesAndFirstGestureMovedToBox2AndEndedWithZeroDelta_When_SecondGestureStartsWithZeroDeltaBeganThenAccumulatesThreshold_Then_Box3() throws {
+        let c = try controller(boxes: 3)
+        var pager = DexScrollPager()
+        feed(&pager, c, dx: -threshold, phase: .began)
+        XCTAssertEqual(c.boxIndex, 1)
+        feed(&pager, c, dx: 0, phase: .ended)
+        feed(&pager, c, dx: 0, phase: .began)
+        XCTAssertEqual(c.boxIndex, 1)
+        feed(&pager, c, dx: -threshold / 2)
+        XCTAssertEqual(c.boxIndex, 1)
+        feed(&pager, c, dx: -threshold / 2)
+        XCTAssertEqual(c.boxIndex, 2)
+    }
+
+    func test_Given3BoxesAndFirstGestureMovedToBox2AndEndedWithZeroDelta_When_SecondGestureStartsWithZeroDeltaMayBeginThenAccumulatesThreshold_Then_Box3() throws {
+        let c = try controller(boxes: 3)
+        var pager = DexScrollPager()
+        feed(&pager, c, dx: -threshold, phase: .began)
+        feed(&pager, c, dx: 0, phase: .ended)
+        feed(&pager, c, dx: 0, phase: .mayBegin)
+        feed(&pager, c, dx: -threshold / 2)
+        XCTAssertEqual(c.boxIndex, 1)
+        feed(&pager, c, dx: -threshold / 2)
+        XCTAssertEqual(c.boxIndex, 2)
+    }
+
+    func test_GivenMostlyVerticalEvent_When_Fed_Then_NotConsumed_AndNoBoxMoves() throws {
+        let c = try controller(boxes: 3)
+        var pager = DexScrollPager()
+        XCTAssertFalse(feed(&pager, c, dx: -threshold * 2, dy: -threshold * 5, phase: .began))
+        XCTAssertEqual(c.boxIndex, 0)
+    }
+
+    func test_GivenHorizontalEventBelowThreshold_When_Fed_Then_Consumed_AndNoBoxMoves() throws {
+        let c = try controller(boxes: 3)
+        var pager = DexScrollPager()
+        XCTAssertTrue(feed(&pager, c, dx: -threshold / 4, dy: 1, phase: .began))
+        XCTAssertEqual(c.boxIndex, 0)
     }
 
     // MARK: AC1
