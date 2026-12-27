@@ -244,15 +244,35 @@ final class TestOCRScenarioTests: XCTestCase {
         }
     }
 
+    /// `ps eww` of a running child. It is stopped meanwhile so that it cannot exit before `ps` reads it.
+    private func commandAndEnvironment(of pid: pid_t) throws -> String {
+        kill(pid, SIGSTOP)
+        defer { kill(pid, SIGCONT) }
+        let ps = Process()
+        let pipe = Pipe()
+        ps.executableURL = URL(fileURLWithPath: "/bin/ps")
+        ps.arguments = ["eww", "-p", "\(pid)"]
+        ps.standardOutput = pipe
+        try ps.run()
+        let output = pipe.fileHandleForReading.readDataToEndOfFile()
+        ps.waitUntilExit()
+        return String(decoding: output, as: UTF8.self)
+    }
+
     // #133 AC2, AC4 (no temporary files)
     func test_Given_AnImageWithKoreanAndEnglishLines_When_ReadInProcessAndInARealChild_Then_StringsCandidatesConfidencesAndBoxesAreEqual() throws {
         let image = try twoLineImage()
         let request = koreanRequest()
         let inProcess = readings(try TestOCR.perform(request, on: image))
         var jobsAtLaunch: [String] = []
-        let child = readings(try TestOCR.recognizeInChild(request, on: image, timeout: 60, onLaunch: { _ in
+        var launched = ""
+        let child = readings(try TestOCR.recognizeInChild(request, on: image, timeout: 60, onLaunch: { pid in
             jobsAtLaunch = (try? self.exchangeLeftovers()) ?? []
+            launched = (try? self.commandAndEnvironment(of: pid)) ?? ""
         }))
+        // AC5: the child runs with the child environment, not the parent's.
+        XCTAssertTrue(launched.contains("LLVM_PROFILE_FILE=/dev/null"), "got: \(launched)")
+        XCTAssertTrue(launched.contains("\(TestOCR.jobVariable)=\(TestOCR.jobsDirectory.path)/"), "got: \(launched)")
         XCTAssertEqual(jobsAtLaunch.count, 1, "got: \(jobsAtLaunch)")
         XCTAssertEqual(try exchangeLeftovers(), [])
         XCTAssertFalse(FileManager.default.fileExists(atPath: TestOCR.jobsDirectory.path),
