@@ -1,13 +1,13 @@
 import XCTest
 @testable import PokeTokenBar
 
-// Scenario tests for issue #129 (multi-select release in the Box tab, D60).
+// Scenario tests for issues #129 (multi-select release in the Box tab, D60) and #134 (picks span boxes).
 // Saves are raw JSON literals in temp dirs, never the real save; no network.
 //
 // Interface these tests assume (see report):
 //   Core/BoxGrid.swift
 //     BoxController: private(set) isSelecting: Bool; private(set) picked: Set<String>; Stage gains .confirmingBulkRelease
-//                    toggleSelecting(); togglePick(_ slotID: String?); var releasablePicked: [String]; var canReleasePicked: Bool
+//                    toggleSelecting(); togglePick(_ slotID: String?); var releasablePicked: [String]; var canReleasePicked: Bool; var pickBadge: Int?
 //                    requestBulkRelease(); confirmBulkRelease(); cancelBulkRelease()
 //     BoxGrid.cells(forBoxAt:in:picked: Set<String> = [])  // sets BoxGridCell.isPicked
 //     PartyStripCell.isPicked: Bool (default false)
@@ -173,7 +173,7 @@ final class BoxMultiReleaseScenarioTests: XCTestCase {
         XCTAssertEqual(c.picked, ["a0"])
     }
 
-    func test_GivenPicksInBox1_When_PagingToBox2AndBackBySwipeAndArrows_Then_ModeStaysOnAndPicksAreCleared() throws {
+    func test_GivenPicksInBox1_When_PagingToBox2AndBackBySwipeAndArrows_Then_ModeStaysOnAndPicksSurvive() throws {
         let s = try openStore(saveJSON(boxes: [boxJSON(mons: ["a0", "a1"]), boxJSON(mons: ["b0"]), boxJSON(mons: ["c0"])]))
         let c = BoxController(store: s)
         c.toggleSelecting()
@@ -181,16 +181,232 @@ final class BoxMultiReleaseScenarioTests: XCTestCase {
         c.goNext()
         XCTAssertEqual(c.boxIndex, 1)
         XCTAssertTrue(c.isSelecting)
-        XCTAssertTrue(c.picked.isEmpty)
+        XCTAssertEqual(c.picked, ["a0"])
         c.togglePick("b0")
         c.page(by: 1)
         XCTAssertEqual(c.boxIndex, 2)
         XCTAssertTrue(c.isSelecting)
-        XCTAssertTrue(c.picked.isEmpty)
+        XCTAssertEqual(c.picked, ["a0", "b0"])
         c.togglePick("c0")
         c.goPrevious()
+        XCTAssertEqual(c.boxIndex, 1)
         XCTAssertTrue(c.isSelecting)
+        XCTAssertEqual(c.picked, ["a0", "b0", "c0"])
+        c.page(by: -1)
+        XCTAssertEqual(c.boxIndex, 0)
+        XCTAssertTrue(c.isSelecting)
+        XCTAssertEqual(c.picked, ["a0", "b0", "c0"])
+    }
+
+    // MARK: picks across boxes (#134)
+
+    /// Box 1: a0...a7, box 2: b0...b5. Box 2 is shown, with a1, a4, a6 (box 1) and b0, b3 (box 2) picked.
+    private func fivePicksAcrossTwoBoxes(released: Int = 0) throws -> (CompanionStore, BoxController) {
+        let s = try openStore(saveJSON(boxes: [boxJSON(mons: ids("a", 0..<8)), boxJSON(mons: ids("b", 0..<6))], released: released))
+        let c = BoxController(store: s)
+        c.toggleSelecting()
+        for id in ["a1", "a4", "a6"] { c.togglePick(id) }
+        c.goNext()
+        for id in ["b0", "b3"] { c.togglePick(id) }
+        return (s, c)
+    }
+
+    private func markedCells(_ s: CompanionStore, _ c: BoxController) -> [Int] {
+        BoxGrid.cells(forBoxAt: c.boxIndex, in: s.state, picked: c.picked).enumerated().filter { $0.element.isPicked }.map(\.offset)
+    }
+
+    func test_Given3PicksInBox1_When_PagingToBox2AndPicking2_Then_5PickedAndEachBoxShowsOnlyItsOwnMarks() throws {
+        let (s, c) = try fivePicksAcrossTwoBoxes()
+        XCTAssertEqual(c.picked, ["a1", "a4", "a6", "b0", "b3"])
+        XCTAssertEqual(c.releasablePicked, ["a1", "a4", "a6", "b0", "b3"])
+        XCTAssertEqual(markedCells(s, c), [0, 3], "box 2 shows its own marks only")
+        c.goPrevious()
+        XCTAssertEqual(markedCells(s, c), [1, 4, 6], "box 1 shows its marks again")
+        c.page(by: 1)
+        XCTAssertEqual(markedCells(s, c), [0, 3])
+    }
+
+    func test_Given5PicksAcrossBoxes_When_ConfirmingWhileBox2IsShown_Then_ExactlyThose5AreGoneFromBothBoxesAndModeIsOff() throws {
+        let (s, c) = try fivePicksAcrossTwoBoxes()
+        XCTAssertEqual(c.boxIndex, 1)
+        c.requestBulkRelease()
+        XCTAssertEqual(c.stage, .confirmingBulkRelease)
+        c.confirmBulkRelease()
+        XCTAssertEqual(boxedIDs(s, 0), ["a0", "a2", "a3", "a5", "a7"])
+        XCTAssertEqual(boxedIDs(s, 1), ["b1", "b2", "b4", "b5"])
+        XCTAssertEqual(s.state.releasedMonCount, 5)
+        XCTAssertFalse(c.isSelecting)
         XCTAssertTrue(c.picked.isEmpty)
+        XCTAssertEqual(c.stage, .actions)
+    }
+
+    func test_GivenPicksInTwoBoxesAndConfirmationOpen_When_PagingByArrowOrSwipe_Then_StageIsActionsAndPicksRemain() throws {
+        let (s, c) = try fivePicksAcrossTwoBoxes()
+        let all: Set<String> = ["a1", "a4", "a6", "b0", "b3"]
+        for (name, move) in [("previous arrow", { c.goPrevious() }), ("next arrow", { c.goNext() }),
+                             ("swipe back", { c.page(by: -1) }), ("swipe forward", { c.page(by: 1) })] {
+            c.requestBulkRelease()
+            XCTAssertEqual(c.stage, .confirmingBulkRelease, name)
+            move()
+            XCTAssertEqual(c.stage, .actions, name)
+            XCTAssertTrue(c.isSelecting, name)
+            XCTAssertEqual(c.picked, all, name)
+        }
+        c.confirmBulkRelease()
+        XCTAssertEqual(s.state.releasedMonCount, 0, "a confirmation closed by paging must not release")
+    }
+
+    func test_GivenPicksInTwoBoxes_When_LeavingTheModeOnBox2_Then_AllPicksAreDroppedOnEveryBox() throws {
+        let (s, c) = try fivePicksAcrossTwoBoxes()
+        c.toggleSelecting()
+        XCTAssertFalse(c.isSelecting)
+        XCTAssertTrue(c.picked.isEmpty)
+        c.goPrevious()
+        c.toggleSelecting()
+        XCTAssertTrue(c.picked.isEmpty)
+        XCTAssertEqual(markedCells(s, c), [])
+    }
+
+    func test_GivenAPickInBox1_When_ItsIDIsTappedWhileBox2IsShown_Then_ItStaysPicked() throws {
+        let (_, c) = try fivePicksAcrossTwoBoxes()
+        c.togglePick("a4")   // not a cell of the shown box: neither picks nor unpicks
+        XCTAssertEqual(c.picked, ["a1", "a4", "a6", "b0", "b3"])
+        c.togglePick("a2")
+        XCTAssertEqual(c.picked, ["a1", "a4", "a6", "b0", "b3"])
+    }
+
+    func test_GivenPicksOnlyInBox1_When_Box2IsShown_Then_CanReleaseAndConfirmationOpens() throws {
+        let (_, c) = try twoBoxesPickedInBox1()
+        XCTAssertEqual(c.boxIndex, 1)
+        XCTAssertEqual(c.releasablePicked, ["a1", "a2", "a3"])
+        XCTAssertTrue(c.canReleasePicked)
+        c.requestBulkRelease()
+        XCTAssertEqual(c.stage, .confirmingBulkRelease)
+    }
+
+    /// Box 1: a0...a7, box 2: b0...b5. a1, a2, a3 picked in box 1; box 2 is shown.
+    private func twoBoxesPickedInBox1() throws -> (CompanionStore, BoxController) {
+        let s = try openStore(saveJSON(boxes: [boxJSON(mons: ids("a", 0..<8)), boxJSON(mons: ids("b", 0..<6))]))
+        let c = BoxController(store: s)
+        c.toggleSelecting()
+        for id in ["a1", "a2", "a3"] { c.togglePick(id) }
+        c.goNext()
+        return (s, c)
+    }
+
+    func test_GivenAPickOfBox1MovedToThePartyWhileBox2IsShown_When_Confirming_Then_ItStaysInThePartyAndOnlyTheOthersAreReleased() throws {
+        let (s, c) = try twoBoxesPickedInBox1()
+        c.requestBulkRelease()
+        XCTAssertTrue(s.moveToParty(slotID: "a2"))
+        XCTAssertEqual(c.releasablePicked, ["a1", "a3"])
+        c.confirmBulkRelease()
+        XCTAssertTrue(s.state.party.contains { $0.id == "a2" })
+        XCTAssertEqual(boxedIDs(s, 0), ["a0", "a4", "a5", "a6", "a7"])
+        XCTAssertEqual(boxedIDs(s, 1), ids("b", 0..<6))
+        XCTAssertEqual(s.state.releasedMonCount, 2)
+    }
+
+    func test_GivenAPickOfBox1VanishedWhileBox2IsShown_When_Confirming_Then_ItIsSkippedAndNotCountedTwice() throws {
+        let (s, c) = try twoBoxesPickedInBox1()
+        c.requestBulkRelease()
+        XCTAssertTrue(s.release(slotID: "a1"))
+        XCTAssertEqual(c.releasablePicked, ["a2", "a3"])
+        c.confirmBulkRelease()
+        XCTAssertEqual(boxedIDs(s, 0), ["a0", "a4", "a5", "a6", "a7"])
+        XCTAssertEqual(s.state.releasedMonCount, 3, "a1 counted once")
+        XCTAssertFalse(c.isSelecting)
+    }
+
+    func test_GivenAPickOfBox1BecameTheTradeOfferedSlotWhileBox2IsShown_When_Confirming_Then_ItStaysInBox1() throws {
+        let (s, c) = try twoBoxesPickedInBox1()
+        c.requestBulkRelease()
+        s.tradeOfferedID = "a3"
+        XCTAssertEqual(c.releasablePicked, ["a1", "a2"])
+        c.confirmBulkRelease()
+        XCTAssertEqual(boxedIDs(s, 0), ["a0", "a3", "a4", "a5", "a6", "a7"])
+        XCTAssertEqual(s.state.releasedMonCount, 2)
+    }
+
+    func test_GivenAPickOfBox1BecameThePendingTradesGivenSlotWhileBox2IsShown_When_Confirming_Then_ItStaysInBox1() throws {
+        let (s, c) = try twoBoxesPickedInBox1()
+        c.requestBulkRelease()
+        s.beginPendingTrade(PendingTrade(tradeID: "t", partnerDeviceID: "d", givenID: "a1", receivedID: "r", receivedSlot: Data("{}".utf8), givenSpeciesID: 19))
+        XCTAssertEqual(c.releasablePicked, ["a2", "a3"])
+        c.confirmBulkRelease()
+        XCTAssertEqual(boxedIDs(s, 0), ["a0", "a1", "a4", "a5", "a6", "a7"])
+        XCTAssertEqual(s.state.releasedMonCount, 2)
+    }
+
+    func test_GivenEggsAndAMonPickedInBox1_When_ConfirmingWhileBox2IsShown_Then_TheEggsAreGoneToo() throws {
+        let s = try openStore(saveJSON(boxes: [boxJSON(mons: ["a0", "a1"], eggs: ["e0", "e1", "e2"]), boxJSON(mons: ["b0", "b1"])]))
+        let c = BoxController(store: s)
+        c.toggleSelecting()
+        for id in ["a0", "e0", "e2"] { c.togglePick(id) }
+        c.goNext()
+        c.togglePick("b1")
+        XCTAssertEqual(c.releasablePicked, ["a0", "b1", "e0", "e2"])
+        c.requestBulkRelease(); c.confirmBulkRelease()
+        XCTAssertEqual(boxedIDs(s, 0), ["a1", "e1"])
+        XCTAssertEqual(boxedIDs(s, 1), ["b0"])
+        XCTAssertEqual(s.state.releasedMonCount, 2, "eggs are not counted")
+    }
+
+    func test_GivenReleasedCount1And2PicksInEachOfTwoBoxes_When_Confirming_Then_TheTotalOf5GivesExactlyOneFreeEgg() throws {
+        let s = try openStore(saveJSON(boxes: [boxJSON(mons: ["a0", "a1", "a2"]), boxJSON(mons: ["b0", "b1", "b2"])], released: 1))
+        let c = BoxController(store: s)
+        c.toggleSelecting()
+        c.togglePick("a0"); c.togglePick("a1")
+        c.goNext()
+        c.togglePick("b0"); c.togglePick("b1")
+        c.requestBulkRelease(); c.confirmBulkRelease()
+        XCTAssertEqual(s.state.releasedMonCount, 5)
+        XCTAssertEqual(eggTotal(s), 1)
+    }
+
+    // MARK: number on the header button (#134)
+
+    func test_GivenTheModeWith0Picks_When_ReadingPickBadge_Then_Nil() throws {
+        let (_, c) = try twentyMons()
+        c.toggleSelecting()
+        XCTAssertNil(c.pickBadge)
+        c.togglePick("m1")
+        XCTAssertEqual(c.pickBadge, 1)
+        c.togglePick("m1")
+        XCTAssertNil(c.pickBadge)
+    }
+
+    func test_GivenNotInTheMode_When_ReadingPickBadge_Then_Nil() throws {
+        let (_, c) = try twentyMons()
+        XCTAssertNil(c.pickBadge)
+        c.toggleSelecting()
+        c.togglePick("m1"); c.togglePick("m2")
+        c.toggleSelecting()
+        XCTAssertNil(c.pickBadge)
+    }
+
+    func test_Given4PicksOfWhichOneBecameUnreleasable_When_ReadingPickBadge_Then_3() throws {
+        let (s, c) = try twentyMons()
+        c.toggleSelecting()
+        for id in ["m1", "m2", "m3", "m4"] { c.togglePick(id) }
+        XCTAssertEqual(c.pickBadge, 4)
+        s.tradeOfferedID = "m2"
+        XCTAssertEqual(c.pickBadge, 3)
+    }
+
+    func test_Given3PicksInBox1And2InBox2_When_ReadingPickBadgeOnEitherBox_Then_5() throws {
+        let (_, c) = try fivePicksAcrossTwoBoxes()
+        XCTAssertEqual(c.pickBadge, 5)
+        c.goPrevious()
+        XCTAssertEqual(c.pickBadge, 5)
+    }
+
+    func test_GivenAllPicksOfAnotherBoxBecameUnreleasable_When_ReadingPickBadge_Then_NilAndCannotRelease() throws {
+        let (s, c) = try twoBoxesPickedInBox1()
+        for id in ["a1", "a2", "a3"] { XCTAssertTrue(s.release(slotID: id)) }
+        XCTAssertNil(c.pickBadge)
+        XCTAssertFalse(c.canReleasePicked)
+        c.requestBulkRelease()
+        XCTAssertEqual(c.stage, .actions)
     }
 
     func test_GivenBulkConfirmationOpen_When_Paging_Then_StageReturnsToActions() throws {
