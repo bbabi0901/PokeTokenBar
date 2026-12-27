@@ -1815,7 +1815,7 @@ struct L {
     }
     /// 박스 머리줄·알 카드의 "자리가 얼마 안 남음" 알약.
     func storageCellsLeft(_ n: Int) -> String {
-        t("남은 칸 \(n)", "\(n) left", "残り\(n)マス", n == 1 ? "Queda 1" : "Quedan \(n)", n == 1 ? "1 restante" : "\(n) restantes", n == 1 ? "Resta 1" : "Restam \(n)", "Noch \(n) frei", "Осталось \(n)")
+        t("남은 칸 \(n)", "\(n) left", "残り\(n)マス", n == 1 ? "Queda 1" : "Quedan \(n)", n == 1 ? "1 restante" : "\(n) restantes", n == 1 ? "Resta 1" : "Restam \(n)", "Noch \(n) frei", "Мест: \(n)")
     }
     /// 알 카드가 가득 찼을 때 박스 탭으로 가는 작은 버튼.
     var shopTidyBoxes: String {
@@ -1886,6 +1886,24 @@ struct L {
     func boxName(_ number: Int) -> String { t("박스 \(number)", "Box \(number)", "ボックス \(number)", "Caja \(number)", "Boîte \(number)", "Caixa \(number)", "Box \(number)", "Бокс \(number)") }
     var boxMoveToParty: String { t("파티로", "To party", "パーティへ", "Al equipo", "À l'équipe", "Para a equipe", "Ins Team", "В команду") }
     var boxPartyFull: String { t("파티가 가득 참", "Party is full", "パーティが満員", "Equipo lleno", "Équipe pleine", "Equipe cheia", "Team voll", "Команда заполнена") }
+    var boxSelect: String { t("선택", "Select", "選択", "Elegir", "Choisir", "Selecionar", "Wählen", "Выбрать") }
+    var boxSelectDone: String { t("완료", "Done", "完了", "Listo", "Terminé", "Concluir", "Fertig", "Готово") }
+    func boxPickedCount(_ n: Int) -> String {
+        t("\(n)마리 선택", n == 1 ? "1 selected" : "\(n) selected", "\(n)匹選択",
+          n == 1 ? "1 elegido" : "\(n) elegidos", n == 1 ? "1 choisi" : "\(n) choisis",
+          n == 1 ? "1 selecionado" : "\(n) selecionados", n == 1 ? "1 gewählt" : "\(n) gewählt",
+          "Выбрано: \(n)")
+    }
+    func boxBulkReleaseConfirm(_ n: Int) -> String {
+        t("\(n)마리를 내보낼까요? 되돌릴 수 없어요",
+          n == 1 ? "Release 1 Pokémon? This can't be undone." : "Release \(n) Pokémon? This can't be undone.",
+          "\(n)匹を逃がしますか？元に戻せません",
+          n == 1 ? "¿Liberar 1 Pokémon? No se puede deshacer." : "¿Liberar \(n) Pokémon? No se puede deshacer.",
+          n == 1 ? "Relâcher 1 Pokémon ? C'est irréversible." : "Relâcher \(n) Pokémon ? C'est irréversible.",
+          n == 1 ? "Soltar 1 Pokémon? Não dá para desfazer." : "Soltar \(n) Pokémon? Não dá para desfazer.",
+          n == 1 ? "1 Pokémon freilassen? Das lässt sich nicht rückgängig machen." : "\(n) Pokémon freilassen? Das lässt sich nicht rückgängig machen.",
+          "Отпустить покемонов: \(n)? Это нельзя отменить.")
+    }
     var partyEmptySlot: String { t("빈 칸", "Empty slot", "空きスロット", "Espacio vacío", "Emplacement vide", "Espaço vazio", "Leerer Platz", "Пустая ячейка") }
     func partyReleaseConfirm(_ name: String) -> String {
         t("\(KoreanParticle.object.attach(to: name)) 내보낼까요? 되돌릴 수 없어요.",

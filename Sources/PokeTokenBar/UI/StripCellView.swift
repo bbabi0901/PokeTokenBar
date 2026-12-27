@@ -42,7 +42,13 @@ struct StripCellView: View {
                             PokerusMarkView(mark: mark, label: pokerusLabel ?? "", size: 6, horizontalPadding: 3).padding(3)
                         }
                     }
-                    .overlay { if selected { shape.strokeBorder(Color.accentColor, lineWidth: 1.5) } }
+                    .overlay { if selected || cell.isPicked { shape.strokeBorder(Color.accentColor, lineWidth: 1.5) } }
+                    .overlay(alignment: .topLeading) {
+                        if cell.isPicked {
+                            Image(systemName: "checkmark.circle.fill").font(.system(size: 15))
+                                .foregroundStyle(.white, Color.accentColor).padding(3)
+                        }
+                    }
             }
             .buttonStyle(.plain)
             .help(label)

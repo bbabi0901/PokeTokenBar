@@ -1288,6 +1288,20 @@ final class CompanionStore {
 
     @discardableResult
     func release(slotID: String) -> Bool {
+        guard releaseWithoutSaving(slotID) else { return false }
+        save()
+        return true
+    }
+
+    /// Several single releases (free-egg rule and notification per released individual), one save.
+    @discardableResult
+    func release(slotIDs: [String]) -> Int {
+        let count = slotIDs.filter(releaseWithoutSaving).count
+        if count > 0 { save() }
+        return count
+    }
+
+    private func releaseWithoutSaving(_ slotID: String) -> Bool {
         let before = state.releasedMonCount
         guard slotID != tradeOfferedID, state.release(slotID: slotID, at: clock()) else { return false }
         // Every fifth released individual (eggs do not count) adds a free egg. The release freed a cell, so there is room.
@@ -1296,7 +1310,6 @@ final class CompanionStore {
             AppLog.write("free egg: \(state.releasedMonCount) released")
             notifyCompanionEvent(l.notifFreeEggTitle, l.notifFreeEggBody)
         }
-        save()
         return true
     }
 
