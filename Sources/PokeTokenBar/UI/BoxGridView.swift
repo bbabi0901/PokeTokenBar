@@ -78,10 +78,17 @@ struct BoxGridView: View {
 
     private func header(_ head: BoxHeader, _ l: L) -> some View {
         HStack(spacing: 6) {
-            Text(l.boxName(head.number)).font(.system(size: 13, weight: .semibold))
-            Text("\(head.filled) / \(head.capacity)")
-                .font(.system(size: 12)).monospacedDigit().foregroundStyle(.secondary)
-            if let n = StorageNotice.cellsLeft(for: store.state, surface: .boxHeader) { CellsLeftCapsule(text: l.storageCellsLeft(n)) }
+            let left = StorageNotice.cellsLeft(for: store.state, surface: .boxHeader)
+            // The name and count never truncate: when the row is short, the pill shrinks to its number.
+            ViewThatFits(in: .horizontal) {
+                headerTitle(head, pill: left.map(l.storageCellsLeft), l)
+                headerTitle(head, pill: left.map { "\($0)" }, l)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel([l.boxName(head.number), "\(head.filled) / \(head.capacity)", left.map(l.storageCellsLeft)]
+                        .compactMap { $0 }.joined(separator: ", "))
+                    .help(left.map(l.storageCellsLeft) ?? "")
+            }
+            .layoutPriority(1)
             Spacer(minLength: 4)
             Button { controller.toggleSelecting() } label: {
                 Image(systemName: controller.isSelecting ? "checkmark.circle.fill" : "checkmark.circle")
@@ -103,6 +110,16 @@ struct BoxGridView: View {
             }
         }
         .frame(height: 28)
+    }
+
+    private func headerTitle(_ head: BoxHeader, pill: String?, _ l: L) -> some View {
+        HStack(spacing: 6) {
+            Text(l.boxName(head.number)).font(.system(size: 13, weight: .semibold))
+            Text("\(head.filled) / \(head.capacity)")
+                .font(.system(size: 12)).monospacedDigit().foregroundStyle(.secondary)
+            if let pill { CellsLeftCapsule(text: pill) }
+        }
+        .lineLimit(1)
     }
 
     // MARK: cells
