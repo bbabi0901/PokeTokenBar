@@ -244,8 +244,10 @@ final class TestOCRScenarioTests: XCTestCase {
         }
     }
 
-    /// `ps eww` of a running child. It is stopped meanwhile so that it cannot exit before `ps` reads it.
-    private func commandAndEnvironment(of pid: pid_t) throws -> String {
+    /// The `expected` "NAME=value" texts found in the environment of a running child. It is stopped meanwhile so
+    /// that it cannot exit before `ps` reads it. The `ps` output holds every variable, tokens included, so it must
+    /// not leave this function: a failure message would write it to the test log.
+    private func environmentEntries(_ expected: [String], of pid: pid_t) throws -> [String] {
         kill(pid, SIGSTOP)
         defer { kill(pid, SIGCONT) }
         let ps = Process()
@@ -256,7 +258,8 @@ final class TestOCRScenarioTests: XCTestCase {
         try ps.run()
         let output = pipe.fileHandleForReading.readDataToEndOfFile()
         ps.waitUntilExit()
-        return String(decoding: output, as: UTF8.self)
+        let commandAndEnvironment = String(decoding: output, as: UTF8.self)
+        return expected.filter { commandAndEnvironment.contains($0) }
     }
 
     // #133 AC2, AC4 (no temporary files)
@@ -265,14 +268,14 @@ final class TestOCRScenarioTests: XCTestCase {
         let request = koreanRequest()
         let inProcess = readings(try TestOCR.perform(request, on: image))
         var jobsAtLaunch: [String] = []
-        var launched = ""
+        let childOnly = ["LLVM_PROFILE_FILE=/dev/null", "\(TestOCR.jobVariable)=\(TestOCR.jobsDirectory.path)/"]
+        var found: [String] = []
         let child = readings(try TestOCR.recognizeInChild(request, on: image, timeout: 60, onLaunch: { pid in
             jobsAtLaunch = (try? self.exchangeLeftovers()) ?? []
-            launched = (try? self.commandAndEnvironment(of: pid)) ?? ""
+            found = (try? self.environmentEntries(childOnly, of: pid)) ?? []
         }))
         // AC5: the child runs with the child environment, not the parent's.
-        XCTAssertTrue(launched.contains("LLVM_PROFILE_FILE=/dev/null"), "got: \(launched)")
-        XCTAssertTrue(launched.contains("\(TestOCR.jobVariable)=\(TestOCR.jobsDirectory.path)/"), "got: \(launched)")
+        XCTAssertEqual(found, childOnly)
         XCTAssertEqual(jobsAtLaunch.count, 1, "got: \(jobsAtLaunch)")
         XCTAssertEqual(try exchangeLeftovers(), [])
         XCTAssertFalse(FileManager.default.fileExists(atPath: TestOCR.jobsDirectory.path),
