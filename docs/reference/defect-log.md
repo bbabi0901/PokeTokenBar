@@ -1598,7 +1598,7 @@ read_when:
   from the same stall. Other processes keep working.
   Fix (#133): after the first in-process timeout, `TestOCR.perform` reads that image and every later one in a
   child process (the same `xctest` tool and test bundle running `TestOCRWorkerTests` alone). A stalled child is
-  killed. Errors and results never start a child, so nothing is masked. A new helper executable was not used:
+  killed, and once a child has timed out too, later calls fail at once. Errors and results never start a child, so nothing is masked. A new helper executable was not used:
   a freshly named binary waits behind a serial Neural Engine model compile (about 10 s per model).
   Still unknown: what triggers the stall, including whether the parallel `swift build` matters. It was not
   reproduced (0 stalls in 28 runs, 4 in parallel; 24 runs under CPU load; 10 runs of all OCR suites split in 5

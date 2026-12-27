@@ -41,7 +41,7 @@ enum TestOCR {
     }
 
     /// Holds a non-Sendable value that only one attempt touches at a time.
-    private final class Box<T>: @unchecked Sendable {
+    fileprivate final class Box<T>: @unchecked Sendable {
         private let lock = NSLock()
         private var stored: T
         init(_ value: T) { stored = value }
@@ -53,16 +53,20 @@ enum TestOCR {
     /// process: `cancel()` does not release it and every later request queues behind it.
     final class Stall: @unchecked Sendable {
         private let stuck = Box(false)
+        fileprivate let childFailure = Box<Failure?>(nil)   // set once a child timed out too
         var isStuck: Bool { stuck.get() }
         fileprivate func markStuck() { stuck.set(true) }
     }
 
-    private static let stall = Stall()
+    static let stall = Stall()
 
     /// `timeout` bounds the in-process run. `attempts` only matters after a stall: more than one allows a second
     /// child when the first one times out.
     static func perform(_ request: VNRecognizeTextRequest, on image: CGImage,
-                        timeout: TimeInterval = 15, attempts: Int = 3) throws -> [VNRecognizedTextObservation] {
+                        timeout: TimeInterval = 15, attempts: Int = 3, stall: Stall = TestOCR.stall,
+                        child: (VNRecognizeTextRequest, CGImage, TimeInterval) throws -> [VNRecognizedTextObservation]
+                            = { try TestOCR.recognizeInChild($0, on: $1, timeout: $2) }
+    ) throws -> [VNRecognizedTextObservation] {
         let boxed = Box(image)
         let settings = Settings(request)
         let live = Box<VNRecognizeTextRequest?>(nil)
@@ -72,27 +76,32 @@ enum TestOCR {
             return Box(try read(copy, on: boxed.get()))
         }, inChild: {
             live.get()?.cancel()
-            func child() throws -> Box<[VNRecognizedTextObservation]> {
-                Box(try recognizeInChild(request, on: image, timeout: 30))
-            }
-            do { return try child() } catch Failure.timedOut where attempts > 1 { return try child() }
+            func ask() throws -> Box<[VNRecognizedTextObservation]> { Box(try child(request, image, 30)) }
+            do { return try ask() } catch Failure.timedOut where attempts > 1 { return try ask() }
         }).get()
     }
 
     /// Runs `inProcess` once; on a timeout, and on every later call with the same `stall`, asks `inChild`.
-    /// A result or a thrown error of `inProcess` passes straight through.
+    /// A result or a thrown error of `inProcess` passes straight through. After `inChild` has timed out, later
+    /// calls throw that at once and ask neither: with the screen locked, each would otherwise wait for its children.
     static func recognize<T: Sendable>(stall: Stall, timeout: TimeInterval,
                                        inProcess: @escaping @Sendable () throws -> T,
                                        inChild: () throws -> T) throws -> T {
+        if let failure = stall.childFailure.get() { throw failure }
         if !stall.isStuck {
             do {
-                return try retrying(timeout, attempts: 1, onTimeout: { _ in }, inProcess)
+                return try withTimeout(timeout, attempts: 1, inProcess)
             } catch Failure.timedOut {
                 stall.markStuck()
                 FileHandle.standardError.write(Data("TestOCR: stuck in this process, using child processes\n".utf8))
             }
         }
-        return try inChild()
+        do {
+            return try inChild()
+        } catch let failure as Failure {
+            stall.childFailure.set(failure)
+            throw failure
+        }
     }
 
     // MARK: - Child process
@@ -106,7 +115,7 @@ enum TestOCR {
     }
 
     /// The request settings the callers use, for a fresh in-process request and for a child's.
-    private struct Settings: Codable, Sendable {
+    struct Settings: Codable, Equatable, Sendable {
         let level: Int
         let languages: [String]
         let correction: Bool
@@ -152,6 +161,16 @@ enum TestOCR {
         URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("ptb-ocr-\(getpid())")
     }
 
+    static func childEnvironment(job: URL, from parent: [String: String]) -> [String: String] {
+        var environment = parent
+        for name in ["XCTestConfigurationFilePath", "XCTestBundlePath", "XCTestSessionIdentifier"] {
+            environment[name] = nil
+        }
+        environment["LLVM_PROFILE_FILE"] = "/dev/null"   // leave the parent's coverage profile alone
+        environment[jobVariable] = job.path
+        return environment
+    }
+
     /// The same recognition in a new `xctest` process running only the worker test. The same tool, so that its
     /// Neural Engine models are already compiled (a new executable waits about 10 s per model).
     static func recognizeInChild(_ request: VNRecognizeTextRequest, on image: CGImage, timeout: TimeInterval,
@@ -177,13 +196,7 @@ enum TestOCR {
         process.executableURL = Bundle.main.executableURL
         process.arguments = ["-XCTest", "PokeTokenBarTests.TestOCRWorkerTests/test_answerTheParentsJob",
                              Bundle(for: TestOCRWorkerTests.self).bundlePath]
-        var environment = ProcessInfo.processInfo.environment
-        for name in ["XCTestConfigurationFilePath", "XCTestBundlePath", "XCTestSessionIdentifier"] {
-            environment[name] = nil
-        }
-        environment["LLVM_PROFILE_FILE"] = "/dev/null"   // leave the parent's coverage profile alone
-        environment[jobVariable] = job.path
-        process.environment = environment
+        process.environment = childEnvironment(job: job, from: ProcessInfo.processInfo.environment)
         process.standardOutput = FileHandle.nullDevice   // an unread pipe would fill up and block the child
         process.standardError = FileHandle.nullDevice
         let exited = DispatchSemaphore(value: 0)         // not the main run loop: callers block the main actor
@@ -215,6 +228,7 @@ enum TestOCR {
 
     /// The child's side: recognizes in this process only, so a child never starts a child.
     static func answer(jobIn job: URL) throws {
+        alarm(60)   // a stalled child ends itself even if its parent was killed
         do {
             let settings = try JSONDecoder().decode(
                 Settings.self, from: Data(contentsOf: job.appendingPathComponent("request.json")))
@@ -236,12 +250,6 @@ enum TestOCR {
 
     static func withTimeout<T: Sendable>(_ timeout: TimeInterval, attempts: Int,
                                          _ run: @escaping @Sendable () throws -> T) throws -> T {
-        try retrying(timeout, attempts: attempts, onTimeout: { _ in }, run)
-    }
-
-    private static func retrying<T: Sendable>(_ timeout: TimeInterval, attempts: Int,
-                                              onTimeout: (Int) -> Void,
-                                              _ run: @escaping @Sendable () throws -> T) throws -> T {
         for attempt in 1...max(attempts, 1) {
             let outcome = Box<Result<T, Error>?>(nil)
             let done = DispatchSemaphore(value: 0)
@@ -253,7 +261,6 @@ enum TestOCR {
                 return try result.get()
             }
             FileHandle.standardError.write(Data("TestOCR: attempt \(attempt) timed out after \(timeout)s\n".utf8))
-            onTimeout(attempt)
         }
         throw Failure.timedOut(attempts: max(attempts, 1))
     }
