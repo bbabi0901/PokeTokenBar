@@ -59,3 +59,12 @@ bytes but under in characters (pins `utf8.count` against `count`). Then sweep th
 names: list every peer field that reaches the save and check each is bounded. `TradeSession` bounded the hello's device id and
 nonce but not the offered slot's id, which goes into the same trade id (kept 64 times over in `appliedTradeIDs`), and the
 "not empty" halves of the device id and slot id guards were unmeasured as well.
+
+A failure message that prints another process's state prints its secrets (#133). The third block came from the fix for the
+second. To show that a real child runs with
+`childEnvironment`, a test read `ps eww` and asserted with `"got: \(output)"`, the habit of the neighbouring OCR tests. That
+output holds every variable of the child, inherited tokens included, so a failing run would have written them to the test log.
+Nobody saw it because the test passed, and the message is only built on failure. When a test reads an environment, a process
+listing or a credential file, keep the raw text inside the helper and return only the expected entries that were found
+(`environmentEntries(_:of:)` in `TestOCRScenarioTests`). Check it by making the assertion fail with a canary variable set and
+counting the canary in the log, not by reading the log.

@@ -1589,6 +1589,21 @@ read_when:
   Sweep: ten direct calls were found across nine test files and all moved to the helper. A new test that
   needs a system call which can block should get a timeout the same way, not a bare synchronous call.
 
+- **A timeout turns a framework stall into a failure, but one stall still failed every later OCR test of the run.**
+  Full `npm run verify` runs failed with dozens of OCR and render failures (63 on f736db2, 21 on ee2bb74, both on
+  2026-12-27 with the screen unlocked) and passed on a rerun of the same commit. Cause (#133): a single
+  recognition stalls inside the test process. The system log shows the Neural Engine finishing its part, then
+  nothing more for that call, with no model compile running; the process never recovers, so after the first
+  `timedOut` every later call failed at once, and the `InvalidTransition { ... failed(deinit) }` reports followed
+  from the same stall. Other processes keep working.
+  Fix (#133): after the first in-process timeout, `TestOCR.perform` reads that image and every later one in a
+  child process (the same `xctest` tool and test bundle running `TestOCRWorkerTests` alone). A stalled child is
+  killed, and once a child has timed out too, later calls fail at once. Errors and results never start a child, so nothing is masked. A new helper executable was not used:
+  a freshly named binary waits behind a serial Neural Engine model compile (about 10 s per model).
+  Still unknown: what triggers the stall, including whether the parallel `swift build` matters. It was not
+  reproduced (0 stalls in 28 runs, 4 in parallel; 24 runs under CPU load; 10 runs of all OCR suites split in 5
+  groups; 1,100 standalone recognitions).
+
 ## 외부 API 문자열
 
 - **An external API string compared without normalization silently skips rows.** The Pokédex entry
