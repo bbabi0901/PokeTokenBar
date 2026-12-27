@@ -147,14 +147,21 @@ enum TestOCR {
         return request.results ?? []
     }
 
+    /// This process's folder for child jobs: the only place an exchange writes.
+    static var jobsDirectory: URL {
+        URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("ptb-ocr-\(getpid())")
+    }
+
     /// The same recognition in a new `xctest` process running only the worker test. The same tool, so that its
     /// Neural Engine models are already compiled (a new executable waits about 10 s per model).
     static func recognizeInChild(_ request: VNRecognizeTextRequest, on image: CGImage, timeout: TimeInterval,
                                  onLaunch: (pid_t) -> Void = { _ in }) throws -> [VNRecognizedTextObservation] {
-        let job = URL(fileURLWithPath: NSTemporaryDirectory())
-            .appendingPathComponent("ptb-ocr-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: job, withIntermediateDirectories: false)
-        defer { try? FileManager.default.removeItem(at: job) }
+        let job = jobsDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: job, withIntermediateDirectories: true)
+        defer {
+            try? FileManager.default.removeItem(at: job)
+            rmdir(jobsDirectory.path)   // fails, and stays, while another job is in it
+        }
 
         guard let png = CGImageDestinationCreateWithURL(job.appendingPathComponent("image.png") as CFURL,
                                                         UTType.png.identifier as CFString, 1, nil) else {
