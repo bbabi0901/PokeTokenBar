@@ -255,6 +255,8 @@ final class TestOCRScenarioTests: XCTestCase {
         }))
         XCTAssertEqual(jobsAtLaunch.count, 1, "got: \(jobsAtLaunch)")
         XCTAssertEqual(try exchangeLeftovers(), [])
+        XCTAssertFalse(FileManager.default.fileExists(atPath: TestOCR.jobsDirectory.path),
+                       "the jobs directory is still there")
         XCTAssertEqual(child, inProcess)
         XCTAssertTrue(text(child).contains("남은 칸 63"), "got: \(text(child))")
         XCTAssertTrue(text(child).contains("Hello 123"), "got: \(text(child))")
@@ -316,6 +318,8 @@ final class TestOCRScenarioTests: XCTestCase {
             XCTAssertEqual(code, ESRCH)
         }
         XCTAssertEqual(try exchangeLeftovers(), [])
+        XCTAssertFalse(FileManager.default.fileExists(atPath: TestOCR.jobsDirectory.path),
+                       "the jobs directory is still there")
     }
 
     // #133 AC4 (failure path): the child dies before it can answer.
@@ -331,5 +335,178 @@ final class TestOCRScenarioTests: XCTestCase {
         }
         XCTAssertLessThan(clock.now - start, .seconds(10))
         XCTAssertEqual(try exchangeLeftovers(), [])
+        XCTAssertFalse(FileManager.default.fileExists(atPath: TestOCR.jobsDirectory.path),
+                       "the jobs directory is still there")
+    }
+
+    // MARK: - #133 perform with its own stall and a spy child
+
+    /// A child that records what it was asked and answers with its own observation, or throws the next queued error.
+    private final class SpyChild {
+        private(set) var asked: [(customWords: [String], imageWidth: Int, timeout: TimeInterval)] = []
+        private(set) var answers: [VNRecognizedTextObservation] = []
+        private var failures: [Error]
+        init(failures: [Error] = []) { self.failures = failures }
+
+        func ask(_ request: VNRecognizeTextRequest, _ image: CGImage,
+                 _ timeout: TimeInterval) throws -> [VNRecognizedTextObservation] {
+            asked.append((request.customWords, image.width, timeout))
+            if !failures.isEmpty { throw failures.removeFirst() }
+            let answer = VNRecognizedTextObservation(boundingBox: CGRect(x: 0, y: 0, width: 0.5, height: 0.5))
+            answers.append(answer)
+            return [answer]
+        }
+    }
+
+    private func spyRequest(_ word: String) -> VNRecognizeTextRequest {
+        let request = VNRecognizeTextRequest()
+        request.recognitionLevel = .accurate
+        request.recognitionLanguages = ["en-US"]
+        request.customWords = [word]
+        return request
+    }
+
+    // #133 AC1
+    func test_Given_APerformThatTimesOutInProcess_When_PerformedTwiceWithTheSameStall_Then_TheChildAnswersBothWithoutWaiting() throws {
+        let image = try helloImage()
+        let stall = TestOCR.Stall()
+        let spy = SpyChild()
+
+        let first = try TestOCR.perform(spyRequest("first"), on: image, timeout: 0.001,
+                                        stall: stall, child: spy.ask)
+        XCTAssertEqual(spy.asked.map(\.customWords), [["first"]])
+        XCTAssertEqual(first.count, 1)
+        XCTAssertTrue(first.first === spy.answers.first, "not the child's answer")
+        XCTAssertTrue(stall.isStuck)
+
+        let second = try TestOCR.perform(spyRequest("second"), on: image, timeout: 60,
+                                         stall: stall, child: spy.ask)
+        XCTAssertEqual(spy.asked.map(\.customWords), [["first"], ["second"]], "a stuck stall must go to the child")
+        XCTAssertTrue(second.first === spy.answers.last, "not the child's answer")
+        XCTAssertEqual(spy.asked.map(\.imageWidth), [image.width, image.width])
+        XCTAssertTrue(spy.asked.allSatisfy { $0.timeout > 0 })
+    }
+
+    // #133 AC5
+    func test_Given_APerformThatFinishesInProcess_When_Performed_Then_TheChildIsNeverAskedAndTheTextIsRead() throws {
+        let stall = TestOCR.Stall()
+        let spy = SpyChild()
+        let results = try TestOCR.perform(spyRequest("Hello"), on: try helloImage(), stall: stall, child: spy.ask)
+        XCTAssertEqual(spy.asked.count, 0)
+        XCTAssertFalse(stall.isStuck)
+        let read = results.compactMap { $0.topCandidates(1).first?.string }.joined(separator: " ")
+        XCTAssertTrue(read.contains("Hello 123"), "got: \(read)")
+    }
+
+    // #133 AC4
+    func test_Given_AChildThatTimesOutOnceThenAnswers_When_Performed_Then_TheSecondChildsAnswerIsReturned() throws {
+        let spy = SpyChild(failures: [TestOCR.Failure.timedOut(attempts: 1)])
+        let results = try TestOCR.perform(spyRequest("x"), on: try helloImage(), timeout: 0.001,
+                                          stall: TestOCR.Stall(), child: spy.ask)
+        XCTAssertEqual(spy.asked.count, 2)
+        XCTAssertTrue(results.first === spy.answers.first, "not the child's answer")
+    }
+
+    // #133 AC4 (failure path)
+    func test_Given_AChildThatTimesOutAndOneAttempt_When_Performed_Then_TimedOutAfterOneAsk() throws {
+        let spy = SpyChild(failures: [TestOCR.Failure.timedOut(attempts: 1)])
+        let image = try helloImage()
+        XCTAssertThrowsError(try TestOCR.perform(spyRequest("x"), on: image, timeout: 0.001, attempts: 1,
+                                                 stall: TestOCR.Stall(), child: spy.ask)) { error in
+            guard case .timedOut = error as? TestOCR.Failure else { return XCTFail("got: \(error)") }
+        }
+        XCTAssertEqual(spy.asked.count, 1)
+    }
+
+    // #133 AC3 (failure path)
+    func test_Given_AChildThatThrowsAnotherError_When_Performed_Then_ItIsPassedOnAfterOneAsk() throws {
+        let spy = SpyChild(failures: [RecognitionError()])
+        let image = try helloImage()
+        XCTAssertThrowsError(try TestOCR.perform(spyRequest("x"), on: image, timeout: 0.001,
+                                                 stall: TestOCR.Stall(), child: spy.ask)) { error in
+            XCTAssertTrue(error is RecognitionError, "got: \(error)")
+        }
+        XCTAssertEqual(spy.asked.count, 1)
+    }
+
+    // #133 AC2
+    func test_Given_ARequestWithEverySettingChanged_When_EncodedDecodedAndRebuilt_Then_EachSettingKeepsItsValue() throws {
+        let source = VNRecognizeTextRequest()
+        source.revision = VNRecognizeTextRequestRevision2
+        source.recognitionLevel = .fast
+        source.recognitionLanguages = ["ko-KR"]
+        source.usesLanguageCorrection = false
+        source.customWords = ["Pikachu", "남은 칸"]
+        source.minimumTextHeight = 0.25
+        source.automaticallyDetectsLanguage = true
+        source.regionOfInterest = CGRect(x: 0.25, y: 0.125, width: 0.5, height: 0.25)
+
+        let settings = TestOCR.Settings(source)
+        let decoded = try JSONDecoder().decode(TestOCR.Settings.self, from: JSONEncoder().encode(settings))
+        XCTAssertEqual(decoded, settings)
+        let request = decoded.makeRequest()
+
+        XCTAssertEqual(request.revision, VNRecognizeTextRequestRevision2)
+        XCTAssertEqual(request.recognitionLevel, .fast)
+        XCTAssertEqual(request.recognitionLanguages, ["ko-KR"])
+        XCTAssertFalse(request.usesLanguageCorrection)
+        XCTAssertEqual(request.customWords, ["Pikachu", "남은 칸"])
+        XCTAssertEqual(request.minimumTextHeight, 0.25)
+        XCTAssertTrue(request.automaticallyDetectsLanguage)
+        XCTAssertEqual(request.regionOfInterest, CGRect(x: 0.25, y: 0.125, width: 0.5, height: 0.25))
+    }
+
+    // #133 AC5
+    func test_Given_AParentEnvironmentWithCoverageAndXCTestVariables_When_BuildingTheChildEnvironment_Then_OnlyTheRestIsKept() {
+        let job = URL(fileURLWithPath: "/tmp/ptb-ocr-job-under-test")
+        let environment = TestOCR.childEnvironment(job: job, from: [
+            "LLVM_PROFILE_FILE": "/tmp/parent.profraw",
+            TestOCR.jobVariable: "/tmp/some-other-job",
+            "XCTestConfigurationFilePath": "/tmp/config",
+            "XCTestBundlePath": "/tmp/bundle.xctest",
+            "XCTestSessionIdentifier": "session",
+            "PTB_UNRELATED": "keep me",
+        ])
+        XCTAssertEqual(environment["LLVM_PROFILE_FILE"], "/dev/null")
+        XCTAssertEqual(environment[TestOCR.jobVariable], job.path)
+        XCTAssertNil(environment["XCTestConfigurationFilePath"])
+        XCTAssertNil(environment["XCTestBundlePath"])
+        XCTAssertNil(environment["XCTestSessionIdentifier"])
+        XCTAssertEqual(environment["PTB_UNRELATED"], "keep me")
+    }
+
+    // #133 AC4 (failure path)
+    func test_Given_InProcessAndChildBothTimedOut_When_RecognizingAgain_Then_TimedOutIsThrownWithoutAskingEither() {
+        let gate = makeBlocker()
+        let inProcess = Counter()
+        let child = Counter()
+        let stall = TestOCR.Stall()
+        let run: @Sendable () throws -> Int = { _ = inProcess.next(); gate.wait(); return 0 }
+        XCTAssertThrowsError(try TestOCR.recognize(stall: stall, timeout: 0.3, inProcess: run, inChild: { () -> Int in
+            _ = child.next()
+            throw TestOCR.Failure.timedOut(attempts: 1)
+        }))
+        XCTAssertThrowsError(try TestOCR.recognize(stall: stall, timeout: 30, inProcess: run,
+                                                   inChild: { child.next() })) { error in
+            guard case .timedOut = error as? TestOCR.Failure else { return XCTFail("got: \(error)") }
+        }
+        XCTAssertEqual(inProcess.value, 1)
+        XCTAssertEqual(child.value, 1)
+    }
+
+    // #133 AC3 (failure path)
+    func test_Given_AChildThatThrewAnotherError_When_RecognizingAgain_Then_TheChildIsAskedAgain() throws {
+        let gate = makeBlocker()
+        let child = Counter()
+        let stall = TestOCR.Stall()
+        let run: @Sendable () throws -> Int = { gate.wait(); return 0 }
+        XCTAssertThrowsError(try TestOCR.recognize(stall: stall, timeout: 0.3, inProcess: run, inChild: { () -> Int in
+            _ = child.next()
+            throw RecognitionError()
+        })) { error in
+            XCTAssertTrue(error is RecognitionError, "got: \(error)")
+        }
+        let value = try TestOCR.recognize(stall: stall, timeout: 30, inProcess: run, inChild: { child.next() })
+        XCTAssertEqual(value, 2)
     }
 }
