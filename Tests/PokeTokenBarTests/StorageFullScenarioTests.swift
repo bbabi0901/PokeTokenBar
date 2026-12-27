@@ -6,6 +6,7 @@ import XCTest
 // Interface these tests assume (see report):
 //   Core/PartyBox.swift
 //     extension CompanionState { var freeCells: Int }          // free party slots + free cells of every box; no box yet = a free first box (30)
+//     extension CompanionState { var totalCells: Int; var usedCells: Int }      // #134: party + every box (min. one box)
 //     enum StorageNotice {
 //       enum Surface { case boxHeader, eggCard }
 //       static let threshold = 5
@@ -222,6 +223,27 @@ final class StorageFullScenarioTests: XCTestCase {
     func test_Given_PartyOfEggsWith3SlotsFreeAndAFullBox_When_ReadingFreeCells_Then_3() throws {
         let s = try decodeState(party: [monSlot("r")] + partyEggs(2), boxes: [boxJSON(mons: 20, eggs: 10)])
         XCTAssertEqual(s.freeCells, 3)
+    }
+
+    // MARK: #134 AC5 - used / total over party plus all boxes
+
+    func test_Given_Party6AndBoxesAt30And27_When_ReadingTotalAndUsedCells_Then_66And63() throws {
+        let s = try decodeState(party: (0..<6).map { monSlot($0 == 0 ? "r" : "p\($0)") },
+                                boxes: [boxJSON(mons: 30, tag: "a"), boxJSON(mons: 27, tag: "c")])
+        XCTAssertEqual(s.totalCells, 66)
+        XCTAssertEqual(s.usedCells, 63)
+    }
+
+    func test_Given_Party4AndOneBoxOf29MonsAndEggs_When_ReadingTotalAndUsedCells_Then_36And33() throws {
+        let s = try decodeState(party: [monSlot("r"), monSlot("p1")] + partyEggs(2), boxes: [boxJSON(mons: 24, eggs: 5)])
+        XCTAssertEqual(s.totalCells, 36)
+        XCTAssertEqual(s.usedCells, 33, "eggs occupy cells in the party and in the box")
+    }
+
+    func test_Given_NoBoxAndParty2_When_ReadingTotalAndUsedCells_Then_36And2() throws {
+        let s = try stateWithoutBoxes(party: [monSlot("r"), monSlot("p1")])
+        XCTAssertEqual(s.totalCells, 36, "the free first box counts, like freeCells")
+        XCTAssertEqual(s.usedCells, 2)
     }
 
     // MARK: AC3 - the notice

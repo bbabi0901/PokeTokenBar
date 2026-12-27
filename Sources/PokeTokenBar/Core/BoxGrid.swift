@@ -96,10 +96,10 @@ enum BoxGrid {
 }
 
 /// Box paging, selection, multi-select mode and the inline release confirmations.
-/// Every method re-checks that the selected slot is still in the shown box first: `store.release` and
+/// Every single-slot method re-checks that the selected slot is still in the shown box first: `store.release` and
 /// `store.moveToParty` only look at the id, so a stale selection must never reach them.
-/// Multi-select picks are re-checked the same way at request and confirm time (`releasablePicked`):
-/// a pick that moved, vanished or is now the trade's offered/given slot is not released.
+/// Multi-select picks span boxes and are re-checked at request and confirm time (`releasablePicked`):
+/// a pick that left the boxes, vanished or is now the trade's offered/given slot is not released.
 @MainActor @Observable
 final class BoxController {
     enum Stage { case actions, confirmingRelease, confirmingBulkRelease }
@@ -117,8 +117,8 @@ final class BoxController {
     var canGoPrevious: Bool { boxIndex > 0 }
     var canGoNext: Bool { boxIndex < store.state.boxes.count - 1 }
 
-    func goPrevious() { if canGoPrevious { boxIndex -= 1; clear(); picked = [] } }
-    func goNext() { if canGoNext { boxIndex += 1; clear(); picked = [] } }
+    func goPrevious() { if canGoPrevious { boxIndex -= 1; clear() } }
+    func goNext() { if canGoNext { boxIndex += 1; clear() } }
     func page(by step: Int) {
         if step > 0 { goNext() } else if step < 0 { goPrevious() }
     }
@@ -144,7 +144,15 @@ final class BoxController {
 
     /// Picks that may still be released right now, sorted. The bar count, the confirmation and the release all use this.
     var releasablePicked: [String] {
-        picked.filter { isShown($0) && $0 != store.tradeOfferedID && $0 != store.state.pendingTrade?.givenID }.sorted()
+        picked.filter {
+            BoxGrid.boxIndex(of: $0, in: store.state) != nil && $0 != store.tradeOfferedID && $0 != store.state.pendingTrade?.givenID
+        }.sorted()
+    }
+
+    /// The number on the header's check button; nil hides it.
+    var pickBadge: Int? {
+        let n = releasablePicked.count
+        return isSelecting && n > 0 ? n : nil
     }
 
     var canReleasePicked: Bool { isSelecting && !releasablePicked.isEmpty }
@@ -153,7 +161,7 @@ final class BoxController {
         if canReleasePicked { stage = .confirmingBulkRelease }
     }
 
-    /// Releases the picks still in the shown box; one that moved or vanished meanwhile is skipped.
+    /// Releases the picks still in any box; one that moved or vanished meanwhile is skipped.
     func confirmBulkRelease() {
         guard canReleasePicked, stage == .confirmingBulkRelease else { return }
         store.release(slotIDs: releasablePicked)
