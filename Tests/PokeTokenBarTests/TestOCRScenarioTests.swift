@@ -234,14 +234,14 @@ final class TestOCRScenarioTests: XCTestCase {
         return request
     }
 
-    /// Temporary entries a child exchange would plausibly create (UUID or "ocr" in the name); other names in the
-    /// shared temporary directory belong to the system.
-    private func exchangeLeftovers() throws -> Set<String> {
-        let names = try FileManager.default.contentsOfDirectory(atPath: NSTemporaryDirectory())
-        let uuid = "[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}"
-        return Set(names.filter {
-            $0.lowercased().contains("ocr") || $0.range(of: uuid, options: .regularExpression) != nil
-        })
+    /// Job folders still in the per-process jobs directory; a missing directory means none. Listing the whole
+    /// temporary directory is too slow to do here.
+    private func exchangeLeftovers() throws -> [String] {
+        do {
+            return try FileManager.default.contentsOfDirectory(atPath: TestOCR.jobsDirectory.path)
+        } catch CocoaError.fileReadNoSuchFile {
+            return []
+        }
     }
 
     // #133 AC2, AC4 (no temporary files)
@@ -249,9 +249,12 @@ final class TestOCRScenarioTests: XCTestCase {
         let image = try twoLineImage()
         let request = koreanRequest()
         let inProcess = readings(try TestOCR.perform(request, on: image))
-        let before = try exchangeLeftovers()
-        let child = readings(try TestOCR.recognizeInChild(request, on: image, timeout: 60))
-        XCTAssertEqual(try exchangeLeftovers().subtracting(before), [])
+        var jobsAtLaunch: [String] = []
+        let child = readings(try TestOCR.recognizeInChild(request, on: image, timeout: 60, onLaunch: { _ in
+            jobsAtLaunch = (try? self.exchangeLeftovers()) ?? []
+        }))
+        XCTAssertEqual(jobsAtLaunch.count, 1, "got: \(jobsAtLaunch)")
+        XCTAssertEqual(try exchangeLeftovers(), [])
         XCTAssertEqual(child, inProcess)
         XCTAssertTrue(text(child).contains("남은 칸 63"), "got: \(text(child))")
         XCTAssertTrue(text(child).contains("Hello 123"), "got: \(text(child))")
@@ -295,7 +298,6 @@ final class TestOCRScenarioTests: XCTestCase {
     // #133 AC4 (failure path)
     func test_Given_ARealChildAndATimeoutTooShortToFinish_When_Recognizing_Then_TimedOutWithin3sAndTheProcessIsGone() throws {
         let image = try helloImage()
-        let before = try exchangeLeftovers()
         var pid: pid_t = 0
         let clock = SuspendingClock()
         let start = clock.now
@@ -313,13 +315,12 @@ final class TestOCRScenarioTests: XCTestCase {
             XCTAssertEqual(alive, -1, "the child is still there")
             XCTAssertEqual(code, ESRCH)
         }
-        XCTAssertEqual(try exchangeLeftovers().subtracting(before), [])
+        XCTAssertEqual(try exchangeLeftovers(), [])
     }
 
     // #133 AC4 (failure path): the child dies before it can answer.
     func test_Given_ARealChildThatExitsWithoutAResult_When_Recognizing_Then_TheErrorNamesItsExitStatus() throws {
         let image = try helloImage()
-        let before = try exchangeLeftovers()
         let clock = SuspendingClock()
         let start = clock.now
         XCTAssertThrowsError(try TestOCR.recognizeInChild(VNRecognizeTextRequest(), on: image, timeout: 60,
@@ -329,6 +330,6 @@ final class TestOCRScenarioTests: XCTestCase {
             XCTAssertTrue(message.contains("\(SIGKILL)"), "no exit status in: \(message)")
         }
         XCTAssertLessThan(clock.now - start, .seconds(10))
-        XCTAssertEqual(try exchangeLeftovers().subtracting(before), [])
+        XCTAssertEqual(try exchangeLeftovers(), [])
     }
 }
