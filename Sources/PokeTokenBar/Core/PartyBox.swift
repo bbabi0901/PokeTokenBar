@@ -149,10 +149,10 @@ extension CompanionState {
         return true
     }
 
-    /// Free party slots plus free cells of every box; with no box yet the free first box counts as a whole one (like `hasRoomForEgg`).
-    var freeCells: Int {
-        (Self.maxPartySize - party.count) + (boxes.isEmpty ? Box.capacity : boxes.reduce(0) { $0 + Box.capacity - $1.filled })
-    }
+    /// Party slots plus the cells of every box; with no box yet the free first box counts as a whole one (like `hasRoomForEgg`).
+    var totalCells: Int { Self.maxPartySize + max(1, boxes.count) * Box.capacity }
+    var freeCells: Int { totalCells - party.count - boxes.reduce(0) { $0 + $1.filled } }
+    var usedCells: Int { totalCells - freeCells }
 
     var hasRoomForEgg: Bool { party.count < Self.maxPartySize || boxes.isEmpty || boxes.contains(where: \.hasRoom) }
 

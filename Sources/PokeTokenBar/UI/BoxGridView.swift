@@ -79,23 +79,29 @@ struct BoxGridView: View {
     private func header(_ head: BoxHeader, _ l: L) -> some View {
         HStack(spacing: 6) {
             let left = StorageNotice.cellsLeft(for: store.state, surface: .boxHeader)
-            // The name and count never truncate: when the row is short, the pill shrinks to its number.
-            ViewThatFits(in: .horizontal) {
-                headerTitle(head, pill: left.map(l.storageCellsLeft), l)
-                headerTitle(head, pill: left.map { "\($0)" }, l)
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel([l.boxName(head.number), "\(head.filled) / \(head.capacity)", left.map(l.storageCellsLeft)]
-                        .compactMap { $0 }.joined(separator: ", "))
-                    .help(left.map(l.storageCellsLeft) ?? "")
+            let notice = left.map(l.storageCellsLeft)
+            HStack(spacing: 6) {
+                Text(l.boxName(head.number)).font(.system(size: 13, weight: .semibold))
+                Text("\(head.filled) / \(head.capacity)")
+                    .font(.system(size: 12, weight: left == nil ? .regular : .semibold)).monospacedDigit()
+                    .foregroundStyle(left == nil ? Color.secondary : Color.orange)
             }
-            .layoutPriority(1)
+            .lineLimit(1).fixedSize().layoutPriority(1)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel([l.boxName(head.number), "\(head.filled) / \(head.capacity)", notice]
+                .compactMap { $0 }.joined(separator: ", "))
+            .help(notice ?? "")
             Spacer(minLength: 4)
             Button { controller.toggleSelecting() } label: {
-                Image(systemName: controller.isSelecting ? "checkmark.circle.fill" : "checkmark.circle")
-                    .foregroundStyle(controller.isSelecting ? Color.accentColor : Color.primary)
+                HStack(spacing: 4) {
+                    Image(systemName: controller.isSelecting ? "checkmark.circle.fill" : "checkmark.circle")
+                    if let n = controller.pickBadge { Text("\(n)").font(.system(size: 12, weight: .semibold)).monospacedDigit() }
+                }
+                .foregroundStyle(controller.isSelecting ? Color.accentColor : Color.primary)
             }
             .buttonStyle(.bordered).controlSize(.small).fixedSize()
-            .accessibilityLabel(controller.isSelecting ? l.boxSelectDone : l.boxSelect)
+            .accessibilityLabel([controller.isSelecting ? l.boxSelectDone : l.boxSelect, controller.pickBadge.map(l.boxPickedCount)]
+                .compactMap { $0 }.joined(separator: ", "))
             .help(controller.isSelecting ? l.boxSelectDone : l.boxSelect)
             if let onTrade, !controller.isSelecting {
                 Button(action: onTrade) { Image(systemName: "arrow.left.arrow.right") }
@@ -110,16 +116,6 @@ struct BoxGridView: View {
             }
         }
         .frame(height: 28)
-    }
-
-    private func headerTitle(_ head: BoxHeader, pill: String?, _ l: L) -> some View {
-        HStack(spacing: 6) {
-            Text(l.boxName(head.number)).font(.system(size: 13, weight: .semibold))
-            Text("\(head.filled) / \(head.capacity)")
-                .font(.system(size: 12)).monospacedDigit().foregroundStyle(.secondary)
-            if let pill { CellsLeftCapsule(text: pill) }
-        }
-        .lineLimit(1)
     }
 
     // MARK: cells
@@ -223,18 +219,5 @@ struct BoxGridView: View {
         case .revertMega, .revertGigantamax: l.partyRevertMega
         case .gigantamax: l.partyGigantamax
         }
-    }
-}
-
-/// The orange "N cells left" pill (box header, shop egg card).
-@MainActor
-struct CellsLeftCapsule: View {
-    let text: String
-    var body: some View {
-        Text(text).font(.system(size: 10, weight: .semibold)).foregroundStyle(.orange)
-            .padding(.horizontal, 6).padding(.vertical, 2)
-            .background(Capsule().fill(Color.orange.opacity(0.15)))
-            .overlay(Capsule().strokeBorder(Color.orange.opacity(0.5), lineWidth: 0.5))
-            .fixedSize()
     }
 }

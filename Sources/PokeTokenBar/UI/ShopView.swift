@@ -221,7 +221,13 @@ struct EggCard: View {
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 6) {
                         Text(store.shopEntryName(.egg(tier))).font(.callout.weight(.semibold))
-                        if let n = StorageNotice.cellsLeft(for: store.state, surface: .eggCard) { CellsLeftCapsule(text: l.storageCellsLeft(n)) }
+                        if let n = StorageNotice.cellsLeft(for: store.state, surface: .eggCard) {
+                            Text("\(store.state.usedCells) / \(store.state.totalCells)")
+                                .font(.system(size: 12, weight: .semibold)).monospacedDigit().foregroundStyle(.orange)
+                                .fixedSize()
+                                .help(l.storageCellsLeft(n))
+                                .accessibilityLabel("\(store.state.usedCells) / \(store.state.totalCells), \(l.storageCellsLeft(n))")
+                        }
                     }
                     Text(l.eggDescription(tier))
                         .font(.caption).foregroundStyle(.secondary)
