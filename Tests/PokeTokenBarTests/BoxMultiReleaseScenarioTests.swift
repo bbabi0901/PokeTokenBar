@@ -124,6 +124,17 @@ final class BoxMultiReleaseScenarioTests: XCTestCase {
         XCTAssertFalse(BoxGrid.cells(forBoxAt: 0, in: s.state).contains { $0.isPicked }, "no picks given -> nothing marked")
     }
 
+    func test_GivenBoxWithMonsAndEggs_When_OneEggAndOneMonPicked_Then_ExactlyThoseTwoCellsAreMarked() throws {
+        let s = try openStore(saveJSON(boxes: [boxJSON(mons: ["m0", "m1"], eggs: ["e0", "e1"])]))
+        let c = BoxController(store: s)
+        c.toggleSelecting()
+        c.togglePick("e1"); c.togglePick("m0")
+        XCTAssertEqual(c.picked, ["e1", "m0"])
+        let marked = BoxGrid.cells(forBoxAt: 0, in: s.state, picked: c.picked)
+        // cells: m0, m1, e0, e1, then empties
+        XCTAssertEqual(marked.enumerated().filter { $0.element.isPicked }.map(\.offset), [0, 3])
+    }
+
     func test_GivenSelectingMode_When_TappingAnEmptyCellOrNilID_Then_NothingIsPicked() throws {
         let (s, c) = try twentyMons()
         let cells = BoxGrid.cells(forBoxAt: 0, in: s.state)
@@ -307,6 +318,30 @@ final class BoxMultiReleaseScenarioTests: XCTestCase {
         c.requestBulkRelease(); c.confirmBulkRelease()
         XCTAssertEqual(s.state.releasedMonCount, 4)
         XCTAssertEqual(eggTotal(s), 0)
+    }
+
+    func test_GivenOnlyEggsPickedAtCount5_When_Confirming_Then_CountStaysAndExactlyThePickedEggsAreGoneWithNoFreeEgg() throws {
+        let s = try openStore(saveJSON(boxes: [boxJSON(eggs: ["e0", "e1", "e2"])], released: 5))
+        let c = BoxController(store: s)
+        c.toggleSelecting()
+        for id in ["e0", "e2"] { c.togglePick(id) }
+        c.requestBulkRelease(); c.confirmBulkRelease()
+        XCTAssertEqual(s.state.releasedMonCount, 5)
+        XCTAssertEqual(s.state.boxes[0].eggs.map(\.id), ["e1"], "exactly the picked eggs are gone, no free egg added")
+        XCTAssertEqual(eggTotal(s), 1)
+    }
+
+    func test_GivenCount4AndPickedOneMonThenEggs_When_Confirming_Then_ExactlyOneFreeEgg() throws {
+        // ids sort as strings: "a0" (the Pokemon) is released first and brings the count to 5, then the eggs.
+        let s = try openStore(saveJSON(boxes: [boxJSON(mons: ["a0", "z1"], eggs: ["e0", "e1", "e2"])], released: 4))
+        let c = BoxController(store: s)
+        c.toggleSelecting()
+        for id in ["a0", "e0", "e1"] { c.togglePick(id) }
+        XCTAssertEqual(c.releasablePicked, ["a0", "e0", "e1"])
+        c.requestBulkRelease(); c.confirmBulkRelease()
+        XCTAssertEqual(s.state.releasedMonCount, 5)
+        XCTAssertEqual(eggTotal(s), 3 - 2 + 1, "2 eggs gone, exactly 1 free egg")
+        XCTAssertEqual(s.state.boxes[0].mons.count, 1)
     }
 
     func test_GivenPickThatVanishedBeforeConfirm_When_Confirming_Then_ItIsSkippedAndTheRestReleased() throws {
