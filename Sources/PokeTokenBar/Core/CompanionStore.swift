@@ -91,6 +91,10 @@ final class CompanionStore {
     private var loadingPokedexEntryIDs: Set<Int> = []
     /// Observable: the detail page shows the retry state for these. Failures are never cached or written.
     private(set) var failedPokedexEntryIDs: Set<Int> = []
+    private let itemTextProvider: (any ItemTextProviding)?
+    private let itemTextDirectory: URL
+    private var itemTextsByName: [String: [ItemText]] = [:]
+    private var itemTextRequests: [String: Task<Void, Never>] = [:]
     private let defaults: UserDefaults
     /// 세션 내 활성 개체 교체 감지용. await 뒤 이전 개체의 결과가 새 개체를 덮지 않게 한다.
     private var activeGeneration = 0
@@ -124,6 +128,8 @@ final class CompanionStore {
          rng: any RandomNumberGenerator = SystemRandomNumberGenerator(),
          dittoDisguiseRollingEnabled: Bool = AppEnv.isBundledApp,
          defaults: UserDefaults = .standard,
+         itemTextProvider: (any ItemTextProviding)? = nil,
+         itemTextDirectory: URL? = nil,
          pokedexEntryProvider: (any PokedexEntryProviding)? = nil,
          pokedexEntryDirectory: URL? = nil,
          pokerusRandom: any PokerusRandom = SystemPokerusRandom()) {
@@ -133,6 +139,9 @@ final class CompanionStore {
         self.pokedexEntryProvider = pokedexEntryProvider ?? (provider as? any PokedexEntryProviding)
         self.pokedexEntryDirectory = pokedexEntryDirectory
             ?? AppStatePaths.directory().appendingPathComponent("pokedex-entries-v1", isDirectory: true)
+        self.itemTextProvider = itemTextProvider ?? (provider as? any ItemTextProviding)
+        self.itemTextDirectory = itemTextDirectory
+            ?? AppStatePaths.directory().appendingPathComponent("item-texts-v1", isDirectory: true)
         self.clock = clock
         self.fileURL = fileURL ?? Self.defaultURL()
         self.rng = rng
@@ -2143,6 +2152,45 @@ final class CompanionStore {
         pokedexEntriesByID[speciesID]
             .flatMap { PokedexEntryText.pick($0, language: language) }
             .map(PokedexEntryText.clean)
+    }
+
+    /// Official item text: memory → `<dir>/<name>.json` → provider. Only a success is written.
+    /// `itemName` comes from `ItemKind.apiName` or `EvolutionItem.rawValue` only (it names a file and a URL).
+    func loadItemText(itemName: String) async {
+        if itemTextsByName[itemName] != nil { return }
+        if let running = itemTextRequests[itemName] { return await running.value }
+        let file = itemTextDirectory.appendingPathComponent("\(itemName).json")
+        if let disk = (try? Data(contentsOf: file)).flatMap({ try? JSONDecoder().decode([ItemText].self, from: $0) }) {
+            itemTextsByName[itemName] = disk
+            return
+        }
+        guard let itemTextProvider else { return }
+        // Unstructured: a row closing must not cancel the request another view is waiting on.
+        let request = Task {
+            defer { itemTextRequests[itemName] = nil }
+            do {
+                let texts = try await itemTextProvider.itemTexts(itemName: itemName)
+                itemTextsByName[itemName] = texts
+                try? FileManager.default.createDirectory(at: itemTextDirectory, withIntermediateDirectories: true)
+                if let data = try? JSONEncoder().encode(texts) { try? data.write(to: file, options: .atomic) }
+            } catch {
+                AppLog.write("item text fetch failed name=\(itemName): \(error)")
+            }
+        }
+        itemTextRequests[itemName] = request
+        await request.value
+    }
+
+    func itemDescription(_ kind: ItemKind) -> String {
+        l.itemDescription(kind, official: officialItemText(kind.apiName))
+    }
+
+    func evolutionItemDescription(_ item: EvolutionItem) -> String {
+        l.evolutionItemDescription(item, official: officialItemText(item.rawValue))
+    }
+
+    private func officialItemText(_ itemName: String) -> String? {
+        itemTextsByName[itemName].flatMap { ItemTextRules.pick($0, itemName: itemName, language: language) }
     }
 
     /// Startup/background warmup for the only profile needed before a detail page is opened.

@@ -41,7 +41,7 @@ extension PokemonDetailProviding {
 
 /// PokéAPI 클라이언트 — 종/진화체인을 런타임 fetch + 파싱. 포켓몬 데이터는 레포에 번들하지 않는다.
 /// species 응답은 actor 캐시(다국어 이름 재사용).
-actor PokeAPIClient: PokeProviding, PokemonDetailProviding, PokedexEntryProviding {
+actor PokeAPIClient: PokeProviding, PokemonDetailProviding, PokedexEntryProviding, ItemTextProviding {
     static let shared = PokeAPIClient()
     private let base = URL(string: "https://pokeapi.co/api/v2")!
     static var langCodes: [String] { AppLanguage.allCases.flatMap(\.apiCodes) }
@@ -119,6 +119,10 @@ actor PokeAPIClient: PokeProviding, PokemonDetailProviding, PokedexEntryProvidin
     /// Every flavor text row of `pokemon-species/{id}`, in API order (rides the cached species response).
     func pokedexEntries(speciesID: Int) async throws -> [FlavorText] {
         PokedexEntryText.rows(from: try await species(speciesID).flavor_text_entries)
+    }
+
+    func itemTexts(itemName: String) async throws -> [ItemText] {
+        ItemTextRules.rows(from: try await get(base.appendingPathComponent("item/\(itemName)")))
     }
 
     func line(baseSpeciesID: Int) async throws -> EvoLine {

@@ -90,9 +90,10 @@ private struct ItemCard: View {
                 ItemIconView(kind: kind, size: 30)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(store.shopEntryName(.item(kind))).font(.callout.weight(.semibold))
-                    Text(l.itemDescription(kind))
+                    Text(store.itemDescription(kind))
                         .font(.caption).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
+                        .task(id: kind) { await store.loadItemText(itemName: kind.apiName) }
                 }
             }
             if kind == .expShare {
@@ -150,8 +151,9 @@ struct EvolutionItemCard: View {
                 }
             }
             if rows.isExpanded(item) {
-                Text(l.evolutionItemDescription(item)).font(.caption).foregroundStyle(.secondary)
+                Text(store.evolutionItemDescription(item)).font(.caption).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
+                    .task(id: item) { await store.loadItemText(itemName: item.rawValue) }
                 if count > 0 && choosing { actions(l) }
             }
             ForEach(store.holders(of: item), id: \.self) { id in

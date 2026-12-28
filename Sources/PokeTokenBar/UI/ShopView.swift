@@ -50,11 +50,10 @@ struct ShopView: View {
 
     @ViewBuilder
     private func entryRow(_ entry: ShopEntry) -> some View {
-        let l = store.l
         switch entry {
         case .item(let kind):
-            ShopItemCard(store: store, icon: ItemIconView(kind: kind, size: 30), name: store.shopEntryName(entry),
-                         description: l.itemDescription(kind), price: store.price(of: kind) ?? 0,
+            ShopItemCard(store: store, kind: kind, name: store.shopEntryName(entry),
+                         price: store.price(of: kind) ?? 0,
                          canBuy: store.canBuy(kind)) { _ = store.buy(kind) }
         case .evolutionItem(let item):
             ShopEvolutionRow(store: store, item: item, isExpanded: resultRows.expanded == item) { resultRows.tap(item) }
@@ -90,9 +89,8 @@ struct ShopView: View {
 @MainActor
 private struct ShopItemCard: View {
     let store: CompanionStore
-    let icon: ItemIconView
+    let kind: ItemKind
     let name: String
-    let description: String
     let price: Int
     let canBuy: Bool
     let buy: () -> Void
@@ -102,12 +100,13 @@ private struct ShopItemCard: View {
         let l = store.l
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .top, spacing: 10) {
-                icon
+                ItemIconView(kind: kind, size: 30)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(name).font(.callout.weight(.semibold))
-                    Text(description)
+                    Text(store.itemDescription(kind))
                         .font(.caption).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
+                        .task(id: kind) { await store.loadItemText(itemName: kind.apiName) }
                 }
                 Spacer(minLength: 0)
             }
