@@ -32,6 +32,22 @@ enum FirstLaunchImport {
         }
     }
 
+    /// The app's launch step. Returns whether the launch goes on: after a failed import it must not,
+    /// or the stores would create an empty V2 folder and the import would never run again.
+    static func atLaunch(isBundledApp: Bool, stateDirOverride: String?, supportFolder: URL, settings: UserDefaults,
+                         settingsOfApp: (String) -> [String: Any]?, fileManager: FileManager = .default,
+                         onFailure: () -> Void) -> Bool {
+        guard isAllowed(isBundledApp: isBundledApp, stateDirOverride: stateDirOverride) else { return true }
+        let outcome = run(officialFolder: supportFolder.appendingPathComponent(AppIdentity.officialName, isDirectory: true),
+                          folder: AppStatePaths.defaultFolder(in: supportFolder),
+                          officialSettings: settingsOfApp(AppIdentity.officialBundleID) ?? [:],
+                          settings: settings, fileManager: fileManager)
+        AppLog.write("first launch import: \(outcome)")
+        guard outcome == .failed else { return true }
+        onFailure()
+        return false
+    }
+
     /// Only the bundled app imports, and never when `PTB_STATE_DIR` points it somewhere else.
     static func isAllowed(isBundledApp: Bool, stateDirOverride: String?) -> Bool {
         isBundledApp && (stateDirOverride ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty

@@ -94,26 +94,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         signal(SIGPIPE, SIG_IGN)
         // First launch: copy the official app's data. Keep this above everything that creates the V2 folder
         // or writes a setting (CrashReporter, the stores). After the duplicate check, so only one instance copies.
-        if FirstLaunchImport.isAllowed(isBundledApp: AppEnv.isBundledApp,
-                                       stateDirOverride: AppStatePaths.stateDirOverride) {
-            let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            let outcome = FirstLaunchImport.run(
-                officialFolder: base.appendingPathComponent(AppIdentity.officialName, isDirectory: true),
-                folder: AppStatePaths.defaultFolder(in: base),
-                officialSettings: UserDefaults.standard.persistentDomain(forName: AppIdentity.officialBundleID) ?? [:],
-                settings: .standard)
-            AppLog.write("first launch import: \(outcome)")
-            if outcome == .failed {
-                // Going on would create an empty V2 folder, and the import would never run again.
+        guard FirstLaunchImport.atLaunch(
+            isBundledApp: AppEnv.isBundledApp,
+            stateDirOverride: AppStatePaths.stateDirOverride,
+            supportFolder: FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0],
+            settings: .standard,
+            settingsOfApp: { UserDefaults.standard.persistentDomain(forName: $0) },
+            onFailure: {
                 let alert = NSAlert()
                 alert.messageText = L(.systemDefault).firstLaunchImportFailed
                 alert.informativeText = AppLog.logFileURL.path   // the logged error says why
                 NSApp.activate(ignoringOtherApps: true)
                 alert.runModal()
                 NSApp.terminate(nil)
-                return
             }
-        }
+        ) else { return }
         // 크래시·OOM·강제종료·런치실패를 로그에 남기는 전역 처리. 가능한 이르게(초기 크래시도 잡히게).
         CrashReporter.install(
             version: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?")
