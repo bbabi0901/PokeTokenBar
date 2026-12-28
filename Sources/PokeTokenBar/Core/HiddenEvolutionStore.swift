@@ -130,7 +130,7 @@ extension CompanionStore {
 
     /// The extra individual of a Nincada that evolves: a new Shedinja in an empty party slot, else in the first box with room (a
     /// first box is created when none exists), registered in the Pokédex like any individual of the line. Party and boxes full: none. `source` is the Nincada before it evolved.
-    func spawnShedinja(_ edge: HiddenEvolution, from source: MonState, level: Int, sourceName: String) {
+    func spawnShedinja(_ edge: HiddenEvolution, from source: MonState, level: Int) {
         guard state.hasRoomForEgg else { return }
         var profile = PokemonProfile.generate(seed: nextRandom())
         profile.level = level
@@ -151,7 +151,7 @@ extension CompanionStore {
             if let b = $0.boxes.firstIndex(where: \.hasRoom) { $0.boxes[b].mons.append(mon) }
         }
         loadDetailsIfMissing(for: edge.to)
-        notifyCompanionEvent(l.shedinjaAppearedTitle, l.shedinjaAppearedBody(sourceName), showsOnPet: false)
+        notifyCompanionEvent(l.shedinjaAppearedTitle, l.shedinjaAppearedBody, showsOnPet: false)
     }
 
     // MARK: Evolution section

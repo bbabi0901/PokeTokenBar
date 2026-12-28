@@ -193,13 +193,13 @@ final class EggPrayerTests: XCTestCase {
     func testPrayerHatchNotificationFollowsTheShinyOutcome() {
         let ko = L(.ko), en = L(.en)
         XCTAssertEqual(ko.notifPrayerHatchBody("피카츄", prayers: 37, shiny: true),
-                       "기도 37번에 이로치까지?! 피카츄가 나왔어요!")
-        XCTAssertEqual(en.notifPrayerHatchBody("Pikachu", prayers: 37, shiny: true),
-                       "37 prayers AND it's shiny?! Pikachu hatched!")
+                       "기도 37번 만에 이로치 피카츄가 태어났다!")
+        let shinyEn = en.notifPrayerHatchBody("Pikachu", prayers: 37, shiny: true)
+        XCTAssertTrue(shinyEn.contains("Pikachu") && shinyEn.contains("37") && shinyEn.contains("shiny"), shinyEn)
         XCTAssertEqual(ko.notifPrayerHatchBody("꼬렛", prayers: 3, shiny: false),
-                       "기도 3번 끝에 꼬렛이 나왔어요. 하늘도 오늘 바빴나 봐요.")
-        XCTAssertEqual(en.notifPrayerHatchBody("Rattata", prayers: 3, shiny: false),
-                       "3 prayers later: Rattata. Heaven must be swamped today.")
+                       "기도 3번 만에 꼬렛이 태어났다!")
+        let plainEn = en.notifPrayerHatchBody("Rattata", prayers: 3, shiny: false)
+        XCTAssertTrue(plainEn.contains("Rattata") && plainEn.contains("3") && !plainEn.contains("Heaven"), plainEn)
     }
 
     func testEveryLanguageHasACopyForEveryPrayerOutcome() {
@@ -251,8 +251,9 @@ final class EggPrayerTests: XCTestCase {
     func testDetailCopy() {
         XCTAssertEqual(L(.ko).prayerBornWith(37), "기도 37번 받고 태어남")
         XCTAssertEqual(L(.en).prayerBornWith(37), "Born after 37 prayers")
-        XCTAssertEqual(L(.ko).prayerReachedHeaven, "기도가 하늘에 닿았어요. 아마도요.")
-        XCTAssertEqual(L(.en).prayerReachedHeaven, "Your prayers reached the heavens. Probably.")
+        XCTAssertEqual(L(.ko).prayerReachedHeaven, "기도가 하늘에 닿았다.")
+        XCTAssertTrue(L(.en).prayerReachedHeaven.contains("heaven"))
+        XCTAssertFalse(L(.en).prayerReachedHeaven.contains("Probably"))
         for language in AppLanguage.allCases {
             XCTAssertFalse(L(language).prayerReachedHeaven.isEmpty, "\(language)")
         }

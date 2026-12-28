@@ -1941,7 +1941,7 @@ final class UsageStore {
     private func updateAuthExpired(from error: any Error) {
         // 세션 키 만료를 먼저 본다. 둘 다 "다시 인증하라" 지만 **처방이 반대**다 — 세션 키는
         // 브라우저에서 쿠키를 다시 복사해 설정에 붙여넣어야 하고, OAuth 는 Keychain 재조회면 된다.
-        // 하나로 합쳐 두면 세션 키 사용자에게 "Claude Code 를 실행하세요"라는 듣지 않는 안내가 뜨고,
+        // 하나로 합쳐 두면 세션 키 사용자에게 "Claude Code를 실행하면 갱신된다"라는 듣지 않는 안내가 뜨고,
         // 재시도 버튼이 Keychain 을 읽어 — 세션 키로 피하려던 그 팝업을 도로 띄운다.
         //
         // ChainedLimitsProvider 는 키를 넣어둔 사용자에게 fallback 오류가 아니라 **세션 키 오류를**

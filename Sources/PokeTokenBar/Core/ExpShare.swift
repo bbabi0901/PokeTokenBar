@@ -98,7 +98,7 @@ extension CompanionStore {
         // A level the check has not seen is a level-up; a hidden condition also fires at Lv.100 on any update (D18).
         let armed = level > (a.profile?.evolutionCheckedLevel ?? level)
         var evolved: [(from: String, to: String)] = []
-        var sheds: [(edge: HiddenEvolution, source: MonState, name: String)] = []
+        var sheds: [(edge: HiddenEvolution, source: MonState)] = []
         while evolved.count < 50, a.heldItem != .everstone, !a.hasSpecialLook,
               let node = line.tree.node(withID: a.currentID), !node.children.isEmpty {
             var next: EvoNode?
@@ -117,7 +117,7 @@ extension CompanionStore {
             if next == nil { next = hiddenChild(of: a, in: node, level: level, isRepresentative: false) }
             guard let next else { break }
             let from = formDisplayName(line.localizedName(a.currentID, state.language), speciesID: a.currentID, form: a.form)
-            if let shed = isHidden ? nil : shedEdge(from: a, level: level) { sheds.append((shed, a, from)) }
+            if let shed = isHidden ? nil : shedEdge(from: a, level: level) { sheds.append((shed, a)) }
             if isHidden {
                 a = evolvedByHidden(a, to: next)
                 loadDetailsIfMissing(for: next.speciesID)
@@ -138,7 +138,7 @@ extension CompanionStore {
             $0.party[j].mon = a
             if level >= PokemonBalance.maxLevel, isFinal { $0.collectedFinals.insert("\(a.baseID):\(a.currentID)") }
         }
-        for shed in sheds { spawnShedinja(shed.edge, from: shed.source, level: level, sourceName: shed.name) }
+        for shed in sheds { spawnShedinja(shed.edge, from: shed.source, level: level) }
         save()
         for step in evolved { notifyCompanionEvent(l.notifEvolveTitle, l.notifEvolveBody(from: step.from, to: step.to), showsOnPet: false) }
     }

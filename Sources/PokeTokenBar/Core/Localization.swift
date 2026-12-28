@@ -26,10 +26,10 @@ struct L {
     var collection: String { dexTitle }
 
     var costUnavailable: String { t("계산 불가", "Unavailable", "計算不可", "No disponible", "Indisponible", "Indisponível", "Nicht verfügbar", "Недоступно") }
-    var costEstimateHint: String { t("모델 단가로 환산한 추정 비용입니다. 구독료나 실제 청구액이 아닙니다.", "Estimated from model token rates; not a subscription fee or invoice. Service-tier and other unlogged charges are excluded.", "モデル単価による推定です。購読料や実際の請求額ではありません。", "Estimación por tarifas del modelo; no es la cuota ni la factura real.", "Estimation selon les tarifs du modèle, pas un abonnement ni une facture.", "Estimativa pelas tarifas do modelo; não é assinatura nem fatura.", "Schätzung anhand der Modellpreise, keine Abogebühr oder Rechnung.", "Оценка по тарифам моделей за токены — не плата за подписку и не счёт. Наценки за уровень обслуживания и другие незаписанные расходы не учтены.") }
-    var costReportedHint: String { t("도구가 기록한 비용입니다. 실제 청구액과 다를 수 있습니다.", "Cost recorded by the tool; it may differ from the actual bill.", "ツールが記録したコストです。実際の請求額とは異なる場合があります。", "Coste registrado por la herramienta; puede diferir de la factura.", "Coût enregistré par l’outil, pouvant différer de la facture.", "Custo registrado pela ferramenta; pode diferir da fatura.", "Vom Tool gemeldete Kosten; die Rechnung kann abweichen.", "Стоимость по данным инструмента; счёт может отличаться.") }
-    var costUnavailableHint: String { t("비용 기록이나 확인된 단가·토큰 구분이 없어 계산할 수 없습니다.", "No usable cost record or verified model rate and token breakdown is available.", "コスト記録、確認済み単価、またはトークン内訳がないため計算できません。", "Faltan el coste, la tarifa verificada o el desglose de tokens.", "Coût, tarif vérifié ou détail des tokens indisponible.", "Faltam custo, tarifa verificada ou detalhamento de tokens.", "Kostenangabe, bestätigter Preis oder Token-Aufteilung fehlen.", "Нет записи о стоимости, а также проверенного тарифа модели и разбивки по токенам.") }
-    var costPartialHint: String { t("일부 사용량은 계산할 수 없어 제외했습니다. 표시 금액은 계산 가능한 부분의 합계이며 청구액이 아닙니다.", "Some usage could not be priced and is excluded. This is the known portion of usage cost, not an invoice.", "計算できない使用量を除いた部分合計です。請求額ではありません。", "Total parcial: excluye uso sin precio; no es una factura.", "Total partiel hors usage non chiffrable, pas une facture.", "Total parcial sem o uso não calculável; não é uma fatura.", "Teilsumme ohne nicht berechenbare Nutzung, keine Rechnung.", "Часть расхода не удалось оценить, она исключена. Показана стоимость только известной части — это не счёт.") }
+    var costEstimateHint: String { t("모델 단가로 계산한 추정 비용이다. 실제 청구액이 아니다.", "Estimated from model token rates. This is not the actual bill.", "モデル単価による推定です。実際の請求額ではありません。", "Estimación por tarifas del modelo; no es la factura real.", "Estimation selon les tarifs du modèle, pas une facture.", "Estimativa pelas tarifas do modelo; não é uma fatura.", "Schätzung anhand der Modellpreise, keine Rechnung.", "Оценка по тарифам моделей за токены. Это не счёт.") }
+    var costReportedHint: String { t("도구가 기록한 비용이다. 실제 청구액과 다를 수 있다.", "Cost recorded by the tool; it may differ from the actual bill.", "ツールが記録したコストです。実際の請求額とは異なる場合があります。", "Coste registrado por la herramienta; puede diferir de la factura.", "Coût enregistré par l’outil, pouvant différer de la facture.", "Custo registrado pela ferramenta; pode diferir da fatura.", "Vom Tool gemeldete Kosten; die Rechnung kann abweichen.", "Стоимость по данным инструмента; счёт может отличаться.") }
+    var costUnavailableHint: String { t("비용 기록이나 단가가 없어 계산할 수 없다.", "No cost record or model rate is available, so it can't be calculated.", "コスト記録や単価がないため計算できません。", "No se puede calcular: falta el coste o la tarifa.", "Calcul impossible : coût ou tarif indisponible.", "Não dá para calcular: falta o custo ou a tarifa.", "Nicht berechenbar: Kostenangabe oder Preis fehlt.", "Рассчитать нельзя: нет записи о стоимости или тарифа.") }
+    var costPartialHint: String { t("계산할 수 없는 사용량은 뺐다. 실제 청구액이 아니다.", "Some usage could not be priced and is excluded. This is not an invoice.", "計算できない使用量は除いています。請求額ではありません。", "Excluye el uso sin precio; no es una factura.", "Hors usage non chiffrable, pas une facture.", "Sem o uso não calculável; não é uma fatura.", "Ohne nicht berechenbare Nutzung, keine Rechnung.", "Расход, который не удалось оценить, исключён. Это не счёт.") }
 
     // MARK: 헤더 (오늘/주/월)
     var todayTokens: String { t("오늘 사용한 토큰", "Today's tokens", "本日のトークン", "Tokens de hoy", "Tokens du jour", "Tokens de hoje", "Heute verbrauchte Tokens", "Токены за сегодня") }
@@ -107,14 +107,14 @@ struct L {
     /// 페이스 눈금 툴팁. "적정 사용량"으로 부르지 않는다 — 덜 쓰라는 권고가 아니라 "이 속도면 리셋
     /// 전에 소진된다"는 기준선이고, 창을 다 채워 쓸 이유가 없는 날에 규범으로 읽히면 안 된다.
     func paceHint(_ percent: String) -> String {
-        t("페이스 — 창 시간만큼 균등하게 썼다면 지금 \(percent)입니다.",
-          "Pace — an even burn across this window would sit at \(percent) now.",
-          "ペース — この枠を均等に使っていれば今は \(percent) です。",
-          "Ritmo: un consumo uniforme en esta ventana estaría en \(percent) ahora.",
-          "Rythme — une consommation régulière sur cette fenêtre serait à \(percent).",
-          "Ritmo — um consumo uniforme nesta janela estaria em \(percent) agora.",
-          "Tempo – bei gleichmäßigem Verbrauch in diesem Fenster wären es jetzt \(percent).",
-          "Темп — при равномерном расходе в этом окне сейчас было бы \(percent).")
+        t("고르게 썼다면 지금 \(percent)",
+          "At an even pace: \(percent) now",
+          "均等に使っていれば今は \(percent)",
+          "Con un consumo uniforme: \(percent) ahora",
+          "À rythme régulier : \(percent) maintenant",
+          "Com consumo uniforme: \(percent) agora",
+          "Bei gleichmäßigem Verbrauch jetzt \(percent)",
+          "При равномерном расходе сейчас \(percent)")
     }
     /// 페이스 대비 단계 이름. paceHint 와 같은 이유로 "적정"처럼 규범적인 말은 피하고
     /// 소진 속도만 묘사한다.
@@ -290,26 +290,26 @@ struct L {
     /// The same while today has no usage yet: the run is intact but ends yesterday. Says what keeps
     /// it going instead of implying it is already lost.
     func streakDaysPending(_ count: Int) -> String {
-        t("\(count)일 연속 — 오늘 사용하면 이어집니다", "\(count)-day streak — use it today to keep it going",
-          "\(count)日連続 — 今日使えば続きます", "Racha de \(count) días: úsalo hoy para mantenerla",
-          "Série de \(count) jours — utilisez-le aujourd'hui pour la garder",
-          "\(count) dias seguidos — use hoje para manter",
-          "\(count) Tage in Folge – heute nutzen, um sie zu halten",
-          "\(count) дн. подряд — используйте сегодня, чтобы не прервать")
+        t("\(count)일 연속 (오늘은 아직)", "\(count)-day streak (not yet today)",
+          "\(count)日連続（今日はまだ）", "Racha de \(count) días (hoy aún no)",
+          "Série de \(count) jours (pas encore aujourd'hui)",
+          "\(count) dias seguidos (hoje ainda não)",
+          "\(count) Tage in Folge (heute noch nicht)",
+          "\(count) дн. подряд (сегодня ещё нет)")
     }
     var recapNoData: String { t("기록 없음", "no data", "記録なし", "sin datos", "pas de données", "sem dados", "keine Daten", "нет данных") }
     func recapDays(_ count: Int) -> String {
         t("\(count)일", "\(count)d", "\(count)日", "\(count) d", "\(count) j", "\(count) d", "\(count) T", "\(count) дн.")
     }
     func recapBestDayLine(_ day: String, _ tokens: String) -> String {
-        t("최고의 날은 \(day) — \(tokens) 토큰.",
-          "Your best day was \(day) — \(tokens) tokens.",
+        t("가장 많이 쓴 날: \(day), \(tokens) 토큰",
+          "Your best day was \(day): \(tokens) tokens.",
           "最高の日は \(day)、\(tokens) トークン。",
           "Tu mejor día fue el \(day): \(tokens) tokens.",
           "Ton meilleur jour, c'était \(day) : \(tokens) tokens.",
           "Seu melhor dia foi \(day): \(tokens) tokens.",
-          "Dein bester Tag war \(day) — \(tokens) Tokens.",
-          "Лучший день — \(day), токенов: \(tokens).")
+          "Dein bester Tag war \(day): \(tokens) Tokens.",
+          "Лучший день: \(day), токенов: \(tokens).")
     }
 
     var generalSectionTitle: String { t("일반", "General", "一般", "General", "Général", "Geral", "Allgemein", "Основные") }
@@ -373,7 +373,7 @@ struct L {
     }
     var animationQualityLabel: String { t("애니메이션", "Animation", "アニメーション", "Animación", "Animation", "Animação", "Animation", "Анимация") }
     var animationQualityHint: String {
-        t("부드러울수록 배터리를 더 씁니다", "Smoother uses more battery",
+        t("부드러울수록 배터리를 더 쓴다", "Smoother uses more battery",
           "滑らかにするとバッテリー消費が増えます", "Más fluido consume más batería",
           "Plus fluide consomme plus de batterie", "Mais fluido consome mais bateria",
           "Flüssigere Animationen verbrauchen mehr Batterie",
@@ -389,7 +389,7 @@ struct L {
     func percentRemaining(_ percent: String) -> String {
         t("\(percent) 남음", "\(percent) left", "残り\(percent)", "\(percent) restante", "\(percent) restant", "\(percent) restante", "\(percent) übrig", "осталось \(percent)")
     }
-    var allOffHint: String { t("전부 끄면 캐릭터만 표시됩니다", "All off shows only the character", "すべてオフにするとキャラクターのみ表示", "Si desactivas todo, solo se mostrará el personaje", "Tout désactiver n'affiche que le personnage", "Se desativar tudo, só o personagem aparece", "Wenn du alles ausschaltest, wird nur das Pokémon angezeigt", "Если всё выключить, будет виден только персонаж") }
+    var allOffHint: String { t("전부 끄면 캐릭터만 표시한다", "All off shows only the character", "すべてオフにするとキャラクターのみ表示", "Si desactivas todo, solo se mostrará el personaje", "Tout désactiver n'affiche que le personnage", "Se desativar tudo, só o personagem aparece", "Wenn du alles ausschaltest, wird nur das Pokémon angezeigt", "Если всё выключить, будет виден только персонаж") }
     // MARK: 대표 포켓몬
     var representativeBadge: String { t("대표", "Representative", "代表", "Representante", "Représentatif", "Representante", "Repräsentativ", "Основной") }
     // MARK: 난이도
@@ -416,14 +416,14 @@ struct L {
     var floatingPetSectionTitle: String { t("플로팅 펫", "Floating Pet", "フローティングペット", "Mascota flotante", "Compagnon flottant", "Mascote flutuante", "Schwebendes Pokémon", "Питомец на экране") }
     var floatingPetEnableLabel: String { t("플로팅 펫 표시", "Show floating pet", "フローティングペットを表示", "Mostrar mascota flotante", "Afficher le compagnon flottant", "Mostrar mascote flutuante", "Schwebendes Pokémon anzeigen", "Показывать питомца на экране") }
     var floatingPetHint: String {
-        t("포켓몬이 화면 위에 떠 있어요 — 드래그로 위치를 옮길 수 있어요",
-          "Your Pokémon floats over the screen — drag to reposition",
-          "ポケモンが画面の上に浮かびます — ドラッグで移動できます",
-          "Tu Pokémon flota sobre la pantalla — arrástralo para moverlo",
-          "Ton Pokémon flotte au-dessus de l'écran — fais-le glisser pour le déplacer",
-          "Seu Pokémon flutua sobre a tela — arraste para reposicionar",
-          "Dein Pokémon schwebt über dem Bildschirm – zieh es an die gewünschte Stelle",
-          "Покемон парит поверх окон — перетащите, чтобы переместить")
+        t("드래그해서 옮길 수 있다",
+          "Drag to reposition",
+          "ドラッグで移動できます",
+          "Arrástralo para moverlo",
+          "Fais-le glisser pour le déplacer",
+          "Arraste para reposicionar",
+          "Zieh es an die gewünschte Stelle",
+          "Перетащите, чтобы переместить")
     }
     var floatingPetSizeLabel: String { t("크기", "Size", "サイズ", "Tamaño", "Taille", "Tamanho", "Größe", "Размер") }
     /// 푸터 눈 아이콘의 툴팁(켜져 있을 때) — 켜는 쪽 문구는 floatingPetEnableLabel 을 그대로 쓴다.
@@ -440,7 +440,7 @@ struct L {
         t("플로팅 펫 끄기", "Turn off floating pet", "フローティングペットをオフ", "Desactivar mascota flotante", "Désactiver le compagnon flottant", "Desativar mascote flutuante", "Schwebendes Pokémon ausschalten", "Выключить питомца на экране")
     }
     var floatingPetHeartsLabel: String {
-        t("펫이 기분 좋아해요", "Your pet is happy", "ペットが喜んでいます", "Tu mascota está feliz", "Votre compagnon est content", "Seu mascote está feliz", "Dein Pokémon freut sich", "Питомцу приятно")
+        t("펫이 기분 좋아한다", "Your pet is happy", "ペットが喜んでいます", "Tu mascota está feliz", "Votre compagnon est content", "Seu mascote está feliz", "Dein Pokémon freut sich", "Питомцу приятно")
     }
     func floatingPetHoverTokensOnly(_ tokens: String) -> String {
         t("오늘 \(tokens) 토큰", "Today: \(tokens) tokens", "今日: \(tokens) トークン", "Hoy: \(tokens) tokens", "Aujourd'hui : \(tokens) tokens", "Hoje: \(tokens) tokens", "Heute: \(tokens) Tokens", "Токенов сегодня: \(tokens)")
@@ -472,21 +472,21 @@ struct L {
           "Réagir à l’activité de l’agent", "Reagir à atividade do agente", "Auf Agent-Aktivität reagieren", "Реагировать на работу агента")
     }
     var floatingPetAgentActivityHint: String {
-        t("코딩 에이전트가 poketokenbar:// 링크로 펫을 움직여요 — README 참고",
-          "Coding agents trigger it with poketokenbar:// links — see the README",
-          "コーディングエージェントが poketokenbar:// リンクで動かします — README 参照",
-          "Los agentes de código lo activan con enlaces poketokenbar:// — consulta el README",
-          "Les agents de code le pilotent via des liens poketokenbar:// — voir le README",
-          "Agentes de código o acionam com links poketokenbar:// — veja o README",
-          "Coding-Agents steuern es über poketokenbar://-Links – siehe README",
-          "Агенты управляют питомцем через ссылки poketokenbar:// — см. README")
+        t("poketokenbar:// 링크로 펫을 움직인다",
+          "Coding agents trigger it with poketokenbar:// links",
+          "コーディングエージェントが poketokenbar:// リンクで動かします",
+          "Los agentes de código lo activan con enlaces poketokenbar://",
+          "Les agents de code le pilotent via des liens poketokenbar://",
+          "Agentes de código o acionam com links poketokenbar://",
+          "Coding-Agents steuern es über poketokenbar://-Links",
+          "Агенты управляют питомцем через ссылки poketokenbar://")
     }
     var agentWaitingTitle: String {
-        t("에이전트가 기다려요", "Your agent needs you", "エージェントが呼んでいます", "Tu agente te necesita",
+        t("에이전트가 기다린다", "Your agent needs you", "エージェントが呼んでいます", "Tu agente te necesita",
           "Ton agent a besoin de toi", "Seu agente precisa de você", "Dein Agent braucht dich", "Агент ждёт вас")
     }
     var agentWaitingDefaultBody: String {
-        t("입력을 기다리고 있어요.", "It's waiting for your input.", "入力を待っています。", "Está esperando tu respuesta.",
+        t("입력을 기다리고 있다.", "It's waiting for your input.", "入力を待っています。", "Está esperando tu respuesta.",
           "Il attend ta réponse.", "Está aguardando sua resposta.", "Er wartet auf deine Eingabe.", "Он ждёт вашего ответа.")
     }
     var agentDoneTitle: String { t("완료!", "Done!", "完了！", "¡Listo!", "Terminé !", "Pronto!", "Fertig!", "Готово!") }
@@ -497,17 +497,17 @@ struct L {
     var agentDoneStatus: String { t("완료", "done", "完了", "listo", "terminé", "pronto", "fertig", "готово") }
 
     var agentDoneDefaultBody: String {
-        t("에이전트가 작업을 마쳤어요.", "Your agent finished its task.", "エージェントの作業が終わりました。", "Tu agente terminó su tarea.",
+        t("에이전트가 작업을 마쳤다.", "Your agent finished its task.", "エージェントの作業が終わりました。", "Tu agente terminó su tarea.",
           "Ton agent a terminé sa tâche.", "Seu agente concluiu a tarefa.", "Dein Agent ist fertig.", "Агент завершил задачу.")
     }
 
     var disableKeychain: String { t("Keychain 접근 끄기", "Disable Keychain access", "Keychainアクセスを無効化", "Desactivar acceso a Keychain", "Désactiver l'accès au Keychain", "Desativar acesso ao Keychain", "Keychain-Zugriff deaktivieren", "Отключить доступ к Связке ключей") }
-    var disableKeychainHint: String { t("켜면 Keychain 접근 허용 팝업이 더 안 뜹니다 — 공식 한도(%)만 숨겨지고 토큰·비용은 그대로", "When on, no more Keychain permission pop-ups — only official limits (%) are hidden; tokens/cost stay", "オンにするとKeychain許可のポップアップが出なくなります — 公式上限(%)のみ非表示、トークン・費用はそのまま", "Al activarlo, ya no aparecerán los avisos de permiso de Keychain — solo se ocultan los límites oficiales (%), los tokens y el coste se mantienen", "Une fois activé, plus de pop-ups d'autorisation Keychain — seules les limites officielles (%) sont masquées ; les tokens et le coût restent visibles", "Ao ativar, os avisos de permissão do Keychain não aparecem mais — só os limites oficiais (%) ficam ocultos; tokens e custo continuam", "Wenn aktiviert, erscheinen keine Keychain-Berechtigungsfenster mehr – nur offizielle Limits (%) werden ausgeblendet; Tokens und Kosten bleiben sichtbar", "Если включено, запросов доступа к Связке ключей не будет — скрываются только официальные лимиты (%), токены и стоимость остаются") }
+    var disableKeychainHint: String { t("Keychain 팝업을 막는다. 공식 한도는 표시하지 않는다.", "Stops Keychain permission pop-ups. Official limits are not shown.", "Keychain許可のポップアップを止めます。公式上限は表示しません。", "Bloquea los avisos de permiso de Keychain. No se muestran los límites oficiales.", "Bloque les pop-ups d'autorisation Keychain. Les limites officielles ne sont pas affichées.", "Bloqueia os avisos de permissão do Keychain. Os limites oficiais não são mostrados.", "Verhindert Keychain-Berechtigungsfenster. Offizielle Limits werden nicht angezeigt.", "Блокирует запросы доступа к Связке ключей. Официальные лимиты не показываются.") }
     var refreshLimitToken: String { t("한도 토큰 캐시 갱신", "Refresh limit token cache", "上限トークンキャッシュを更新", "Actualizar caché del token de límite", "Actualiser le cache du token de limite", "Atualizar cache do token de limite", "Limit-Token-Cache aktualisieren", "Обновить токен") }
-    var onlyOnPress: String { t("누를 때만 Keychain 을 읽어요 — 자동 폴링은 안 읽어 팝업이 안 떠요. 토큰 만료 후 이 버튼으로 한도 갱신", "Reads Keychain only when pressed — auto-polling never does, so no pop-ups. Refresh limits here after the token expires", "押した時のみKeychainを読みます — 自動更新では読まずポップアップも出ません。トークン期限切れ後はこのボタンで上限を更新", "Solo lee Keychain al pulsar — el sondeo automático nunca lo hace, así que no aparecen avisos. Usa este botón para actualizar los límites tras la expiración del token", "Lit le Keychain uniquement sur appui — le polling automatique ne le fait jamais, donc pas de pop-up. Actualise les limites ici après l'expiration du token", "Só lê o Keychain quando você clica no botão — a atualização automática nunca lê, então não aparecem avisos. Use este botão para atualizar os limites depois que o token expirar", "Keychain wird nur auf Knopfdruck gelesen – die automatische Abfrage greift nicht darauf zu, daher gibt es keine Pop-ups. Aktualisiere die Limits hier, wenn das Token abgelaufen ist", "Связка ключей читается только по нажатию — автообновление её не трогает, поэтому запросов не будет. Обновите лимиты здесь, когда токен истечёт") }
+    var onlyOnPress: String { t("누를 때만 Keychain을 읽어 한도를 갱신한다", "Reads Keychain only when pressed, to refresh limits", "押した時のみKeychainを読んで上限を更新します", "Solo lee Keychain al pulsar, para actualizar los límites", "Lit le Keychain uniquement sur appui, pour actualiser les limites", "Só lê o Keychain ao clicar, para atualizar os limites", "Liest Keychain nur auf Knopfdruck, um die Limits zu aktualisieren", "Читает Связку ключей только по нажатию, чтобы обновить лимиты") }
     var launchAtLogin: String { t("로그인 시 자동 시작", "Launch at login", "ログイン時に自動起動", "Iniciar al arrancar sesión", "Lancer à l'ouverture de session", "Abrir ao iniciar sessão", "Bei der Anmeldung starten", "Запускать при входе в систему") }
     var launchAtLoginApprovalHint: String {
-        t("자동 시작을 켜려면 시스템 설정에서 PokeTokenBar를 허용하세요.",
+        t("시스템 설정에서 PokeTokenBar를 허용해야 자동으로 시작한다.",
           "Allow PokeTokenBar in System Settings to launch at login.",
           "ログイン時に起動するには、システム設定で PokeTokenBar を許可してください。",
           "Permite PokeTokenBar en Ajustes del Sistema para abrirlo al iniciar sesión.",
@@ -521,7 +521,7 @@ struct L {
     // MARK: claude.ai 세션 키 (Keychain 프롬프트 없는 한도 경로)
     var sessionKeyLabel: String { t("claude.ai 세션 키", "claude.ai session key", "claude.ai セッションキー", "Clave de sesión de claude.ai", "Clé de session claude.ai", "Chave de sessão do claude.ai", "claude.ai-Sitzungsschlüssel", "Ключ сессии claude.ai") }
     var sessionKeyHint: String {
-        t("Keychain 팝업 없이 공식 한도를 조회합니다. 브라우저 개발자도구 → Application → Cookies → claude.ai → sessionKey 값을 붙여넣으세요.",
+        t("Keychain 팝업 없이 공식 한도를 조회한다. 브라우저 개발자 도구의 Application → Cookies → claude.ai에서 sessionKey 값을 복사해 붙여넣을 것.",
           "Fetches official limits with no Keychain pop-up. Paste the value from DevTools → Application → Cookies → claude.ai → sessionKey.",
           "Keychain のポップアップなしで公式上限を取得します。開発者ツール → Application → Cookies → claude.ai → sessionKey の値を貼り付けてください。",
           "Obtiene los límites oficiales sin avisos de Keychain. Pega el valor de DevTools → Application → Cookies → claude.ai → sessionKey.",
@@ -531,7 +531,7 @@ struct L {
           "Загружает официальные лимиты без запросов Связки ключей. Вставьте значение из DevTools → Application → Cookies → claude.ai → sessionKey.")
     }
     var sessionKeyPerAccountNote: String {
-        t("기본 Claude 계정(~/.claude)에 적용됩니다. 다른 계정은 아래에서 각자 키를 넣을 수 있어요.",
+        t("기본 Claude 계정(~/.claude)에 적용한다. 다른 계정의 키는 아래에 넣는다.",
           "Applies to the default Claude account (~/.claude). Each other account can have its own key below.",
           "デフォルトの Claude アカウント（~/.claude）に適用されます。ほかのアカウントは下でそれぞれキーを設定できます。",
           "Se aplica a la cuenta de Claude predeterminada (~/.claude). Cada una de las otras cuentas puede tener su propia clave abajo.",
@@ -549,31 +549,31 @@ struct L {
     }
     /// 평문 보관을 숨기지 않는다 — 사용자가 무엇을 맡기는지, 어떻게 취소하는지 알아야 한다.
     var sessionKeyStorageNote: String {
-        t("키는 이 Mac 의 앱 폴더에 본인만 읽을 수 있는 파일로 저장됩니다(암호화 아님). 브라우저에서 로그아웃하면 즉시 무효화됩니다.",
-          "The key is stored in this Mac's app folder as an owner-only file (not encrypted). Logging out in your browser invalidates it immediately.",
-          "キーはこの Mac のアプリフォルダに本人のみ読み取り可能なファイルとして保存されます(暗号化なし)。ブラウザでログアウトすると即時無効になります。",
-          "La clave se guarda en la carpeta de la app de este Mac como archivo solo para el propietario (sin cifrar). Al cerrar sesión en el navegador se invalida de inmediato.",
-          "La clé est enregistrée dans le dossier de l'app sur ce Mac, en fichier lisible par toi seul (non chiffré). Te déconnecter dans le navigateur l'invalide immédiatement.",
-          "A chave fica na pasta do app neste Mac, em um arquivo que só você pode ler (sem criptografia). Sair da conta no navegador a invalida na hora.",
-          "Der Schlüssel liegt im App-Ordner dieses Macs in einer Datei, die nur du lesen kannst (unverschlüsselt). Meldest du dich im Browser ab, wird er sofort ungültig.",
-          "Ключ хранится в папке приложения на этом Mac в файле, доступном только владельцу (без шифрования). Выход из аккаунта в браузере сразу делает его недействительным.")
+        t("키는 이 Mac에 암호화 없이 저장되고 본인만 읽을 수 있다. 브라우저에서 로그아웃하면 무효가 된다.",
+          "The key is stored unencrypted on this Mac and only you can read it. Logging out in your browser invalidates it.",
+          "キーはこの Mac に暗号化なしで保存され、本人のみ読み取れます。ブラウザでログアウトすると無効になります。",
+          "La clave se guarda sin cifrar en este Mac y solo tú puedes leerla. Al cerrar sesión en el navegador se invalida.",
+          "La clé est enregistrée non chiffrée sur ce Mac, lisible par toi seul. Te déconnecter dans le navigateur l'invalide.",
+          "A chave fica sem criptografia neste Mac e só você pode lê-la. Sair da conta no navegador a invalida.",
+          "Der Schlüssel liegt unverschlüsselt auf diesem Mac und nur du kannst ihn lesen. Meldest du dich im Browser ab, wird er ungültig.",
+          "Ключ хранится на этом Mac без шифрования и доступен только вам. Выход из аккаунта в браузере делает его недействительным.")
     }
     var sessionKeySaved: String { t("설정됨", "Saved", "設定済み", "Guardada", "Enregistrée", "Salva", "Gespeichert", "Сохранено") }
     var save: String { t("저장", "Save", "保存", "Guardar", "Enregistrer", "Salvar", "Speichern", "Сохранить") }
     var delete: String { t("삭제", "Delete", "削除", "Eliminar", "Supprimer", "Excluir", "Löschen", "Удалить") }
     var sessionKeyOrganizationLabel: String { t("조직", "Organization", "組織", "Organización", "Organisation", "Organização", "Organisation", "Организация") }
     var sessionKeyMalformedError: String {
-        t("세션 키 형식이 아닙니다. sessionKey 쿠키 값 전체를 붙여넣었는지 확인하세요(sk-ant- 로 시작).",
-          "That isn't a session key. Check you pasted the whole sessionKey cookie value (starts with sk-ant-).",
-          "セッションキーの形式ではありません。sessionKey クッキーの値全体を貼り付けたか確認してください(sk-ant- で始まります)。",
-          "Eso no es una clave de sesión. Comprueba que pegaste todo el valor de la cookie sessionKey (empieza por sk-ant-).",
-          "Ce n'est pas une clé de session. Vérifie que tu as collé toute la valeur du cookie sessionKey (elle commence par sk-ant-).",
-          "Isso não é uma chave de sessão. Confira se você colou todo o valor do cookie sessionKey (começa com sk-ant-).",
-          "Das ist kein Sitzungsschlüssel. Prüfe, ob du den vollständigen Wert des sessionKey-Cookies eingefügt hast (beginnt mit sk-ant-).",
-          "Это не ключ сессии. Проверьте, что вставили значение cookie sessionKey целиком (начинается с sk-ant-).")
+        t("세션 키 형식이 아니다. sk-ant-로 시작하는 sessionKey 값 전체를 붙여넣을 것.",
+          "That isn't a session key. Paste the whole sessionKey value (starts with sk-ant-).",
+          "セッションキーの形式ではありません。sk-ant- で始まる sessionKey の値全体を貼り付けてください。",
+          "Eso no es una clave de sesión. Pega todo el valor de sessionKey (empieza por sk-ant-).",
+          "Ce n'est pas une clé de session. Colle toute la valeur de sessionKey (elle commence par sk-ant-).",
+          "Isso não é uma chave de sessão. Cole todo o valor de sessionKey (começa com sk-ant-).",
+          "Das ist kein Sitzungsschlüssel. Füge den vollständigen sessionKey-Wert ein (beginnt mit sk-ant-).",
+          "Это не ключ сессии. Вставьте значение sessionKey целиком (начинается с sk-ant-).")
     }
     var sessionKeyExpiredError: String {
-        t("세션 키가 만료됐습니다. 브라우저에서 다시 복사해 붙여넣으세요.",
+        t("세션 키가 만료됐다. 브라우저에서 다시 복사해 붙여넣을 것.",
           "The session key expired. Copy a fresh one from your browser and paste it again.",
           "セッションキーの有効期限が切れました。ブラウザから再度コピーして貼り付けてください。",
           "La clave de sesión caducó. Copia una nueva desde el navegador y pégala otra vez.",
@@ -583,7 +583,7 @@ struct L {
           "Срок действия ключа сессии истёк. Скопируйте новый из браузера и вставьте снова.")
     }
     var sessionKeyNoOrgError: String {
-        t("이 키로 한도를 볼 수 있는 조직이 없습니다.",
+        t("이 키로 한도를 볼 수 있는 조직이 없다.",
           "No organization on this key can show limits.",
           "このキーで上限を確認できる組織がありません。",
           "Ninguna organización de esta clave puede mostrar límites.",
@@ -595,26 +595,26 @@ struct L {
 
     // MARK: 세션 키 만료 안내 — OAuth 만료와 처방이 다르므로 문구·행동을 따로 둔다
     var sessionKeyExpiredTitle: String {
-        t("claude.ai 세션 키 만료 — 한도가 갱신 안 돼요",
-          "claude.ai session key expired — limits aren't refreshing",
-          "claude.ai セッションキーの期限切れ — 上限が更新されません",
-          "La clave de sesión de claude.ai caducó: los límites no se actualizan",
-          "Clé de session claude.ai expirée — les limites ne s'actualisent plus",
-          "A chave de sessão do claude.ai expirou — os limites não estão atualizando",
-          "claude.ai-Sitzungsschlüssel abgelaufen – Limits werden nicht aktualisiert",
-          "Ключ сессии claude.ai истёк — лимиты не обновляются")
+        t("claude.ai 세션 키가 만료됐다",
+          "claude.ai session key expired",
+          "claude.ai セッションキーの期限切れ",
+          "La clave de sesión de claude.ai caducó",
+          "Clé de session claude.ai expirée",
+          "A chave de sessão do claude.ai expirou",
+          "claude.ai-Sitzungsschlüssel abgelaufen",
+          "Ключ сессии claude.ai истёк")
     }
     /// Keychain 재조회를 권하지 않는다 — 세션 키가 죽은 상태에서 그건 아무것도 고치지 못하고,
     /// 하필 세션 키로 피하려던 그 팝업을 띄운다.
     var sessionKeyExpiredNoticeHint: String {
-        t("표시된 값은 만료 전 기준이에요. 브라우저에서 sessionKey 를 다시 복사해 설정 → 고급에 붙여넣으세요.",
-          "The numbers shown are from before it expired. Copy a fresh sessionKey from your browser and paste it under Settings → Advanced.",
-          "表示中の値は期限切れ前のものです。ブラウザから sessionKey を再度コピーし、設定 → 詳細に貼り付けてください。",
-          "Los valores mostrados son anteriores a la caducidad. Copia una nueva sessionKey del navegador y pégala en Ajustes → Avanzado.",
-          "Les valeurs affichées datent d'avant l'expiration. Copie une nouvelle sessionKey depuis ton navigateur et colle-la dans Réglages → Avancé.",
-          "Os valores exibidos são de antes de expirar. Copie uma nova sessionKey do navegador e cole em Ajustes → Avançado.",
-          "Die angezeigten Werte stammen von vor dem Ablauf. Kopiere einen neuen sessionKey aus deinem Browser und füge ihn unter Einstellungen → Erweitert ein.",
-          "Показаны данные, полученные до истечения ключа. Скопируйте новый sessionKey из браузера и вставьте его в «Настройки → Дополнительно».")
+        t("만료되기 전의 값이다. sessionKey를 다시 복사해 설정 → 고급에 붙여넣을 것.",
+          "The numbers shown are from before it expired. Copy a fresh sessionKey and paste it under Settings → Advanced.",
+          "表示中の値は期限切れ前のものです。sessionKey を再度コピーし、設定 → 詳細に貼り付けてください。",
+          "Los valores mostrados son anteriores a la caducidad. Copia una nueva sessionKey y pégala en Ajustes → Avanzado.",
+          "Les valeurs affichées datent d'avant l'expiration. Copie une nouvelle sessionKey et colle-la dans Réglages → Avancé.",
+          "Os valores exibidos são de antes de expirar. Copie uma nova sessionKey e cole em Ajustes → Avançado.",
+          "Die angezeigten Werte stammen von vor dem Ablauf. Kopiere einen neuen sessionKey und füge ihn unter Einstellungen → Erweitert ein.",
+          "Показаны данные, полученные до истечения ключа. Скопируйте новый sessionKey и вставьте его в «Настройки → Дополнительно».")
     }
     var sessionKeyExpiredBadge: String {
         t("만료됨", "Expired", "期限切れ", "Caducada", "Expirée", "Expirada", "Abgelaufen", "Истёк")
@@ -622,7 +622,7 @@ struct L {
 
     // MARK: Claude Keychain 항상 허용 초기화 도움말 (상시 안내)
     var claudeKeychainHelpTitle: String {
-        t("왜 주기적으로 암호를 묻나요?",
+        t("암호를 자주 묻는 이유",
           "Why does it ask for password periodically?",
           "なぜ定期的にパスワードを求められるのですか？",
           "¿Por qué pide la contraseña periódicamente?",
@@ -632,14 +632,14 @@ struct L {
           "Почему периодически запрашивается пароль?")
     }
     var claudeKeychainHelpBody: String {
-        t("Claude CLI가 백그라운드에서 토큰을 교체할 때 macOS 키체인의 '항상 허용' 권한이 초기화됩니다. 세션 키를 등록하면 암호 입력 없이 백그라운드 자동 갱신이 유지됩니다.",
-          "When Claude CLI rotates tokens in the background, macOS resets the Keychain 'Always Allow' permission. Registering a session key keeps background limits refreshed without any password prompt.",
-          "Claude CLI がバックグラウンドでトークンをローテーションすると、macOS Keychain の「常に許可」権限がリセットされます。セッションキーを登録すると、パスワード入力なしで自動更新が維持されます。",
-          "Cuando Claude CLI rota tokens en segundo plano, macOS restablece el permiso 'Permitir siempre' del Llavero. Registrar una clave de sesión mantiene los límites actualizados sin pedir contraseña.",
-          "Lorsque Claude CLI renouvelle les jetons en arrière-plan, macOS réinitialise l'autorisation 'Toujours autoriser'. L'enregistrement d'une clé de session permet de maintenir les limites à jour sans mot de passe.",
-          "Quando o Claude CLI renova tokens em segundo plano, o macOS redefine a permissão 'Permitir Sempre'. Cadastrar uma chave de sessão mantém a atualização automática sem solicitar senha.",
-          "Wenn Claude CLI Tokens im Hintergrund erneuert, setzt macOS die Berechtigung 'Immer erlauben' zurück. Ein registrierter Sitzungsschlüssel hält Limits ohne Passwortabfrage aktuell.",
-          "Когда Claude CLI в фоне обновляет токены, macOS сбрасывает разрешение «Разрешать всегда» в Связке ключей. Если добавить ключ сессии, лимиты будут обновляться в фоне без запросов пароля.")
+        t("Claude CLI가 토큰을 바꾸면 Keychain 허용이 풀린다. 세션 키를 등록하면 암호를 묻지 않는다.",
+          "When Claude CLI rotates tokens, macOS resets the Keychain permission. With a session key registered, no password is asked.",
+          "Claude CLI がトークンをローテーションすると、Keychain の許可がリセットされます。セッションキーを登録すると、パスワードは求められません。",
+          "Cuando Claude CLI rota tokens, macOS restablece el permiso del Llavero. Con una clave de sesión registrada no se pide contraseña.",
+          "Lorsque Claude CLI renouvelle les jetons, macOS réinitialise l'autorisation du Keychain. Avec une clé de session enregistrée, aucun mot de passe n'est demandé.",
+          "Quando o Claude CLI renova tokens, o macOS redefine a permissão do Keychain. Com uma chave de sessão cadastrada, a senha não é pedida.",
+          "Wenn Claude CLI Tokens erneuert, setzt macOS die Keychain-Berechtigung zurück. Mit einem registrierten Sitzungsschlüssel wird kein Passwort abgefragt.",
+          "Когда Claude CLI обновляет токены, macOS сбрасывает разрешение в Связке ключей. Если добавить ключ сессии, пароль не запрашивается.")
     }
     var registerSessionKey: String {
         t("세션 키 등록",
@@ -671,19 +671,19 @@ struct L {
     var aggregationNote: String { t("토큰 집계 기준: totalTokens (input + output + cache, 로컬 날짜)", "Token basis: totalTokens (input + output + cache, local date)", "集計基準: totalTokens (input + output + cache, ローカル日付)", "Base de cálculo: totalTokens (input + output + cache, fecha local)", "Base de calcul : totalTokens (input + output + cache, date locale)", "Base de cálculo: totalTokens (input + output + cache, data local)", "Token-Grundlage: totalTokens (input + output + cache, lokales Datum)", "Подсчёт токенов: totalTokens (ввод + вывод + кэш, по местной дате)") }
     var trackedProvidersSectionTitle: String { t("추적할 프로바이더", "Tracked providers", "集計するプロバイダー", "Proveedores rastreados", "Fournisseurs suivis", "Provedores monitorados", "Erfasste Anbieter", "Отслеживаемые провайдеры") }
     var trackedProvidersHint: String {
-        t("끈 프로바이더는 로그를 읽지 않아요. 탭·합계·포켓몬 성장·한도에서 빠져요.",
-          "Turned-off providers are not read. They are excluded from tabs, totals, Pokémon growth, and limits.",
-          "オフにしたプロバイダーのログは読みません。タブ・合計・ポケモンの成長・上限から外れます。",
-          "Los proveedores desactivados no se leen. Dejan de aparecer en pestañas, totales, crecimiento del Pokémon y límites.",
-          "Les fournisseurs désactivés ne sont pas lus. Ils disparaissent des onglets, des totaux, de la croissance du Pokémon et des limites.",
-          "Provedores desativados não são lidos. Eles saem das abas, dos totais, do crescimento do Pokémon e dos limites.",
-          "Deaktivierte Anbieter werden nicht gelesen. Sie fehlen in Tabs, Summen, Pokémon-Wachstum und Limits.",
-          "Отключённые провайдеры не читаются. Они пропадают из вкладок, итогов, роста покемона и лимитов.")
+        t("끈 프로바이더는 집계와 성장에서 빠진다.",
+          "Turned-off providers are excluded from totals and Pokémon growth.",
+          "オフにしたプロバイダーは集計とポケモンの成長から外れます。",
+          "Los proveedores desactivados quedan fuera de los totales y del crecimiento del Pokémon.",
+          "Les fournisseurs désactivés sont exclus des totaux et de la croissance du Pokémon.",
+          "Provedores desativados ficam fora dos totais e do crescimento do Pokémon.",
+          "Deaktivierte Anbieter fehlen in den Summen und beim Pokémon-Wachstum.",
+          "Отключённые провайдеры не входят в итоги и рост покемона.")
     }
     var customScanProviderLabel: String { t("프로바이더", "Provider", "プロバイダー", "Proveedor", "Fournisseur", "Provedor", "Anbieter", "Провайдер") }
     var customScanRootsLabel: String { t("추가 스캔 폴더", "Additional scan folders", "追加スキャンフォルダ", "Carpetas de escaneo adicionales", "Dossiers d'analyse supplémentaires", "Pastas extras para escanear", "Zusätzliche Scan-Ordner", "Дополнительные папки для сканирования") }
     var customScanRootsHint: String {
-        t("선택한 프로바이더의 로그가 기본 위치 밖에 있을 때만. 콤마·줄바꿈 구분, * 와일드카드. 다른 프로바이더 폴더를 넣지 마세요.",
+        t("로그가 기본 위치에 없을 때만 넣는다. 쉼표나 줄바꿈으로 구분하고 *를 쓸 수 있다. 다른 프로바이더 폴더는 넣지 말 것.",
           "Only for this provider's logs outside the built-in locations. Comma/newline separated, * wildcards. Do not point at another provider's folder.",
           "選択したプロバイダーのログが既定の場所にないときだけ。カンマ・改行区切り、*ワイルドカード。別プロバイダーのフォルダは指定しないでください。",
           "Solo para los registros de este proveedor fuera de las ubicaciones integradas. Separados por coma o salto de línea; comodines *. No indiques la carpeta de otro proveedor.",
@@ -694,19 +694,19 @@ struct L {
     }
     var customScanRootsPlaceholder: String { t("~/path/to/sessions", "~/path/to/sessions", "~/path/to/sessions", "~/path/to/sessions", "~/path/to/sessions", "~/path/to/sessions", "~/path/to/sessions", "~/path/to/sessions") }
     func customScanRootsMatches(_ n: Int) -> String {
-        t("지금 \(n)개 추가 폴더를 스캔함", "Scans \(n) extra folder(s) now", "現在\(n)個の追加フォルダをスキャン", "Escanea \(n) carpeta(s) extra ahora", "Analyse \(n) dossier(s) supplémentaire(s) maintenant", "Escaneando \(n) pasta(s) extra agora", "Zusätzlich gescannte Ordner: \(n)", "Сканируется дополнительных папок: \(n)")
+        t("추가 폴더 \(n)개를 스캔했다", "Scans \(n) extra folder(s)", "\(n)個の追加フォルダをスキャン", "Escanea \(n) carpeta(s) extra", "Analyse \(n) dossier(s) supplémentaire(s)", "Escaneando \(n) pasta(s) extra", "Zusätzlich gescannte Ordner: \(n)", "Сканируется дополнительных папок: \(n)")
     }
     // MARK: Additional Claude accounts (Settings → Advanced)
     var additionalClaudeAccountsLabel: String { t("추가 Claude 계정", "Additional Claude accounts", "追加のClaudeアカウント", "Cuentas de Claude adicionales", "Comptes Claude supplémentaires", "Contas extras do Claude", "Weitere Claude-Konten", "Дополнительные аккаунты Claude") }
     var additionalClaudeAccountsHint: String {
-        t("다른 Claude Code 로그인(CLAUDE_CONFIG_DIR)은 ~/.claude-* 폴더와 export 된 CLAUDE_CONFIG_DIR 에서 자동으로 찾습니다. 다른 위치의 설정 폴더만 여기 추가하세요(콤마·줄바꿈 구분). 공식 한도에 계정마다 탭이 생기며, 수동 갱신 때 폴더마다 Keychain 접근을 물을 수 있습니다.",
-          "Other Claude Code logins (CLAUDE_CONFIG_DIR) are detected in ~/.claude-* folders and from an exported CLAUDE_CONFIG_DIR. Add config folders stored elsewhere here, comma/newline separated. Each account gets its own tab in the official limits; a manual refresh may ask for Keychain access for each folder.",
-          "他のClaude Codeログイン(CLAUDE_CONFIG_DIR)は ~/.claude-* フォルダと、エクスポートされた CLAUDE_CONFIG_DIR から自動検出されます。別の場所にある設定フォルダだけをここに追加してください(カンマ・改行区切り)。公式上限にアカウントごとのタブが追加され、手動更新時にフォルダごとにKeychainへのアクセスを確認することがあります。",
-          "Los otros inicios de sesión de Claude Code (CLAUDE_CONFIG_DIR) se detectan en las carpetas ~/.claude-* y en un CLAUDE_CONFIG_DIR exportado. Añade aquí las carpetas de configuración guardadas en otro lugar, separadas por coma o salto de línea. Cada cuenta tiene su pestaña en los límites oficiales; una actualización manual puede pedir acceso a Keychain para cada carpeta.",
-          "Les autres connexions Claude Code (CLAUDE_CONFIG_DIR) sont détectées dans les dossiers ~/.claude-* et depuis un CLAUDE_CONFIG_DIR exporté. Ajoute ici les dossiers de config rangés ailleurs, séparés par des virgules ou des retours à la ligne. Chaque compte a son onglet dans les limites officielles ; une actualisation manuelle peut demander l'accès au Keychain pour chaque dossier.",
-          "Os outros logins do Claude Code (CLAUDE_CONFIG_DIR) são detectados nas pastas ~/.claude-* e num CLAUDE_CONFIG_DIR exportado. Adicione aqui pastas de configuração guardadas em outro lugar, separadas por vírgula ou quebra de linha. Cada conta ganha sua aba nos limites oficiais; uma atualização manual pode pedir acesso ao Keychain para cada pasta.",
-          "Weitere Claude-Code-Anmeldungen (CLAUDE_CONFIG_DIR) werden in ~/.claude-*-Ordnern und über ein exportiertes CLAUDE_CONFIG_DIR erkannt. Füge hier Konfigurationsordner an anderen Orten hinzu, durch Kommas oder Zeilenumbrüche getrennt. Jedes Konto bekommt bei den offiziellen Limits einen eigenen Tab; eine manuelle Aktualisierung kann für jeden Ordner nach Keychain-Zugriff fragen.",
-          "Другие входы в Claude Code (CLAUDE_CONFIG_DIR) находятся автоматически в папках ~/.claude-* и по экспортированной переменной CLAUDE_CONFIG_DIR. Папки конфигурации в других местах добавьте здесь — через запятую или с новой строки. У каждого аккаунта своя вкладка в официальных лимитах; при ручном обновлении может запрашиваться доступ к Связке ключей для каждой папки.")
+        t("~/.claude-* 폴더와 CLAUDE_CONFIG_DIR은 자동으로 찾는다. 다른 위치의 폴더만 쉼표나 줄바꿈으로 구분해 추가할 것.",
+          "~/.claude-* folders and CLAUDE_CONFIG_DIR are detected automatically. Add only folders stored elsewhere, comma/newline separated.",
+          "~/.claude-* フォルダと CLAUDE_CONFIG_DIR は自動検出されます。別の場所のフォルダだけをカンマ・改行区切りで追加してください。",
+          "Las carpetas ~/.claude-* y CLAUDE_CONFIG_DIR se detectan solos. Añade solo las carpetas guardadas en otro lugar, separadas por coma o salto de línea.",
+          "Les dossiers ~/.claude-* et CLAUDE_CONFIG_DIR sont détectés automatiquement. Ajoute seulement les dossiers rangés ailleurs, séparés par des virgules ou des retours à la ligne.",
+          "As pastas ~/.claude-* e CLAUDE_CONFIG_DIR são detectados automaticamente. Adicione só pastas guardadas em outro lugar, separadas por vírgula ou quebra de linha.",
+          "~/.claude-*-Ordner und CLAUDE_CONFIG_DIR werden automatisch erkannt. Füge nur Ordner an anderen Orten hinzu, durch Kommas oder Zeilenumbrüche getrennt.",
+          "Папки ~/.claude-* и CLAUDE_CONFIG_DIR находятся автоматически. Добавляйте только папки в других местах, через запятую или с новой строки.")
     }
     func additionalClaudeAccountsDetected(_ folders: String) -> String {
         t("자동 감지: \(folders)", "Detected: \(folders)", "自動検出: \(folders)", "Detectadas: \(folders)", "Détectés : \(folders)", "Detectadas: \(folders)", "Erkannt: \(folders)", "Найдено: \(folders)")
@@ -718,14 +718,14 @@ struct L {
           "Conta do Claude acompanhada: \(title)", "Verfolgtes Claude-Konto: \(title)", "Отслеживаемый аккаунт Claude: \(title)")
     }
     var trackedAccountHint: String {
-        t("메뉴바 한도·경고 상태·컴패니언 기분·5시간 예측의 기준이에요.",
-          "Drives the menu bar limit, warning state, companion mood and 5h forecast.",
-          "メニューバーの上限・警告状態・コンパニオンの様子・5時間予測に使われます。",
-          "Define el límite de la barra de menús, el estado de alerta, el ánimo del compañero y la previsión de 5 h.",
-          "Pilote la limite de la barre des menus, l'état d'alerte, l'humeur du compagnon et la prévision 5 h.",
-          "Define o limite na barra de menus, o estado de alerta, o humor do companheiro e a previsão de 5 h.",
-          "Bestimmt das Limit in der Menüleiste, den Warnstatus, die Stimmung des Begleiters und die 5-Stunden-Prognose.",
-          "Определяет лимит в строке меню, предупреждения, настроение компаньона и прогноз на 5 ч.")
+        t("메뉴 막대에 이 계정의 한도를 표시한다.",
+          "Shows this account's limit in the menu bar.",
+          "このアカウントの上限をメニューバーに表示します。",
+          "Muestra el límite de esta cuenta en la barra de menús.",
+          "Affiche la limite de ce compte dans la barre des menus.",
+          "Mostra o limite desta conta na barra de menus.",
+          "Zeigt das Limit dieses Kontos in der Menüleiste.",
+          "Показывает лимит этого аккаунта в строке меню.")
     }
     var trackedAccountAutomatic: String { t("자동 (마지막 사용)", "Automatic (last used)", "自動（最後に使用）", "Automático (último usado)", "Automatique (dernier utilisé)", "Automático (último usado)", "Automatisch (zuletzt verwendet)", "Автоматически (последний активный)") }
     var trackedAccountHighest: String { t("사용률 최고", "Highest usage", "使用率が最大", "Mayor uso", "Le plus chargé", "Maior uso", "Höchste Auslastung", "Наибольший расход") }
@@ -739,30 +739,30 @@ struct L {
     var transferSectionTitle: String { t("백업 & 이전", "Backup & Transfer", "バックアップと移行", "Copia de seguridad y transferencia", "Sauvegarde et transfert", "Backup e transferência", "Sicherung & Übertragung", "Резервная копия и перенос") }
     var exportSaveLabel: String { t("세이브 내보내기", "Export save", "セーブを書き出す", "Exportar partida", "Exporter la sauvegarde", "Exportar save", "Spielstand exportieren", "Экспорт сохранения") }
     var exportSaveHint: String {
-        t("도감·누적 토큰·가방·현재 포켓몬을 파일 하나로 저장해요",
-          "Saves your Pokédex, lifetime tokens, Bag, and current Pokémon as one file",
-          "図鑑・累計トークン・バッグ・現在のポケモンを1つのファイルに保存します",
-          "Guarda tu Pokédex, tokens acumulados, Bolsa y Pokémon actual en un solo archivo",
-          "Enregistre ton Pokédex, tes tokens cumulés, ton Sac et ton Pokémon actuel dans un seul fichier",
-          "Salva sua Pokédex, tokens acumulados, Bolsa e Pokémon atual em um único arquivo",
-          "Speichert deinen Pokédex, alle bisherigen Tokens, deinen Beutel und dein aktuelles Pokémon in einer Datei",
-          "Сохраняет Покедекс, токены за всё время, сумку и текущего покемона в один файл")
+        t("진행 상태를 파일로 저장한다",
+          "Saves your progress to a file",
+          "進行状況をファイルに保存します",
+          "Guarda tu progreso en un archivo",
+          "Enregistre ta progression dans un fichier",
+          "Salva seu progresso em um arquivo",
+          "Speichert deinen Fortschritt in einer Datei",
+          "Сохраняет прогресс в файл")
     }
     var exportSaveButton: String { t("내보내기…", "Export…", "書き出す…", "Exportar…", "Exporter…", "Exportar…", "Exportieren…", "Экспортировать…") }
     var importSaveLabel: String { t("세이브 불러오기", "Import save", "セーブを読み込む", "Importar partida", "Importer une sauvegarde", "Importar save", "Spielstand importieren", "Импорт сохранения") }
     var importSaveHint: String {
-        t("다른 Mac에서 내보낸 파일을 골라 이 Mac으로 이어서 키워요",
-          "Pick a file exported from another Mac and continue here",
-          "他のMacから書き出したファイルを選んでこのMacで続けます",
-          "Elige un archivo exportado desde otro Mac y continúa aquí",
-          "Choisis un fichier exporté depuis un autre Mac et continue ici",
-          "Escolha um arquivo exportado de outro Mac e continue por aqui",
-          "Wähle eine auf einem anderen Mac exportierte Datei aus und mach hier weiter",
-          "Выберите файл, экспортированный на другом Mac, и продолжайте здесь")
+        t("다른 Mac에서 내보낸 파일을 불러온다",
+          "Loads a file exported from another Mac",
+          "他のMacから書き出したファイルを読み込みます",
+          "Carga un archivo exportado desde otro Mac",
+          "Charge un fichier exporté depuis un autre Mac",
+          "Carrega um arquivo exportado de outro Mac",
+          "Lädt eine auf einem anderen Mac exportierte Datei",
+          "Загружает файл, экспортированный на другом Mac")
     }
     var importSaveButton: String { t("불러오기…", "Import…", "読み込む…", "Importar…", "Importer…", "Importar…", "Importieren…", "Импортировать…") }
     var importConfirmTitle: String {
-        t("이 Mac의 진행을 대체할까요?", "Replace this Mac's progress?", "このMacの進行を置き換えますか？", "¿Reemplazar el progreso de este Mac?", "Remplacer la progression de ce Mac ?", "Substituir o progresso deste Mac?", "Fortschritt auf diesem Mac ersetzen?", "Заменить прогресс на этом Mac?")
+        t("이 Mac의 진행을 대체하겠습니까?", "Replace this Mac's progress?", "このMacの進行を置き換えますか？", "¿Reemplazar el progreso de este Mac?", "Remplacer la progression de ce Mac ?", "Substituir o progresso deste Mac?", "Fortschritt auf diesem Mac ersetzen?", "Заменить прогресс на этом Mac?")
     }
     /// 무엇이 사라지는지 수치로 적는다 — 일반적인 "정말 진행할까요?" 보다 판단에 실제로 쓸모 있다.
     /// 내보낸 시각·출처 기기를 함께 보여주는 이유: 도감 수가 같으면 3주 전 세이브도 문구가 똑같아,
@@ -775,68 +775,68 @@ struct L {
           내보낸 시각: \(exportedAt) · \(sourceDevice)
           현재 이 Mac: 도감 \(currentDex)마리 · 누적 \(currentTokens)
 
-          이 Mac의 현재 진행은 대체됩니다. 직전 상태는 상태 폴더에 백업으로 남습니다(최근 5개).
+          이 Mac의 진행은 대체된다. 직전 상태는 백업으로 남는다. (최근 5개)
           """,
           """
           Incoming save: \(incomingDex) in Pokédex · \(incomingTokens) lifetime
           Exported: \(exportedAt) · \(sourceDevice)
           This Mac now: \(currentDex) in Pokédex · \(currentTokens) lifetime
 
-          This Mac's current progress is replaced. The previous state is kept as a backup in the state folder (last 5).
+          This Mac's progress is replaced. The previous state is kept as a backup (last 5).
           """,
           """
           読み込むセーブ: 図鑑 \(incomingDex)匹 · 累計 \(incomingTokens)
           書き出し日時: \(exportedAt) · \(sourceDevice)
           現在のこのMac: 図鑑 \(currentDex)匹 · 累計 \(currentTokens)
 
-          このMacの現在の進行は置き換えられます。直前の状態は状態フォルダにバックアップとして残ります（最新5件）。
+          このMacの進行は置き換えられます。直前の状態はバックアップとして残ります（最新5件）。
           """,
           """
           Partida a importar: Pokédex \(incomingDex) · \(incomingTokens) acumulados
           Exportada: \(exportedAt) · \(sourceDevice)
           Este Mac ahora: Pokédex \(currentDex) · \(currentTokens) acumulados
 
-          El progreso actual de este Mac será reemplazado. El estado anterior se guarda como copia de seguridad en la carpeta de estado (últimas 5).
+          El progreso de este Mac será reemplazado. El estado anterior se guarda como copia de seguridad (últimas 5).
           """,
           """
           Sauvegarde à importer : Pokédex \(incomingDex) · \(incomingTokens) cumulés
           Exportée : \(exportedAt) · \(sourceDevice)
           Ce Mac actuellement : Pokédex \(currentDex) · \(currentTokens) cumulés
 
-          La progression actuelle de ce Mac sera remplacée. L'état précédent est conservé en sauvegarde dans le dossier d'état (5 derniers).
+          La progression de ce Mac sera remplacée. L'état précédent est conservé en sauvegarde (5 derniers).
           """,
           """
           Save a ser importado: Pokédex \(incomingDex) · \(incomingTokens) acumulados
           Exportado: \(exportedAt) · \(sourceDevice)
           Este Mac agora: Pokédex \(currentDex) · \(currentTokens) acumulados
 
-          O progresso atual deste Mac será substituído. O estado anterior fica guardado como backup na pasta de estado (últimos 5).
+          O progresso deste Mac será substituído. O estado anterior fica guardado como backup (últimos 5).
           """,
           """
           Zu importierender Spielstand: \(incomingDex) im Pokédex · \(incomingTokens) insgesamt
           Exportiert: \(exportedAt) · \(sourceDevice)
           Dieser Mac jetzt: \(currentDex) im Pokédex · \(currentTokens) insgesamt
 
-          Der aktuelle Fortschritt auf diesem Mac wird ersetzt. Der vorherige Stand bleibt als Sicherung im Statusordner erhalten (die letzten 5).
+          Der Fortschritt auf diesem Mac wird ersetzt. Der vorherige Stand bleibt als Sicherung erhalten (die letzten 5).
           """,
           """
           Импортируемое сохранение: Покедекс \(incomingDex) · \(incomingTokens) за всё время
           Экспортировано: \(exportedAt) · \(sourceDevice)
           Сейчас на этом Mac: Покедекс \(currentDex) · \(currentTokens) за всё время
 
-          Текущий прогресс на этом Mac будет заменён. Предыдущее состояние останется резервной копией в папке состояния (последние 5).
+          Прогресс на этом Mac будет заменён. Предыдущее состояние останется резервной копией (последние 5).
           """)
     }
     var importConfirmReplace: String { t("대체", "Replace", "置き換える", "Reemplazar", "Remplacer", "Substituir", "Ersetzen", "Заменить") }
     func importSaveDone(dex: Int, tokens: String) -> String {
-        t("불러왔어요 — 도감 \(dex)마리 · 누적 \(tokens)",
-          "Imported — \(dex) in Pokédex · \(tokens) lifetime",
-          "読み込みました — 図鑑 \(dex)匹 · 累計 \(tokens)",
-          "Importado — Pokédex \(dex) · \(tokens) acumulados",
-          "Importé — Pokédex \(dex) · \(tokens) cumulés",
-          "Importado — Pokédex \(dex) · \(tokens) acumulados",
-          "Importiert – \(dex) im Pokédex · \(tokens) insgesamt",
-          "Импортировано — Покедекс \(dex) · \(tokens) за всё время")
+        t("불러왔다 (도감 \(dex)마리, 누적 \(tokens))",
+          "Imported (\(dex) in Pokédex, \(tokens) lifetime)",
+          "読み込みました（図鑑 \(dex)匹、累計 \(tokens)）",
+          "Importado (Pokédex \(dex), \(tokens) acumulados)",
+          "Importé (Pokédex \(dex), \(tokens) cumulés)",
+          "Importado (Pokédex \(dex), \(tokens) acumulados)",
+          "Importiert (\(dex) im Pokédex, \(tokens) insgesamt)",
+          "Импортировано (Покедекс \(dex), \(tokens) за всё время)")
     }
 
     // MARK: 스냅샷 백업 (설정 → 자동 백업)
@@ -866,17 +866,17 @@ struct L {
             : t("접힘", "Collapsed", "折りたたみ", "Contraído", "Réduit", "Recolhido", "Eingeklappt", "Свёрнуто")
     }
     var createSnapshotHint: String {
-        t("진행 상태의 로컬 복원 지점을 즉시 저장해요 (최근 10개 보존)",
-          "Saves an instant local restore point of your progress (keeps up to 10)",
-          "現在の進行状況の復元ポイントを即座に保存します（最新10件を保持）",
-          "Guarda un punto de restauración local de tu progreso (mantiene hasta 10)",
-          "Enregistre un point de restauration local de ta progression (jusqu'à 10 conservés)",
-          "Salva um ponto de restauração local do seu progresso (mantém até 10)",
-          "Speichert einen lokalen Wiederherstellungspunkt deines Fortschritts (behält bis zu 10)",
-          "Мгновенно сохраняет локальную точку восстановления прогресса (хранится до 10)")
+        t("지금 상태를 저장한다 (최근 10개)",
+          "Saves your current progress (keeps up to 10)",
+          "現在の進行状況を保存します（最新10件を保持）",
+          "Guarda tu progreso actual (mantiene hasta 10)",
+          "Enregistre ta progression actuelle (10 au maximum)",
+          "Salva seu progresso atual (mantém até 10)",
+          "Speichert deinen aktuellen Fortschritt (behält bis zu 10)",
+          "Сохраняет текущий прогресс (хранится до 10)")
     }
     var snapshotCreatedToast: String {
-        t("스냅샷이 생성되었습니다",
+        t("스냅샷을 저장했다",
           "Snapshot created",
           "スナップショットを作成しました",
           "Instantánea creada",
@@ -896,7 +896,7 @@ struct L {
           "Восстановить")
     }
     var restoreConfirmTitle: String {
-        t("이 스냅샷으로 복원할까요?",
+        t("이 스냅샷으로 복원하겠습니까?",
           "Restore this snapshot?",
           "このスナップショットに復元しますか？",
           "¿Restaurar esta instantánea?",
@@ -912,77 +912,77 @@ struct L {
           저장 시각: \(snapshotDate)
           현재 상태: 도감 \(currentDex)마리 · 누적 \(currentTokens)
 
-          현재 상태는 새 스냅샷으로 자동 백업된 뒤 복원됩니다.
+          현재 상태는 새 스냅샷으로 저장한다.
           """,
           """
           Target snapshot: \(snapshotDex) in Pokédex · \(snapshotTokens) lifetime
           Created: \(snapshotDate)
           Current state: \(currentDex) in Pokédex · \(currentTokens) lifetime
 
-          Your current state will be backed up as a new snapshot before restoring.
+          Your current state is saved as a new snapshot.
           """,
           """
           復元するスナップショット: 図鑑 \(snapshotDex)匹 · 累計 \(snapshotTokens)
           作成日時: \(snapshotDate)
           現在の状態: 図鑑 \(currentDex)匹 · 累計 \(currentTokens)
 
-          現在の状態は復元前に新しいスナップショットとしてバックアップされます。
+          現在の状態は新しいスナップショットとして保存されます。
           """,
           """
           Instantánea a restaurar: Pokédex \(snapshotDex) · \(snapshotTokens) acumulados
           Creada: \(snapshotDate)
           Estado actual: Pokédex \(currentDex) · \(currentTokens) acumulados
 
-          Tu estado actual se guardará como una nueva instantánea antes de restaurar.
+          Tu estado actual se guarda como una nueva instantánea.
           """,
           """
           Instantané à restaurer : Pokédex \(snapshotDex) · \(snapshotTokens) cumulés
           Créé le : \(snapshotDate)
           État actuel : Pokédex \(currentDex) · \(currentTokens) cumulés
 
-          Ton état actuel sera sauvegardé dans un nouvel instantané avant la restauration.
+          Ton état actuel est enregistré dans un nouvel instantané.
           """,
           """
           Instantâneo a restaurar: Pokédex \(snapshotDex) · \(snapshotTokens) acumulados
           Criado: \(snapshotDate)
           Estado atual: Pokédex \(currentDex) · \(currentTokens) acumulados
 
-          Seu estado atual será salvo como um novo instantâneo antes de restaurar.
+          Seu estado atual é salvo como um novo instantâneo.
           """,
           """
           Wiederherzustellender Snapshot: \(snapshotDex) im Pokédex · \(snapshotTokens) insgesamt
           Erstellt: \(snapshotDate)
           Aktueller Stand: \(currentDex) im Pokédex · \(currentTokens) insgesamt
 
-          Dein aktueller Stand wird vor der Wiederherstellung als neuer Snapshot gesichert.
+          Dein aktueller Stand wird als neuer Snapshot gesichert.
           """,
           """
           Выбранный снимок: Покедекс \(snapshotDex) · \(snapshotTokens) за всё время
           Создан: \(snapshotDate)
           Текущее состояние: Покедекс \(currentDex) · \(currentTokens) за всё время
 
-          Перед восстановлением текущее состояние будет сохранено как новый снимок.
+          Текущее состояние сохраняется как новый снимок.
           """)
     }
     func restoreDoneMessage(dex: Int, tokens: String) -> String {
-        t("복원되었습니다 — 도감 \(dex)마리 · 누적 \(tokens)",
-          "Restored — \(dex) in Pokédex · \(tokens) lifetime",
-          "復元しました — 図鑑 \(dex)匹 · 累計 \(tokens)",
-          "Restaurado — Pokédex \(dex) · \(tokens) acumulados",
-          "Restauré — Pokédex \(dex) · \(tokens) cumulés",
-          "Restaurado — Pokédex \(dex) · \(tokens) acumulados",
-          "Wiederhergestellt – \(dex) im Pokédex · \(tokens) insgesamt",
-          "Восстановлено — Покедекс \(dex) · \(tokens) за всё время")
+        t("복원했다 (도감 \(dex)마리, 누적 \(tokens))",
+          "Restored (\(dex) in Pokédex, \(tokens) lifetime)",
+          "復元しました（図鑑 \(dex)匹、累計 \(tokens)）",
+          "Restaurado (Pokédex \(dex), \(tokens) acumulados)",
+          "Restauré (Pokédex \(dex), \(tokens) cumulés)",
+          "Restaurado (Pokédex \(dex), \(tokens) acumulados)",
+          "Wiederhergestellt (\(dex) im Pokédex, \(tokens) insgesamt)",
+          "Восстановлено (Покедекс \(dex), \(tokens) за всё время)")
     }
     var noSnapshotsYet: String {
-        t("아직 저장된 스냅샷이 없습니다",
-          "No snapshots saved yet",
-          "保存されたスナップショットはまだありません",
-          "Aún no hay instantáneas guardadas",
-          "Aucun instantané enregistré pour l'instant",
-          "Nenhum instantâneo salvo ainda",
-          "Noch keine Snapshots gespeichert",
-          "Снимков пока нет")
+        t("저장된 스냅샷이 없다",
+          "No snapshots saved",
+          "保存されたスナップショットはありません",
+          "No hay instantáneas guardadas",
+          "Aucun instantané enregistré",
+          "Nenhum instantâneo salvo",
+          "Keine Snapshots gespeichert",
+          "Снимков нет")
     }
     func snapshotDexAndTokens(dex: Int, tokens: String) -> String {
         t("도감 \(dex)마리 · 누적 \(tokens)",
@@ -995,7 +995,7 @@ struct L {
           "Покедекс \(dex) · \(tokens) за всё время")
     }
     var importErrorNotSaveFile: String {
-        t("PokeTokenBar 세이브 파일이 아니에요.",
+        t("PokeTokenBar 세이브 파일이 아니다.",
           "That isn't a PokeTokenBar save file.",
           "PokeTokenBar のセーブファイルではありません。",
           "Ese no es un archivo de partida de PokeTokenBar.",
@@ -1005,14 +1005,14 @@ struct L {
           "Это не файл сохранения PokeTokenBar.")
     }
     var importErrorNewerSchema: String {
-        t("더 새로운 버전에서 만든 세이브예요 — 앱을 업데이트한 뒤 다시 시도해 주세요.",
-          "This save was made by a newer version — update the app and try again.",
-          "より新しいバージョンで作成されたセーブです — アプリを更新してから再試行してください。",
-          "Esta partida se creó con una versión más reciente — actualiza la app e inténtalo de nuevo.",
-          "Cette sauvegarde a été créée par une version plus récente — mets l'app à jour et réessaie.",
-          "Esse save foi criado por uma versão mais recente — atualize o app e tente de novo.",
-          "Dieser Spielstand wurde mit einer neueren Version erstellt – aktualisiere die App und versuche es erneut.",
-          "Сохранение создано более новой версией — обновите приложение и попробуйте снова.")
+        t("새 버전에서 만든 파일이다. 앱을 업데이트할 것.",
+          "This save was made by a newer version. Update the app.",
+          "より新しいバージョンで作成されたセーブです。アプリを更新してください。",
+          "Esta partida se creó con una versión más reciente. Actualiza la app.",
+          "Cette sauvegarde a été créée par une version plus récente. Mets l'app à jour.",
+          "Esse save foi criado por uma versão mais recente. Atualize o app.",
+          "Dieser Spielstand wurde mit einer neueren Version erstellt. Aktualisiere die App.",
+          "Сохранение создано более новой версией. Обновите приложение.")
     }
     /// 불러오기 실패 사유 → 사용자 문구. 뷰가 아니라 여기 두는 이유는 이 매핑이 테스트 가능해야 하기
     /// 때문이다 — 매핑이 어긋나면 `SaveTransferError` 는 LocalizedError 가 아니라서 "The operation
@@ -1027,49 +1027,49 @@ struct L {
         }
     }
     var importErrorTooLarge: String {
-        t("세이브 파일이라기엔 너무 커요 — 다른 파일을 고른 것 같아요.",
-          "That file is too large to be a save — it looks like the wrong file.",
-          "セーブファイルにしては大きすぎます — 別のファイルを選んだようです。",
-          "Ese archivo es demasiado grande para ser una partida — parece que elegiste el archivo equivocado.",
-          "Ce fichier est trop volumineux pour être une sauvegarde — ce n'est sans doute pas le bon fichier.",
-          "Esse arquivo é grande demais para ser um save — parece que você escolheu o arquivo errado.",
-          "Diese Datei ist zu groß für einen Spielstand – wahrscheinlich hast du die falsche Datei ausgewählt.",
-          "Файл слишком большой для сохранения — похоже, выбран не тот файл.")
+        t("파일이 너무 크다. 세이브 파일이 아니다.",
+          "That file is too large. It isn't a save file.",
+          "ファイルが大きすぎます。セーブファイルではありません。",
+          "Ese archivo es demasiado grande. No es una partida.",
+          "Ce fichier est trop volumineux. Ce n'est pas une sauvegarde.",
+          "Esse arquivo é grande demais. Não é um save.",
+          "Diese Datei ist zu groß. Sie ist kein Spielstand.",
+          "Файл слишком большой. Это не файл сохранения.")
     }
     /// 백업을 못 남기면 불러오기를 중단한다 — 되돌릴 수단 없이 진행을 대체하지 않기 위해서다.
     var importErrorBackupFailed: String {
-        t("현재 상태를 백업하지 못해 불러오기를 중단했어요 — 진행은 그대로예요. 디스크 여유 공간을 확인해 주세요.",
-          "Import stopped because the current state couldn't be backed up — your progress is untouched. Check free disk space.",
-          "現在の状態をバックアップできなかったため読み込みを中止しました — 進行はそのままです。ディスクの空き容量を確認してください。",
-          "Se detuvo la importación porque no se pudo hacer una copia de seguridad del estado actual — tu progreso no se ha tocado. Comprueba el espacio libre en disco.",
-          "Import interrompu car l'état actuel n'a pas pu être sauvegardé — ta progression est intacte. Vérifie l'espace disque disponible.",
-          "A importação foi interrompida porque não deu para fazer backup do estado atual — seu progresso está intacto. Verifique o espaço livre em disco.",
-          "Der Import wurde abgebrochen, weil der aktuelle Stand nicht gesichert werden konnte – dein Fortschritt ist unverändert. Prüfe den freien Speicherplatz.",
-          "Импорт остановлен: не удалось сделать резервную копию текущего состояния. Прогресс не изменён. Проверьте свободное место на диске.")
+        t("백업에 실패해 불러오지 않았다. 저장 공간을 확인할 것.",
+          "Not imported because the backup failed. Check free disk space.",
+          "バックアップに失敗したため読み込みませんでした。ディスクの空き容量を確認してください。",
+          "No se importó porque falló la copia de seguridad. Comprueba el espacio libre en disco.",
+          "Import non effectué car la sauvegarde a échoué. Vérifie l'espace disque disponible.",
+          "Não foi importado porque o backup falhou. Verifique o espaço livre em disco.",
+          "Nicht importiert, weil die Sicherung fehlgeschlagen ist. Prüfe den freien Speicherplatz.",
+          "Импорт не выполнен: не удалось сделать резервную копию. Проверьте свободное место на диске.")
     }
 
     // MARK: 문제점 알리기 (설정 → 메일 리포트)
     var reportProblem: String { t("문제점 알리기", "Report a problem", "問題を報告", "Reportar un problema", "Signaler un problème", "Relatar um problema", "Problem melden", "Сообщить о сбое") }
     var showLogFile: String { t("로그 파일 보기", "Show log file", "ログファイルを表示", "Mostrar archivo de registro", "Afficher le fichier journal", "Mostrar arquivo de log", "Protokolldatei anzeigen", "Показать файл журнала") }
     var reportAttachHint: String {
-        t("메일에 로그 파일을 첨부해 주시면 원인 파악에 큰 도움이 돼요.",
-          "Attaching the log file to the email helps a lot with diagnosis.",
-          "メールにログファイルを添付していただくと原因の特定に役立ちます。",
-          "Adjuntar el archivo de registro al correo ayuda mucho a diagnosticar el problema.",
-          "Joindre le fichier journal au mail aide beaucoup au diagnostic.",
-          "Anexar o arquivo de log ao e-mail ajuda muito no diagnóstico.",
-          "Wenn du die Protokolldatei an die E-Mail anhängst, hilft das sehr bei der Fehlersuche.",
-          "Файл журнала, приложенный к письму, очень помогает в диагностике.")
+        t("메일에 로그 파일을 첨부할 것.",
+          "Attach the log file to the email.",
+          "メールにログファイルを添付してください。",
+          "Adjunta el archivo de registro al correo.",
+          "Joins le fichier journal au mail.",
+          "Anexe o arquivo de log ao e-mail.",
+          "Hänge die Protokolldatei an die E-Mail an.",
+          "Приложите файл журнала к письму.")
     }
     func reportMailFallback(_ address: String) -> String {
-        t("메일 앱을 열 수 없어요. \(address) 로 직접 보내주세요.",
-          "Couldn't open a mail app. Please email \(address) directly.",
-          "メールアプリを開けません。\(address) 宛に直接お送りください。",
-          "No se pudo abrir una app de correo. Escribe directamente a \(address).",
-          "Impossible d'ouvrir une app de messagerie. Écris directement à \(address).",
-          "Não foi possível abrir um app de e-mail. Escreva diretamente para \(address).",
-          "Es konnte keine Mail-App geöffnet werden. Schreib bitte direkt an \(address).",
-          "Не удалось открыть почтовое приложение. Напишите напрямую на \(address).")
+        t("메일 앱을 열 수 없다. 받는 주소: \(address)",
+          "Couldn't open a mail app. Send to: \(address)",
+          "メールアプリを開けません。宛先: \(address)",
+          "No se pudo abrir una app de correo. Destinatario: \(address)",
+          "Impossible d'ouvrir une app de messagerie. Destinataire : \(address)",
+          "Não foi possível abrir um app de e-mail. Destinatário: \(address)",
+          "Es konnte keine Mail-App geöffnet werden. Empfänger: \(address)",
+          "Не удалось открыть почтовое приложение. Адрес получателя: \(address)")
     }
     func reportMailSubject(_ version: String) -> String {
         t("[PokeTokenBar] 문제 리포트 (v\(version))",
@@ -1084,7 +1084,7 @@ struct L {
     func reportMailBody(version: String, os: String) -> String {
         t("""
         문제 내용:
-        (겪으신 문제를 적어주세요 — 언제, 어떤 화면에서, 어떻게 되었는지)
+        (언제, 어떤 화면에서, 어떻게 됐는지 적을 것)
 
 
         ---
@@ -1094,7 +1094,7 @@ struct L {
         """,
         """
         What happened:
-        (Describe the problem — when, on which screen, and what you saw)
+        (Describe when, on which screen, and what you saw)
 
 
         ---
@@ -1114,7 +1114,7 @@ struct L {
         """,
         """
         Descripción del problema:
-        (Describe lo que ocurrió — cuándo, en qué pantalla y qué viste)
+        (Describe cuándo, en qué pantalla y qué viste)
 
 
         ---
@@ -1124,7 +1124,7 @@ struct L {
         """,
         """
         Ce qui s'est passé :
-        (Décris le problème — quand, sur quel écran, et ce que tu as vu)
+        (Décris quand, sur quel écran, et ce que tu as vu)
 
 
         ---
@@ -1134,7 +1134,7 @@ struct L {
         """,
         """
         Descrição do problema:
-        (Descreva o que aconteceu — quando, em qual tela e o que você viu)
+        (Descreva quando, em qual tela e o que você viu)
 
 
         ---
@@ -1144,7 +1144,7 @@ struct L {
         """,
         """
         Was ist passiert:
-        (Beschreibe das Problem – wann, auf welchem Bildschirm und was du gesehen hast)
+        (Beschreibe, wann, auf welchem Bildschirm und was du gesehen hast)
 
 
         ---
@@ -1154,7 +1154,7 @@ struct L {
         """,
         """
         Что произошло:
-        (Опишите проблему — когда, на каком экране и что вы увидели)
+        (Опишите, когда, на каком экране и что вы увидели)
 
 
         ---
@@ -1177,14 +1177,14 @@ struct L {
     func eggToHatch(_ amount: String) -> String { t("부화까지 \(amount)", "\(amount) to hatch", "孵化まで \(amount)", "\(amount) para eclosionar", "\(amount) avant l'éclosion", "\(amount) para chocar", "\(amount) bis zum Schlüpfen", "Ещё \(amount) до вылупления") }
     /// 알 부화 임계 도달 후 외부 데이터 요청이 실패한 동안의 다음 새로고침 안내.
     var eggHatchDelayed: String {
-        t("⏳ 부화가 지연되고 있어요. 다음 새로고침에서 다시 시도해요",
-          "⏳ Hatching is delayed — retrying on the next refresh",
-          "⏳ 孵化が遅れています。次回の更新時に再試行します",
-          "⏳ La eclosión se retrasa; se reintentará en la próxima actualización",
-          "⏳ L’éclosion est retardée — nouvel essai au prochain rafraîchissement",
-          "⏳ A eclosão está atrasada — nova tentativa na próxima atualização",
-          "⏳ Das Schlüpfen verzögert sich — neuer Versuch bei der nächsten Aktualisierung",
-          "⏳ Вылупление задерживается — повторим при следующем обновлении")
+        t("⏳ 부화가 늦어지고 있다",
+          "⏳ Hatching is delayed",
+          "⏳ 孵化が遅れています",
+          "⏳ La eclosión se retrasa",
+          "⏳ L’éclosion est retardée",
+          "⏳ A eclosão está atrasada",
+          "⏳ Das Schlüpfen verzögert sich",
+          "⏳ Вылупление задерживается")
     }
     func toLevelEvolution(_ level: Int, _ amount: String) -> String {
         t("Lv.\(level) 진화까지 \(amount)", "\(amount) to Lv.\(level) evolution", "Lv.\(level) 進化まで \(amount)",
@@ -1196,10 +1196,10 @@ struct L {
         t("Lv.100까지 \(amount)", "\(amount) to Lv.100", "Lv.100まで \(amount)", "\(amount) para el nivel 100",
           "\(amount) avant le niv. 100", "\(amount) para o nível 100", "\(amount) bis Lv. 100", "\(amount) до ур. 100")
     }
-    var fullyGrown: String { t("다 컸어요", "Fully grown", "成長しきりました", "Totalmente crecido", "Pleinement développé", "Totalmente crescido", "Ausgewachsen", "Полностью вырос") }
+    var fullyGrown: String { t("다 자랐다", "Fully grown", "成長しきりました", "Totalmente crecido", "Pleinement développé", "Totalmente crescido", "Ausgewachsen", "Полностью вырос") }
     func growthBoost(_ multiplier: Int) -> String { t("\(multiplier)× 성장", "\(multiplier)× growth", "成長 \(multiplier)倍", "Crecimiento ×\(multiplier)", "Croissance ×\(multiplier)", "Crescimento ×\(multiplier)", "\(multiplier)× Wachstum", "Рост ×\(multiplier)") }
-    var dexEmptyTitle: String { t("아직 잡은 포켓몬이 없어요!", "No Pokémon caught yet!", "まだ捕まえたポケモンがいません！", "¡Todavía no has capturado ningún Pokémon!", "Aucun Pokémon capturé pour l'instant !", "Você ainda não capturou nenhum Pokémon!", "Du hast noch kein Pokémon gefangen!", "Пока ни одного покемона!") }
-    var dexEmptyHint: String { t("토큰을 써서 첫 포켓몬을 부화시켜 보세요.", "Spend tokens to hatch your first Pokémon.", "トークンを使って最初のポケモンを孵化させましょう。", "Usa tokens para eclosionar tu primer Pokémon.", "Dépense des tokens pour faire éclore ton premier Pokémon.", "Use tokens para chocar seu primeiro Pokémon.", "Verwende Tokens, damit dein erstes Pokémon schlüpft.", "Тратьте токены, чтобы вывести первого покемона.") }
+    var dexEmptyTitle: String { t("아직 잡은 포켓몬이 없다!", "No Pokémon caught yet!", "まだ捕まえたポケモンがいません！", "¡Todavía no has capturado ningún Pokémon!", "Aucun Pokémon capturé pour l'instant !", "Você ainda não capturou nenhum Pokémon!", "Du hast noch kein Pokémon gefangen!", "Пока ни одного покемона!") }
+    var dexEmptyHint: String { t("알이 부화하면 도감에 등록된다.", "A Pokémon is added to the Pokédex when its egg hatches.", "タマゴが孵化すると図鑑に登録されます。", "El Pokémon se registra en la Pokédex cuando su huevo eclosiona.", "Le Pokémon est ajouté au Pokédex quand son œuf éclot.", "O Pokémon é registrado na Pokédex quando o ovo choca.", "Schlüpft ein Ei, wird das Pokémon im Pokédex registriert.", "Когда яйцо вылупляется, покемон попадает в Покедекс.") }
 
     // MARK: 도감 요약 헤더
     var dexTitle: String { t("도감", "Pokédex", "図鑑", "Pokédex", "Pokédex", "Pokédex", "Pokédex", "Покедекс") }
@@ -1247,7 +1247,7 @@ struct L {
     var sortNameAsc: String { t("이름 (가나다·A-Z)", "Name (A–Z)", "名前（五十音・A-Z）", "Nombre (A–Z)", "Nom (A–Z)", "Nome (A–Z)", "Name (A–Z)", "Имя (A–Z)") }
     var sortNameDesc: String { t("이름 (역순)", "Name (Z–A)", "名前（逆順）", "Nombre (Z–A)", "Nom (Z–A)", "Nome (Z–A)", "Name (Z–A)", "Имя (Z–A)") }
     var filterShinyOnly: String { t("이로치만", "Shiny only", "色違いのみ", "Solo variocolor", "Chromatique uniquement", "Apenas Shiny", "Nur schillernde", "Только шайни") }
-    var noSearchResults: String { t("검색 결과가 없어요", "No Pokémon found", "見つかりませんでした", "No se encontraron Pokémon", "Aucun Pokémon trouvé", "Nenhum Pokémon encontrado", "Keine Pokémon gefunden", "Покемоны не найдены") }
+    var noSearchResults: String { t("검색 결과가 없다", "No Pokémon found", "見つかりませんでした", "No se encontraron Pokémon", "Aucun Pokémon trouvé", "Nenhum Pokémon encontrado", "Keine Pokémon gefunden", "Покемоны не найдены") }
     var clearFilters: String { t("필터 초기화", "Reset filters", "フィルターを解除", "Restablecer filtros", "Réinitialiser les filtres", "Redefinir filtros", "Filter zurücksetzen", "Сбросить фильтры") }
     func label(for option: CompanionStore.DexSortOption) -> String {
         switch option {
@@ -1262,7 +1262,7 @@ struct L {
     var dexAppearancePreview: String { t("수집한 모습 · 종 정보", "Collected appearance · species reference", "収集した姿・種情報", "Aspecto coleccionado · datos de especie", "Apparence collectionnée · données de l’espèce", "Aparência coletada · dados da espécie", "Gesammeltes Aussehen · Speziesdaten", "Собранный облик · образец вида") }
     // MARK: Pokémon 상세
     var loadingPokemonDetails: String { t("포켓몬 정보를 불러오는 중…", "Loading Pokémon details…", "ポケモン情報を読み込み中…", "Cargando detalles del Pokémon…", "Chargement des détails du Pokémon…", "Carregando detalhes do Pokémon…", "Pokémon-Details werden geladen…", "Загрузка данных покемона…") }
-    var pokemonDetailsUnavailable: String { t("포켓몬 정보를 불러오지 못했어요.", "Pokémon details could not be loaded.", "ポケモン情報を読み込めませんでした。", "No se pudieron cargar los detalles.", "Impossible de charger les détails.", "Não foi possível carregar os detalhes.", "Pokémon-Details konnten nicht geladen werden.", "Не удалось загрузить данные покемона.") }
+    var pokemonDetailsUnavailable: String { t("포켓몬 정보를 불러오지 못했다.", "Pokémon details could not be loaded.", "ポケモン情報を読み込めませんでした。", "No se pudieron cargar los detalles.", "Impossible de charger les détails.", "Não foi possível carregar os detalhes.", "Pokémon-Details konnten nicht geladen werden.", "Не удалось загрузить данные покемона.") }
     var pokemonIndividual: String { t("개체", "Individual", "個体", "Ejemplar", "Individu", "Indivíduo", "Individuum", "Особь") }
     var level: String { t("레벨", "Level", "レベル", "Nivel", "Niveau", "Nível", "Level", "Уровень") }
     var gender: String { t("성별", "Gender", "性別", "Sexo", "Sexe", "Gênero", "Geschlecht", "Пол") }
@@ -1278,7 +1278,7 @@ struct L {
     var baseStatTotal: String { t("합계", "Base total", "合計", "Total base", "Total de base", "Total base", "Basiswertsumme", "Сумма базовых") }
     var possibleAbilities: String { t("가능한 특성", "Possible abilities", "可能な特性", "Habilidades posibles", "Talents possibles", "Habilidades possíveis", "Mögliche Fähigkeiten", "Возможные способности") }
     var pokedexEntryTitle: String { t("도감 설명", "Dex entry", "図鑑説明", "Entrada de la Pokédex", "Entrée du Pokédex", "Entrada da Pokédex", "Pokédex-Eintrag", "Запись в Покедексе") }
-    var pokedexEntryUnavailable: String { t("도감 설명을 불러오지 못했어요.", "Dex entry could not be loaded.", "図鑑説明を読み込めませんでした。", "No se pudo cargar la entrada de la Pokédex.", "Impossible de charger l’entrée du Pokédex.", "Não foi possível carregar a entrada da Pokédex.", "Der Pokédex-Eintrag konnte nicht geladen werden.", "Не удалось загрузить запись Покедекса.") }
+    var pokedexEntryUnavailable: String { t("도감 설명을 불러오지 못했다.", "Dex entry could not be loaded.", "図鑑説明を読み込めませんでした。", "No se pudo cargar la entrada de la Pokédex.", "Impossible de charger l’entrée du Pokédex.", "Não foi possível carregar a entrada da Pokédex.", "Der Pokédex-Eintrag konnte nicht geladen werden.", "Не удалось загрузить запись Покедекса.") }
     func genderLabel(_ gender: PokemonGender?) -> String {
         switch gender {
         case .male: return t("수컷", "Male", "オス", "Macho", "Mâle", "Macho", "Männlich", "Самец")
@@ -1299,24 +1299,24 @@ struct L {
         }
     }
     // 상태 한 줄
-    var statusEgg: String { t("곧 깨어나요.", "Hatching soon.", "もうすぐ孵化します。", "Está a punto de eclosionar.", "Bientôt l'éclosion.", "Vai chocar logo.", "Schlüpft bald.", "Скоро вылупится.") }
-    var statusIdle: String { t("오늘은 조용히 자리를 지켜요.", "Keeping quiet today.", "今日は静かにしています。", "Hoy se mantiene tranquilo.", "Tranquille aujourd'hui.", "Hoje está quietinho.", "Ist heute ganz ruhig.", "Сегодня затишье.") }
-    var statusWorking: String { t("오늘의 작업 흔적이 쌓이고 있어요.", "Today's work is piling up.", "本日の作業が積み重なっています。", "El trabajo de hoy se va acumulando.", "Le travail du jour s'accumule.", "O trabalho de hoje está se acumulando.", "Heute kommt einiges an Arbeit zusammen.", "Работы сегодня всё больше.") }
-    var statusFocus: String { t("지금은 집중 모드예요.", "In focus mode now.", "今は集中モードです。", "Ahora está en modo concentración.", "En mode concentration.", "Agora está em modo foco.", "Gerade voll konzentriert.", "Сейчас в режиме фокуса.") }
-    var statusTired: String { t("한도에 가까워요. 잠깐 쉬어도 괜찮아요.", "Close to the limit. A short break is fine.", "上限が近いです。少し休んでも大丈夫。", "Está cerca del límite. Un pequeño descanso no vendría mal.", "Proche de la limite. Une petite pause ne fait pas de mal.", "Está perto do limite. Uma pausa cai bem.", "Fast am Limit. Eine kurze Pause tut gut.", "Лимит близко. Короткий перерыв не помешает.") }
-    var statusSleep: String { t("지금은 자고 있어요.", "Sleeping now.", "今は眠っています。", "Ahora está durmiendo.", "En train de dormir.", "Agora está dormindo.", "Schläft gerade.", "Сейчас спит.") }
-    func statusEvolved(_ name: String) -> String { t("\(KoreanParticle.direction.attach(to: name)) 진화했어요!", "Evolved into \(name)!", "\(name) に進化しました！", "¡Evolucionó a \(name)!", "A évolué en \(name) !", "Evoluiu para \(name)!", "Hat sich zu \(name) entwickelt!", "Эволюционировал в \(name)!") }
-    var statusGrew: String { t("성장했어요!", "It grew!", "成長しました！", "¡Ha crecido!", "Il a grandi !", "Cresceu!", "Ist gewachsen!", "Подрос!") }
+    var statusEgg: String { t("곧 깨어난다.", "Hatching soon.", "もうすぐ孵化します。", "Está a punto de eclosionar.", "Bientôt l'éclosion.", "Vai chocar logo.", "Schlüpft bald.", "Скоро вылупится.") }
+    var statusIdle: String { t("쉬고 있다.", "Resting.", "休んでいます。", "Está descansando.", "Se repose.", "Está descansando.", "Ruht sich aus.", "Отдыхает.") }
+    var statusWorking: String { t("성장하고 있다.", "Growing.", "成長しています。", "Está creciendo.", "En pleine croissance.", "Está crescendo.", "Wächst gerade.", "Растёт.") }
+    var statusFocus: String { t("집중하고 있다.", "Focusing.", "集中しています。", "Está concentrado.", "Très concentré.", "Está concentrado.", "Ist konzentriert.", "Сосредоточен.") }
+    var statusTired: String { t("한도가 얼마 남지 않았다.", "Not much of the limit is left.", "上限まで残りわずかです。", "Queda poco del límite.", "Il ne reste pas beaucoup avant la limite.", "Resta pouco do limite.", "Vom Limit ist nicht mehr viel übrig.", "До лимита осталось немного.") }
+    var statusSleep: String { t("자고 있다.", "Sleeping.", "眠っています。", "Está durmiendo.", "En train de dormir.", "Está dormindo.", "Schläft.", "Спит.") }
+    func statusEvolved(_ name: String) -> String { t("\(KoreanParticle.direction.attach(to: name)) 진화했다!", "Evolved into \(name)!", "\(name) に進化しました！", "¡Evolucionó a \(name)!", "A évolué en \(name) !", "Evoluiu para \(name)!", "Hat sich zu \(name) entwickelt!", "Эволюционировал в \(name)!") }
+    var statusGrew: String { t("성장했다!", "It grew!", "成長しました！", "¡Ha crecido!", "Il a grandi !", "Cresceu!", "Ist gewachsen!", "Подрос!") }
 
     // MARK: companion 이벤트 시스템 알림
     var notifHatchTitle: String { t("🥚 부화!", "🥚 Hatched!", "🥚 孵化！", "🥚 ¡Eclosionó!", "🥚 Éclosion !", "🥚 Chocou!", "🥚 Geschlüpft!", "🥚 Вылупился!") }
-    func notifHatchBody(_ name: String) -> String { t("알에서 \(KoreanParticle.subject.attach(to: name)) 나왔어요!", "\(name) hatched from the egg!", "タマゴから \(name) が生まれました！", "¡\(name) salió del huevo!", "\(name) est sorti de l'œuf !", "\(name) saiu do ovo!", "\(name) ist aus dem Ei geschlüpft!", "Из яйца вылупился \(name)!") }
+    func notifHatchBody(_ name: String) -> String { t("알에서 \(KoreanParticle.subject.attach(to: name)) 태어났다!", "\(name) hatched from the egg!", "タマゴから \(name) が生まれました！", "¡\(name) salió del huevo!", "\(name) est sorti de l'œuf !", "\(name) saiu do ovo!", "\(name) ist aus dem Ei geschlüpft!", "Из яйца вылупился \(name)!") }
     var notifShinyHatchTitle: String { t("✨ 이로치 포켓몬!", "✨ Shiny Pokémon!", "✨ 色違いポケモン！", "✨ ¡Pokémon variocolor!", "✨ Pokémon chromatique !", "✨ Pokémon shiny!", "✨ Schillerndes Pokémon!", "✨ Шайни-покемон!") }
     /// 실제 판정에 쓴 분모를 받는다 — 부적이 있으면 64 가 아니다.
-    func notifShinyHatchBody(_ name: String, odds: UInt64) -> String { t("이로치 \(KoreanParticle.subject.attach(to: name)) 태어났어요! (1/\(odds))", "A shiny \(name) hatched! (1 in \(odds))", "色違いの \(name) が生まれました！(1/\(odds))", "¡Nació un \(name) variocolor! (1 entre \(odds))", "Un \(name) chromatique est né ! (1 sur \(odds))", "Nasceu um \(name) shiny! (1 em \(odds))", "Ein schillerndes \(name) ist geschlüpft! (1/\(odds))", "Вылупился шайни \(name)! (шанс 1 к \(odds))") }
+    func notifShinyHatchBody(_ name: String, odds: UInt64) -> String { t("이로치 \(KoreanParticle.subject.attach(to: name)) 태어났다! (1/\(odds))", "A shiny \(name) hatched! (1 in \(odds))", "色違いの \(name) が生まれました！(1/\(odds))", "¡Nació un \(name) variocolor! (1 entre \(odds))", "Un \(name) chromatique est né ! (1 sur \(odds))", "Nasceu um \(name) shiny! (1 em \(odds))", "Ein schillerndes \(name) ist geschlüpft! (1/\(odds))", "Вылупился шайни \(name)! (шанс 1 к \(odds))") }
     // MARK: 기도하기 (알 위약 버튼)
     func prayerBornWith(_ n: Int) -> String { t("기도 \(n)번 받고 태어남", "Born after \(n) prayers", "お祈り\(n)回を受けて誕生", "Nació tras \(n) oraciones", "Né après \(n) prières", "Nasceu após \(n) orações", "Geboren nach \(n) Gebeten", "Родился после \(n) молитв") }
-    var prayerReachedHeaven: String { t("기도가 하늘에 닿았어요. 아마도요.", "Your prayers reached the heavens. Probably.", "祈りは天に届きました。たぶん。", "Tus plegarias llegaron al cielo. Probablemente.", "Tes prières sont montées jusqu'au ciel. Probablement.", "Suas preces chegaram aos céus. Provavelmente.", "Deine Gebete haben den Himmel erreicht. Vermutlich.", "Молитвы дошли до небес. Наверное.") }
+    var prayerReachedHeaven: String { t("기도가 하늘에 닿았다.", "Your prayers reached the heavens.", "祈りは天に届きました。", "Tus plegarias llegaron al cielo.", "Tes prières sont montées jusqu'au ciel.", "Suas preces chegaram aos céus.", "Deine Gebete haben den Himmel erreicht.", "Молитвы дошли до небес.") }
 
     // MARK: Original trainer (#100)
     var trainerNameLabel: String { t("트레이너 이름", "Trainer name", "トレーナー名", "Nombre de entrenador", "Nom de dresseur", "Nome do treinador", "Trainername", "Имя тренера") }
@@ -1358,34 +1358,34 @@ struct L {
         }
     }
 
-    /// Hatch notification body once the egg was prayed over; the joke follows the outcome.
+    /// Hatch notification body once the egg was prayed over; a shiny one says so.
     func notifPrayerHatchBody(_ name: String, prayers n: Int, shiny: Bool) -> String {
         if shiny {
-            return t("기도 \(n)번에 이로치까지?! \(KoreanParticle.subject.attach(to: name)) 나왔어요!", "\(n) prayers AND it's shiny?! \(name) hatched!", "お祈り\(n)回で色違いまで？！\(name) が生まれました！", "¿\(n) oraciones Y encima variocolor?! ¡Salió \(name)!", "\(n) prières ET en plus chromatique ?! \(name) est sorti !", "\(n) orações E ainda shiny?! Saiu \(name)!", "\(n) Gebete UND dann noch schillernd?! \(name) ist geschlüpft!", "\(n) молитв И ещё шайни?! Вылупился \(name)!")
+            return t("기도 \(n)번 만에 이로치 \(KoreanParticle.subject.attach(to: name)) 태어났다!", "A shiny \(name) hatched after \(n) prayers!", "お祈り\(n)回で色違いの \(name) が生まれました！", "¡Tras \(n) oraciones salió un \(name) variocolor!", "Après \(n) prières, un \(name) chromatique est né !", "Após \(n) orações, nasceu um \(name) shiny!", "Nach \(n) Gebeten ist ein schillerndes \(name) geschlüpft!", "После \(n) молитв вылупился шайни \(name)!")
         }
-        return t("기도 \(n)번 끝에 \(KoreanParticle.subject.attach(to: name)) 나왔어요. 하늘도 오늘 바빴나 봐요.", "\(n) prayers later: \(name). Heaven must be swamped today.", "お祈り\(n)回の末、\(name) が生まれました。天国も今日は忙しかったみたい。", "Tras \(n) oraciones: \(name). El cielo debe de andar saturado hoy.", "Après \(n) prières : \(name). Le ciel doit être débordé aujourd'hui.", "Após \(n) orações: \(name). O céu deve estar lotado hoje.", "Nach \(n) Gebeten: \(name). Der Himmel hat heute wohl viel zu tun.", "После \(n) молитв: \(name). У небес сегодня, видимо, много дел.")
+        return t("기도 \(n)번 만에 \(KoreanParticle.subject.attach(to: name)) 태어났다!", "\(name) hatched after \(n) prayers!", "お祈り\(n)回で \(name) が生まれました！", "¡\(name) salió tras \(n) oraciones!", "\(name) est sorti après \(n) prières !", "\(name) saiu do ovo após \(n) orações!", "\(name) ist nach \(n) Gebeten geschlüpft!", "\(name) вылупился после \(n) молитв!")
     }
-    var eggImminent: String { t("곧 부화해요!", "About to hatch!", "もうすぐ孵化！", "¡Está a punto de eclosionar!", "Sur le point d'éclore !", "Está quase chocando!", "Schlüpft gleich!", "Вот-вот вылупится!") }
+    var eggImminent: String { t("곧 태어날 것 같다!", "About to hatch!", "もうすぐ孵化！", "¡Está a punto de eclosionar!", "Sur le point d'éclore !", "Está quase chocando!", "Schlüpft gleich!", "Вот-вот вылупится!") }
     /// 첫 실행(아직 토큰 적립 0) 안내 — "왜 아무 일도 안 일어나지"를 방지.
     /// `amount` 는 성장 난이도가 반영된 부화 임계(포맷된 값) — 고정 5M 이 아니다.
     func eggFirstRunHint(_ amount: String) -> String {
-        t("로컬 AI 코딩 도구의 사용량으로 자라요. 약 \(amount) 토큰을 쓰면 알이 부화해요.",
-          "Grows from your local AI coding usage. Your egg hatches after ~\(amount) tokens.",
-          "ローカルの AI コーディング使用量で育ちます。約\(amount)トークンでタマゴが孵化します。",
-          "Crece con el uso de tus herramientas locales de programación con IA. Tu huevo eclosiona tras unos \(amount) de tokens.",
-          "Il grandit avec l'usage de tes outils de code IA locaux. Ton œuf éclôt après environ \(amount) de tokens.",
-          "Cresce com o uso das suas ferramentas locais de programação com IA. O ovo choca depois de uns \(amount) de tokens.",
-          "Wächst mit der Nutzung deiner lokalen KI-Coding-Tools. Nach etwa \(amount) Tokens schlüpft dein Ei.",
-          "Растёт вместе с вашим локальным использованием ИИ для программирования. Яйцо вылупится примерно через \(amount) токенов.") }
+        t("토큰을 약 \(amount)개 쓰면 부화한다.",
+          "Your egg hatches after ~\(amount) tokens.",
+          "約\(amount)トークンでタマゴが孵化します。",
+          "Tu huevo eclosiona tras unos \(amount) de tokens.",
+          "Ton œuf éclôt après environ \(amount) de tokens.",
+          "O ovo choca depois de uns \(amount) de tokens.",
+          "Nach etwa \(amount) Tokens schlüpft dein Ei.",
+          "Яйцо вылупится примерно через \(amount) токенов.") }
     var notifEvolveTitle: String { t("✨ 진화!", "✨ Evolved!", "✨ 進化！", "✨ ¡Evolucionó!", "✨ Évolution !", "✨ Evoluiu!", "✨ Entwicklung!", "✨ Эволюция!") }
     /// Both names, so the notification and the floating pet's hover line say who evolved into what.
-    func notifEvolveBody(from old: String, to new: String) -> String { t("\(KoreanParticle.subject.attach(to: old)) \(KoreanParticle.direction.attach(to: new)) 진화했어요!", "\(old) evolved into \(new)!", "\(old) が \(new) に進化しました！", "¡\(old) evolucionó a \(new)!", "\(old) a évolué en \(new) !", "\(old) evoluiu para \(new)!", "\(old) hat sich zu \(new) entwickelt!", "\(old) эволюционировал в \(new)!") }
+    func notifEvolveBody(from old: String, to new: String) -> String { t("\(KoreanParticle.subject.attach(to: old)) \(KoreanParticle.direction.attach(to: new)) 진화했다!", "\(old) evolved into \(new)!", "\(old) が \(new) に進化しました！", "¡\(old) evolucionó a \(new)!", "\(old) a évolué en \(new) !", "\(old) evoluiu para \(new)!", "\(old) hat sich zu \(new) entwickelt!", "\(old) эволюционировал в \(new)!") }
     // 메타몽 위장 리빌 — 진화 못 하는 메타몽이 첫 진화 순간 정체를 드러낸다.
     var notifDittoRevealTitle: String { t("🎭 어라? 메타몽!", "🎭 Huh? It's Ditto!", "🎭 あれ？メタモン！", "🎭 ¿Eh? ¡Es Ditto!", "🎭 Hein ? C'est Métamorph !", "🎭 Ué? É um Ditto!", "🎭 Huch? Ditto!", "🎭 Что? Это Ditto!") }
-    func notifDittoRevealBody(_ disguise: String) -> String { t("\(disguise)인 줄 알았는데 — 사실은 메타몽이었어요!", "You thought it was \(disguise) — it was Ditto all along!", "\(disguise) だと思ってた… 実はメタモンでした！", "Pensabas que era \(disguise) — ¡en realidad era Ditto!", "Tu croyais que c'était \(disguise) — c'était Métamorph depuis le début !", "Você achava que era \(disguise) — era um Ditto o tempo todo!", "Du dachtest, es wäre \(disguise) – dabei war es die ganze Zeit Ditto!", "Думали, это \(disguise)? А это всё время был Ditto!") }
+    func notifDittoRevealBody(_ disguise: String) -> String { t("\(disguise)의 정체는 메타몽이었다!", "\(disguise) was Ditto all along!", "\(disguise) の正体はメタモンでした！", "¡\(disguise) en realidad era Ditto!", "\(disguise) était en fait Métamorph !", "\(disguise) era um Ditto o tempo todo!", "\(disguise) war in Wahrheit Ditto!", "\(disguise) всё это время был Ditto!") }
     var notifShinyDittoRevealTitle: String { t("🎭✨ 어라? 이로치 메타몽!", "🎭✨ Huh? A shiny Ditto!", "🎭✨ あれ？色違いメタモン！", "🎭✨ ¿Eh? ¡Un Ditto variocolor!", "🎭✨ Hein ? Un Métamorph chromatique !", "🎭✨ Ué? Um Ditto shiny!", "🎭✨ Huch? Ein schillerndes Ditto!", "🎭✨ Что? Шайни-Ditto!") }
     /// 확률을 적지 않는다 — 이로치는 부화 때 굴렸고, 그때의 부적 보유 여부는 저장되지 않는다.
-    func notifShinyDittoRevealBody(_ disguise: String) -> String { t("\(disguise)인 줄 알았는데 — 이로치 메타몽이었어요!", "You thought it was \(disguise) — it was a shiny Ditto!", "\(disguise) だと思ってた… 色違いのメタモンでした！", "Pensabas que era \(disguise) — ¡era un Ditto variocolor!", "Tu croyais que c'était \(disguise) — c'était un Métamorph chromatique !", "Você achava que era \(disguise) — era um Ditto shiny!", "Du dachtest, es wäre \(disguise) – dabei war es ein schillerndes Ditto!", "Думали, это \(disguise)? А это шайни-Ditto!") }
+    func notifShinyDittoRevealBody(_ disguise: String) -> String { t("\(disguise)의 정체는 이로치 메타몽이었다!", "\(disguise) was a shiny Ditto all along!", "\(disguise) の正体は色違いのメタモンでした！", "¡\(disguise) en realidad era un Ditto variocolor!", "\(disguise) était en fait un Métamorph chromatique !", "\(disguise) era um Ditto shiny o tempo todo!", "\(disguise) war in Wahrheit ein schillerndes Ditto!", "\(disguise) всё это время был шайни-Ditto!") }
 
     // MARK: 세대(지역) 도감 완성 — 지역 이름·진행·완성 알림·배지
     func regionName(_ region: PokedexRegion) -> String {
@@ -1448,7 +1448,7 @@ struct L {
           "🏅 Pokédex de \(region) terminé !", "🏅 Pokédex de \(region) completa!", "🏅 \(region)-Dex komplett!", "🏅 Покедекс \(region) завершён!")
     }
     func notifDexRegionCompleteBody(_ region: String) -> String {
-        t("\(region) 지방의 모든 포켓몬을 모았어요!", "You've caught every Pokémon in \(region)!", "\(region)地方のすべてのポケモンを集めました！",
+        t("\(region)지방의 포켓몬을 모두 모았다!", "You've caught every Pokémon in \(region)!", "\(region)地方のすべてのポケモンを集めました！",
           "¡Has capturado todos los Pokémon de \(region)!", "Tu as capturé tous les Pokémon de \(region) !",
           "Você capturou todos os Pokémon de \(region)!", "Du hast alle Pokémon aus \(region) gefangen!", "Вы поймали всех покемонов региона \(region)!")
     }
@@ -1458,7 +1458,7 @@ struct L {
           "✨ Pokédex chromatique de \(region) terminé !", "✨ Pokédex shiny de \(region) completa!", "✨ Schillernde \(region)-Dex komplett!", "✨ Шайни-Покедекс \(region) завершён!")
     }
     func notifDexRegionShinyCompleteBody(_ region: String) -> String {
-        t("\(region) 지방의 모든 포켓몬을 이로치로 모았어요!", "You've caught a shiny of every Pokémon in \(region)!", "\(region)地方のすべてのポケモンを色違いで集めました！",
+        t("\(region)지방의 이로치를 모두 모았다!", "You've caught a shiny of every Pokémon in \(region)!", "\(region)地方のすべてのポケモンを色違いで集めました！",
           "¡Has capturado un variocolor de cada Pokémon de \(region)!", "Tu as capturé un chromatique de chaque Pokémon de \(region) !",
           "Você capturou um shiny de cada Pokémon de \(region)!", "Du hast ein schillerndes Exemplar jedes Pokémon aus \(region)!", "Вы поймали шайни каждого покемона региона \(region)!")
     }
@@ -1468,7 +1468,7 @@ struct L {
           "🔤 Collection Zarbi terminée !", "🔤 Coleção Unown completa!", "🔤 Icognito-Sammlung komplett!", "🔤 Коллекция Анноун завершена!")
     }
     var notifDexUnownCompleteBody: String {
-        t("28가지 안농 형태를 모두 모았어요!", "You've collected all 28 Unown forms!", "28種類のアンノーンをすべて集めました！",
+        t("안농의 28가지 모습을 모두 모았다!", "You've collected all 28 Unown forms!", "28種類のアンノーンをすべて集めました！",
           "¡Has reunido las 28 formas de Unown!", "Tu as réuni les 28 formes de Zarbi !",
           "Você reuniu todas as 28 formas de Unown!", "Du hast alle 28 Icognito-Formen gesammelt!", "Вы собрали все 28 форм Анноуна!")
     }
@@ -1478,9 +1478,9 @@ struct L {
           "🌍 Pokédex national terminé !", "🌍 Pokédex Nacional completa!", "🌍 National-Dex komplett!", "🌍 Национальный Покедекс завершён!")
     }
     var notifDexNationalCompleteBody: String {
-        t("모든 세대의 포켓몬을 전부 모았어요!", "You've caught every Pokémon from every generation!", "全世代のすべてのポケモンを集めました！",
-          "¡Has capturado todos los Pokémon de todas las generaciones!", "Tu as capturé tous les Pokémon de toutes les générations !",
-          "Você capturou todos os Pokémon de todas as gerações!", "Du hast alle Pokémon aller Generationen gefangen!", "Вы поймали всех покемонов всех поколений!")
+        t("모든 지방의 포켓몬을 모두 모았다!", "You've caught every Pokémon from every region!", "全地方のすべてのポケモンを集めました！",
+          "¡Has capturado todos los Pokémon de todas las regiones!", "Tu as capturé tous les Pokémon de toutes les régions !",
+          "Você capturou todos os Pokémon de todas as regiões!", "Du hast alle Pokémon aller Regionen gefangen!", "Вы поймали всех покемонов всех регионов!")
     }
 
     var notifDexNationalShinyCompleteTitle: String {
@@ -1488,7 +1488,7 @@ struct L {
           "✨ Pokédex national chromatique terminé !", "✨ Pokédex Nacional shiny completa!", "✨ Schillernde National-Dex komplett!", "✨ Шайни Национальный Покедекс завершён!")
     }
     var notifDexNationalShinyCompleteBody: String {
-        t("모든 포켓몬의 이로치를 모았어요!", "You've caught a shiny of every Pokémon!", "すべてのポケモンの色違いを集めました！",
+        t("모든 포켓몬의 이로치를 모았다!", "You've caught a shiny of every Pokémon!", "すべてのポケモンの色違いを集めました！",
           "¡Has capturado un variocolor de cada Pokémon!", "Tu as capturé un chromatique de chaque Pokémon !",
           "Você capturou um shiny de cada Pokémon!", "Du hast ein schillerndes Exemplar jedes Pokémon!", "Вы поймали шайни каждого покемона!")
     }
@@ -1497,39 +1497,39 @@ struct L {
     func limitRefreshHTTPError(_ status: Int) -> String {
         if status == 401 || status == 403 {
             return t(
-                "Claude 자격증명이 만료됐거나 권한이 없어요 (\(status)). Claude Code 로그인을 확인하세요. Codex만 쓴다면 무시해도 됩니다 — Codex 한도는 따로 표시돼요.",
-                "Claude credential is expired or unauthorized (\(status)). Check that you're signed in to Claude Code. If you only use Codex you can ignore this — Codex limits show separately.",
-                "Claude の認証情報が期限切れか権限がありません (\(status))。Claude Code にサインインしているか確認してください。Codex のみ使用する場合は無視できます — Codex の上限は別に表示されます。",
-                "La credencial de Claude expiró o no tiene permisos (\(status)). Comprueba que has iniciado sesión en Claude Code. Si solo usas Codex, puedes ignorar esto — los límites de Codex se muestran aparte.",
-                "L'identifiant Claude a expiré ou n'est pas autorisé (\(status)). Vérifie que tu es connecté à Claude Code. Si tu n'utilises que Codex, ignore ceci — les limites Codex s'affichent séparément.",
-                "A credencial do Claude expirou ou não tem permissão (\(status)). Verifique se você fez login no Claude Code. Se você só usa o Codex, pode ignorar — os limites do Codex aparecem à parte.",
-                "Deine Claude-Anmeldedaten sind abgelaufen oder nicht berechtigt (\(status)). Prüfe, ob du bei Claude Code angemeldet bist. Wenn du nur Codex verwendest, kannst du das ignorieren – Codex-Limits werden separat angezeigt.",
-                "Учётные данные Claude истекли или недействительны (\(status)). Проверьте, что вы вошли в Claude Code. Если вы пользуетесь только Codex, это можно игнорировать — лимиты Codex показываются отдельно.")
+                "Claude 로그인이 만료됐거나 권한이 없다. (\(status)) Claude Code에 다시 로그인할 것.",
+                "Claude sign-in is expired or unauthorized (\(status)). Sign in to Claude Code again.",
+                "Claude のログインが期限切れか権限がありません (\(status))。Claude Code に再度サインインしてください。",
+                "El inicio de sesión de Claude expiró o no tiene permisos (\(status)). Vuelve a iniciar sesión en Claude Code.",
+                "La connexion Claude a expiré ou n'est pas autorisée (\(status)). Reconnecte-toi à Claude Code.",
+                "O login do Claude expirou ou não tem permissão (\(status)). Faça login de novo no Claude Code.",
+                "Deine Claude-Anmeldung ist abgelaufen oder nicht berechtigt (\(status)). Melde dich erneut bei Claude Code an.",
+                "Вход в Claude истёк или недействителен (\(status)). Войдите в Claude Code снова.")
         }
         return t("Claude 한도 조회 실패 (\(status)).", "Failed to fetch Claude limits (\(status)).", "Claude の上限取得に失敗しました (\(status))。", "No se pudieron obtener los límites de Claude (\(status)).", "Échec de récupération des limites Claude (\(status)).", "Não foi possível obter os limites do Claude (\(status)).", "Claude-Limits konnten nicht abgerufen werden (\(status)).", "Не удалось получить лимиты Claude (\(status)).")
     }
     var limitRefreshNoCredential: String {
-        t("Claude 자격증명을 찾지 못했어요. Claude Code 에 로그인하면 한도가 표시됩니다. Codex만 쓴다면 무시해도 돼요.",
-          "No Claude credential found. Sign in to Claude Code to see limits. If you only use Codex you can ignore this.",
-          "Claude の認証情報が見つかりません。Claude Code にサインインすると上限が表示されます。Codex のみなら無視して構いません。",
-          "No se encontró ninguna credencial de Claude. Inicia sesión en Claude Code para ver los límites. Si solo usas Codex, puedes ignorar esto.",
-          "Aucun identifiant Claude trouvé. Connecte-toi à Claude Code pour voir les limites. Si tu n'utilises que Codex, ignore ceci.",
-          "Nenhuma credencial do Claude encontrada. Faça login no Claude Code para ver os limites. Se você só usa o Codex, pode ignorar.",
-          "Keine Claude-Anmeldedaten gefunden. Melde dich bei Claude Code an, um Limits zu sehen. Wenn du nur Codex verwendest, kannst du das ignorieren.",
-          "Учётные данные Claude не найдены. Войдите в Claude Code, чтобы видеть лимиты. Если вы пользуетесь только Codex, это можно игнорировать.")
+        t("Claude 로그인 정보가 없다. Claude Code에 로그인할 것.",
+          "No Claude credential found. Sign in to Claude Code.",
+          "Claude の認証情報が見つかりません。Claude Code にサインインしてください。",
+          "No se encontró ninguna credencial de Claude. Inicia sesión en Claude Code.",
+          "Aucun identifiant Claude trouvé. Connecte-toi à Claude Code.",
+          "Nenhuma credencial do Claude encontrada. Faça login no Claude Code.",
+          "Keine Claude-Anmeldedaten gefunden. Melde dich bei Claude Code an.",
+          "Учётные данные Claude не найдены. Войдите в Claude Code.")
     }
     var limitRefreshReauthNeeded: String {
-        t("Claude 자격증명에 계정 로그인 정보가 없어요. Claude Code 에서 `/login` 으로 다시 로그인하면 한도가 표시됩니다.",
-          "Your Claude credential has no account sign-in. Run `/login` in Claude Code to sign in again and limits will appear.",
-          "Claude の認証情報にアカウントのサインインが含まれていません。Claude Code で `/login` を実行して再度サインインすると上限が表示されます。",
-          "Tu credencial de Claude no tiene una sesión de cuenta asociada. Ejecuta `/login` en Claude Code para volver a iniciar sesión y ver los límites.",
-          "Ton identifiant Claude n'a pas de connexion de compte. Lance `/login` dans Claude Code pour te reconnecter et les limites apparaîtront.",
-          "A credencial do Claude não está associada a nenhuma conta. Rode `/login` no Claude Code para fazer login de novo — aí os limites aparecem.",
-          "Deine Claude-Anmeldedaten enthalten keine Kontoanmeldung. Führe `/login` in Claude Code aus, um dich erneut anzumelden und die Limits anzuzeigen.",
-          "В учётных данных Claude нет входа в аккаунт. Выполните `/login` в Claude Code, чтобы войти снова, — и лимиты появятся.")
+        t("Claude 로그인 정보가 없다. Claude Code에서 `/login`을 실행할 것.",
+          "Your Claude credential has no account sign-in. Run `/login` in Claude Code.",
+          "Claude の認証情報にアカウントのサインインがありません。Claude Code で `/login` を実行してください。",
+          "Tu credencial de Claude no tiene una sesión de cuenta. Ejecuta `/login` en Claude Code.",
+          "Ton identifiant Claude n'a pas de connexion de compte. Lance `/login` dans Claude Code.",
+          "A credencial do Claude não está associada a nenhuma conta. Rode `/login` no Claude Code.",
+          "Deine Claude-Anmeldedaten enthalten keine Kontoanmeldung. Führe `/login` in Claude Code aus.",
+          "В учётных данных Claude нет входа в аккаунт. Выполните `/login` в Claude Code.")
     }
     var limitRefreshGeneric: String {
-        t("Claude 한도 조회에 실패했어요. 잠시 후 다시 시도하세요.",
+        t("Claude 한도를 불러오지 못했다. 잠시 후 다시 시도할 것.",
           "Couldn't fetch Claude limits. Please try again shortly.",
           "Claude の上限取得に失敗しました。しばらくして再試行してください。",
           "No se pudieron obtener los límites de Claude. Inténtalo de nuevo en unos momentos.",
@@ -1539,69 +1539,69 @@ struct L {
           "Не удалось получить лимиты Claude. Попробуйте чуть позже.")
     }
     var limitRefreshRateLimited: String {
-        t("Claude 한도 조회가 일시 제한됐어요 (429). 잠시 쉬었다가 자동으로 재시도합니다.",
-          "Claude limit checks are temporarily rate-limited (429). Backing off and retrying automatically.",
-          "Claude の上限取得が一時的に制限されています (429)。少し待って自動的に再試行します。",
-          "Las comprobaciones de límites de Claude están temporalmente limitadas (429). Se reintentará automáticamente en breve.",
-          "Les vérifications de limites Claude sont temporairement restreintes (429). Pause puis nouvelle tentative automatique.",
-          "As consultas de limite do Claude estão com as requisições restringidas (429). Vamos aguardar e tentar de novo automaticamente.",
-          "Claude-Limitabfragen sind vorübergehend eingeschränkt (429). Nach einer kurzen Pause wird es automatisch erneut versucht.",
-          "Проверки лимитов Claude временно ограничены по частоте (429). Повторим автоматически с паузой.")
+        t("Claude 한도 조회가 잠시 막혔다. (429) 자동으로 다시 시도한다.",
+          "Claude limit checks are temporarily rate-limited (429). Retrying automatically.",
+          "Claude の上限取得が一時的に制限されています (429)。自動的に再試行します。",
+          "Las comprobaciones de límites de Claude están temporalmente limitadas (429). Se reintentará automáticamente.",
+          "Les vérifications de limites Claude sont temporairement restreintes (429). Nouvelle tentative automatique.",
+          "As consultas de limite do Claude estão temporariamente restringidas (429). Vamos tentar de novo automaticamente.",
+          "Claude-Limitabfragen sind vorübergehend eingeschränkt (429). Es wird automatisch erneut versucht.",
+          "Проверки лимитов Claude временно ограничены (429). Повторим автоматически.")
     }
 
     // MARK: Claude 세션 만료(401) 안내
     var claudeAuthExpiredTitle: String {
-        t("Claude 세션 만료 — 한도가 갱신 안 돼요",
-          "Claude session expired — limits can't refresh",
-          "Claude セッション期限切れ — 上限を更新できません",
-          "Sesión de Claude expirada — los límites no se pueden actualizar",
-          "Session Claude expirée — les limites ne s'actualisent pas",
-          "Sessão do Claude expirada — não dá para atualizar os limites",
-          "Claude-Sitzung abgelaufen – Limits können nicht aktualisiert werden",
-          "Сессия Claude истекла — лимиты не обновляются")
+        t("Claude 세션이 만료됐다",
+          "Claude session expired",
+          "Claude セッション期限切れ",
+          "Sesión de Claude expirada",
+          "Session Claude expirée",
+          "Sessão do Claude expirada",
+          "Claude-Sitzung abgelaufen",
+          "Сессия Claude истекла")
     }
     var claudeAuthExpiredHint: String {
-        t("표시된 값은 만료 전 기준이에요. 다시 시도하거나, Claude Code 를 한 번 실행하면 자동 갱신됩니다.",
-          "Values shown are from before expiry. Retry, or run Claude Code once to refresh automatically.",
-          "表示値は期限切れ前のものです。再試行するか、Claude Code を一度実行すると自動更新されます。",
-          "Los valores mostrados son de antes de la expiración. Reinténtalo, o ejecuta Claude Code una vez para actualizarlos automáticamente.",
-          "Les valeurs affichées datent d'avant l'expiration. Réessaie, ou lance Claude Code une fois pour actualiser automatiquement.",
-          "Os valores exibidos são de antes da expiração. Tente de novo ou rode o Claude Code uma vez para atualizá-los automaticamente.",
-          "Die angezeigten Werte stammen von vor dem Ablauf. Versuch es erneut oder starte Claude Code einmal, um sie automatisch zu aktualisieren.",
-          "Показаны данные до истечения сессии. Повторите попытку или один раз запустите Claude Code — сессия обновится автоматически.")
+        t("만료되기 전의 값이다. Claude Code를 실행하면 갱신된다.",
+          "Values shown are from before expiry. Run Claude Code to refresh them.",
+          "表示値は期限切れ前のものです。Claude Code を実行すると更新されます。",
+          "Los valores mostrados son de antes de la expiración. Ejecuta Claude Code para actualizarlos.",
+          "Les valeurs affichées datent d'avant l'expiration. Lance Claude Code pour les actualiser.",
+          "Os valores exibidos são de antes da expiração. Rode o Claude Code para atualizá-los.",
+          "Die angezeigten Werte stammen von vor dem Ablauf. Starte Claude Code, um sie zu aktualisieren.",
+          "Показаны данные до истечения сессии. Запустите Claude Code, чтобы обновить их.")
     }
     func additionalAccountExpiredHint(_ folder: String) -> String {
-        t("CLAUDE_CONFIG_DIR=\(folder) 로 Claude Code 를 한 번 실행한 뒤 다시 시도하세요.",
-          "Run Claude Code once with CLAUDE_CONFIG_DIR=\(folder), then retry.",
-          "CLAUDE_CONFIG_DIR=\(folder) で Claude Code を一度実行してから再試行してください。",
-          "Ejecuta Claude Code una vez con CLAUDE_CONFIG_DIR=\(folder) y reinténtalo.",
-          "Lance Claude Code une fois avec CLAUDE_CONFIG_DIR=\(folder), puis réessaie.",
-          "Rode o Claude Code uma vez com CLAUDE_CONFIG_DIR=\(folder) e tente de novo.",
-          "Starte Claude Code einmal mit CLAUDE_CONFIG_DIR=\(folder) und versuch es dann erneut.",
-          "Один раз запустите Claude Code с CLAUDE_CONFIG_DIR=\(folder), затем повторите попытку.")
+        t("CLAUDE_CONFIG_DIR=\(folder)로 Claude Code를 실행한 뒤 다시 시도할 것.",
+          "Run Claude Code with CLAUDE_CONFIG_DIR=\(folder), then retry.",
+          "CLAUDE_CONFIG_DIR=\(folder) で Claude Code を実行してから再試行してください。",
+          "Ejecuta Claude Code con CLAUDE_CONFIG_DIR=\(folder) y reinténtalo.",
+          "Lance Claude Code avec CLAUDE_CONFIG_DIR=\(folder), puis réessaie.",
+          "Rode o Claude Code com CLAUDE_CONFIG_DIR=\(folder) e tente de novo.",
+          "Starte Claude Code mit CLAUDE_CONFIG_DIR=\(folder) und versuch es dann erneut.",
+          "Запустите Claude Code с CLAUDE_CONFIG_DIR=\(folder), затем повторите попытку.")
     }
     var retry: String { t("다시 시도", "Retry", "再試行", "Reintentar", "Réessayer", "Tentar de novo", "Erneut versuchen", "Повторить") }
 
     // MARK: Antigravity 세션 만료(401) 안내 — Claude 쪽과 동일 문안 구조로 통일
     var antigravityAuthExpiredTitle: String {
-        t("Antigravity 세션 만료 — 한도가 갱신 안 돼요",
-          "Antigravity session expired — limits can't refresh",
-          "Antigravity セッション期限切れ — 上限を更新できません",
-          "Sesión de Antigravity expirada — los límites no se pueden actualizar",
-          "Session Antigravity expirée — les limites ne s'actualisent pas",
-          "Sessão do Antigravity expirada — não dá para atualizar os limites",
-          "Antigravity-Sitzung abgelaufen – Limits können nicht aktualisiert werden",
-          "Сессия Antigravity истекла — лимиты не обновляются")
+        t("Antigravity 세션이 만료됐다",
+          "Antigravity session expired",
+          "Antigravity セッション期限切れ",
+          "Sesión de Antigravity expirada",
+          "Session Antigravity expirée",
+          "Sessão do Antigravity expirada",
+          "Antigravity-Sitzung abgelaufen",
+          "Сессия Antigravity истекла")
     }
     var antigravityAuthExpiredHint: String {
-        t("인증 토큰이 만료됐어요. 다시 시도하거나, Antigravity IDE 를 한 번 실행하면 자동 갱신됩니다.",
-          "The auth token expired. Retry, or run Antigravity IDE once to refresh automatically.",
-          "認証トークンの期限が切れました。再試行するか、Antigravity IDE を一度実行すると自動更新されます。",
-          "El token de autenticación expiró. Reinténtalo, o ejecuta Antigravity IDE una vez para actualizarlo automáticamente.",
-          "Le jeton d'authentification a expiré. Réessaie, ou lance Antigravity IDE une fois pour actualiser automatiquement.",
-          "O token de autenticação expirou. Tente de novo, ou abra o Antigravity IDE uma vez para atualizar automaticamente.",
-          "Das Authentifizierungs-Token ist abgelaufen. Versuch es erneut oder starte Antigravity IDE einmal, um es automatisch zu aktualisieren.",
-          "Токен авторизации истёк. Повторите попытку или один раз запустите Antigravity IDE — токен обновится автоматически.")
+        t("Antigravity IDE를 실행하면 갱신된다.",
+          "Run Antigravity IDE to refresh it.",
+          "Antigravity IDE を実行すると更新されます。",
+          "Ejecuta Antigravity IDE para actualizarla.",
+          "Lance Antigravity IDE pour actualiser.",
+          "Abra o Antigravity IDE para atualizar.",
+          "Starte Antigravity IDE, um sie zu aktualisieren.",
+          "Запустите Antigravity IDE, чтобы обновить.")
     }
 
     // MARK: OpenCode Go 공식 한도
@@ -1609,17 +1609,17 @@ struct L {
         t("월간", "Monthly", "月間", "Mensual", "Mensuel", "Mensal", "Monatlich", "Месяц")
     }
     var openCodeGoAuthExpiredTitle: String {
-        t("OpenCode Go 키 거부 — 한도가 갱신 안 돼요",
-          "OpenCode Go key rejected — limits can't refresh",
-          "OpenCode Go キーが拒否されました — 上限を更新できません",
-          "Clave de OpenCode Go rechazada — los límites no se pueden actualizar",
-          "Clé OpenCode Go refusée — les limites ne s'actualisent pas",
-          "Chave do OpenCode Go recusada — não dá para atualizar os limites",
-          "OpenCode-Go-Schlüssel abgelehnt – Limits können nicht aktualisiert werden",
-          "Ключ OpenCode Go отклонён — лимиты не обновляются")
+        t("OpenCode Go 키가 거부됐다",
+          "OpenCode Go key rejected",
+          "OpenCode Go キーが拒否されました",
+          "Clave de OpenCode Go rechazada",
+          "Clé OpenCode Go refusée",
+          "Chave do OpenCode Go recusada",
+          "OpenCode-Go-Schlüssel abgelehnt",
+          "Ключ OpenCode Go отклонён")
     }
     var openCodeGoAuthExpiredHint: String {
-        t("OpenCode 에서 /connect 로 OpenCode Go 키를 다시 연결해 주세요.",
+        t("OpenCode에서 /connect로 키를 다시 연결할 것.",
           "Reconnect your OpenCode Go key with /connect in OpenCode.",
           "OpenCode で /connect を使って OpenCode Go キーを再接続してください。",
           "Vuelve a conectar tu clave de OpenCode Go con /connect en OpenCode.",
@@ -1640,24 +1640,24 @@ struct L {
         return t("크레딧", "Credits", "クレジット", "Créditos", "Crédits", "Créditos", "Credits", "Кредиты")
     }
     var grokAuthExpiredTitle: String {
-        t("Grok 로그인 만료 — 한도가 갱신 안 돼요",
-          "Grok login expired — limits can't refresh",
-          "Grok のログイン期限切れ — 上限を更新できません",
-          "Sesión de Grok expirada — los límites no se pueden actualizar",
-          "Connexion Grok expirée — les limites ne s'actualisent pas",
-          "Login do Grok expirado — não dá para atualizar os limites",
-          "Grok-Anmeldung abgelaufen – Limits können nicht aktualisiert werden",
-          "Вход в Grok истёк — лимиты не обновляются")
+        t("Grok 로그인이 만료됐다",
+          "Grok login expired",
+          "Grok のログイン期限切れ",
+          "Sesión de Grok expirada",
+          "Connexion Grok expirée",
+          "Login do Grok expirado",
+          "Grok-Anmeldung abgelaufen",
+          "Вход в Grok истёк")
     }
     var grokAuthExpiredHint: String {
-        t("Grok CLI 를 한 번 실행하면 로그인이 갱신돼요. 안 되면 grok login 을 실행해 주세요.",
-          "Run Grok CLI once to refresh the login, or run grok login.",
-          "Grok CLI を一度実行するとログインが更新されます。だめなら grok login を実行してください。",
-          "Ejecuta Grok CLI una vez para renovar la sesión, o ejecuta grok login.",
-          "Lance Grok CLI une fois pour renouveler la connexion, ou lance grok login.",
-          "Abra o Grok CLI uma vez para renovar o login, ou rode grok login.",
-          "Starte Grok CLI einmal, um die Anmeldung zu erneuern, oder führe grok login aus.",
-          "Запустите Grok CLI один раз, чтобы обновить вход, или выполните grok login.")
+        t("Grok CLI를 실행하면 갱신된다. 안 되면 grok login을 실행할 것.",
+          "Run Grok CLI to refresh the login, or run grok login.",
+          "Grok CLI を実行するとログインが更新されます。だめなら grok login を実行してください。",
+          "Ejecuta Grok CLI para renovar la sesión, o ejecuta grok login.",
+          "Lance Grok CLI pour renouveler la connexion, ou lance grok login.",
+          "Abra o Grok CLI para renovar o login, ou rode grok login.",
+          "Starte Grok CLI, um die Anmeldung zu erneuern, oder führe grok login aus.",
+          "Запустите Grok CLI, чтобы обновить вход, или выполните grok login.")
     }
 
     // MARK: Cursor 공식 한도(월간 포함 allowance)
@@ -1674,24 +1674,24 @@ struct L {
         t("\(amount) 남음", "\(amount) left", "残り \(amount)", "Quedan \(amount)", "Reste \(amount)", "Restam \(amount)", "\(amount) übrig", "Осталось \(amount)")
     }
     var cursorAuthExpiredTitle: String {
-        t("Cursor 세션 만료 — 한도가 갱신 안 돼요",
-          "Cursor session expired — limits can't refresh",
-          "Cursor セッション期限切れ — 上限を更新できません",
-          "Sesión de Cursor expirada — los límites no se pueden actualizar",
-          "Session Cursor expirée — les limites ne s'actualisent pas",
-          "Sessão do Cursor expirada — não dá para atualizar os limites",
-          "Cursor-Sitzung abgelaufen – Limits können nicht aktualisiert werden",
-          "Сессия Cursor истекла — лимиты не обновляются")
+        t("Cursor 세션이 만료됐다",
+          "Cursor session expired",
+          "Cursor セッション期限切れ",
+          "Sesión de Cursor expirada",
+          "Session Cursor expirée",
+          "Sessão do Cursor expirada",
+          "Cursor-Sitzung abgelaufen",
+          "Сессия Cursor истекла")
     }
     var cursorAuthExpiredHint: String {
-        t("Cursor IDE 에 다시 로그인하거나, 다시 시도해 주세요.",
-          "Sign in to Cursor IDE again, or retry.",
-          "Cursor IDE に再度サインインするか、再試行してください。",
-          "Vuelve a iniciar sesión en Cursor IDE o reinténtalo.",
-          "Reconnecte-toi à Cursor IDE ou réessaie.",
-          "Entre de novo no Cursor IDE ou tente de novo.",
-          "Melde dich erneut in Cursor IDE an oder versuch es noch einmal.",
-          "Снова войдите в Cursor IDE или повторите попытку.")
+        t("Cursor IDE에 다시 로그인할 것.",
+          "Sign in to Cursor IDE again.",
+          "Cursor IDE に再度サインインしてください。",
+          "Vuelve a iniciar sesión en Cursor IDE.",
+          "Reconnecte-toi à Cursor IDE.",
+          "Entre de novo no Cursor IDE.",
+          "Melde dich erneut in Cursor IDE an.",
+          "Снова войдите в Cursor IDE.")
     }
 
     // MARK: 업데이트 알림
@@ -1708,7 +1708,7 @@ struct L {
     var updateButton: String { t("업데이트", "Update", "更新", "Actualizar", "Mettre à jour", "Instalar", "Aktualisieren", "Обновить") }
     var skipThisVersion: String { t("이 버전 건너뛰기", "Skip this version", "このバージョンをスキップ", "Omitir esta versión", "Ignorer cette version", "Ignorar esta versão", "Diese Version überspringen", "Пропустить эту версию") }
     func skippedVersion(_ version: String) -> String {
-        t("v\(version)을 건너뛰었어요",
+        t("건너뛴 버전: v\(version)",
           "You skipped v\(version)",
           "v\(version) をスキップしました",
           "Omitiste la v\(version)",
@@ -1723,8 +1723,8 @@ struct L {
     var updateNotificationsLabel: String { t("업데이트 알림", "Update notifications", "アップデート通知", "Notificaciones de actualización", "Notifications de mise à jour", "Notificações de atualização", "Hinweise auf Aktualisierungen", "Уведомления об обновлениях") }
     var checkForUpdatesLabel: String { t("업데이트 확인", "Check for updates", "アップデートを確認", "Buscar actualizaciones", "Rechercher des mises à jour", "Buscar atualizações", "Nach Aktualisierungen suchen", "Проверять обновления") }
     var checkNowButton: String { t("지금 확인", "Check now", "今すぐ確認", "Comprobar ahora", "Vérifier maintenant", "Buscar agora", "Jetzt prüfen", "Проверить сейчас") }
-    func updateFound(_ version: String) -> String { t("새 버전 v\(version) 있어요", "Version \(version) is available", "バージョン \(version) が利用可能です", "La versión \(version) está disponible", "La version \(version) est disponible", "A versão \(version) está disponível", "Version \(version) ist verfügbar", "Доступна версия \(version)") }
-    func upToDate(_ version: String) -> String { t("최신 버전이에요 (v\(version))", "You're on the latest (v\(version))", "最新です (v\(version))", "Tienes la última versión (v\(version))", "Tu as la dernière version (v\(version))", "Você está na última versão (v\(version))", "Du hast die neueste Version (v\(version))", "У вас последняя версия (v\(version))") }
+    func updateFound(_ version: String) -> String { t("새 버전: v\(version)", "Version \(version) is available", "バージョン \(version) が利用可能です", "La versión \(version) está disponible", "La version \(version) est disponible", "A versão \(version) está disponível", "Version \(version) ist verfügbar", "Доступна версия \(version)") }
+    func upToDate(_ version: String) -> String { t("최신 버전이다 (v\(version))", "You're on the latest (v\(version))", "最新です (v\(version))", "Tienes la última versión (v\(version))", "Tu as la dernière version (v\(version))", "Você está na última versão (v\(version))", "Du hast die neueste Version (v\(version))", "У вас последняя версия (v\(version))") }
 
     // MARK: 알림
     var notifCritical: String { t("한도 임박", "Limit imminent", "上限切迫", "Límite inminente", "Limite imminente", "Limite iminente", "Limit fast erreicht", "Лимит почти исчерпан") }
@@ -1738,7 +1738,7 @@ struct L {
 
     // MARK: 가방 / 아이템
     var bag: String { t("가방", "Bag", "バッグ", "Bolsa", "Sac", "Bolsa", "Beutel", "Сумка") }
-    var bagEmptyTitle: String { t("아직 가방이 비어있어요!", "Your bag is empty!", "バッグはまだ空っぽです！", "¡Tu bolsa todavía está vacía!", "Ton sac est encore vide !", "Sua bolsa ainda está vazia!", "Dein Beutel ist noch leer!", "Сумка пуста!") }
+    var bagEmptyTitle: String { t("가방이 비어 있다!", "Your bag is empty!", "バッグは空っぽです！", "¡Tu bolsa está vacía!", "Ton sac est vide !", "Sua bolsa está vazia!", "Dein Beutel ist leer!", "Сумка пуста!") }
     var cancel: String { t("취소", "Cancel", "キャンセル", "Cancelar", "Annuler", "Cancelar", "Abbrechen", "Отменить") }
 
     /// 아이템 표시명 — species 처럼 공식 현지명.
@@ -1751,23 +1751,23 @@ struct L {
     func itemDescription(_ kind: ItemKind) -> String {
         switch kind {
         case .shinyCharm:
-            return t("보유하면 이로치 포켓몬이 태어날 확률이 올라가요.",
-                     "While owned, raises the chance of hatching a shiny.",
-                     "持っていると色違いが生まれる確率が上がります。",
-                     "Mientras lo tengas, aumenta la probabilidad de que nazca un Pokémon variocolor.",
-                     "Tant que tu le possèdes, augmente les chances qu'un Pokémon chromatique éclose.",
-                     "Enquanto estiver na sua bolsa, aumenta a chance de nascer um Pokémon shiny.",
-                     "Erhöht im Beutel die Chance, dass ein schillerndes Pokémon schlüpft.",
-                     "Пока он у вас, повышает шанс, что вылупится шайни.")
+            return t("지니고 있으면 빛나는 포켓몬과 만나기 쉬워진다고 전해지는 이상하고 매우 반짝이는 부적.",
+                     "Having one of these mysterious shining charms makes it more likely you’ll encounter Shiny Pokémon in the wild.",
+                     "持っているとひかるポケモンと出会いやすくなるといわれる不思議でひかりかがやくおまもり。",
+                     "Misterioso amuleto brillante que aumenta la probabilidad de encontrar Pokémon variocolor.",
+                     "Un mystérieux charme scintillant qui facilite la rencontre avec les Pokémon chromatiques.",
+                     "Um amuleto misterioso que, enquanto estiver com você, aumenta a chance de nascer um Pokémon shiny.",
+                     "Ein mysteriöser, schillernder Glücksbringer, der die Wahrscheinlichkeit erhöht, Schillernde Pokémon zu finden.",
+                     "Загадочный талисман: пока он у вас, шанс вылупления шайни выше.")
         case .expShare:
-            return t("켜 두면 파티의 다른 포켓몬이 경험치의 절반을 받고, 파티의 알도 함께 부화해요. 박스와 Lv.100은 받지 않아요.",
-                     "While on, the rest of your party gets half the experience and party eggs hatch along. Boxes and Lv.100 get none.",
-                     "オンにすると、パーティの他のポケモンが経験値の半分を受け取り、パーティのタマゴも孵化が進みます。ボックスとLv.100は対象外です。",
-                     "Activado, el resto del equipo recibe la mitad de la experiencia y los huevos del equipo también eclosionan. Las cajas y el Nv. 100 no reciben nada.",
-                     "Activé, le reste de l'équipe reçoit la moitié de l'expérience et les œufs de l'équipe éclosent aussi. Les boîtes et le Niv. 100 n'en reçoivent pas.",
-                     "Ligado, o resto da equipe recebe metade da experiência e os ovos da equipe também chocam. Caixas e Nv. 100 não recebem nada.",
-                     "Eingeschaltet erhält der Rest des Teams die halbe Erfahrung und Team-Eier schlüpfen mit. Boxen und Lv. 100 gehen leer aus.",
-                     "Когда включено, остальная команда получает половину опыта, а яйца в команде тоже вылупляются. Коробки и ур. 100 ничего не получают.")
+            return t("스위치를 켜면 지닌 포켓몬 모두가 경험치를 받을 수 있는 장치.",
+                     "Turning on this special device will allow all the Pokémon on your team to share in Exp. Points gained.",
+                     "スイッチをいれると手持ちのポケモンすべてが経験値をもらえる装置。",
+                     "Al activar el dispositivo, todos los Pokémon de tu equipo ganan puntos de experiencia tras los combates.",
+                     "Objet à activer. Il permet de faire gagner des Points d’Expérience à tous les Pokémon de l’équipe.",
+                     "Um aparelho que, quando ligado, também dá metade da experiência ao resto da equipe.",
+                     "Solange der EP-Teiler angeschaltet ist, erhält jedes Team-Pokémon nach einem Sieg Erfahrungspunkte.",
+                     "Устройство, которое во включённом состоянии даёт половину опыта и остальной команде.")
         }
     }
     // MARK: 상점 (재화 = 사용한 토큰)
@@ -1782,12 +1782,12 @@ struct L {
     var evolutionGroupHeld: String { t("지닌 채 진화", "Held Level-Up Items", "持たせて進化", "Objetos para llevar", "Objets à tenir", "Itens para segurar", "Tragen & Aufleveln", "С собой при уровне") }
     var evolutionGroupTrade: String { t("교환", "Trade", "交換", "Intercambio", "Échange", "Troca", "Tausch", "Обмен") }
     var evolutionGroupOther: String { t("기타", "Other", "その他", "Otros", "Autres", "Outros", "Sonstige", "Прочее") }
-    var bagEvolutionEmpty: String { t("진화 도구가 없어요. 상점에서 살 수 있어요.", "No evolution items yet. Buy some in the Shop.", "進化アイテムはまだありません。ショップで買えます。", "Aún no tienes objetos de evolución. Cómpralos en la tienda.", "Aucun objet d'évolution. Achetez-en à la boutique.", "Nenhum item de evolução ainda. Compre na loja.", "Noch keine Entwicklungsitems. Kaufe welche im Laden.", "Предметов эволюции пока нет. Купите их в магазине.") }
-    var bagBasicEmpty: String { t("기본 아이템이 없어요. 진화 도구 탭을 확인해 보세요.", "No basic items. Check the Evolution Items tab.", "基本アイテムはありません。進化アイテムのタブを見てみましょう。", "No hay objetos básicos. Mira la pestaña de objetos de evolución.", "Aucun objet de base. Consultez l'onglet Objets d'évolution.", "Nenhum item básico. Veja a aba de itens de evolução.", "Keine Basis-Items. Schau im Tab Entwicklungsitems nach.", "Основных предметов нет. Загляните во вкладку предметов эволюции.") }
-    var shopHint: String { t("사용한 토큰으로 아이템을 살 수 있어요.", "Spend the tokens you've used on items.", "使ったトークンでアイテムを購入できます。", "Usa los tokens que has consumido para comprar objetos.", "Dépense les tokens que tu as consommés pour acheter des objets.", "Compre itens com os tokens que você já usou.", "Mit deinen verbrauchten Tokens kannst du Gegenstände kaufen.", "Тратьте использованные токены на предметы.") }
+    var bagEvolutionEmpty: String { t("진화 도구가 없다.", "No evolution items.", "進化アイテムはありません。", "No tienes objetos de evolución.", "Aucun objet d'évolution.", "Nenhum item de evolução.", "Keine Entwicklungsitems.", "Предметов эволюции нет.") }
+    var bagBasicEmpty: String { t("기본 아이템이 없다.", "No basic items.", "基本アイテムはありません。", "No hay objetos básicos.", "Aucun objet de base.", "Nenhum item básico.", "Keine Basis-Items.", "Основных предметов нет.") }
+    var shopHint: String { t("사용한 토큰으로 아이템을 살 수 있다.", "Spend the tokens you've used on items.", "使ったトークンでアイテムを購入できます。", "Usa los tokens que has consumido para comprar objetos.", "Dépense les tokens que tu as consommés pour acheter des objets.", "Compre itens com os tokens que você já usou.", "Mit deinen verbrauchten Tokens kannst du Gegenstände kaufen.", "Тратьте использованные токены на предметы.") }
     var buy: String { t("구매", "Buy", "購入", "Comprar", "Acheter", "Comprar", "Kaufen", "Купить") }
-    func buyConfirm(_ name: String) -> String { t("\(name) 구매할까요?", "Buy \(name)?", "\(name) を購入しますか？", "¿Comprar \(name)?", "Acheter \(name) ?", "Comprar \(name)?", "\(name) kaufen?", "Купить «\(name)»?") }
-    var notEnoughTokens: String { t("토큰이 부족해요", "Not enough tokens", "トークンが足りません", "No tienes suficientes tokens", "Pas assez de tokens", "Tokens insuficientes", "Nicht genug Tokens", "Недостаточно токенов") }
+    func buyConfirm(_ name: String) -> String { t("\(KoreanParticle.object.attach(to: name)) 구매하겠습니까?", "Buy \(name)?", "\(name) を購入しますか？", "¿Comprar \(name)?", "Acheter \(name) ?", "Comprar \(name)?", "\(name) kaufen?", "Купить «\(name)»?") }
+    var notEnoughTokens: String { t("토큰이 부족하다", "Not enough tokens", "トークンが足りません", "No tienes suficientes tokens", "Pas assez de tokens", "Tokens insuficientes", "Nicht genug Tokens", "Недостаточно токенов") }
     var shopPriceLabel: String { t("가격", "Price", "価格", "Precio", "Prix", "Preço", "Preis", "Цена") }
     var ownedAlready: String { t("보유 중", "Owned", "所持済み", "En posesión", "Possédé", "Já tem", "Im Beutel", "Уже есть") }
     var expShareOn: String { t("켜짐", "On", "オン", "Activado", "Activé", "Ligado", "An", "Вкл.") }
@@ -1798,14 +1798,14 @@ struct L {
         t("포켓몬 알", "Pokémon Egg", "ポケモンのタマゴ", "Huevo Pokémon", "Œuf Pokémon", "Ovo Pokémon", "Pokémon-Ei", "Яйцо покемона")
     }
     func eggDescription(_ tier: Rarity?) -> String {
-        t("새 알을 한 칸 더해요. 파티가 가득이면 박스에 들어가요.",
-          "Adds a new egg. If your party is full it goes to a box.",
-          "新しいタマゴを1つ追加します。パーティが満員ならボックスに入ります。",
-          "Añade un huevo nuevo. Si tu equipo está lleno, va a una caja.",
-          "Ajoute un nouvel œuf. Si ton équipe est pleine, il va dans une boîte.",
-          "Adiciona um ovo novo. Se a equipe estiver cheia, ele vai para uma caixa.",
-          "Fügt ein neues Ei hinzu. Ist dein Team voll, kommt es in eine Box.",
-          "Добавляет новое яйцо. Если команда заполнена, оно попадёт в бокс.")
+        t("이상한 모양의 알. 어떤 알인지 모른다.",
+          "An Egg with a mysterious pattern on it. What is in the Egg is unknown.",
+          "不思議なもようのタマゴ。なんのタマゴかわからない。",
+          "Misterioso Huevo con dibujos. Nadie sabe qué contiene.",
+          "Un Œuf étrange. Personne ne sait ce qu’il contient.",
+          "Um Ovo com um desenho misterioso. Ninguém sabe o que há dentro dele.",
+          "Ein seltsam gemustertes Ei. Sein Inhalt liegt im Dunkeln.",
+          "Яйцо с загадочным узором. Что внутри, неизвестно.")
     }
     /// 알을 살 자리가 없을 때(파티 6칸 + 모든 박스 가득) — 구매 버튼 옆 한 줄.
     var eggShopNoRoomHint: String {
@@ -1817,7 +1817,7 @@ struct L {
     func eggBuyConfirm(_ eggName: String, destination: EggDestination) -> String {
         switch destination {
         case .party:
-            return t("\(KoreanParticle.object.attach(to: eggName)) 사서 파티에 넣을까요?",
+            return t("\(KoreanParticle.object.attach(to: eggName)) 사서 파티에 넣겠습니까?",
                      "Buy the \(eggName)? It will join your party.",
                      "\(eggName) を購入してパーティに入れますか？",
                      "¿Comprar \(eggName)? Se unirá a tu equipo.",
@@ -1826,31 +1826,31 @@ struct L {
                      "\(eggName) kaufen? Es kommt in dein Team.",
                      "Купить «\(eggName)»? Оно попадёт в команду.")
         case .box:
-            return t("\(KoreanParticle.object.attach(to: eggName)) 사서 박스에 넣을까요? 파티가 가득 찼어요.",
-                     "Buy the \(eggName)? Your party is full, so it will go to a box.",
-                     "\(eggName) を購入しますか？パーティが満員なのでボックスに入ります。",
-                     "¿Comprar \(eggName)? Tu equipo está lleno, así que irá a una caja.",
-                     "Acheter \(eggName) ? Ton équipe est pleine : il ira dans une boîte.",
-                     "Comprar \(eggName)? A equipe está cheia, então ele vai para uma caixa.",
-                     "\(eggName) kaufen? Dein Team ist voll, es kommt in eine Box.",
-                     "Купить «\(eggName)»? Команда заполнена — оно попадёт в бокс.")
+            return t("\(KoreanParticle.object.attach(to: eggName)) 사서 박스에 넣겠습니까?",
+                     "Buy the \(eggName)? It will go to a box.",
+                     "\(eggName) を購入してボックスに入れますか？",
+                     "¿Comprar \(eggName)? Irá a una caja.",
+                     "Acheter \(eggName) ? Il ira dans une boîte.",
+                     "Comprar \(eggName)? Ele vai para uma caixa.",
+                     "\(eggName) kaufen? Es kommt in eine Box.",
+                     "Купить «\(eggName)»? Оно попадёт в бокс.")
         }
     }
 
     // 추가 박스 — 상점 상품(D27·D32). 첫 박스는 무료, 최대 10개.
     var extraBoxName: String { t("추가 박스", "Extra Box", "追加ボックス", "Caja extra", "Boîte supplémentaire", "Caixa extra", "Zusätzliche Box", "Дополнительный бокс") }
     func extraBoxDescription(_ boxes: Int) -> String {
-        t("보관 칸 30개짜리 박스를 하나 더해요. 지금 박스 \(boxes)개 (최대 \(ExtraBox.maxBoxes)개).",
-          "Adds a box with 30 cells. You have \(boxes) (up to \(ExtraBox.maxBoxes)).",
-          "30マスのボックスを1つ追加します。現在\(boxes)個（最大\(ExtraBox.maxBoxes)個）。",
-          "Añade una caja de 30 espacios. Tienes \(boxes) (máximo \(ExtraBox.maxBoxes)).",
-          "Ajoute une boîte de 30 emplacements. Tu en as \(boxes) (maximum \(ExtraBox.maxBoxes)).",
-          "Adiciona uma caixa de 30 espaços. Você tem \(boxes) (máximo \(ExtraBox.maxBoxes)).",
-          "Fügt eine Box mit 30 Plätzen hinzu. Du hast \(boxes) (maximal \(ExtraBox.maxBoxes)).",
-          "Добавляет бокс на 30 ячеек. Сейчас боксов: \(boxes) (максимум \(ExtraBox.maxBoxes)).")
+        t("포켓몬을 30마리 더 맡길 수 있는 박스. (\(boxes) / 최대 \(ExtraBox.maxBoxes)개)",
+          "A box that holds 30 more Pokémon. (\(boxes) / up to \(ExtraBox.maxBoxes))",
+          "ポケモンをあと30匹あずけられるボックス。（\(boxes) / 最大\(ExtraBox.maxBoxes)個）",
+          "Una caja para guardar 30 Pokémon más. (\(boxes) / máximo \(ExtraBox.maxBoxes))",
+          "Une boîte pour 30 Pokémon de plus. (\(boxes) / maximum \(ExtraBox.maxBoxes))",
+          "Uma caixa para guardar mais 30 Pokémon. (\(boxes) / máximo \(ExtraBox.maxBoxes))",
+          "Eine Box für 30 weitere Pokémon. (\(boxes) / maximal \(ExtraBox.maxBoxes))",
+          "Бокс ещё на 30 покемонов. (\(boxes) / максимум \(ExtraBox.maxBoxes))")
     }
     func extraBoxBuyConfirm(_ boxes: Int) -> String {
-        t("박스를 \(boxes + 1)개로 늘릴까요?", "Raise your boxes to \(boxes + 1)?", "ボックスを\(boxes + 1)個にしますか？",
+        t("박스를 \(boxes + 1)개로 늘리겠습니까?", "Raise your boxes to \(boxes + 1)?", "ボックスを\(boxes + 1)個にしますか？",
           "¿Subir a \(boxes + 1) cajas?", "Passer à \(boxes + 1) boîtes ?", "Aumentar para \(boxes + 1) caixas?",
           "Auf \(boxes + 1) Boxen erhöhen?", "Увеличить число боксов до \(boxes + 1)?")
     }
@@ -1862,14 +1862,14 @@ struct L {
     var partyRevertMega: String { t("원래대로", "Revert", "元に戻す", "Revertir", "Revenir", "Reverter", "Zurück", "Вернуть") }
     var megaStonesGroup: String { t("메가스톤", "Mega Stones", "メガストーン", "Megapiedras", "Méga-Gemmes", "Megapedras", "Mega-Steine", "Мега-камни") }
     var notifMegaTitle: String { t("⚡ 메가진화!", "⚡ Mega Evolution!", "⚡ メガシンカ！", "⚡ ¡Megaevolución!", "⚡ Méga-évolution !", "⚡ Megaevolução!", "⚡ Mega-Entwicklung!", "⚡ Мега-эволюция!") }
-    func notifMegaBody(from old: String, to new: String) -> String { t("\(KoreanParticle.subject.attach(to: old)) \(KoreanParticle.direction.attach(to: new)) 메가진화했어요!", "\(old) Mega Evolved into \(new)!", "\(old) が \(new) にメガシンカしました！", "¡\(old) megaevolucionó a \(new)!", "\(old) a méga-évolué en \(new) !", "\(old) megaevoluiu para \(new)!", "\(old) hat sich zu \(new) mega-entwickelt!", "\(old) мега-эволюционировал в \(new)!") }
+    func notifMegaBody(from old: String, to new: String) -> String { t("\(KoreanParticle.subject.attach(to: old)) \(KoreanParticle.direction.attach(to: new)) 메가진화했다!", "\(old) Mega Evolved into \(new)!", "\(old) が \(new) にメガシンカしました！", "¡\(old) megaevolucionó a \(new)!", "\(old) a méga-évolué en \(new) !", "\(old) megaevoluiu para \(new)!", "\(old) hat sich zu \(new) mega-entwickelt!", "\(old) мега-эволюционировал в \(new)!") }
     var partyPrimalReversion: String { t("원시회귀", "Primal Reversion", "ゲンシカイキ", "Regresión Primigenia", "Retour Primal", "Reversão Primitiva", "Protomorphose", "Первичное возрождение") }
     var notifPrimalTitle: String { t("⚡ 원시회귀!", "⚡ Primal Reversion!", "⚡ ゲンシカイキ！", "⚡ ¡Regresión Primigenia!", "⚡ Retour Primal !", "⚡ Reversão Primitiva!", "⚡ Protomorphose!", "⚡ Первичное возрождение!") }
-    func notifPrimalBody(from old: String, to new: String) -> String { t("\(KoreanParticle.subject.attach(to: old)) \(KoreanParticle.direction.attach(to: new)) 원시회귀했어요!", "\(old) underwent Primal Reversion into \(new)!", "\(old) が \(new) にゲンシカイキしました！", "¡\(old) sufrió una Regresión Primigenia a \(new)!", "\(old) a subi le Retour Primal en \(new) !", "\(old) sofreu Reversão Primitiva para \(new)!", "\(old) hat sich per Protomorphose zu \(new) verwandelt!", "\(old) прошёл первичное возрождение в \(new)!") }
-    func notifMegaRevertBody(from old: String, to new: String) -> String { t("\(KoreanParticle.subject.attach(to: old)) \(KoreanParticle.direction.attach(to: new)) 돌아왔어요.", "\(old) reverted to \(new).", "\(old) が \(new) に戻りました。", "\(old) volvió a ser \(new).", "\(old) est redevenu \(new).", "\(old) voltou a ser \(new).", "\(old) ist wieder \(new).", "\(old) вернулся в облик \(new).") }
+    func notifPrimalBody(from old: String, to new: String) -> String { t("\(KoreanParticle.subject.attach(to: old)) \(KoreanParticle.direction.attach(to: new)) 원시회귀했다!", "\(old) underwent Primal Reversion into \(new)!", "\(old) が \(new) にゲンシカイキしました！", "¡\(old) sufrió una Regresión Primigenia a \(new)!", "\(old) a subi le Retour Primal en \(new) !", "\(old) sofreu Reversão Primitiva para \(new)!", "\(old) hat sich per Protomorphose zu \(new) verwandelt!", "\(old) прошёл первичное возрождение в \(new)!") }
+    func notifMegaRevertBody(from old: String, to new: String) -> String { t("\(KoreanParticle.subject.attach(to: old)) \(KoreanParticle.direction.attach(to: new)) 돌아왔다!", "\(old) reverted to \(new).", "\(old) が \(new) に戻りました。", "\(old) volvió a ser \(new).", "\(old) est redevenu \(new).", "\(old) voltou a ser \(new).", "\(old) ist wieder \(new).", "\(old) вернулся в облик \(new).") }
     var partyGigantamax: String { t("거다이맥스", "Gigantamax", "キョダイマックス", "Gigamax", "Gigamax", "Gigamax", "Gigadynamax", "Гигантамакс") }
     var notifGmaxTitle: String { t("⚡ 거다이맥스!", "⚡ Gigantamax!", "⚡ キョダイマックス！", "⚡ ¡Gigamax!", "⚡ Gigamax !", "⚡ Gigamax!", "⚡ Gigadynamax!", "⚡ Гигантамакс!") }
-    func notifGmaxBody(from old: String, to new: String) -> String { t("\(KoreanParticle.subject.attach(to: old)) \(KoreanParticle.direction.attach(to: new)) 거다이맥스했어요!", "\(old) Gigantamaxed into \(new)!", "\(old) が \(new) にキョダイマックスしました！", "¡\(old) gigamaxeó a \(new)!", "\(old) a gigamaxé en \(new) !", "\(old) gigamaxou para \(new)!", "\(old) hat sich zu \(new) gigadynamaximiert!", "\(old) гигантамаксировался в \(new)!") }
+    func notifGmaxBody(from old: String, to new: String) -> String { t("\(KoreanParticle.subject.attach(to: old)) \(KoreanParticle.direction.attach(to: new)) 거다이맥스했다!", "\(old) Gigantamaxed into \(new)!", "\(old) が \(new) にキョダイマックスしました！", "¡\(old) gigamaxeó a \(new)!", "\(old) a gigamaxé en \(new) !", "\(old) gigamaxou para \(new)!", "\(old) hat sich zu \(new) gigadynamaximiert!", "\(old) гигантамаксировался в \(new)!") }
     var partyRelease: String { t("내보내기", "Release", "逃がす", "Liberar", "Relâcher", "Soltar", "Freilassen", "Отпустить") }
     var partyBoxesFull: String { t("박스가 가득 참", "Boxes are full", "ボックスが満員", "Cajas llenas", "Boîtes pleines", "Caixas cheias", "Boxen voll", "Боксы заполнены") }
     var partyEgg: String { t("알", "Egg", "タマゴ", "Huevo", "Œuf", "Ovo", "Ei", "Яйцо") }
@@ -1887,7 +1887,7 @@ struct L {
           "Выбрано: \(n)")
     }
     func boxBulkReleaseConfirm(_ n: Int) -> String {
-        t("\(n)마리를 내보낼까요? 되돌릴 수 없어요",
+        t("\(n)마리를 내보내겠습니까? 되돌릴 수 없다.",
           n == 1 ? "Release 1 Pokémon? This can't be undone." : "Release \(n) Pokémon? This can't be undone.",
           "\(n)匹を逃がしますか？元に戻せません",
           n == 1 ? "¿Liberar 1 Pokémon? No se puede deshacer." : "¿Liberar \(n) Pokémon? No se puede deshacer.",
@@ -1898,7 +1898,7 @@ struct L {
     }
     var partyEmptySlot: String { t("빈 칸", "Empty slot", "空きスロット", "Espacio vacío", "Emplacement vide", "Espaço vazio", "Leerer Platz", "Пустая ячейка") }
     func partyReleaseConfirm(_ name: String) -> String {
-        t("\(KoreanParticle.object.attach(to: name)) 내보낼까요? 되돌릴 수 없어요.",
+        t("\(KoreanParticle.object.attach(to: name)) 내보내겠습니까? 되돌릴 수 없다.",
           "Release \(name)? This can't be undone.",
           "\(name) を逃がしますか？元に戻せません。",
           "¿Liberar a \(name)? No se puede deshacer.",
@@ -1910,86 +1910,88 @@ struct L {
 
     // MARK: 무료 알 알림 (포켓몬 5마리를 내보낼 때마다, D17)
     var notifFreeEggTitle: String {
-        t("🥚 무료 알을 받았어요!", "🥚 You got a free egg!", "🥚 タマゴをもらいました！", "🥚 ¡Has recibido un huevo gratis!",
-          "🥚 Tu as reçu un œuf gratuit !", "🥚 Você ganhou um ovo grátis!", "🥚 Du hast ein Gratis-Ei erhalten!", "🥚 Вы получили бесплатное яйцо!")
+        t("🥚 알을 받았다!", "🥚 You got an egg!", "🥚 タマゴをもらいました！", "🥚 ¡Has recibido un huevo!",
+          "🥚 Tu as reçu un œuf !", "🥚 Você ganhou um ovo!", "🥚 Du hast ein Ei erhalten!", "🥚 Вы получили яйцо!")
     }
     /// 플로팅 펫 말풍선에는 본문만 뜬다(`latestEvent.text`) — 그래서 본문이 "무엇을 받았는지"까지 말한다.
     var notifFreeEggBody: String {
-        t("무료 알을 받았어요! 포켓몬 5마리를 내보낼 때마다 하나씩 드려요.",
-          "You got a free egg! Every five Pokémon you release earns one.",
-          "タマゴをもらいました！ポケモンを5匹逃がすたびに1つもらえます。",
-          "¡Has recibido un huevo gratis! Recibes uno por cada cinco Pokémon que liberes.",
-          "Tu as reçu un œuf gratuit ! Tu en gagnes un pour cinq Pokémon relâchés.",
-          "Você ganhou um ovo grátis! Você ganha um a cada cinco Pokémon soltos.",
-          "Du hast ein Gratis-Ei erhalten! Für je fünf freigelassene Pokémon gibt es eins.",
-          "Вы получили бесплатное яйцо! Одно яйцо — за каждых пятерых отпущенных покемонов.")
+        t("포켓몬 5마리를 내보내 알을 받았다!",
+          "You released five Pokémon and got an egg!",
+          "ポケモンを5匹逃がしてタマゴをもらいました！",
+          "¡Has liberado cinco Pokémon y recibido un huevo!",
+          "Tu as relâché cinq Pokémon et reçu un œuf !",
+          "Você soltou cinco Pokémon e ganhou um ovo!",
+          "Du hast fünf Pokémon freigelassen und ein Ei erhalten!",
+          "Вы отпустили пятерых покемонов и получили яйцо!")
     }
 }
 
 // MARK: 진화 도구 (#65) — 상점·가방 문구. 도구 이름은 `EvolutionItem.displayName`(PokéAPI 공식 이름).
 extension L {
+    /// The official game text, plus one sentence for the four items that only work at a certain time.
+    /// Portuguese and Russian have no official text: that sentence, or a short text by kind of item.
     func evolutionItemDescription(_ item: EvolutionItem) -> String {
-        switch item.role {
-        case .use where item == .peatBlock:
-            return t("보름달 밤에 링곰에게 쓰면 바로 다투곰으로 진화해요.",
-                     "Use it on Ursaring on a full-moon night to evolve it into Ursaluna at once.",
-                     "満月の夜にリングマに使うと、すぐにガチグマに進化します。",
-                     "Úsalo en Ursaring en una noche de luna llena para evolucionarlo al instante en Ursaluna.",
-                     "Utilise-le sur Ursaring une nuit de pleine lune pour le faire évoluer aussitôt en Ursaluna.",
-                     "Use em Ursaring em uma noite de lua cheia para evoluí-lo na hora em Ursaluna.",
-                     "Bei Ursaring in einer Vollmondnacht anwenden: Es entwickelt sich sofort zu Ursaluna.",
-                     "Примените к Ursaring в полнолуние ночью: он сразу эволюционирует в Ursaluna.")
-        case .use:
-            return t("진화할 수 있는 포켓몬에게 쓰면 레벨과 상관없이 바로 진화해요.",
-                     "Use it on a Pokémon that evolves with it to evolve it at once, at any level.",
-                     "対応するポケモンに使うと、レベルに関係なくすぐ進化します。",
-                     "Úsalo en un Pokémon que evolucione con él para evolucionarlo al instante, sin importar el nivel.",
-                     "Utilise-le sur un Pokémon qui évolue avec lui pour le faire évoluer aussitôt, quel que soit son niveau.",
-                     "Use em um Pokémon que evolua com ele para evoluí-lo na hora, em qualquer nível.",
-                     "Bei einem Pokémon anwenden, das sich damit entwickelt: Es entwickelt sich sofort, unabhängig vom Level.",
-                     "Примените к покемону, который с ним эволюционирует: эволюция произойдёт сразу, на любом уровне.")
-        case .heldLevelUp:
-            return item == .ovalStone
-                ? t("대표 포켓몬이 지니고 있으면 낮에 레벨업할 때 진화하고 사라져요.",
-                    "Held by your representative Pokémon, it evolves at a level-up during the day and is used up.",
-                    "代表ポケモンに持たせると、昼にレベルアップした時に進化し、なくなります。",
-                    "Si lo lleva el Pokémon representante, evoluciona al subir de nivel de día y se gasta.",
-                    "Porté par le Pokémon représentant, il évolue en montant de niveau le jour et l'objet disparaît.",
-                    "Se o Pokémon representante o segurar, ele evolui ao subir de nível de dia e o item some.",
-                    "Trägt das Repräsentanten-Pokémon ihn, entwickelt es sich beim Levelaufstieg tagsüber; das Item wird verbraucht.",
-                    "Если его держит главный покемон, он эволюционирует при повышении уровня днём, предмет исчезает.")
-                : t("대표 포켓몬이 지니고 있으면 밤에 레벨업할 때 진화하고 사라져요.",
-                    "Held by your representative Pokémon, it evolves at a level-up during the night and is used up.",
-                    "代表ポケモンに持たせると、夜にレベルアップした時に進化し、なくなります。",
-                    "Si lo lleva el Pokémon representante, evoluciona al subir de nivel de noche y se gasta.",
-                    "Porté par le Pokémon représentant, il évolue en montant de niveau la nuit et l'objet disparaît.",
-                    "Se o Pokémon representante o segurar, ele evolui ao subir de nível à noite e o item some.",
-                    "Trägt das Repräsentanten-Pokémon ihn, entwickelt es sich beim Levelaufstieg nachts; das Item wird verbraucht.",
-                    "Если его держит главный покемон, он эволюционирует при повышении уровня ночью, предмет исчезает.")
-        case .heldTrade:
-            return t("지니게 한 채 교환하면, 받는 쪽 포켓몬이 진화하고 사라져요.",
-                     "Held through a trade, it evolves the Pokémon that receives it and is used up.",
-                     "持たせたまま交換すると、受け取ったポケモンが進化し、なくなります。",
-                     "Si se lleva durante un intercambio, evoluciona al Pokémon que lo recibe y se gasta.",
-                     "Tenu pendant un échange, il fait évoluer le Pokémon qui le reçoit et disparaît.",
-                     "Se segurado durante uma troca, evolui o Pokémon que o recebe e o item some.",
-                     "Wird er beim Tausch getragen, entwickelt er das empfangende Pokémon und wird verbraucht.",
-                     "Если держать при обмене, получивший покемон эволюционирует, предмет исчезает.")
-        case .preventsEvolution:
-            return t("지니고 있는 포켓몬은 진화하지 않아요. 사라지지 않아요.",
-                     "A Pokémon holding it never evolves. It is not used up.",
-                     "持たせたポケモンは進化しません。なくなりません。",
-                     "El Pokémon que lo lleve no evoluciona. No se gasta.",
-                     "Le Pokémon qui le porte n'évolue pas. L'objet n'est pas consommé.",
-                     "O Pokémon que o segurar não evolui. Ele não é consumido.",
-                     "Ein Pokémon, das ihn trägt, entwickelt sich nicht. Er wird nicht verbraucht.",
-                     "Покемон с ним не эволюционирует. Предмет не расходуется.")
+        let official = EvolutionItem.officialDescriptions[item]?[lang.rawValue]
+        guard let condition = evolutionItemCondition(item) else { return official ?? evolutionItemKindDescription(item) }
+        guard let official else { return condition }
+        return official + (lang == .ja ? "" : " ") + condition
+    }
+
+    private func evolutionItemCondition(_ item: EvolutionItem) -> String? {
+        switch item {
+        case .peatBlock:
+            t("보름달 밤에 링곰을 진화시킨다.",
+              "It makes Ursaring evolve on a full-moon night.",
+              "満月の夜にリングマを進化させる。",
+              "Hace evolucionar a Ursaring en una noche de luna llena.",
+              "Il fait évoluer Ursaring une nuit de pleine lune.",
+              "Um bloco de turfa que faz Ursaring evoluir em uma noite de lua cheia.",
+              "In einer Vollmondnacht entwickelt sich Ursaring damit.",
+              "Брикет торфа, который заставляет Ursaring эволюционировать в полнолуние ночью.")
+        case .ovalStone:
+            t("대표 포켓몬이 지니고 낮에 레벨이 오르면 진화한다.",
+              "If your representative Pokémon levels up during the day while holding it, it evolves.",
+              "代表ポケモンが持って昼にレベルアップすると進化する。",
+              "Si el Pokémon representante sube de nivel de día con este objeto, evoluciona.",
+              "Si le Pokémon représentant monte de niveau le jour avec cet objet, il évolue.",
+              "Se o Pokémon representante subir de nível de dia segurando este item, ele evolui.",
+              "Steigt das Repräsentanten-Pokémon tagsüber ein Level auf, während es dieses Item trägt, entwickelt es sich.",
+              "Если главный покемон держит этот предмет и повышает уровень днём, он эволюционирует.")
+        case .razorClaw, .razorFang:
+            t("대표 포켓몬이 지니고 밤에 레벨이 오르면 진화한다.",
+              "If your representative Pokémon levels up during the night while holding it, it evolves.",
+              "代表ポケモンが持って夜にレベルアップすると進化する。",
+              "Si el Pokémon representante sube de nivel de noche con este objeto, evoluciona.",
+              "Si le Pokémon représentant monte de niveau la nuit avec cet objet, il évolue.",
+              "Se o Pokémon representante subir de nível à noite segurando este item, ele evolui.",
+              "Steigt das Repräsentanten-Pokémon nachts ein Level auf, während es dieses Item trägt, entwickelt es sich.",
+              "Если главный покемон держит этот предмет и повышает уровень ночью, он эволюционирует.")
+        default: nil
         }
+    }
+
+    private func evolutionItemKindDescription(_ item: EvolutionItem) -> String {
+        let (pt, ru) = switch item.role {
+        case .use where item.isStone:
+            ("Uma pedra peculiar que faz certas espécies de Pokémon evoluírem.",
+             "Странный камень, который заставляет некоторых покемонов эволюционировать.")
+        case .use:
+            ("Um item que faz certas espécies de Pokémon evoluírem.",
+             "Предмет, который заставляет некоторых покемонов эволюционировать.")
+        case .heldTrade:
+            ("Certos Pokémon evoluem se forem trocados segurando-o.",
+             "Некоторые покемоны эволюционируют, если обменять их с этим предметом.")
+        // The held level-up items are all covered by `evolutionItemCondition`.
+        case .preventsEvolution, .heldLevelUp:
+            ("Uma pedra peculiar que impede de evoluir o Pokémon que a segurar.",
+             "Странный камень: пока покемон держит его, он не эволюционирует.")
+        }
+        return lang == .ru ? ru : pt
     }
     var bagUseItem: String { t("쓰기", "Use", "使う", "Usar", "Utiliser", "Usar", "Benutzen", "Использовать") }
     var bagGiveItem: String { t("지니게 하기", "Give", "持たせる", "Dar", "Donner", "Entregar", "Geben", "Дать") }
-    var bagPickUseTarget: String { t("누구에게 쓸까요?", "Use on whom?", "誰に使いますか？", "¿En quién usarlo?", "Sur qui l'utiliser ?", "Usar em quem?", "Bei wem anwenden?", "Кому применить?") }
-    var bagPickGiveTarget: String { t("누구에게 지니게 할까요?", "Give to whom?", "誰に持たせますか？", "¿A quién dárselo?", "À qui le donner ?", "Dar a quem?", "Wem geben?", "Кому дать?") }
+    var bagPickUseTarget: String { t("누구에게 쓰겠습니까?", "Use on whom?", "誰に使いますか？", "¿En quién usarlo?", "Sur qui l'utiliser ?", "Usar em quem?", "Bei wem anwenden?", "Кому применить?") }
+    var bagPickGiveTarget: String { t("누구에게 지니게 하겠습니까?", "Give to whom?", "誰に持たせますか？", "¿A quién dárselo?", "À qui le donner ?", "Dar a quem?", "Wem geben?", "Кому дать?") }
     func bagHeldBy(_ name: String) -> String {
         t("지닌 포켓몬: \(name)", "Held by \(name)", "持っているポケモン: \(name)", "Lo lleva: \(name)", "Porté par : \(name)", "Com: \(name)", "Getragen von: \(name)", "Держит: \(name)")
     }
@@ -2000,70 +2002,70 @@ extension L {
 extension L {
     var tradeTitle: String { t("교환", "Trade", "交換", "Intercambio", "Échange", "Troca", "Tausch", "Обмен") }
     var tradeSearching: String { t("근처에서 찾는 중…", "Looking nearby…", "近くを探しています…", "Buscando cerca…", "Recherche à proximité…", "Procurando por perto…", "Suche in der Nähe …", "Поиск поблизости…") }
-    var tradeNoPeers: String { t("근처에 교환할 수 있는 Mac이 없습니다", "No Mac nearby to trade with", "近くに交換できるMacがありません", "No hay ningún Mac cerca para intercambiar", "Aucun Mac à proximité pour échanger", "Nenhum Mac por perto para trocar", "Kein Mac in der Nähe zum Tauschen", "Поблизости нет Mac для обмена") }
-    var tradeNoPeersHint: String { t("두 Mac 모두 이 화면을 열어 두어야 서로 보입니다.", "Both Macs need to have this screen open to see each other.", "お互いに見えるには、両方のMacでこの画面を開いておく必要があります。", "Los dos Mac deben tener esta pantalla abierta para verse.", "Les deux Mac doivent afficher cet écran pour se voir.", "Os dois Macs precisam estar com esta tela aberta para se verem.", "Beide Macs müssen diesen Bildschirm geöffnet haben, um sich zu sehen.", "Чтобы увидеть друг друга, на обоих Mac должен быть открыт этот экран.") }
+    var tradeNoPeers: String { t("근처에 교환할 수 있는 Mac이 없다", "No Mac nearby to trade with", "近くに交換できるMacがありません", "No hay ningún Mac cerca para intercambiar", "Aucun Mac à proximité pour échanger", "Nenhum Mac por perto para trocar", "Kein Mac in der Nähe zum Tauschen", "Поблизости нет Mac для обмена") }
+    var tradeNoPeersHint: String { t("두 Mac 모두 이 화면을 열어 두어야 한다.", "Both Macs need to have this screen open.", "両方のMacでこの画面を開いておく必要があります。", "Los dos Mac deben tener esta pantalla abierta.", "Les deux Mac doivent afficher cet écran.", "Os dois Macs precisam estar com esta tela aberta.", "Beide Macs müssen diesen Bildschirm geöffnet haben.", "На обоих Mac должен быть открыт этот экран.") }
     var tradeRequest: String { t("교환 요청", "Request", "交換を申し込む", "Solicitar", "Demander", "Solicitar", "Anfragen", "Запросить") }
     var tradeWaitingAccept: String { t("수락 기다리는 중…", "Waiting for reply…", "返事を待っています…", "Esperando respuesta…", "En attente de réponse…", "Aguardando resposta…", "Warte auf Antwort …", "Ожидание ответа…") }
-    func tradeIncoming(_ name: String) -> String { t("\(name)에서 교환을 요청했습니다", "\(name) wants to trade", "\(name) から交換の申し込みがあります", "\(name) quiere intercambiar", "\(name) propose un échange", "\(name) quer trocar", "\(name) möchte tauschen", "\(name) предлагает обмен") }
+    func tradeIncoming(_ name: String) -> String { t("교환 요청이 왔다: \(name)", "\(name) wants to trade", "\(name) から交換の申し込みがあります", "\(name) quiere intercambiar", "\(name) propose un échange", "\(name) quer trocar", "\(name) möchte tauschen", "\(name) предлагает обмен") }
     var tradeDecline: String { t("거절", "Decline", "断る", "Rechazar", "Refuser", "Recusar", "Ablehnen", "Отклонить") }
     var tradeAccept: String { t("수락", "Accept", "受ける", "Aceptar", "Accepter", "Aceitar", "Annehmen", "Принять") }
-    var tradeDeclinedNotice: String { t("상대가 교환 요청을 거절했습니다", "The other Mac declined the request", "相手が申し込みを断りました", "El otro Mac rechazó la solicitud", "L'autre Mac a refusé la demande", "O outro Mac recusou o pedido", "Der andere Mac hat die Anfrage abgelehnt", "Другой Mac отклонил запрос") }
-    var tradeConnectionFailedNotice: String { t("연결하지 못했습니다. 두 Mac이 같은 네트워크에 있는지 확인하세요.", "Couldn't connect. Check that both Macs are on the same network.", "接続できませんでした。両方のMacが同じネットワークにあるか確認してください。", "No se pudo conectar. Comprueba que ambos Mac estén en la misma red.", "Connexion impossible. Vérifie que les deux Mac sont sur le même réseau.", "Não foi possível conectar. Verifique se os dois Macs estão na mesma rede.", "Verbindung fehlgeschlagen. Prüfe, ob beide Macs im selben Netzwerk sind.", "Не удалось подключиться. Проверьте, что оба Mac в одной сети.") }
-    var tradeJournalNotice: String { t("끝나지 않은 교환이 있습니다. 같은 상대와 다시 연결하면 이어집니다.", "A trade didn't finish. Reconnect to the same Mac to complete it.", "未完了の交換があります。同じ相手と再接続すると続きから完了します。", "Hay un intercambio sin terminar. Vuelve a conectar con el mismo Mac para completarlo.", "Un échange n'est pas terminé. Reconnecte-toi au même Mac pour le finir.", "Há uma troca inacabada. Reconecte ao mesmo Mac para concluí-la.", "Ein Tausch wurde nicht abgeschlossen. Verbinde dich erneut mit demselben Mac, um ihn abzuschließen.", "Обмен не завершён. Подключитесь к тому же Mac, чтобы завершить его.") }
+    var tradeDeclinedNotice: String { t("상대가 교환을 거절했다", "The other Mac declined the request", "相手が申し込みを断りました", "El otro Mac rechazó la solicitud", "L'autre Mac a refusé la demande", "O outro Mac recusou o pedido", "Der andere Mac hat die Anfrage abgelehnt", "Другой Mac отклонил запрос") }
+    var tradeConnectionFailedNotice: String { t("연결하지 못했다. 두 Mac이 같은 네트워크에 있는지 확인할 것.", "Couldn't connect. Check that both Macs are on the same network.", "接続できませんでした。両方のMacが同じネットワークにあるか確認してください。", "No se pudo conectar. Comprueba que ambos Mac estén en la misma red.", "Connexion impossible. Vérifie que les deux Mac sont sur le même réseau.", "Não foi possível conectar. Verifique se os dois Macs estão na mesma rede.", "Verbindung fehlgeschlagen. Prüfe, ob beide Macs im selben Netzwerk sind.", "Не удалось подключиться. Проверьте, что оба Mac в одной сети.") }
+    var tradeJournalNotice: String { t("끝나지 않은 교환이 있다. 같은 상대와 다시 연결하면 이어진다.", "A trade didn't finish. Reconnect to the same Mac to complete it.", "未完了の交換があります。同じ相手と再接続すると続きから完了します。", "Hay un intercambio sin terminar. Vuelve a conectar con el mismo Mac para completarlo.", "Un échange n'est pas terminé. Reconnecte-toi au même Mac pour le finir.", "Há uma troca inacabada. Reconecte ao mesmo Mac para concluí-la.", "Ein Tausch wurde nicht abgeschlossen. Verbinde dich erneut mit demselben Mac, um ihn abzuschließen.", "Обмен не завершён. Подключитесь к тому же Mac, чтобы завершить его.") }
     var tradeClearRecord: String { t("기록 지우기", "Clear record", "記録を消す", "Borrar registro", "Effacer l'enregistrement", "Apagar registro", "Eintrag löschen", "Стереть запись") }
-    var tradeClearAsk: String { t("지우면 이 교환은 취소된 것으로 처리됩니다. 지울까요?", "Clearing it counts this trade as cancelled. Clear it?", "消すとこの交換は取り消し扱いになります。消しますか？", "Al borrarlo, este intercambio se considera cancelado. ¿Borrar?", "L'effacer annule cet échange. L'effacer ?", "Ao apagar, esta troca será considerada cancelada. Apagar?", "Beim Löschen gilt dieser Tausch als abgebrochen. Löschen?", "После стирания этот обмен считается отменённым. Стереть?") }
+    var tradeClearAsk: String { t("지우면 이 교환은 취소된다. 지우겠습니까?", "Clearing it counts this trade as cancelled. Clear it?", "消すとこの交換は取り消し扱いになります。消しますか？", "Al borrarlo, este intercambio se considera cancelado. ¿Borrar?", "L'effacer annule cet échange. L'effacer ?", "Ao apagar, esta troca será considerada cancelada. Apagar?", "Beim Löschen gilt dieser Tausch als abgebrochen. Löschen?", "После стирания этот обмен считается отменённым. Стереть?") }
     var tradeClearYes: String { t("지우기", "Clear", "消す", "Borrar", "Effacer", "Apagar", "Löschen", "Стереть") }
     func tradeWith(_ name: String) -> String { t("교환 상대: \(name)", "Trading with \(name)", "\(name) と交換", "Intercambio con \(name)", "Échange avec \(name)", "Troca com \(name)", "Tausch mit \(name)", "Обмен с \(name)") }
     var tradeMe: String { t("나", "Me", "自分", "Yo", "Moi", "Eu", "Ich", "Я") }
-    var tradePickFromBox: String { t("박스에서 고르세요", "Pick from your box", "ボックスから選んでください", "Elige de tu caja", "Choisis dans ta boîte", "Escolha da sua caixa", "Wähle aus deiner Box", "Выберите из бокса") }
-    var tradeNotPicked: String { t("아직 고르지 않았습니다", "Hasn't picked yet", "まだ選んでいません", "Aún no ha elegido", "N'a pas encore choisi", "Ainda não escolheu", "Noch nichts gewählt", "Ещё не выбрано") }
+    var tradePickFromBox: String { t("박스에서 고르기", "Pick from your box", "ボックスから選んでください", "Elige de tu caja", "Choisis dans ta boîte", "Escolha da sua caixa", "Wähle aus deiner Box", "Выберите из бокса") }
+    var tradeNotPicked: String { t("아직 고르지 않았다", "Hasn't picked yet", "まだ選んでいません", "Aún no ha elegido", "N'a pas encore choisi", "Ainda não escolheu", "Noch nichts gewählt", "Ещё не выбрано") }
     var tradeChoosing: String { t("고르는 중", "Choosing", "選択中", "Eligiendo", "Choisit", "Escolhendo", "Wählt", "Выбирает") }
     var tradeConfirmedMark: String { t("확인함", "Confirmed", "確認済み", "Confirmado", "Confirmé", "Confirmado", "Bestätigt", "Подтверждено") }
     var tradeNoHeldItem: String { t("지닌 물건 없음", "No held item", "持ち物なし", "Sin objeto", "Aucun objet", "Sem item", "Kein Item", "Нет предмета") }
     var tradePickCaption: String { t("박스에서 고르기", "Pick from box", "ボックスから選ぶ", "Elegir de la caja", "Choisir dans la boîte", "Escolher da caixa", "Aus Box wählen", "Выбор из бокса") }
-    var tradePickPrompt: String { t("보낼 포켓몬을 고르세요", "Pick one to send", "送るポケモンを選んでください", "Elige uno para enviar", "Choisis-en un à envoyer", "Escolha um para enviar", "Wähle eines zum Senden", "Выберите, кого отправить") }
+    var tradePickPrompt: String { t("보낼 포켓몬 고르기", "Pick one to send", "送るポケモンを選んでください", "Elige uno para enviar", "Choisis-en un à envoyer", "Escolha um para enviar", "Wähle eines zum Senden", "Выберите, кого отправить") }
     var tradeWaitingTheirConfirm: String { t("상대의 확인을 기다리는 중…", "Waiting for them to confirm…", "相手の確認を待っています…", "Esperando su confirmación…", "En attente de sa confirmation…", "Aguardando a confirmação…", "Warte auf Bestätigung …", "Ждём подтверждения…") }
     var tradeConfirm: String { t("확인", "Confirm", "確認", "Confirmar", "Confirmer", "Confirmar", "Bestätigen", "Подтвердить") }
     var tradeUnconfirm: String { t("확인 취소", "Undo", "確認を取り消す", "Deshacer", "Annuler", "Desfazer", "Zurücknehmen", "Отменить") }
     var tradeTrading: String { t("교환 중…", "Trading…", "交換中…", "Intercambiando…", "Échange en cours…", "Trocando…", "Tausche …", "Обмен…") }
 
-    func tradeReceivedTitle(_ name: String) -> String { t("\(KoreanParticle.object.attach(to: name)) 받았습니다", "Received \(name)", "\(name) を受け取りました", "Recibiste a \(name)", "Tu as reçu \(name)", "Você recebeu \(name)", "\(name) erhalten", "Получен \(name)") }
-    func tradeEvolvedTitle(_ name: String) -> String { t("\(KoreanParticle.direction.attach(to: name)) 진화했습니다!", "Evolved into \(name)!", "\(name) に進化しました！", "¡Evolucionó a \(name)!", "A évolué en \(name) !", "Evoluiu para \(name)!", "Hat sich zu \(name) entwickelt!", "Эволюционировал в \(name)!") }
-    func tradeEvolvedDetail(_ name: String) -> String { t("\(KoreanParticle.subject.attach(to: name)) 교환으로 받자마자 진화했습니다.", "\(name) evolved the moment it arrived through the trade.", "\(name) は交換で受け取った直後に進化しました。", "\(name) evolucionó nada más llegar por el intercambio.", "\(name) a évolué dès son arrivée par l'échange.", "\(name) evoluiu assim que chegou pela troca.", "\(name) hat sich direkt nach dem Tausch entwickelt.", "\(name) эволюционировал сразу после обмена.") }
-    func tradeEvolvedDetail(_ name: String, from: String) -> String { t("받은 \(KoreanParticle.subject.attach(to: from)) \(KoreanParticle.direction.attach(to: name)) 진화했습니다.", "The \(from) you received evolved into \(name).", "受け取った\(from)は\(name)に進化しました。", "El \(from) que recibiste evolucionó a \(name).", "Le \(from) reçu a évolué en \(name).", "O \(from) que você recebeu evoluiu para \(name).", "Das erhaltene \(from) hat sich zu \(name) entwickelt.", "Полученный \(from) эволюционировал в \(name).") }
-    var tradeCancelledTitle: String { t("교환이 취소되었습니다", "Trade cancelled", "交換は取り消されました", "Intercambio cancelado", "Échange annulé", "Troca cancelada", "Tausch abgebrochen", "Обмен отменён") }
-    var tradeNothingChanged: String { t("내 박스는 그대로입니다.", "Your box is unchanged.", "ボックスはそのままです。", "Tu caja no ha cambiado.", "Ta boîte n'a pas changé.", "Sua caixa não mudou.", "Deine Box ist unverändert.", "Ваш бокс не изменился.") }
-    var tradeInterruptedTitle: String { t("교환이 끝나지 않았습니다", "Trade not finished", "交換が完了していません", "Intercambio sin terminar", "Échange non terminé", "Troca não concluída", "Tausch nicht abgeschlossen", "Обмен не завершён") }
-    var tradeInterruptedDetail: String { t("연결이 끊겼습니다. 기록이 남아 있으니 같은 상대와 다시 연결하면 마무리됩니다.", "The connection dropped. The record is kept: reconnect to the same Mac to finish.", "接続が切れました。記録は残っているので、同じ相手と再接続すると完了します。", "Se perdió la conexión. El registro se conserva: vuelve a conectar con el mismo Mac para terminar.", "La connexion a été coupée. L'enregistrement est conservé : reconnecte-toi au même Mac pour terminer.", "A conexão caiu. O registro foi mantido: reconecte ao mesmo Mac para concluir.", "Die Verbindung brach ab. Der Eintrag bleibt: Verbinde dich erneut mit demselben Mac, um abzuschließen.", "Соединение прервано. Запись сохранена: подключитесь к тому же Mac, чтобы завершить.") }
-    var tradeRecoveredTitle: String { t("중단된 교환을 마무리했습니다", "Finished the interrupted trade", "中断した交換を完了しました", "Intercambio interrumpido terminado", "Échange interrompu terminé", "Troca interrompida concluída", "Unterbrochener Tausch abgeschlossen", "Прерванный обмен завершён") }
-    var tradeRecoveredDetail: String { t("받은 포켓몬이 박스에 들어갔습니다.", "What you received is now in your box.", "受け取ったポケモンがボックスに入りました。", "Lo que recibiste ya está en tu caja.", "Ce que tu as reçu est dans ta boîte.", "O que você recebeu está na sua caixa.", "Das Erhaltene liegt jetzt in deiner Box.", "Полученное теперь в вашем боксе.") }
-    var tradeSettledTitle: String { t("교환 기록을 맞췄습니다", "Trade record checked", "交換の記録を確認しました", "Registro de intercambio revisado", "Enregistrement d'échange vérifié", "Registro de troca verificado", "Tauscheintrag abgeglichen", "Запись обмена сверена") }
-    var tradeSettledDetail: String { t("이번에는 바뀐 것이 없습니다.", "Nothing changed this time.", "今回は何も変わりませんでした。", "Esta vez no cambió nada.", "Rien n'a changé cette fois.", "Nada mudou desta vez.", "Diesmal hat sich nichts geändert.", "На этот раз ничего не изменилось.") }
+    func tradeReceivedTitle(_ name: String) -> String { t("\(KoreanParticle.object.attach(to: name)) 받았다!", "Received \(name)", "\(name) を受け取りました", "Recibiste a \(name)", "Tu as reçu \(name)", "Você recebeu \(name)", "\(name) erhalten", "Получен \(name)") }
+    func tradeEvolvedTitle(_ name: String) -> String { t("\(KoreanParticle.direction.attach(to: name)) 진화했다!", "Evolved into \(name)!", "\(name) に進化しました！", "¡Evolucionó a \(name)!", "A évolué en \(name) !", "Evoluiu para \(name)!", "Hat sich zu \(name) entwickelt!", "Эволюционировал в \(name)!") }
+    func tradeEvolvedDetail(_ name: String) -> String { t("\(KoreanParticle.subject.attach(to: name)) 교환으로 진화했다!", "\(name) evolved through the trade.", "\(name) は交換で進化しました。", "\(name) evolucionó por el intercambio.", "\(name) a évolué grâce à l'échange.", "\(name) evoluiu pela troca.", "\(name) hat sich durch den Tausch entwickelt.", "\(name) эволюционировал при обмене.") }
+    func tradeEvolvedDetail(_ name: String, from: String) -> String { t("\(KoreanParticle.subject.attach(to: from)) \(KoreanParticle.direction.attach(to: name)) 진화했다!", "\(from) evolved into \(name).", "\(from)は\(name)に進化しました。", "\(from) evolucionó a \(name).", "\(from) a évolué en \(name).", "\(from) evoluiu para \(name).", "\(from) hat sich zu \(name) entwickelt.", "\(from) эволюционировал в \(name).") }
+    var tradeCancelledTitle: String { t("교환이 취소됐다", "Trade cancelled", "交換は取り消されました", "Intercambio cancelado", "Échange annulé", "Troca cancelada", "Tausch abgebrochen", "Обмен отменён") }
+    var tradeNothingChanged: String { t("내 박스는 그대로다.", "Your box is unchanged.", "ボックスはそのままです。", "Tu caja no ha cambiado.", "Ta boîte n'a pas changé.", "Sua caixa não mudou.", "Deine Box ist unverändert.", "Ваш бокс не изменился.") }
+    var tradeInterruptedTitle: String { t("교환이 끝나지 않았다", "Trade not finished", "交換が完了していません", "Intercambio sin terminar", "Échange non terminé", "Troca não concluída", "Tausch nicht abgeschlossen", "Обмен не завершён") }
+    var tradeInterruptedDetail: String { t("연결이 끊겼다. 같은 상대와 다시 연결하면 마무리된다.", "The connection dropped. Reconnect to the same Mac to finish.", "接続が切れました。同じ相手と再接続すると完了します。", "Se perdió la conexión. Vuelve a conectar con el mismo Mac para terminar.", "La connexion a été coupée. Reconnecte-toi au même Mac pour terminer.", "A conexão caiu. Reconecte ao mesmo Mac para concluir.", "Die Verbindung brach ab. Verbinde dich erneut mit demselben Mac, um abzuschließen.", "Соединение прервано. Подключитесь к тому же Mac, чтобы завершить.") }
+    var tradeRecoveredTitle: String { t("중단된 교환을 마무리했다", "Finished the interrupted trade", "中断した交換を完了しました", "Intercambio interrumpido terminado", "Échange interrompu terminé", "Troca interrompida concluída", "Unterbrochener Tausch abgeschlossen", "Прерванный обмен завершён") }
+    var tradeRecoveredDetail: String { t("받은 포켓몬이 박스에 들어갔다.", "What you received is now in your box.", "受け取ったポケモンがボックスに入りました。", "Lo que recibiste ya está en tu caja.", "Ce que tu as reçu est dans ta boîte.", "O que você recebeu está na sua caixa.", "Das Erhaltene liegt jetzt in deiner Box.", "Полученное теперь в вашем боксе.") }
+    var tradeSettledTitle: String { t("교환 기록을 맞췄다", "Trade record checked", "交換の記録を確認しました", "Registro de intercambio revisado", "Enregistrement d'échange vérifié", "Registro de troca verificado", "Tauscheintrag abgeglichen", "Запись обмена сверена") }
+    var tradeSettledDetail: String { t("바뀐 것이 없다.", "Nothing changed.", "何も変わりませんでした。", "No cambió nada.", "Rien n'a changé.", "Nada mudou.", "Es hat sich nichts geändert.", "Ничего не изменилось.") }
 
     func tradeCancelReason(_ reason: TradeCancelReason) -> String {
         switch reason {
-        case .disconnected: t("연결이 끊겼거나 상대가 취소했습니다", "The connection dropped or the other side cancelled", "接続が切れたか、相手が取り消しました", "Se perdió la conexión o el otro lado canceló", "La connexion a été coupée ou l'autre a annulé", "A conexão caiu ou o outro lado cancelou", "Die Verbindung brach ab oder die Gegenseite hat abgebrochen", "Соединение прервано или другая сторона отменила")
-        case .versionMismatch: t("상대 앱의 버전이 달라 교환할 수 없습니다", "The other app is a different version", "相手のアプリのバージョンが異なります", "La otra app es de otra versión", "L'autre appli est d'une version différente", "O outro app é de outra versão", "Die andere App hat eine andere Version", "У другого приложения другая версия")
-        case .protocolViolation: t("통신 오류가 발생했습니다", "A communication error occurred", "通信エラーが発生しました", "Ocurrió un error de comunicación", "Une erreur de communication est survenue", "Ocorreu um erro de comunicação", "Ein Kommunikationsfehler ist aufgetreten", "Произошла ошибка связи")
-        case .cancelledByUser: t("교환을 취소했습니다", "You cancelled the trade", "交換を取り消しました", "Cancelaste el intercambio", "Tu as annulé l'échange", "Você cancelou a troca", "Du hast den Tausch abgebrochen", "Вы отменили обмен")
-        case .offerGone: t("내놓은 포켓몬이 박스에서 사라졌습니다", "The offered Pokémon left the box", "出したポケモンがボックスから消えました", "El Pokémon ofrecido ya no está en la caja", "Le Pokémon proposé n'est plus dans la boîte", "O Pokémon oferecido saiu da caixa", "Das angebotene Pokémon ist nicht mehr in der Box", "Предложенного покемона больше нет в боксе")
+        case .disconnected: t("연결이 끊겼거나 상대가 취소했다", "The connection dropped or the other side cancelled", "接続が切れたか、相手が取り消しました", "Se perdió la conexión o el otro lado canceló", "La connexion a été coupée ou l'autre a annulé", "A conexão caiu ou o outro lado cancelou", "Die Verbindung brach ab oder die Gegenseite hat abgebrochen", "Соединение прервано или другая сторона отменила")
+        case .versionMismatch: t("상대 앱의 버전이 달라 교환할 수 없다", "The other app is a different version", "相手のアプリのバージョンが異なります", "La otra app es de otra versión", "L'autre appli est d'une version différente", "O outro app é de outra versão", "Die andere App hat eine andere Version", "У другого приложения другая версия")
+        case .protocolViolation: t("통신 오류가 발생했다", "A communication error occurred", "通信エラーが発生しました", "Ocurrió un error de comunicación", "Une erreur de communication est survenue", "Ocorreu um erro de comunicação", "Ein Kommunikationsfehler ist aufgetreten", "Произошла ошибка связи")
+        case .cancelledByUser: t("교환을 취소했다", "You cancelled the trade", "交換を取り消しました", "Cancelaste el intercambio", "Tu as annulé l'échange", "Você cancelou a troca", "Du hast den Tausch abgebrochen", "Вы отменили обмен")
+        case .offerGone: t("내놓은 포켓몬이 박스에 없다", "The offered Pokémon left the box", "出したポケモンがボックスから消えました", "El Pokémon ofrecido ya no está en la caja", "Le Pokémon proposé n'est plus dans la boîte", "O Pokémon oferecido saiu da caixa", "Das angebotene Pokémon ist nicht mehr in der Box", "Предложенного покемона больше нет в боксе")
         case .rejected(let side, let why): tradeRejection(side, why)
         }
     }
 
     private func tradeRejection(_ side: TradeSide, _ why: TradeRejection) -> String {
         switch (side, why) {
-        case (.partner, .boxFull): t("상대의 박스가 가득 찼습니다", "The other box is full", "相手のボックスがいっぱいです", "La caja del otro está llena", "La boîte de l'autre est pleine", "A caixa do outro está cheia", "Die Box der Gegenseite ist voll", "Бокс другой стороны заполнен")
-        case (.me, .boxFull): t("내 박스가 가득 찼습니다", "Your box is full", "自分のボックスがいっぱいです", "Tu caja está llena", "Ta boîte est pleine", "Sua caixa está cheia", "Deine Box ist voll", "Ваш бокс заполнен")
-        case (.partner, .duplicateID): t("상대가 이미 가진 포켓몬이라 받을 수 없습니다", "The other side already has that Pokémon", "相手がすでに持っているポケモンです", "El otro ya tiene ese Pokémon", "L'autre a déjà ce Pokémon", "O outro já tem esse Pokémon", "Die Gegenseite hat dieses Pokémon bereits", "У другой стороны уже есть этот покемон")
-        case (.me, .duplicateID): t("이미 가진 포켓몬이라 받을 수 없습니다", "You already have that Pokémon", "すでに持っているポケモンです", "Ya tienes ese Pokémon", "Tu as déjà ce Pokémon", "Você já tem esse Pokémon", "Du hast dieses Pokémon bereits", "Этот покемон у вас уже есть")
-        case (.partner, .lineUnavailable): t("상대가 이 포켓몬의 정보를 불러오지 못했습니다", "The other side couldn't load this Pokémon's data", "相手がこのポケモンのデータを読み込めませんでした", "El otro no pudo cargar los datos de este Pokémon", "L'autre n'a pas pu charger les données de ce Pokémon", "O outro não conseguiu carregar os dados deste Pokémon", "Die Gegenseite konnte die Daten dieses Pokémon nicht laden", "Другая сторона не смогла загрузить данные покемона")
-        case (.me, .lineUnavailable): t("이 포켓몬의 정보를 불러오지 못했습니다. 네트워크를 확인하세요", "Couldn't load this Pokémon's data. Check your network", "このポケモンのデータを読み込めませんでした。ネットワークを確認してください", "No se pudieron cargar los datos de este Pokémon. Revisa tu red", "Impossible de charger les données de ce Pokémon. Vérifie ton réseau", "Não foi possível carregar os dados deste Pokémon. Verifique sua rede", "Die Daten dieses Pokémon konnten nicht geladen werden. Prüfe dein Netzwerk", "Не удалось загрузить данные покемона. Проверьте сеть")
-        case (.partner, _): t("상대가 받을 수 없는 포켓몬입니다", "The other side can't accept that Pokémon", "相手が受け取れないポケモンです", "El otro no puede aceptar ese Pokémon", "L'autre ne peut pas accepter ce Pokémon", "O outro não pode aceitar esse Pokémon", "Die Gegenseite kann dieses Pokémon nicht annehmen", "Другая сторона не может принять этого покемона")
-        case (.me, _): t("받을 수 없는 포켓몬입니다", "That Pokémon can't be received", "受け取れないポケモンです", "No se puede recibir ese Pokémon", "Ce Pokémon ne peut pas être reçu", "Esse Pokémon não pode ser recebido", "Dieses Pokémon kann nicht angenommen werden", "Этого покемона нельзя принять")
+        case (.partner, .boxFull): t("상대의 박스가 가득 찼다", "The other box is full", "相手のボックスがいっぱいです", "La caja del otro está llena", "La boîte de l'autre est pleine", "A caixa do outro está cheia", "Die Box der Gegenseite ist voll", "Бокс другой стороны заполнен")
+        case (.me, .boxFull): t("내 박스가 가득 찼다", "Your box is full", "自分のボックスがいっぱいです", "Tu caja está llena", "Ta boîte est pleine", "Sua caixa está cheia", "Deine Box ist voll", "Ваш бокс заполнен")
+        case (.partner, .duplicateID): t("상대가 이미 가진 포켓몬이라 받을 수 없다", "The other side already has that Pokémon", "相手がすでに持っているポケモンです", "El otro ya tiene ese Pokémon", "L'autre a déjà ce Pokémon", "O outro já tem esse Pokémon", "Die Gegenseite hat dieses Pokémon bereits", "У другой стороны уже есть этот покемон")
+        case (.me, .duplicateID): t("이미 가진 포켓몬이라 받을 수 없다", "You already have that Pokémon", "すでに持っているポケモンです", "Ya tienes ese Pokémon", "Tu as déjà ce Pokémon", "Você já tem esse Pokémon", "Du hast dieses Pokémon bereits", "Этот покемон у вас уже есть")
+        case (.partner, .lineUnavailable): t("상대가 이 포켓몬의 정보를 불러오지 못했다", "The other side couldn't load this Pokémon's data", "相手がこのポケモンのデータを読み込めませんでした", "El otro no pudo cargar los datos de este Pokémon", "L'autre n'a pas pu charger les données de ce Pokémon", "O outro não conseguiu carregar os dados deste Pokémon", "Die Gegenseite konnte die Daten dieses Pokémon nicht laden", "Другая сторона не смогла загрузить данные покемона")
+        case (.me, .lineUnavailable): t("이 포켓몬의 정보를 불러오지 못했다. 네트워크를 확인할 것.", "Couldn't load this Pokémon's data. Check your network", "このポケモンのデータを読み込めませんでした。ネットワークを確認してください", "No se pudieron cargar los datos de este Pokémon. Revisa tu red", "Impossible de charger les données de ce Pokémon. Vérifie ton réseau", "Não foi possível carregar os dados deste Pokémon. Verifique sua rede", "Die Daten dieses Pokémon konnten nicht geladen werden. Prüfe dein Netzwerk", "Не удалось загрузить данные покемона. Проверьте сеть")
+        case (.partner, _): t("상대가 받을 수 없는 포켓몬이다", "The other side can't accept that Pokémon", "相手が受け取れないポケモンです", "El otro no puede aceptar ese Pokémon", "L'autre ne peut pas accepter ce Pokémon", "O outro não pode aceitar esse Pokémon", "Die Gegenseite kann dieses Pokémon nicht annehmen", "Другая сторона не может принять этого покемона")
+        case (.me, _): t("받을 수 없는 포켓몬이다", "That Pokémon can't be received", "受け取れないポケモンです", "No se puede recibir ese Pokémon", "Ce Pokémon ne peut pas être reçu", "Esse Pokémon não pode ser recebido", "Dieses Pokémon kann nicht angenommen werden", "Этого покемона нельзя принять")
         }
     }
 
-    var localNetworkDeniedNotice: String { t("로컬 네트워크 접근이 꺼져 있어 근처 Mac을 찾을 수 없습니다", "Local network access is off, so nearby Macs can't be found", "ローカルネットワークへのアクセスがオフのため、近くのMacを探せません", "El acceso a la red local está desactivado, así que no se pueden encontrar Mac cercanos", "L'accès au réseau local est désactivé : impossible de trouver des Mac à proximité", "O acesso à rede local está desativado, então não é possível encontrar Macs por perto", "Der Zugriff auf das lokale Netzwerk ist aus, daher können keine Macs in der Nähe gefunden werden", "Доступ к локальной сети выключен, поэтому найти Mac поблизости нельзя") }
+    var localNetworkDeniedNotice: String { t("로컬 네트워크 접근이 꺼져 있어 근처 Mac을 찾을 수 없다", "Local network access is off, so nearby Macs can't be found", "ローカルネットワークへのアクセスがオフのため、近くのMacを探せません", "El acceso a la red local está desactivado, así que no se pueden encontrar Mac cercanos", "L'accès au réseau local est désactivé : impossible de trouver des Mac à proximité", "O acesso à rede local está desativado, então não é possível encontrar Macs por perto", "Der Zugriff auf das lokale Netzwerk ist aus, daher können keine Macs in der Nähe gefunden werden", "Доступ к локальной сети выключен, поэтому найти Mac поблизости нельзя") }
     var localNetworkOpenSettings: String { t("설정 열기", "Open Settings", "設定を開く", "Abrir Ajustes", "Ouvrir les réglages", "Abrir Ajustes", "Einstellungen öffnen", "Открыть настройки") }
 }

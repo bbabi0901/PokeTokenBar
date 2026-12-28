@@ -35,7 +35,7 @@ final class PokerusNotificationScenarioTests: XCTestCase {
 
     func test_Given_AnOnsetOfGhost_When_TheNotificationsAreBuilt_Then_OneKoreanNotificationWithTheExactTitleAndBody() {
         let n = PokerusText.notifications(for: [.onset(slotID: "a")], names: ["a": "고오스", "b": "헌터"], l: ko)
-        XCTAssertEqual(n, [PokerusNotification(title: "포케러스!", body: "고오스이(가) 포케러스에 걸렸습니다. 걸려 있는 동안 경험치를 2배로 받습니다.")])
+        XCTAssertEqual(n, [PokerusNotification(title: "포케러스!", body: "고오스가 포케러스에 걸렸다!")])
     }
 
     func test_Given_AnOnsetOfAnotherName_When_TheNotificationsAreBuilt_Then_TheBodyHasThatNameAndNotTheFirstOne() {
@@ -49,14 +49,14 @@ final class PokerusNotificationScenarioTests: XCTestCase {
         let names = ["src": "팬텀", "x": "고오스", "y": "고우스트"]
         let n = PokerusText.notifications(for: [.spread(from: "src", to: "x"), .spread(from: "src", to: "y")], names: names, l: ko)
         XCTAssertEqual(n.count, 1, "one notification for the whole judgment")
-        XCTAssertEqual(n[0].body, "포케러스가 고오스, 고우스트에게 옮았습니다.")
+        XCTAssertEqual(n[0].body, "고오스, 고우스트에게 포케러스가 옮았다!")
         XCTAssertFalse(n[0].title.isEmpty)
         XCTAssertFalse(n[0].body.contains("팬텀"), "the source is not announced")
     }
 
     func test_Given_ASpreadToOneMon_When_TheNotificationsAreBuilt_Then_TheBodyNamesOnlyThatMon() {
         let n = PokerusText.notifications(for: [.spread(from: "src", to: "y")], names: ["src": "팬텀", "x": "고오스", "y": "피죤"], l: ko)
-        XCTAssertEqual(n.map(\.body), ["포케러스가 피죤에게 옮았습니다."])
+        XCTAssertEqual(n.map(\.body), ["피죤에게 포케러스가 옮았다!"])
     }
 
     func test_Given_AnOnsetAndASpreadInOneJudgment_When_TheNotificationsAreBuilt_Then_TwoNotificationsOneEachOnsetFirst() {
@@ -65,7 +65,7 @@ final class PokerusNotificationScenarioTests: XCTestCase {
         XCTAssertEqual(n.count, 2)
         XCTAssertEqual(n[0].title, "포케러스!")
         XCTAssertTrue(n[0].body.contains("꼬렛")); XCTAssertFalse(n[0].body.contains("피죤"))
-        XCTAssertEqual(n[1].body, "포케러스가 피죤에게 옮았습니다.")
+        XCTAssertEqual(n[1].body, "피죤에게 포케러스가 옮았다!")
     }
 
     func test_Given_OnlyACuredResult_When_TheNotificationsAreBuilt_Then_ThereAreNone() {

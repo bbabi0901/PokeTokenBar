@@ -36,7 +36,7 @@ enum EvolutionItemGroup: CaseIterable {
     }
 }
 
-private extension EvolutionItem {
+extension EvolutionItem {
     var isStone: Bool { [.fireStone, .waterStone, .thunderStone, .leafStone, .moonStone, .sunStone, .shinyStone, .duskStone, .dawnStone, .iceStone].contains(self) }
 }
 

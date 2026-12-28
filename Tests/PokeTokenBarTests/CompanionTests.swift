@@ -1735,21 +1735,12 @@ final class CompanionIdentityTests: XCTestCase {
         }
     }
 
+    /// #139 (D62): only the delay is said; the other languages' wording is free, the hourglass stays.
     func testLocalizationIncludesDelayedHatchRetry() {
-        let expected = [
-            "⏳ 부화가 지연되고 있어요. 다음 새로고침에서 다시 시도해요",
-            "⏳ Hatching is delayed — retrying on the next refresh",
-            "⏳ 孵化が遅れています。次回の更新時に再試行します",
-            "⏳ La eclosión se retrasa; se reintentará en la próxima actualización",
-            "⏳ L’éclosion est retardée — nouvel essai au prochain rafraîchissement",
-            "⏳ A eclosão está atrasada — nova tentativa na próxima atualização",
-            "⏳ Das Schlüpfen verzögert sich — neuer Versuch bei der nächsten Aktualisierung",
-            "⏳ Вылупление задерживается — повторим при следующем обновлении",
-        ]
-        XCTAssertEqual(AppLanguage.allCases.count, expected.count)
-        for (lang, copy) in zip(AppLanguage.allCases, expected) {
-            XCTAssertEqual(L(lang).eggHatchDelayed, copy)
-        }
+        XCTAssertEqual(L(.ko).eggHatchDelayed, "⏳ 부화가 늦어지고 있다")
+        let all = AppLanguage.allCases.map { L($0).eggHatchDelayed }
+        XCTAssertTrue(all.allSatisfy { $0.hasPrefix("⏳ ") })
+        XCTAssertEqual(Set(all).count, AppLanguage.allCases.count)
     }
 
     @MainActor

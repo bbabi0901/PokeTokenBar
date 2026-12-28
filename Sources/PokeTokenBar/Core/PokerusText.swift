@@ -71,14 +71,14 @@ extension L {
     }
     var pokerusOnsetTitle: String { t("포케러스!", "Pokérus!", "ポケルス！", "¡Pokérus!", "Pokérus !", "Pokérus!", "Pokérus!", "Покерус!") }
     func pokerusOnsetBody(_ names: String) -> String {
-        t("\(names)이(가) 포케러스에 걸렸습니다. 걸려 있는 동안 경험치를 2배로 받습니다.", "\(names) caught Pokérus. It earns double experience while infected.",
-          "\(names)はポケルスにかかった！ かかっている間、経験値が2倍になる。", "\(names) contrajo Pokérus. Gana el doble de experiencia mientras lo tenga.",
-          "\(names) a attrapé le Pokérus. Il gagne le double d’expérience tant qu’il est infecté.", "\(names) pegou Pokérus. Ganha o dobro de experiência enquanto estiver infectado.",
-          "\(names) hat sich mit Pokérus angesteckt. Solange es infiziert ist, erhält es doppelte Erfahrung.", "Покерус у \(names). Пока он длится, опыт удваивается.")
+        t("\(KoreanParticle.subject.attach(to: names)) 포케러스에 걸렸다!", "\(names) caught Pokérus!",
+          "\(names)はポケルスにかかった！", "¡\(names) contrajo Pokérus!",
+          "\(names) a attrapé le Pokérus !", "\(names) pegou Pokérus!",
+          "\(names) hat sich mit Pokérus angesteckt!", "Покерус у \(names)!")
     }
     var pokerusSpreadTitle: String { t("포케러스 전염", "Pokérus spread", "ポケルスがうつった", "Pokérus contagiado", "Pokérus transmis", "Pokérus transmitido", "Pokérus übertragen", "Покерус передался") }
     func pokerusSpreadBody(_ names: String) -> String {
-        t("포케러스가 \(names)에게 옮았습니다.", "Pokérus spread to \(names).", "ポケルスが\(names)にうつりました。", "El Pokérus se contagió a \(names).",
+        t("\(names)에게 포케러스가 옮았다!", "Pokérus spread to \(names).", "ポケルスが\(names)にうつりました。", "El Pokérus se contagió a \(names).",
           "Le Pokérus s’est transmis à \(names).", "O Pokérus passou para \(names).", "Pokérus hat sich auf \(names) übertragen.", "Покерус передался: \(names).")
     }
 }

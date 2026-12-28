@@ -9,7 +9,7 @@ import XCTest
 //
 // Interface these tests assume (see report):
 //   Core/HiddenEvolutionStore.swift  spawnShedinja: party slot first, else the first box with room (a box is created when none exists), else none
-//   Core/HiddenEvolutionText.swift  condShed mentions the box (ko "박스", en "box")
+//   Core/HiddenEvolutionText.swift  condShed names no place since #139 (D62)
 //   Core/Localization.swift  L.eggShopNoRoomHint (ko "빈 칸이 없어 살 수 없다"), 8 languages
 //   StorageNotice, L.storageCellsLeft, L.shopTidyBoxes, EggPurchaseStatus.offersTidy, EggPurchase.openTidy,
 //   CompanionState.totalCells / usedCells / freeCells are removed
@@ -172,16 +172,16 @@ final class StorageFullScenarioTests: XCTestCase {
         XCTAssertTrue(s.state.ownsSpecies(292))
     }
 
-    func test_Given_TheShedinjaRow_When_ReadingTheConditionText_Then_KoAndEnMentionTheBoxAndEveryLanguageIsFilled() throws {
+    /// #139 (D62) shortened the condition to "a free slot": no language names the party or the box any more.
+    func test_Given_TheShedinjaRow_When_ReadingTheConditionText_Then_NoLanguageNamesTheBoxAndEveryLanguageIsFilled() throws {
         let row = try XCTUnwrap(HiddenEvolutions.edges(from: 290).first { $0.shed })
-        XCTAssertTrue(row.conditionText(.ko).contains("박스"), row.conditionText(.ko))
-        XCTAssertTrue(row.conditionText(.en).lowercased().contains("box"), row.conditionText(.en))
+        XCTAssertTrue(row.conditionText(.ko).contains("빈 칸이 있으면 껍질몬도 생긴다"), row.conditionText(.ko))
         let all = AppLanguage.allCases.map { row.conditionText($0) }
         XCTAssertFalse(all.contains(""))
         XCTAssertEqual(Set(all).count, all.count, "each language reads differently")
         let boxWord: [AppLanguage: String] = [.ko: "박스", .en: "box", .ja: "ボックス", .es: "caja", .fr: "boîte", .pt: "caixa", .de: "Box", .ru: "бокс"]
         XCTAssertEqual(Set(boxWord.keys), Set(AppLanguage.allCases))
-        for (lang, word) in boxWord { XCTAssertTrue(row.conditionText(lang).contains(word), "\(lang): \(row.conditionText(lang))") }
+        for (lang, word) in boxWord { XCTAssertFalse(row.conditionText(lang).contains(word), "\(lang): \(row.conditionText(lang))") }
     }
 
     // MARK: #137 AC1 - the egg card with no free cell
