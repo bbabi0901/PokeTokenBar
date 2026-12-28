@@ -1,33 +1,36 @@
 <div align="center">
 
-<img src="assets/icon.png" width="128" alt="PokeTokenBar アイコン">
+<img src="assets/icon.png" width="128" alt="PokeTokenBarV2 アイコン">
 
-# PokeTokenBar
+# PokeTokenBarV2
 
 **あなたのAIコーディングトークンを、ポケモンに — メニューバーで。**
 
-[![Release](https://img.shields.io/github/v/release/chattymin/PokeTokenBar?color=444d56&label=release)](https://github.com/chattymin/PokeTokenBar/releases)
 [![macOS](https://img.shields.io/badge/macOS-14%2B-0969da)](https://www.apple.com/macos/)
 [![Swift](https://img.shields.io/badge/Swift-6-f05138)](https://swift.org)
-[![Homebrew](https://img.shields.io/badge/Homebrew-cask-8957e5)](#homebrew)
 [![License](https://img.shields.io/badge/license-MIT-3fb950)](LICENSE)
-[![Sponsor](https://img.shields.io/badge/Sponsor-%E2%99%A5-ea4aaa?logo=githubsponsors&logoColor=white)](https://github.com/sponsors/chattymin)
 
-<a href="https://trendshift.io/repositories/84522?utm_source=repository-badge&amp;utm_medium=badge&amp;utm_campaign=badge-repository-84522" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/repositories/84522" alt="chattymin%2FPokeTokenBar | Trendshift" width="250" height="55"/></a>
-<a href="https://trendshift.io/repositories/84522?utm_source=trendshift-badge&amp;utm_medium=badge&amp;utm_campaign=badge-trendshift-84522" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/trendshift/repositories/84522/daily?language=Swift" alt="chattymin%2FPokeTokenBar | Trendshift" width="250" height="55"/></a>
 
 
 [English](README.md) · [한국어](README.ko.md) · **日本語**
 
 </div>
 
-PokeTokenBar は、あなたがすでに使っている AI コーディングトークン（Claude Code・Codex・Gemini CLI・Antigravity・OpenCode・Hermes Agent・Cursor・Grok CLI・Copilot CLI・Kiro CLI・Pi Agent・omp・omo・Aside・Kimi Code・Devin CLI）を、macOS メニューバーの中で育っていく **ポケモンのパートナー** に変えます。トークンを使うとタマゴが孵化し、実際の進化ラインに沿って進化し、最終進化後に図鑑へ卒業して、また新しいタマゴが始まります。パートナーの下には正確な使用量トラッカーがあります — 今日の使用量・コスト、公式の5時間／週間上限をローカルログから直接読み取ります。
+> **PokeTokenBarV2 は chattymin の [PokeTokenBar](https://github.com/chattymin/PokeTokenBar) をもとにした非公式フォークです。** 原作者が配布・サポートしているアプリではありません。
+>
+> **原作との違い:** 卒業する相棒1匹の代わりに手持ち6匹とボックス、#1025までの全国図鑑、進化アイテム・隠し条件・メガシンカ・キョダイマックス・リージョンフォーム、近くの Mac との交換。ふしぎなアメ・ミント・タマゴの等級・アップデート確認はありません。
+>
+> **ビルドとインストール**（リリースのダウンロードと Homebrew はありません）: `./scripts/build-app.sh` が `/Applications/PokeTokenBarV2.app` をインストールします。原作アプリと同時に起動できます。初回起動時に原作のセーブと設定をコピーし、元のデータは変更しません。
+>
+> 以下のスクリーンショットとアニメーションは原作アプリで作られたものです。
+
+PokeTokenBarV2 は、すでに使っている AI コーディングトークン（Claude Code・Codex・Gemini CLI・Antigravity・OpenCode・Hermes Agent・Cursor・Grok CLI・Copilot CLI・Kiro CLI・Pi Agent・omp・omo・Aside・Kimi Code・Devin CLI）を、macOS メニューバーの **ポケモンの手持ち** に変えます。トークンを使うとタマゴが孵化し、実際の進化ラインに沿って進化し、図鑑が埋まっていきます。その下には正確な使用量トラッカーがあります。今日の使用量・コスト、公式の5時間／週間上限をローカルログから直接読み取ります。
 
 > トークン使用量はローカルの Claude Code・Codex・Gemini CLI・Antigravity・OpenCode・Hermes Agent・Cursor・Grok CLI・Copilot CLI・Kiro CLI・Pi Agent・omp・omo・Aside・Kimi Code・Devin CLI データから直接読み取ります（`totalTokens` = input + output + cache、ローカル日付）— 外部 CLI 不要。非公式・非商用のポケモンファンプロジェクトです — [ライセンス & 免責](#ライセンス--免責) を参照。
 
 ## なぜ
 
-- **開くのが楽しい使用量トラッカー。** 使用量がポケモンを育てます — 孵化し、進化し、卒業して図鑑を埋めます。色違い1匹が、また開く理由になります。
+- **開くのが楽しい使用量トラッカー。** 使用量がポケモンを育てます — 孵化し、進化して図鑑を埋めます。色違い1匹が、また開く理由になります。
 - 今日のトークン使用量とコストを一目で — ダッシュボードもブラウザタブも不要。
 - 公式上限とリセットのカウントダウンを確認。OpenCode Go の利用枠と Grok CLI のサブスクリプションクレジットに対応し、対応する5時間ウィンドウには burn-rate 予測も表示します。
 
@@ -37,12 +40,11 @@ PokeTokenBar は、あなたがすでに使っている AI コーディングト
 
 ## しくみ
 
-1. 🥚 **いつも通りコーディング。** Claude Code・Codex・Gemini CLI・Antigravity・OpenCode・Hermes Agent・Cursor・Grok CLI・Copilot CLI・Kiro CLI・Pi Agent・omp・omo・Aside・Kimi Code・Devin CLI で使うトークンがタマゴを温めます — 追加の操作は不要です。
-2. 🐣 **孵化。** [PokéAPI](https://pokeapi.co/) の**第1〜5世代すべての進化系統（起点329種）**から、公式の捕獲率で重み付けされて生まれます — よくいるポケモンは頻繁に、伝説は129回に1回。孵化したポケモンは育成中もすぐに **図鑑** に表示されます。孵化ごとに25種類のせいかくがひとつ決まり — **ごくまれな偶然で ✨ 色違いが生まれます**。
-3. ⚡ **進化。** コーディングを続けると実際の進化ツリー（1/2/3段階、分岐）に沿って育ち、各段階で小さな演出が流れます。
-4. 🎓 **卒業 & 収集。** 最終進化 + 閾値で **図鑑** に永久保存されます — レアなほど時間がかかり（ヘビーユーザーで common ≈3日 → legendary ≈24日）— 新しいタマゴが届きます。
-5. 🍬 **上限を使い切ってごほうび。** 5時間または週間の使用量上限を使い切ると **ふしぎなアメ** がもらえます — 新しい **バッグ** タブから使って、いまのポケモンを育てましょう。
-6. 🛒 **ショップで使う。** これまで使ったトークンがそのまま通貨です — 新しい **ショップ** タブで **ふしぎなアメ**、せいかくをランダムに引き直す **ミント**、色違い確率を永続的に上げる **光るお守り**、いまのパートナーを手放してやり直すタマゴを購入できます。タマゴは3種類 — 通常の **ポケモンのタマゴ**、アンコモン以上が確定で孵る **アンコモンのタマゴ**、レア以上が確定で孵る **レアのタマゴ**。
+1. 🥚 **いつも通りコーディング。** コーディングツールで使うトークンがタマゴを温め、代表ポケモンを育てます。ほかに何も動かす必要はありません。
+2. 🐣 **孵化。** [PokéAPI](https://pokeapi.co/) の実際の進化系統を持つポケモンが生まれます。それぞれにせいかくがあり、まれに **✨ 色違い** が生まれます。
+3. ⚡ **進化。** レベルが上がると進化ツリーに沿って育ちます。アイテム・隠し条件・交換が必要な種もいます。
+4. 👥 **ずっと一緒。** 手持ちに6匹、残りはボックスに入り、出会った種は **図鑑** に記録されます。
+5. 🛒 **ショップ。** 使ったトークンが通貨です。タマゴ、ボックス、進化アイテム、がくしゅうそうち、ひかるおまもりを買えます。
 
 ## ツアー
 
@@ -55,17 +57,17 @@ PokeTokenBar は、あなたがすでに使っている AI コーディングト
 </td>
 </tr>
 <tr>
-<td width="45%" align="center"><img src="assets/screenshot-pet-interactions-ja.png" width="300" alt="お祈り・なでる動作・すねる姿・エージェントの入力待ちを個別に描画したペットサンプル"><br><small>実際の UI コンポーネント · サンプル状態</small></td>
+<td width="45%" align="center"><img src="assets/screenshot-pet-interactions-ja.png" width="300" alt="お祈り・なでる動作・エージェントの入力待ちを個別に描画したペットサンプル"><br><small>実際の UI コンポーネント · サンプル状態</small></td>
 <td width="55%" valign="middle">
 <h3>小さな反応を楽しむパートナー</h3>
-フローティングペットの上でポインタを動かしてなでたり、タマゴをクリックしてお祈りしたりできます。小さな反応、すねる姿、ときどき現れるイベントの吹き出しも。これらは演出で、お祈りによって孵化確率や成長報酬は変わりません。30回のお祈りごとに一言とともに使用量を更新することがあります。エージェントの作業・入力待ち・完了への反応は<a href="#エージェントの動き">手動設定</a>で使えます。
+フローティングペットの上でポインタを動かしてなでたり、タマゴをクリックしてお祈りしたりできます。小さな反応、ときどき現れるイベントの吹き出しも。これらは演出で、お祈りによって孵化確率や成長報酬は変わりません。30回のお祈りごとに一言とともに使用量を更新することがあります。エージェントの作業・入力待ち・完了への反応は<a href="#エージェントの動き">手動設定</a>で使えます。
 </td>
 </tr>
 <tr>
 <td width="55%" valign="middle">
 <h3>メニューバーの相棒</h3>
-動く Gen-V スプライトが今日のトークン合計（compact、例：<code>200.7M</code>）の隣に住んでいます。今日のコスト（<code>$</code>）や公式上限 <code>%</code> を追加しても、すべてオフにしてキャラクターだけにしても。
-<b>設定 → メニューバーに表示 → ポケモンの成長率</b>をオンにすると、タマゴの孵化、または次の進化・卒業までの進捗が表示されます。ふしぎなアメを使うとすぐに更新され、代表ポケモンを固定していても育てている相棒の成長率を表示します。
+代表ポケモンのスプライト（アニメーションがあれば動きます）が今日のトークン合計（compact、例：<code>200.7M</code>）の隣に住んでいます。今日のコスト（<code>$</code>）や公式上限 <code>%</code> を追加しても、すべてオフにしてキャラクターだけにしても。
+<b>設定 → メニューバーに表示 → ポケモンの成長率</b>をオンにすると、タマゴの孵化、または次の進化までの進捗が表示されます。
 </td>
 <td width="45%" align="center"><img src="assets/menubar.gif" width="240" alt="メニューバー"><br><img src="assets/screenshot-menu-growth-ja.png" width="240" alt="ポケモンの成長率を表示するメニューバー"></td>
 </tr>
@@ -73,28 +75,14 @@ PokeTokenBar は、あなたがすでに使っている AI コーディングト
 <td width="45%" align="center"><img src="assets/shiny-banner.gif" width="340" alt="通常 vs 色違い"></td>
 <td width="55%" valign="middle">
 <h3>✨ ごくまれな偶然、色違い</h3>
-色違いはメニューバー・ホームカード・進化ラインで専用カラーになり、進化しても維持されます。図鑑のマスでも所持している色違いの色と ✨ を表示し、詳細で所持している通常・色違いの姿を切り替えられます。アンノーンのマスは A のままで、文字と色は詳細で選びます。専用通知で孵化の瞬間をお知らせします。
-</td>
-</tr>
-<tr>
-<td width="55%" valign="middle">
-<h3>埋めたくなる図鑑</h3>
-<b>図鑑</b>は手に入れた種を1マスにまとめ、4×4配置で1ページ16マスを表示します。名前・番号での検索、レア度・色違いの絞り込み、並べ替えに対応。マウスホイール・トラックパッド、またはクリック範囲を広げた矢印でページを切り替えます。ホーム・進化ライン・<b>捕獲ログ</b>で収集済みのポケモンを押すと詳細へ移動し、戻ると元の図鑑ページやログの行を表示します。ログには個体ごとの進化ライン・レア度・せいかく・捕獲日が残ります。
-</td>
-<td width="45%" align="center"><img src="assets/screenshot-collection-pokedex-ja.png" width="300" alt="図鑑 — 1種が1マス"><br><br><img src="assets/screenshot-collection-catchlog-ja.png" width="300" alt="捕獲ログ — 育てた個体が1行"></td>
-</tr>
-<tr>
-<td width="45%" align="center"><img src="assets/screenshot-regional-dex-ja.png" width="300" alt="地方ごとの収集数・完成バッジを描画した実際の UI コンポーネントサンプル"><br><small>実際の UI コンポーネント · サンプル状態</small></td>
-<td width="55%" valign="middle">
-<h3>地方を完成させてバッジを集める</h3>
-図鑑を<b>カントー・ジョウト・ホウエン・シンオウ・イッシュ</b>で絞り、所有数と色違いの数を確認できます。地方ごとの通常・色違い図鑑、アンノーン28フォルム、全国649種の完成バッジを集めましょう。バッジは収集の記録で、孵化確率や成長には影響しません。
+色違いはメニューバー・ホームカード・図鑑で専用カラーになり、進化しても維持されます。図鑑のマスでも所持している色違いの色と ✨ を表示し、詳細で所持している通常・色違いの姿を切り替えられます。アンノーンのマスは A のままで、文字と色は詳細で選びます。専用通知で孵化の瞬間をお知らせします。
 </td>
 </tr>
 <tr>
 <td width="45%" align="center"><img src="assets/screenshot-pokemon-forms-ja.png" width="300" alt="ロトムのフォルム選択とフォルムごとの個体"><br><small>サンプルのポケモンで実際の UI をローカル描画した画像です。</small></td>
 <td width="55%" valign="middle">
 <h3>同じ種の別の姿も集める</h3>
-ロトムの家電、シェイミのランド・スカイフォルム、シキジカの季節、アンノーンの文字など、対応する第1〜5世代のフォルムを集められます。図鑑で収集数とフォルムごとの個体を確認し、所持フォルムをメニューバーとフローティングペットの代表に選びましょう。ひがしのうみのカラナクシは同じ姿のトリトドンへ進化し、保存・エクスポートでも姿を維持します。タイプ・能力値・特性・技はデフォルトの姿のデータを表示します。
+ロトムの家電、シェイミのランド・スカイフォルム、シキジカの季節、アンノーンの文字など、対応する第1〜5世代のフォルムを集められます。図鑑で収集数とフォルムごとの個体を確認し、手持ちの個体を代表にすると、その姿がメニューバーとデスクトップに表示されます。ひがしのうみのカラナクシは同じ姿のトリトドンへ進化し、保存・エクスポートでも姿を維持します。リージョンフォーム以外のフォルムのタイプ・能力値・特性はデフォルトの姿のデータを表示します。
 </td>
 </tr>
 <tr>
@@ -102,20 +90,6 @@ PokeTokenBar は、あなたがすでに使っている AI コーディングト
 <td width="55%" valign="middle">
 <h3>設定はお好みで</h3>
 <b>設定 → 集計するプロバイダー</b>で記録するツールを選択。オフにすると、そのプロバイダーの読み取りを停止し、タブ・合計・ポケモンの成長・公式上限の取得から除外します。メニューバー表示項目、更新間隔（1–15分／手動）、ログイン時起動、使用量とパートナーの通知も設定できます。<b>韓国語／英語／日本語／スペイン語／フランス語／ポルトガル語／ドイツ語／ロシア語</b>の UI に対応し、ポケモンの名前・情報に翻訳がなければ英語を使います。
-</td>
-</tr>
-<tr>
-<td width="55%" valign="middle">
-<h3>🍬 上限を使い切ると、ふしぎなアメ</h3>
-5時間または週間の使用量上限を使い切ると <b>ふしぎなアメ</b> がもらえます — 5時間上限で1個、週間上限で5個。新しい <b>バッグ</b> タブから使っていまのポケモンを育てましょう。レート制限にかかった瞬間が、レベルアップの瞬間になります。
-</td>
-<td width="45%" align="center"><img src="assets/screenshot-bag-ja.png" width="300" alt="バッグの中のふしぎなアメとミント"></td>
-</tr>
-<tr>
-<td width="45%" align="center"><img src="assets/screenshot-shop-ja.png" width="300" alt="トークンショップ — ミント・ふしぎなアメ・ポケモンのタマゴ・アンコモンのタマゴ・光るお守り・レアのタマゴ"></td>
-<td width="55%" valign="middle">
-<h3>🛒 使用量で回るショップ</h3>
-これまで使ったトークンがそのまま通貨です。数量と合計価格を確認して消耗品をまとめ買いできます。<b>ふしぎなアメ</b>で育て、<b>ミント</b>でせいかくを引き直し、<b>光るお守り</b>で色違い確率を永続的に上げましょう。タマゴを買うと現在のパートナーを手放してやり直せます — 通常の<b>ポケモンのタマゴ</b>、アンコモン以上確定の<b>アンコモンのタマゴ</b>、レア以上確定の<b>レアのタマゴ</b>。等級付きのタマゴにも伝説は含まれます。空のバッグにはショップへのボタンがあります。
 </td>
 </tr>
 <tr>
@@ -150,14 +124,14 @@ Pi は複数のモデルを一つのセッションログに流すことがあ�
 <td width="45%" align="center"><img src="assets/screenshot-pokemon-profile-ja.png" width="300" alt="一匹ごとに固有のプロフィール"></td>
 <td width="55%" valign="middle">
 <h3>一匹ごとに固有のプロフィール</h3>
-<b>図鑑</b>で種を開くと、個体ごとのレベル・性別・せいかく・とくせい・個体値・計算された能力値・覚えた技を確認できます。種の説明ととくせい・技は選択言語を優先し、PokéAPIに翻訳がない場合は英語を使用します。
+<b>図鑑</b>で種を開くと、個体ごとのレベル・性別・せいかく・とくせい・個体値・計算された能力値を確認できます。種の説明ととくせいは選択言語を優先し、PokéAPIに翻訳がない場合は英語を使用します。
 </td>
 </tr>
 <tr>
 <td width="45%" align="center"><img src="assets/screenshot-difficulty-ja.png" width="300" alt="自分のペースで育てる"></td>
 <td width="55%" valign="middle">
 <h3>自分のペースで育てる</h3>
-成長の閾値とショップ価格をそれぞれ <b>10%〜200%</b>で調整し、スライダー両端の簡単／難しい・安い／高い表示で方向を確認できます。操作は下書きで、<b>保存</b>を押すと適用。難易度を変えても現在の段階の進捗を維持し、突然進化しません。卒業済みの進化系統から再び孵化すると<b>2倍の速さ</b>で育ちます。ホームの孵化・成長バーにポインタを重ねると使用量・目標と進捗率を表示します。
+成長の閾値とショップ価格をそれぞれ <b>10%〜200%</b>で調整し、スライダー両端の簡単／難しい・安い／高い表示で方向を確認できます。操作は下書きで、<b>保存</b>を押すと適用。難易度を変えても現在の段階の進捗を維持し、突然進化しません。 最終進化形をすでに持っている系統から孵化すると<b>2倍の速さ</b>で育ちます。ホームの孵化・成長バーにポインタを重ねると使用量・目標と進捗率を表示します。
 </td>
 </tr>
 <tr>
@@ -181,36 +155,32 @@ Pi は複数のモデルを一つのセッションログに流すことがあ�
 - **メニューバーのショートカット** — 右クリック・Control クリックで今日の概要、更新、図鑑、設定、フローティングペットの表示切替、終了メニューを開きます。
 - **低電力モード** — メニューバーのアニメーションはバッテリー優先の品質で継続します。
 - **再接続時の更新** — ネットワークが復帰すると使用量と上限を更新します。
-- **代表ポケモン** — 図鑑で所有している種を選び、育成中のポケモンとは別にメニューバーと任意のフローティングペットへ固定。固定中はメニューバーがタマゴ・孵化・進化を追わなくなりますが、育成の進行は Home で引き続き確認できます。
 - **アニメーション品質** — メニューバーのスプライトとフローティングペットの滑らかさを選べます（バッテリー優先／標準／滑らか）。常に表示される2つの表面が同じ設定を共有します。既定の「バッテリー優先」はこの設定が入る前と同じフレームレートで、「標準」「滑らか」はバッテリーを多く使います（実測アイドル CPU 約1.8%／約5.1%）。
-- **インタラクティブなフローティングペット** — ホバーで今日の使用量、ポインタでなでる動作、タマゴのクリックでお祈り、孵化したポケモンのクリックでポップオーバー、右クリックでメニューを開きます。通知や小さなイベントは吹き出しで表示。
 - **サービス別タブ** — Claude Code・Codex・Gemini CLI・Antigravity・OpenCode・Hermes Agent・Cursor・Grok CLI・Copilot CLI・Kiro CLI・Pi Agent・omp・omo・Aside・Kimi Code・Devin CLI のうち2つ以上が検出されると、小さなタブでサービス別の詳細を切替（今日の合計は合算のまま）。
 - **公式の上限** — Claude・Codex・Antigravity の上限とリセットのカウントダウン、OpenCode Go の5時間・週間・月間利用枠、Grok CLI の週間サブスクリプションクレジットを表示します。利用可能な上限は各ツールのログイン・契約により異なります。
 - **連続使用日数** — 2日以上続けて使うと、振り返りボタンの横に炎と日数が表示されます。今日の最初の使用で記録を延ばすまでは灰色です。
 - **スプライトの復旧** — アニメーションのダウンロードが失敗すると、代替画像を表示したまま自動で再試行します。
 - **追加スキャンフォルダ** — 既定のパスの外にあるログのために、プロバイダーごとにスキャンルートを追加（設定 → 詳細）。
-- **複数の Claude アカウント** — 設定フォルダ（`CLAUDE_CONFIG_DIR`）ごとにログインした Claude Code アカウントには公式上限の下にそれぞれのタブが付き、ゲージ・ふしぎなアメ・通知・今日/今月のトークンを個別に表示します。`~/.claude-*` フォルダとエクスポートされた `CLAUDE_CONFIG_DIR` は自動で見つけ、それ以外の場所は設定 → 詳細で追加します。メニューバーの上限 %・コンパニオンの様子・予測は最後に使ったアカウントに従います（設定 → 一般 → 追跡する Claude アカウント）。アカウントごとに claude.ai セッションキーを設定でき（設定 → 詳細）、Keychain なしでもそのアカウントの上限が更新され続けます。
+- **複数の Claude アカウント** — 設定フォルダ（`CLAUDE_CONFIG_DIR`）ごとにログインした Claude Code アカウントには公式上限の下にそれぞれのタブが付き、ゲージ・通知・今日/今月のトークンを個別に表示します。`~/.claude-*` フォルダとエクスポートされた `CLAUDE_CONFIG_DIR` は自動で見つけ、それ以外の場所は設定 → 詳細で追加します。メニューバーの上限 %・コンパニオンの様子・予測は最後に使ったアカウントに従います（設定 → 一般 → 追跡する Claude アカウント）。アカウントごとに claude.ai セッションキーを設定でき（設定 → 詳細）、Keychain なしでもそのアカウントの上限が更新され続けます。
 - **消費予測** — 現在の5時間ウィンドウが100%に達する時刻を予測。
-- **アプリ内アップデート** — ワンクリックの更新確認、設定に現在のバージョンを表示。
-- **使用量のふりかえり** — 週・月・年ごとの図鑑風まとめ（合計・ゲージ・前の期間との比較・最高の日・最長連続・卒業）。ゲージにポインタを重ねると日付と省略しないトークン数を表示し、今週／今月／今年ボタンで現在の期間に戻れます。記録は今年と昨年分をローカルに保存します。
+- **使用量のふりかえり** — 週・月・年ごとの図鑑風まとめ（合計・ゲージ・前の期間との比較・最高の日・最長連続）。ゲージにポインタを重ねると日付と省略しないトークン数を表示し、今週／今月／今年ボタンで現在の期間に戻れます。記録は今年と昨年分をローカルに保存します。
 
 - **ローカルセーブのバックアップ** — 自動スナップショットと破損時の復旧に対応し、設定から以前の保存状態を復元できます。バックアップ履歴は折りたたんだ状態で開き、展開して確認できます。**スナップショットを作成**は一覧の外からすぐに使えます。
-- **ポケモンのフォルム** — 第1〜5世代の別フォルムを集め、フォルムごとの個体を確認し、所持フォルムをメニューバーとフローティングペットの代表に選べます。姿は進化・保存・エクスポートでも維持され、以前のアンノーンの文字データも読み込めます。[フォルム一覧](docs/reference/pokemon-forms.md)をご覧ください。
-- **ふしぎなアメの一括使用** — 複数のアメをまとめて使い、使用前に成長結果を確認できます。
+- **ポケモンのフォルム** — 第1〜5世代の別フォルムを集め、フォルムごとの個体を確認できます。姿は進化・保存・エクスポートでも維持され、以前のアンノーンの文字データも読み込めます。[フォルム一覧](docs/reference/pokemon-forms.md)をご覧ください。
 - **上限の使用ペース** — ゲージの経過時間マーカーと6段階の色で使用ペースを確認できます。メニューバーの上限割合にも同じ色を使用します。
 
 <img src="assets/screenshot-usage-recap-ja.png" width="360" alt="選択した期間の使用量の振り返り">
 
-<small>上のホーム・設定・フォルム・ショップ・バッグ・難易度・活動・地方図鑑・ペット操作・振り返り画像は、サンプルデータで実際の UI をローカル描画したものです。地方図鑑・ペットのボードは、個別に描画した実際の UI コンポーネントを組み合わせています。 GIF は説明用デモで、以前の配置を示す場合があります。</small>
+<small>上のホーム・設定・フォルム・難易度・活動・ペット操作・振り返り画像は、サンプルデータで実際の UI をローカル描画したものです。ペットのボードは、個別に描画した実際の UI コンポーネントを組み合わせています。 GIF は説明用デモで、以前の配置を示す場合があります。</small>
 
 ## エージェントの動き
 
 フローティングペットが AI コーディングエージェントの状態に合わせて動きます。作業中は弾み、入力が必要なときは吹き出しで呼び、作業が終わるとマウスカーソルのそばへ駆け寄ります。エージェントは URL で状態を伝えます:
 
-設定は任意で、手動です。PokeTokenBar がエージェントのフックをインストールしたり、エージェントの設定ファイルを編集したりすることはありません。フローティングペットと**エージェントの動きに反応**をオンにして、次のフックを追加してください。
+設定は任意で、手動です。PokeTokenBarV2 がエージェントのフックをインストールしたり、エージェントの設定ファイルを編集したりすることはありません。フローティングペットと**エージェントの動きに反応**をオンにして、次のフックを追加してください。
 
 ```text
-poketokenbar://agent?state=<working|waiting|done|idle>[&label=<name>][&message=<text>]
+poketokenbarv2://agent?state=<working|waiting|done|idle>[&label=<name>][&message=<text>]
 ```
 
 - `label` と `message` は任意です。URL エンコードして渡すと、プレーンテキストで表示されます。`label`（最大 24 文字）はエージェントの名前で、複数のエージェントが同時に動いてもそれぞれの状態を別々に持ちます。label がなければ、すべてのイベントを 1 つのエージェントとして扱います。
@@ -219,15 +189,15 @@ poketokenbar://agent?state=<working|waiting|done|idle>[&label=<name>][&message=<
 - 上限アラートの吹き出しが優先されます。視差効果を減らす・低電力モードでは動かずに吹き出しだけを表示します。
 - フローティングペットがオフのときは何も起きません。反応をオフにするには **設定 → フローティングペット → エージェントの動きに反応**。
 
-**Claude Code** — 次の内容を `~/.claude/poketokenbar.sh` に保存します。セッションごとにプロジェクトフォルダ名を label として付けるため、同じフォルダの 2 つのセッションは 1 つの label を共有します。`pgrep` はアプリを終了したあとにフックがアプリを再起動しないようにし、`open -g` はターミナルのフォーカスを奪いません。
+**Claude Code** — 次の内容を `~/.claude/poketokenbarv2.sh` に保存します。セッションごとにプロジェクトフォルダ名を label として付けるため、同じフォルダの 2 つのセッションは 1 つの label を共有します。`pgrep` はアプリを終了したあとにフックがアプリを再起動しないようにし、`open -g` はターミナルのフォーカスを奪いません。
 
 ```sh
 #!/bin/sh
-# PokeTokenBar agent hook: sh ~/.claude/poketokenbar.sh <working|waiting|done>
+# PokeTokenBar agent hook: sh ~/.claude/poketokenbarv2.sh <working|waiting|done>
 # Labels the agent with the project folder name, percent-encoded (perl ships with macOS).
-pgrep -xq PokeTokenBar || exit 0
+pgrep -xq PokeTokenBarV2 || exit 0
 label=$(printf %s "${CLAUDE_PROJECT_DIR##*/}" | perl -pe 's/([^A-Za-z0-9._~-])/sprintf("%%%02X", ord $1)/ge')
-open -g "poketokenbar://agent?state=$1&label=$label" >/dev/null 2>&1
+open -g "poketokenbarv2://agent?state=$1&label=$label" >/dev/null 2>&1
 exit 0
 ```
 
@@ -236,16 +206,16 @@ exit 0
 ```json
 {
   "hooks": {
-    "UserPromptSubmit": [{ "hooks": [{ "type": "command", "command": "sh ~/.claude/poketokenbar.sh working || true" }] }],
-    "PostToolUse": [{ "matcher": "*", "hooks": [{ "type": "command", "command": "sh ~/.claude/poketokenbar.sh working || true" }] }],
-    "PreToolUse": [{ "matcher": "AskUserQuestion", "hooks": [{ "type": "command", "command": "sh ~/.claude/poketokenbar.sh waiting || true" }] }],
-    "Notification": [{ "matcher": "permission_prompt|elicitation_dialog", "hooks": [{ "type": "command", "command": "sh ~/.claude/poketokenbar.sh waiting || true" }] }],
-    "Stop": [{ "hooks": [{ "type": "command", "command": "sh ~/.claude/poketokenbar.sh done || true" }] }]
+    "UserPromptSubmit": [{ "hooks": [{ "type": "command", "command": "sh ~/.claude/poketokenbarv2.sh working || true" }] }],
+    "PostToolUse": [{ "matcher": "*", "hooks": [{ "type": "command", "command": "sh ~/.claude/poketokenbarv2.sh working || true" }] }],
+    "PreToolUse": [{ "matcher": "AskUserQuestion", "hooks": [{ "type": "command", "command": "sh ~/.claude/poketokenbarv2.sh waiting || true" }] }],
+    "Notification": [{ "matcher": "permission_prompt|elicitation_dialog", "hooks": [{ "type": "command", "command": "sh ~/.claude/poketokenbarv2.sh waiting || true" }] }],
+    "Stop": [{ "hooks": [{ "type": "command", "command": "sh ~/.claude/poketokenbarv2.sh done || true" }] }]
   }
 }
 ```
 
-**ほかのエージェント** — フックやスクリプトから URL を開きます。例: `pgrep -xq PokeTokenBar && open -g 'poketokenbar://agent?state=done&label=my-app&message=Build%20passed' >/dev/null 2>&1 || true`
+**ほかのエージェント** — フックやスクリプトから URL を開きます。例: `pgrep -xq PokeTokenBarV2 && open -g 'poketokenbarv2://agent?state=done&label=my-app&message=Build%20passed' >/dev/null 2>&1 || true`
 
 ## 対応ツール
 
@@ -274,35 +244,12 @@ Grok のトークン使用量は Grok Build CLI のローカルセッション�
 
 ## インストール
 
-### 必要条件
+macOS 14 以降と Swift 6 ツールチェーンが必要です。
 
-macOS 14+（Apple Silicon または Intel）。それだけ — トークン使用量はローカルの Claude Code・Codex・Gemini CLI・Antigravity・OpenCode・Hermes Agent・Cursor・Grok CLI・Copilot CLI・Kiro CLI・Pi Agent・omp・omo・Aside・Kimi Code・Devin CLI データから直接読み取り、外部の使用量 CLI は不要です。
-
-### Homebrew
-
-```bash
-brew install --cask chattymin/tap/poke-token-bar
-```
-
-ad-hoc／自己署名アプリのため、Cask インストール時に隔離属性を自動で除去します。
-
-### 手動インストール（Homebrew なし）
-
-Homebrew を使わない場合は、[最新リリース](https://github.com/chattymin/PokeTokenBar/releases/latest) から `PokeTokenBar.zip` をダウンロードして展開し、`PokeTokenBar.app` を `/Applications` にドラッグします。
-
-このアプリは ad-hoc／自己署名（Apple Developer アカウントでの公証なし）のため、初回起動時に Gatekeeper が「開発元が未確認」の警告を表示します。次のいずれかで一度だけ解除してください。
-
-- **Finder:** `PokeTokenBar.app` を右クリック（または Control+クリック）→ **開く** → ダイアログで再度 **開く**。
-- **ターミナル:** `xattr -dr com.apple.quarantine /Applications/PokeTokenBar.app`
-
-（Homebrew Cask は隔離属性を自動で除去するため、この手順は不要です。）
-
-### ソースからビルド
-
-```bash
-swift build                  # デバッグ
-swift test                   # ユニットテスト
-./scripts/build-app.sh       # release → PokeTokenBar.app → /Applications
+```sh
+git clone https://github.com/bbabi0901/PokeTokenBarV2.git
+cd PokeTokenBarV2
+./scripts/build-app.sh       # release → PokeTokenBarV2.app → /Applications
 ```
 
 ## データソース
@@ -333,19 +280,18 @@ swift test                   # ユニットテスト
 | `~/.local/share/devin/cli/sessions.db` | Devin CLI daily/blocks/weekly/monthly | SQLite を読み取り専用で参照；`message_nodes` の metrics とセッションのモデルを結合；input とキャッシュの各トークンは別集計；同じセッションの分岐コピーは message ID で重複除去；`$XDG_DATA_HOME` と追加スキャンフォルダに対応；コストは推定しない |
 | Keychain（`Claude Code-credentials`、ほかの設定フォルダごとに `Claude Code-credentials-<hash>`）/ `<設定フォルダ>/.credentials.json` → `api.anthropic.com` | アカウントごとの Claude 公式 5h/週間 % | 非公式 endpoint；Keychain は**更新ボタンを押した時のみ**読み取り — 自動更新では読みません |
 | `codex app-server` | Codex 公式 5h/週間 % | ローカル子プロセス；アカウント snapshot のみ、モデル turn なし |
-| [PokéAPI](https://pokeapi.co/) — `pokeapi.co`, `graphql.pokeapi.co` | ポケモンの種・能力値・特性・技・進化 | ランタイム取得；ローカルキャッシュ、バンドルしない |
+| [PokéAPI](https://pokeapi.co/) — `pokeapi.co`, `graphql.pokeapi.co` | ポケモンの種・能力値・特性・進化 | ランタイム取得；ローカルキャッシュ、バンドルしない |
 | `raw.githubusercontent.com/PokeAPI/sprites` | ポケモン・アイテムのスプライト | ランタイム取得；Application Support にキャッシュ、バンドルしない |
 | `status.claude.com`, `status.openai.com` | プロバイダ障害バナー | statuspage の要約；表示専用 — 設定でオフにできます |
-| `api.github.com` | アップデート確認 | 最新リリースのタグ；起動時とポップオーバーを開いた時 |
 
 ログが**上記の既定パスの外**にある場合は、**設定 → 詳細 → 追加スキャンフォルダ**にそのフォルダを追加します。先にプロバイダーを選んでください — フォルダはそのプロバイダーだけが解析するので、Gemini 欄に Claude のログを指定するとトークンの帰属が壊れます。追加フォルダは既定の場所に*足すだけ*で、置き換えません。
 
 ## プライバシー & 権限
 
 - **オンデバイス優先。** トークン使用量はローカルの Claude Code・Codex・Gemini CLI・Antigravity・OpenCode・Hermes Agent・Cursor・Grok CLI・Copilot CLI・Kiro CLI・Pi Agent・omp・omo・Aside・Kimi Code・Devin CLI データから直接読み取ります。使用量のアップロードも、モデルの推論実行も行いません。アカウントごとに Claude の使用量を分けるため、各設定フォルダの `history.jsonl` からはセッション id とプロンプト時刻だけを読み取ります。プロンプト本文は読まず、Mac の外にも送りません。
-- **外部リクエスト。** 本アプリは完全オフラインではありません。15のホストに接続します — `pokeapi.co`・`graphql.pokeapi.co`（種・進化）、`raw.githubusercontent.com`（スプライト）、`api.anthropic.com`（Claude 公式の上限）、`claude.ai`（設定で claude.ai セッションキーを保存した場合の Claude 公式の上限 — そのキーのみ、プロンプトやプロジェクトのパスは送りません）、`cursor.com`（ローカルで Cursor にサインインしている場合の Cursor 使用量サマリー — セッション資格情報のみ、プロンプトやプロジェクトのパスは送りません）、`api2.cursor.sh`（Cursor 公式の月間 included usage — Bearer JWT のみ、IDE ログインと同じ資格情報）、`opencode.ai`（ローカルに OpenCode Go キーが接続されている場合の OpenCode Go 公式上限 — API キーのみ）、`cli-chat-proxy.grok.com`（Grok CLI にログインしている場合の Grok 公式クレジット上限 — アクセストークンのみ）、`cloudcode-pa.googleapis.com`・`daily-cloudcode-pa.googleapis.com`（Antigravity 公式の上限）と `oauth2.googleapis.com`（トークン更新）、`status.claude.com`・`status.openai.com`（障害バナー — 設定でオフ可）、`api.github.com`（アップデート確認）。**いずれのリクエストにも使用量ログ・プロンプト・プロジェクトのパスは含まれません** — 送られるのはリクエストそのものだけです（Cursor は Web ダッシュボードと同様に、自分の使用量の行を取得するためセッション Cookie を送信します）。
+- **外部リクエスト。** 本アプリは完全オフラインではありません。14のホストに接続します — `pokeapi.co`・`graphql.pokeapi.co`（種・進化）、`raw.githubusercontent.com`（スプライト）、`api.anthropic.com`（Claude 公式の上限）、`claude.ai`（設定で claude.ai セッションキーを保存した場合の Claude 公式の上限 — そのキーのみ、プロンプトやプロジェクトのパスは送りません）、`cursor.com`（ローカルで Cursor にサインインしている場合の Cursor 使用量サマリー — セッション資格情報のみ、プロンプトやプロジェクトのパスは送りません）、`api2.cursor.sh`（Cursor 公式の月間 included usage — Bearer JWT のみ、IDE ログインと同じ資格情報）、`opencode.ai`（ローカルに OpenCode Go キーが接続されている場合の OpenCode Go 公式上限 — API キーのみ）、`cli-chat-proxy.grok.com`（Grok CLI にログインしている場合の Grok 公式クレジット上限 — アクセストークンのみ）、`cloudcode-pa.googleapis.com`・`daily-cloudcode-pa.googleapis.com`（Antigravity 公式の上限）と `oauth2.googleapis.com`（トークン更新）、`status.claude.com`・`status.openai.com`（障害バナー — 設定でオフ可）。**いずれのリクエストにも使用量ログ・プロンプト・プロジェクトのパスは含まれません** — 送られるのはリクエストそのものだけです（Cursor は Web ダッシュボードと同様に、自分の使用量の行を取得するためセッション Cookie を送信します）。
 - **Keychain（任意）。** Claude OAuth 資格情報は**更新ボタンを押した時のみ**読み取ります（設定、またはポップオーバーの上限行）。自動更新では Keychain に触れないためパスワードのプロンプトは表示されず、`~/.claude/.credentials.json` があれば毎回読み直すので、`/login` でアカウントを切り替えても更新ボタンなしで追従します。トークンはメモリ上にのみ保持し、**アプリ自身の Keychain 項目は作成しません。** 資格情報ファイルが無い場合、上限はキャッシュされたトークンが期限切れになるか更新するまで以前の値のままです。設定でオフにすると上限セクションが非表示になります。Claude アカウントが複数ある場合、更新時にほかの設定フォルダの項目もフォルダごとに1回読み取り、プロンプトを拒否すると残りは尋ねません。
-- **ポケモンのデータとアセット** はランタイムに PokéAPI から取得し、`~/Library/Application Support/PokeTokenBar/` にのみキャッシュされます。生成された個体値（IV・性別・特性・覚えている技など）は値が変わらないよう、ローカルのパートナーセーブに保存されます。アプリのバイナリおよびリリース成果物にポケモンのアセットは含まれません。
+- **ポケモンのデータとアセット** はランタイムに PokéAPI から取得し、`~/Library/Application Support/PokeTokenBarV2/` にのみキャッシュされます。生成された個体値（IV・性別・特性など）は値が変わらないよう、ローカルのパートナーセーブに保存されます。アプリのバイナリおよびリリース成果物にポケモンのアセットは含まれません。
 
 ## コントリビューター
 

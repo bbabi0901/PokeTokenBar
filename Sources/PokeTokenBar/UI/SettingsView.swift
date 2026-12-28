@@ -160,11 +160,11 @@ struct SettingsView: View {
         HStack(spacing: 5) {
             Text("v\(Self.appVersion)")
             Text("·")
-            footerLink("GitHub", "https://github.com/chattymin/PokeTokenBar")
+            footerLink("GitHub", AppIdentity.repositoryURL)
             Text("·")
-            footerLink(l.website, "https://chattymin.github.io/PokeTokenBar/")
+            footerLink(l.originalAppLink, AppIdentity.originalRepositoryURL)
             Text("·")
-            // 개발자 후원 — 기능 잠금·너지 없는 푸터 링크
+            // Sponsors the original author; a plain footer link with no gating.
             footerLink("♥ " + l.sponsor, "https://github.com/sponsors/chattymin")
             Spacer()
         }
@@ -943,7 +943,7 @@ struct SettingsView: View {
                 }
             }
             if reportFailed {
-                Text(l.reportMailFallback(SupportMail.address))
+                Text(l.reportFallback(ProblemReport.newIssueAddress))
                     .font(.caption2).foregroundStyle(.orange).textSelection(.enabled)
                     .padding(.horizontal, 12).padding(.bottom, 6)
             }
@@ -1024,14 +1024,14 @@ struct SettingsView: View {
 
     // MARK: 동작
 
-    /// 문제점 알리기 — 진단 정보(버전·macOS)가 채워진 리포트 메일을 기본 메일 앱으로 연다.
-    /// 메일 앱이 없거나 열기에 실패하면 수신 주소를 안내(복사 가능)한다.
+    /// Opens a new issue in this fork with the version and macOS filled in.
+    /// If the browser cannot open, the address is shown so it can be copied.
     private func reportProblem() {
         let subject = l.reportMailSubject(Self.appVersion)
         let body = l.reportMailBody(
             version: Self.appVersion,
             os: ProcessInfo.processInfo.operatingSystemVersionString)
-        guard let url = SupportMail.mailtoURL(subject: subject, body: body),
+        guard let url = ProblemReport.issueURL(title: subject, body: body),
               NSWorkspace.shared.open(url) else {
             reportFailed = true
             return

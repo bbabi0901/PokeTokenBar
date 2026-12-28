@@ -1,6 +1,6 @@
 import Foundation
 
-/// Application Support state directory for PokeTokenBar files.
+/// Application Support state directory for PokeTokenBarV2 files.
 /// `PTB_STATE_DIR` overrides the default for development/QA isolation.
 enum AppStatePaths {
     /// Per-process test dir, wiped once on first use so a reused pid never reads an old run's caches.
@@ -11,8 +11,14 @@ enum AppStatePaths {
         return url
     }()
 
+    static func defaultFolder(in base: URL) -> URL {
+        base.appendingPathComponent(AppIdentity.name, isDirectory: true)
+    }
+
+    static var stateDirOverride: String? { ProcessInfo.processInfo.environment["PTB_STATE_DIR"] }
+
     static func directory() -> URL {
-        let override = (ProcessInfo.processInfo.environment["PTB_STATE_DIR"] ?? "")
+        let override = (stateDirOverride ?? "")
             .trimmingCharacters(in: .whitespacesAndNewlines)
         let dir: URL
         if !override.isEmpty {
@@ -21,8 +27,7 @@ enum AppStatePaths {
             // swift test must never resolve the user's real folder.
             dir = testDir
         } else {
-            dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-                .appendingPathComponent("PokeTokenBar")
+            dir = defaultFolder(in: FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0])
         }
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         return dir

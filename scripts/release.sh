@@ -10,6 +10,10 @@
 #       6)GitHub Release 7)Homebrew cask 8)Pages 재빌드. 각 단계 실패 시 즉시 중단(set -e).
 #
 set -euo pipefail
+
+# This fork does not publish releases (D63): everything below targets the original author's repository.
+echo "release.sh is disabled in PokeTokenBarV2: it publishes to chattymin/PokeTokenBar. Build locally with scripts/build-app.sh." >&2
+exit 1
 cd "$(dirname "$0")/.."
 
 REPO="chattymin/PokeTokenBar"

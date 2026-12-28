@@ -84,7 +84,7 @@ final class LocalizationInterpolationTests: XCTestCase {
             expect(lang, "snapshotDexAndTokens", l.snapshotDexAndTokens(dex: 4242, tokens: a), "4242", a)
 
             // Mail report / 메일 리포트
-            expect(lang, "reportMailFallback", l.reportMailFallback(a), a)
+            expect(lang, "reportFallback", l.reportFallback(a), a)
             expect(lang, "reportMailSubject", l.reportMailSubject(a), a)
             expect(lang, "reportMailBody", l.reportMailBody(version: a, os: b), a, b)
 
