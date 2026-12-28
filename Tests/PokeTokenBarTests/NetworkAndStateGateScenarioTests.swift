@@ -107,9 +107,9 @@ final class NetworkAndStateGateScenarioTests: XCTestCase {
 
     // MARK: AC4
 
-    private var realFolder: URL {
+    private var supportBase: URL {
         FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("PokeTokenBar").resolvingSymlinksInPath()
+            .resolvingSymlinksInPath()
     }
 
     func test_Given_no_PTB_STATE_DIR_When_the_test_process_asks_for_the_state_directory_Then_it_is_a_per_process_temp_dir_not_the_real_folder() {
@@ -119,8 +119,8 @@ final class NetworkAndStateGateScenarioTests: XCTestCase {
 
         let dir = AppStatePaths.directory().resolvingSymlinksInPath()
         let temp = URL(fileURLWithPath: NSTemporaryDirectory()).resolvingSymlinksInPath()
-        XCTAssertNotEqual(dir.path, realFolder.path, "swift test resolved the user's real state folder")
-        XCTAssertFalse(dir.path.hasPrefix(realFolder.path))
+        // Covers both the V2 folder and the official app's.
+        XCTAssertFalse(dir.path.hasPrefix(supportBase.path), "swift test resolved a real state folder")
         XCTAssertTrue(dir.path.hasPrefix(temp.path), "expected a dir under \(temp.path), got \(dir.path)")
         XCTAssertTrue(dir.lastPathComponent.contains("\(ProcessInfo.processInfo.processIdentifier)"),
                       "the dir should be unique to this test process: \(dir.lastPathComponent)")
@@ -143,10 +143,7 @@ final class NetworkAndStateGateScenarioTests: XCTestCase {
     func test_Given_Sources_When_scanning_for_applicationSupportDirectory_Then_only_AppStatePaths_and_guarded_app_launch_code_use_it() throws {
         let allowed: [String: String] = [
             "AppStatePaths.swift": "the one resolver",
-            "PokeTokenBarApp.swift": "one-time TokenMac to PokeTokenBar folder rename at app launch; never runs in tests",
-            // UsageStore.writeParitySnapshot is behind `guard AppEnv.isBundledApp`; route it through
-            // AppStatePaths anyway if it is touched, but it cannot run under swift test.
-            "UsageStore.swift": "parity snapshot, behind guard AppEnv.isBundledApp",
+            "PokeTokenBarApp.swift": "first-launch import from the official app, behind FirstLaunchImport.isAllowed; never runs in tests",
         ]
         var offenders: [String] = []
         for file in try swiftFiles(under: "Sources") where allowed[file.name] == nil {
