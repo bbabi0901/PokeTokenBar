@@ -27,7 +27,7 @@ private func boxJSON(mons: Int, eggs: Int = 0, tag: String = "b") -> String {
 }
 /// A save with the given party slots (first slot is the representative "r"), boxes as raw JSON.
 private func saveJSON(party: [String], boxes: [String], used: Int = 0) -> String {
-    #"{"saveVersion":2,"installBaselineSet":true,"lastDate":"d1","claimedTodayTokensByProvider":{"t":0},"usedSinceInstall":\#(used),"spentTokens":0,"party":[\#(party.joined(separator: ","))],"boxes":[\#(boxes.joined(separator: ","))],"representativeID":"r","dex":[],"inventory":{},"friendshipDate":"d1"}"#
+    #"{"saveVersion":2,"language":"en","installBaselineSet":true,"lastDate":"d1","claimedTodayTokensByProvider":{"t":0},"usedSinceInstall":\#(used),"spentTokens":0,"party":[\#(party.joined(separator: ","))],"boxes":[\#(boxes.joined(separator: ","))],"representativeID":"r","dex":[],"inventory":{},"friendshipDate":"d1"}"#
 }
 /// Answers per base id (an arguments-ignoring fake would hide a swapped lookup). Unknown ids throw.
 private struct Provider: PokeProviding {
