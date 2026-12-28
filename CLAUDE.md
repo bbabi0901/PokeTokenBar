@@ -52,6 +52,7 @@ Claude Code는 `.claude/skills/prepare-pr`의 symlink를 통해
 
 > 이 절은 upstream(`chattymin/PokeTokenBar`)의 절차다. PokeTokenBarV2는 릴리스를 배포하지 않고
 > `release.sh`도 바로 종료된다. V2에서 "배포"나 "설치"를 요청받으면 `scripts/build-app.sh`로 로컬 설치한다.
+> 아래의 버전·노트·문서 갱신 규칙은 V2에 적용하지 않는다.
 
 사용자가 **버전 배포를 자연어로 요청**하면 — 예: "배포해줘", "릴리스 올려줘", "패치 배포",
 "2.1.1 배포", "release", "다음 버전 내줘" — 한 줄 명령을 시키지 말고 직접 수행한다.
