@@ -124,7 +124,7 @@ effort는 에이전트 파일에 적는다: fable·opus는 `high`, sonnet은 `me
 
 ### 하네스 규칙을 이 레포에 맞춘 것
 
-- **base는 `fork/v2`다**(`main` 아님). `main`은 upstream(`chattymin/PokeTokenBar`) 동기화용이라 v2 작업을 넣지 않는다. PR은 항상 `--base fork/v2`, 레포는 `bbabi0901/PokeTokenBar`(`gh repo set-default`로 고정. upstream에 PR·이슈를 만들지 않는다).
+- **base는 `fork/v2`다**(`main` 아님). `main`은 `fork/v2`를 그대로 따라가는 공개 브랜치다. 사용자가 터미널에서 `git push origin fork/v2:main`으로 올리고, AI의 push는 훅이 막는다. PR은 항상 `--base fork/v2`, 레포는 `bbabi0901/PokeTokenBarV2`(`gh repo set-default`로 고정. upstream에 PR·이슈를 만들지 않는다).
 - **시나리오 테스트 파일**: `Tests/PokeTokenBarTests/<기능>ScenarioTests.swift`(`scenarioGlob` = `*ScenarioTests.swift`). SwiftPM은 테스트를 대상 옆에 둘 수 없다. 테스트 이름이 곧 스펙: `func test_Given…_When…_Then…()`.
 - **커밋·PR은 영어**(`CLAUDE.md` 기여 언어 규약). 커밋은 Conventional Commits(`feat(party): …`), PR 제목도 같다. 머지는 squash라 PR 제목이 `fork/v2` 커밋 제목이 된다.
 - **PR 본문**: `.github/PULL_REQUEST_TEMPLATE/harness.md`. 화면이 달라지면 `UI changes`에 이미지를 넣는다(`CLAUDE.md` 「PR 작성」 규칙 그대로). `.github/PULL_REQUEST_TEMPLATE.md`와 `prepare-pr` 스킬은 upstream 기여 PR용이다.
@@ -133,12 +133,12 @@ effort는 에이전트 파일에 적는다: fable·opus는 `high`, sonnet은 `me
 ### 도메인 지뢰
 
 - **세이브는 스키마 버전이 없다.** 구조를 바꾸기 전에 기존 세이브를 백업하고 일회성 마이그레이션(`pre-profiles-v1` 방식)을 넣는다. 개발·테스트는 `PTB_STATE_DIR`로 세이브 경로를 분리한다. 실제 세이브로 테스트하지 않는다.
-- **번들 ID가 공식 앱과 같으면** 같은 세이브·설정을 읽고 `SingleInstance` 때문에 동시에 못 띄운다. `brew upgrade`와 내장 업데이터는 포크 빌드를 공식 버전으로 덮어쓴다.
-- **`swift run` 바이너리는 번들 앱이 아니다.** 알림·스프라이트 프리페치가 꺼진다. 실제 확인은 `scripts/build-app.sh`로 만든 `.app`으로 한다.
+- **V2는 공식 앱과 다른 앱이다(D63).** 이름·번들 ID·폴더는 `Core/AppIdentity.swift`에서만 정하고, `scripts/build-app.sh`의 값과 같아야 한다(`OwnAppScenarioTests`). 공식 앱의 폴더·설정·로그에는 쓰지 않는다.
+- **`swift run` 바이너리는 번들 앱이 아니다.** 알림·스프라이트 프리페치가 꺼진다. `PTB_STATE_DIR` 없이 띄우면 V2 폴더를 만들고, 그 Mac에서 V2 앱을 아직 켠 적이 없으면 공식 앱 세이브를 복사하지 못하게 된다. 실제 확인은 `scripts/build-app.sh`로 만든 `.app`으로 한다.
 - **프로바이더 리터럴 분기 금지**(`== "claude_code"` 류). 확장 지점은 `docs/reference/provider-extension.md`.
 - **결함을 고칠 때는 `CLAUDE.md`의 결함 대응 프로토콜**(근본원인 → 부류 스윕 → 트리거 브랜치 회귀 테스트 → 영구 캡처)을 따른다. `docs/reference/defect-log.md`를 먼저 훑는다.
 - **커버리지 숫자는 증거가 아니다.** 새 조건 분기는 `llvm-cov show … --show-regions`로 `^0`을 직접 본다.
-- **릴리스(`release.sh`)는 upstream 절차다.** 포크 v2는 로컬 설치만 한다(D15). 에이전트는 릴리스 스크립트를 돌리지 않는다.
+- **릴리스(`release.sh`)는 upstream 절차다.** 이 포크에서는 바로 종료된다. V2는 `scripts/build-app.sh`로 로컬 설치만 한다. 이 스크립트는 설치된 V2를 종료하고 바꾸므로, 에이전트는 사용자가 설치를 요청했을 때만 실행한다.
 
 ### 프로젝트 문서 지도
 

@@ -8,6 +8,8 @@ read_when:
 
 # 릴리스 실행 절차
 
+> upstream(`chattymin/PokeTokenBar`)의 절차다. PokeTokenBarV2에서는 `release.sh`가 바로 종료된다.
+
 버전 결정 규칙과 트리거는 `CLAUDE.md` §릴리스에 있다. 이 문서는 그 다음의 *실행 세부*를 담는다.
 체크리스트 원본은 `RELEASE.md`.
 
