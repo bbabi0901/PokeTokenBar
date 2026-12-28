@@ -234,7 +234,26 @@ struct L {
     var tokenOutput: String { t("출력", "Output", "出力", "Salida", "Sortie", "Saída", "Ausgabe", "Вывод") }
     var tokenCacheWrite: String { t("캐시 쓰기", "Cache write", "キャッシュ書込", "Escritura caché", "Écriture cache", "Gravação cache", "Cache schreiben", "Запись в кэш") }
     var tokenCacheRead: String { t("캐시 읽기", "Cache read", "キャッシュ読込", "Lectura caché", "Lecture cache", "Leitura cache", "Cache lesen", "Чтение кэша") }
-    var website: String { t("웹사이트", "Website", "ウェブサイト", "Sitio web", "Site web", "Site", "Website", "Сайт") }
+    var originalAppLink: String {
+        t("원작 PokeTokenBar",
+          "Original PokeTokenBar",
+          "原作 PokeTokenBar",
+          "PokeTokenBar original",
+          "PokeTokenBar d'origine",
+          "PokeTokenBar original",
+          "Original: PokeTokenBar",
+          "Оригинал PokeTokenBar")
+    }
+    var firstLaunchImportFailed: String {
+        t("PokeTokenBar의 데이터를 복사하지 못했다. 원본은 그대로다. 앱을 다시 켜면 다시 시도한다.",
+          "Couldn't copy the data from PokeTokenBar. The original is unchanged. Open the app again to retry.",
+          "PokeTokenBar のデータをコピーできませんでした。元のデータはそのままです。アプリを開き直すと再試行します。",
+          "No se pudieron copiar los datos de PokeTokenBar. El original no ha cambiado. Vuelve a abrir la app para reintentarlo.",
+          "Impossible de copier les données de PokeTokenBar. L'original est intact. Rouvre l'app pour réessayer.",
+          "Não foi possível copiar os dados do PokeTokenBar. O original não mudou. Abra o app de novo para tentar outra vez.",
+          "Die Daten von PokeTokenBar konnten nicht kopiert werden. Das Original ist unverändert. Öffne die App erneut, um es noch einmal zu versuchen.",
+          "Не удалось скопировать данные из PokeTokenBar. Оригинал не изменён. Откройте приложение снова, чтобы повторить.")
+    }
     var sponsor: String { t("후원", "Sponsor", "支援", "Apoyar", "Soutenir", "Apoiar", "Unterstützen", "Поддержать") }
     var evolutionScrollPrevious: String { t("이전 진화 보기", "Show previous evolutions", "前の進化を見る", "Ver evoluciones anteriores", "Voir les évolutions précédentes", "Ver evoluções anteriores", "Vorherige Entwicklungen anzeigen", "Показать предыдущие эволюции") }
     var evolutionScrollNext: String { t("다음 진화 보기", "Show next evolutions", "次の進化を見る", "Ver evoluciones siguientes", "Voir les évolutions suivantes", "Ver próximas evoluções", "Nächste Entwicklungen anzeigen", "Показать следующие эволюции") }
@@ -472,14 +491,14 @@ struct L {
           "Réagir à l’activité de l’agent", "Reagir à atividade do agente", "Auf Agent-Aktivität reagieren", "Реагировать на работу агента")
     }
     var floatingPetAgentActivityHint: String {
-        t("poketokenbar:// 링크로 펫을 움직인다",
-          "Coding agents trigger it with poketokenbar:// links",
-          "コーディングエージェントが poketokenbar:// リンクで動かします",
-          "Los agentes de código lo activan con enlaces poketokenbar://",
-          "Les agents de code le pilotent via des liens poketokenbar://",
-          "Agentes de código o acionam com links poketokenbar://",
-          "Coding-Agents steuern es über poketokenbar://-Links",
-          "Агенты управляют питомцем через ссылки poketokenbar://")
+        t("poketokenbarv2:// 링크로 펫을 움직인다",
+          "Coding agents trigger it with poketokenbarv2:// links",
+          "コーディングエージェントが poketokenbarv2:// リンクで動かします",
+          "Los agentes de código lo activan con enlaces poketokenbarv2://",
+          "Les agents de code le pilotent via des liens poketokenbarv2://",
+          "Agentes de código o acionam com links poketokenbarv2://",
+          "Coding-Agents steuern es über poketokenbarv2://-Links",
+          "Агенты управляют питомцем через ссылки poketokenbarv2://")
     }
     var agentWaitingTitle: String {
         t("에이전트가 기다린다", "Your agent needs you", "エージェントが呼んでいます", "Tu agente te necesita",
@@ -507,14 +526,14 @@ struct L {
     var onlyOnPress: String { t("누를 때만 Keychain을 읽어 한도를 갱신한다", "Reads Keychain only when pressed, to refresh limits", "押した時のみKeychainを読んで上限を更新します", "Solo lee Keychain al pulsar, para actualizar los límites", "Lit le Keychain uniquement sur appui, pour actualiser les limites", "Só lê o Keychain ao clicar, para atualizar os limites", "Liest Keychain nur auf Knopfdruck, um die Limits zu aktualisieren", "Читает Связку ключей только по нажатию, чтобы обновить лимиты") }
     var launchAtLogin: String { t("로그인 시 자동 시작", "Launch at login", "ログイン時に自動起動", "Iniciar al arrancar sesión", "Lancer à l'ouverture de session", "Abrir ao iniciar sessão", "Bei der Anmeldung starten", "Запускать при входе в систему") }
     var launchAtLoginApprovalHint: String {
-        t("시스템 설정에서 PokeTokenBar를 허용해야 자동으로 시작한다.",
-          "Allow PokeTokenBar in System Settings to launch at login.",
-          "ログイン時に起動するには、システム設定で PokeTokenBar を許可してください。",
-          "Permite PokeTokenBar en Ajustes del Sistema para abrirlo al iniciar sesión.",
-          "Autorisez PokeTokenBar dans Réglages Système pour l’ouvrir à la connexion.",
-          "Permita o PokeTokenBar nos Ajustes do Sistema para abri-lo ao iniciar sessão.",
-          "Erlaube PokeTokenBar in den Systemeinstellungen, damit es bei der Anmeldung startet.",
-          "Разрешите PokeTokenBar в Системных настройках, чтобы запускать его при входе.")
+        t("시스템 설정에서 PokeTokenBarV2를 허용해야 자동으로 시작한다.",
+          "Allow PokeTokenBarV2 in System Settings to launch at login.",
+          "ログイン時に起動するには、システム設定で PokeTokenBarV2 を許可してください。",
+          "Permite PokeTokenBarV2 en Ajustes del Sistema para abrirlo al iniciar sesión.",
+          "Autorisez PokeTokenBarV2 dans Réglages Système pour l’ouvrir à la connexion.",
+          "Permita o PokeTokenBarV2 nos Ajustes do Sistema para abri-lo ao iniciar sessão.",
+          "Erlaube PokeTokenBarV2 in den Systemeinstellungen, damit es bei der Anmeldung startet.",
+          "Разрешите PokeTokenBarV2 в Системных настройках, чтобы запускать его при входе.")
     }
     var bundledOnly: String { t(".app 번들로 설치된 경우에만 사용 가능 (scripts/build-app.sh)", "Available only when installed as an .app bundle (scripts/build-app.sh)", ".appバンドルでインストールした場合のみ利用可能 (scripts/build-app.sh)", "Disponible solo si se instaló como paquete .app (scripts/build-app.sh)", "Disponible uniquement si installé comme paquet .app (scripts/build-app.sh)", "Disponível apenas quando instalado como pacote .app (scripts/build-app.sh)", "Nur verfügbar, wenn die App als .app-Bundle installiert ist (scripts/build-app.sh)", "Доступно только при установке в виде .app (scripts/build-app.sh)") }
     var notificationsSection: String { t("알림", "Notifications", "通知", "Notificaciones", "Notifications", "Notificações", "Benachrichtigungen", "Уведомления") }
@@ -1052,34 +1071,34 @@ struct L {
     var reportProblem: String { t("문제점 알리기", "Report a problem", "問題を報告", "Reportar un problema", "Signaler un problème", "Relatar um problema", "Problem melden", "Сообщить о сбое") }
     var showLogFile: String { t("로그 파일 보기", "Show log file", "ログファイルを表示", "Mostrar archivo de registro", "Afficher le fichier journal", "Mostrar arquivo de log", "Protokolldatei anzeigen", "Показать файл журнала") }
     var reportAttachHint: String {
-        t("메일에 로그 파일을 첨부할 것.",
-          "Attach the log file to the email.",
-          "メールにログファイルを添付してください。",
-          "Adjunta el archivo de registro al correo.",
-          "Joins le fichier journal au mail.",
-          "Anexe o arquivo de log ao e-mail.",
-          "Hänge die Protokolldatei an die E-Mail an.",
-          "Приложите файл журнала к письму.")
+        t("GitHub 이슈 작성 화면을 연다. 이슈는 누구나 볼 수 있다.",
+          "Opens a new GitHub issue. Anyone can read issues.",
+          "GitHub の Issue 作成画面を開きます。Issue は誰でも閲覧できます。",
+          "Abre una nueva incidencia en GitHub. Cualquiera puede leer las incidencias.",
+          "Ouvre un nouveau ticket GitHub. Les tickets sont visibles par tous.",
+          "Abre uma nova issue no GitHub. Qualquer pessoa pode ler as issues.",
+          "Öffnet ein neues GitHub-Issue. Issues kann jeder lesen.",
+          "Открывает форму новой задачи на GitHub. Задачи видны всем.")
     }
-    func reportMailFallback(_ address: String) -> String {
-        t("메일 앱을 열 수 없다. 받는 주소: \(address)",
-          "Couldn't open a mail app. Send to: \(address)",
-          "メールアプリを開けません。宛先: \(address)",
-          "No se pudo abrir una app de correo. Destinatario: \(address)",
-          "Impossible d'ouvrir une app de messagerie. Destinataire : \(address)",
-          "Não foi possível abrir um app de e-mail. Destinatário: \(address)",
-          "Es konnte keine Mail-App geöffnet werden. Empfänger: \(address)",
-          "Не удалось открыть почтовое приложение. Адрес получателя: \(address)")
+    func reportFallback(_ address: String) -> String {
+        t("브라우저를 열 수 없다. 이슈 주소: \(address)",
+          "Couldn't open the browser. Issue address: \(address)",
+          "ブラウザを開けません。Issue のアドレス: \(address)",
+          "No se pudo abrir el navegador. Dirección de la incidencia: \(address)",
+          "Impossible d'ouvrir le navigateur. Adresse du ticket : \(address)",
+          "Não foi possível abrir o navegador. Endereço da issue: \(address)",
+          "Der Browser konnte nicht geöffnet werden. Issue-Adresse: \(address)",
+          "Не удалось открыть браузер. Адрес задачи: \(address)")
     }
     func reportMailSubject(_ version: String) -> String {
-        t("[PokeTokenBar] 문제 리포트 (v\(version))",
-          "[PokeTokenBar] Problem report (v\(version))",
-          "[PokeTokenBar] 問題レポート (v\(version))",
-          "[PokeTokenBar] Reporte de problema (v\(version))",
-          "[PokeTokenBar] Rapport de problème (v\(version))",
-          "[PokeTokenBar] Relato de problema (v\(version))",
-          "[PokeTokenBar] Problembericht (v\(version))",
-          "[PokeTokenBar] Сообщение о проблеме (v\(version))")
+        t("[PokeTokenBarV2] 문제 리포트 (v\(version))",
+          "[PokeTokenBarV2] Problem report (v\(version))",
+          "[PokeTokenBarV2] 問題レポート (v\(version))",
+          "[PokeTokenBarV2] Reporte de problema (v\(version))",
+          "[PokeTokenBarV2] Rapport de problème (v\(version))",
+          "[PokeTokenBarV2] Relato de problema (v\(version))",
+          "[PokeTokenBarV2] Problembericht (v\(version))",
+          "[PokeTokenBarV2] Сообщение о проблеме (v\(version))")
     }
     func reportMailBody(version: String, os: String) -> String {
         t("""
@@ -1090,7 +1109,7 @@ struct L {
         ---
         앱 버전: v\(version)
         macOS: \(os)
-        로그 파일(첨부 권장): ~/Library/Logs/PokeTokenBar.log
+        로그 파일(개인 정보가 없는지 확인하고 첨부): ~/Library/Logs/PokeTokenBarV2.log
         """,
         """
         What happened:
@@ -1100,7 +1119,7 @@ struct L {
         ---
         App version: v\(version)
         macOS: \(os)
-        Log file (please attach): ~/Library/Logs/PokeTokenBar.log
+        Log file (check it for personal information, then attach): ~/Library/Logs/PokeTokenBarV2.log
         """,
         """
         問題の内容:
@@ -1110,7 +1129,7 @@ struct L {
         ---
         アプリのバージョン: v\(version)
         macOS: \(os)
-        ログファイル（添付推奨）: ~/Library/Logs/PokeTokenBar.log
+        ログファイル（個人情報がないか確認して添付）: ~/Library/Logs/PokeTokenBarV2.log
         """,
         """
         Descripción del problema:
@@ -1120,7 +1139,7 @@ struct L {
         ---
         Versión de la app: v\(version)
         macOS: \(os)
-        Archivo de registro (se recomienda adjuntar): ~/Library/Logs/PokeTokenBar.log
+        Archivo de registro (revisa que no tenga datos personales y adjúntalo): ~/Library/Logs/PokeTokenBarV2.log
         """,
         """
         Ce qui s'est passé :
@@ -1130,7 +1149,7 @@ struct L {
         ---
         Version de l'app : v\(version)
         macOS: \(os)
-        Fichier journal (à joindre de préférence) : ~/Library/Logs/PokeTokenBar.log
+        Fichier journal (vérifie qu'il ne contient pas de données personnelles, puis joins-le) : ~/Library/Logs/PokeTokenBarV2.log
         """,
         """
         Descrição do problema:
@@ -1140,7 +1159,7 @@ struct L {
         ---
         Versão do app: v\(version)
         macOS: \(os)
-        Arquivo de log (anexe, por favor): ~/Library/Logs/PokeTokenBar.log
+        Arquivo de log (confira se não há dados pessoais e anexe): ~/Library/Logs/PokeTokenBarV2.log
         """,
         """
         Was ist passiert:
@@ -1150,7 +1169,7 @@ struct L {
         ---
         App-Version: v\(version)
         macOS: \(os)
-        Protokolldatei (bitte anhängen): ~/Library/Logs/PokeTokenBar.log
+        Protokolldatei (auf persönliche Daten prüfen, dann anhängen): ~/Library/Logs/PokeTokenBarV2.log
         """,
         """
         Что произошло:
@@ -1160,7 +1179,7 @@ struct L {
         ---
         Версия приложения: v\(version)
         macOS: \(os)
-        Файл журнала (приложите, пожалуйста): ~/Library/Logs/PokeTokenBar.log
+        Файл журнала (проверьте, нет ли личных данных, и приложите): ~/Library/Logs/PokeTokenBarV2.log
         """)
     }
 

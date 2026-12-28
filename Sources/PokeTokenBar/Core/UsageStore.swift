@@ -191,7 +191,7 @@ final class UsageStore {
     var floatingPetBubbleAlerts: Bool {
         didSet { defaults.set(floatingPetBubbleAlerts, forKey: "floatingPetBubbleAlerts") }
     }
-    /// Let coding agents drive the floating pet through `poketokenbar://agent` URLs. Default on —
+    /// Let coding agents drive the floating pet through `poketokenbarv2://agent` URLs. Default on —
     /// nothing happens until the user wires an agent hook.
     var floatingPetAgentActivity: Bool {
         didSet { defaults.set(floatingPetAgentActivity, forKey: "floatingPetAgentActivity") }
@@ -2260,9 +2260,7 @@ final class UsageStore {
     private func writeParitySnapshot() {
         // .app 번들에서만 기록 — 테스트가 실제 사용자 데이터 디렉토리의 스냅샷을 덮어쓰지 않도록.
         guard AppEnv.isBundledApp else { return }
-        let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("PokeTokenBar")
-        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let dir = AppStatePaths.directory()
         var providerEntries: [[String: Any]] = []
         for snapshot in snapshots {
             providerEntries.append([

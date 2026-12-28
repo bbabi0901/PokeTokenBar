@@ -13,7 +13,7 @@ final class AgentActivityTests: XCTestCase {
         XCTAssertEqual(event("poketokenbarv2://agent?state=waiting"), .waiting(message: nil))
         XCTAssertEqual(event("poketokenbarv2://agent?state=done"), .done(message: nil))
         XCTAssertEqual(event("poketokenbarv2://agent?state=idle"), .idle)
-        XCTAssertEqual(event("POKETOKENBAR://Agent?state=DONE"), .done(message: nil))
+        XCTAssertEqual(event("POKETOKENBARV2://Agent?state=DONE"), .done(message: nil))
     }
 
     func testIgnoresUnknownInput() {

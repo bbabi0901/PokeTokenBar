@@ -92,6 +92,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         // 서브프로세스(codex app-server 등) 파이프가 조기 종료로 끊겨도 SIGPIPE 로 앱이 죽지 않게
         // 무시한다. ProcessRunner 의 throwing write 와 함께 broken-pipe 크래시를 막는 이중 방어.
         signal(SIGPIPE, SIG_IGN)
+        // First launch: copy the official app's data. Keep this above everything that creates the V2 folder
+        // or writes a setting (CrashReporter, the stores). After the duplicate check, so only one instance copies.
+        if FirstLaunchImport.isAllowed(isBundledApp: AppEnv.isBundledApp,
+                                       stateDirOverride: ProcessInfo.processInfo.environment["PTB_STATE_DIR"]) {
+            let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            let outcome = FirstLaunchImport.run(
+                officialFolder: base.appendingPathComponent(AppIdentity.officialName, isDirectory: true),
+                folder: AppStatePaths.defaultFolder(in: base),
+                officialSettings: UserDefaults.standard.persistentDomain(forName: AppIdentity.officialBundleID) ?? [:],
+                settings: .standard)
+            AppLog.write("first launch import: \(outcome)")
+            if outcome == .failed {
+                // Going on would create an empty V2 folder, and the import would never run again.
+                let alert = NSAlert()
+                alert.messageText = L(.systemDefault).firstLaunchImportFailed
+                NSApp.activate(ignoringOtherApps: true)
+                alert.runModal()
+                NSApp.terminate(nil)
+                return
+            }
+        }
         // 크래시·OOM·강제종료·런치실패를 로그에 남기는 전역 처리. 가능한 이르게(초기 크래시도 잡히게).
         CrashReporter.install(
             version: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?")
@@ -99,7 +120,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         // Tooltips show 40% sooner than AppKit's 1 s default; the app's hover hints are short and
         // the popover closes quickly. Registration domain only, so a user `defaults write` still wins.
         UserDefaults.standard.register(defaults: ["NSInitialToolTipDelay": 600])
-        Self.migrateLegacyStorageIfNeeded()   // TokenMac → PokeTokenBar 리네임: 기존 companion/캐시 보존
         if AppEnv.isBundledApp {
             LoginItem.system.migrateFromLegacyAgentIfNeeded()
         }
@@ -554,17 +574,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         sprite.draw(in: layout.rect, from: .zero, operation: .sourceOver, fraction: 1)
         img.unlockFocus()
         return img
-    }
-
-    /// TokenMac→PokeTokenBar 리네임에 따른 1회 이전: 기존 Application Support 폴더를
-    /// 새 이름으로 옮겨 companion 진행상황·스프라이트 캐시·스냅샷을 보존한다(신규 폴더 없을 때만).
-    private static func migrateLegacyStorageIfNeeded() {
-        let fm = FileManager.default
-        let base = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        let old = base.appendingPathComponent("TokenMac")
-        let new = base.appendingPathComponent("PokeTokenBar")
-        guard fm.fileExists(atPath: old.path), !fm.fileExists(atPath: new.path) else { return }
-        try? fm.moveItem(at: old, to: new)
     }
 
     /// 스프라이트가 아직 없을 때(부화 전/로딩 중) 메뉴바에 표시하는 알 글리프.
