@@ -1751,22 +1751,22 @@ struct L {
     func itemDescription(_ kind: ItemKind) -> String {
         switch kind {
         case .shinyCharm:
-            return t("지니고 있으면 빛나는 포켓몬이 태어나기 쉬워지는 이상한 부적.",
-                     "A mysterious charm that makes Shiny Pokémon more likely to hatch while you have it.",
-                     "持っていると色違いのポケモンが生まれやすくなる不思議なおまもり。",
-                     "Un misterioso amuleto que, mientras lo tengas, hace más probable que nazca un Pokémon variocolor.",
-                     "Un charme mystérieux qui augmente les chances qu'un Pokémon chromatique éclose tant que tu le possèdes.",
+            return t("지니고 있으면 빛나는 포켓몬과 만나기 쉬워진다고 전해지는 이상하고 매우 반짝이는 부적.",
+                     "Having one of these mysterious shining charms makes it more likely you’ll encounter Shiny Pokémon in the wild.",
+                     "持っているとひかるポケモンと出会いやすくなるといわれる不思議でひかりかがやくおまもり。",
+                     "Misterioso amuleto brillante que aumenta la probabilidad de encontrar Pokémon variocolor.",
+                     "Un mystérieux charme scintillant qui facilite la rencontre avec les Pokémon chromatiques.",
                      "Um amuleto misterioso que, enquanto estiver com você, aumenta a chance de nascer um Pokémon shiny.",
-                     "Ein mysteriöser Pin, durch den leichter ein schillerndes Pokémon schlüpft, solange du ihn besitzt.",
+                     "Ein mysteriöser, schillernder Glücksbringer, der die Wahrscheinlichkeit erhöht, Schillernde Pokémon zu finden.",
                      "Загадочный талисман: пока он у вас, шанс вылупления шайни выше.")
         case .expShare:
-            return t("스위치를 켜면 파티의 다른 포켓몬도 경험치를 절반 받는 장치.",
-                     "A device that, when switched on, also gives the rest of your party half the experience.",
-                     "スイッチを入れると、パーティの他のポケモンも経験値を半分もらえる装置。",
-                     "Un dispositivo que, al encenderlo, hace que el resto del equipo también reciba la mitad de la experiencia.",
-                     "Un appareil qui, une fois allumé, donne aussi la moitié de l'expérience au reste de l'équipe.",
+            return t("스위치를 켜면 지닌 포켓몬 모두가 경험치를 받을 수 있는 장치.",
+                     "Turning on this special device will allow all the Pokémon on your team to share in Exp. Points gained.",
+                     "スイッチをいれると手持ちのポケモンすべてが経験値をもらえる装置。",
+                     "Al activar el dispositivo, todos los Pokémon de tu equipo ganan puntos de experiencia tras los combates.",
+                     "Objet à activer. Il permet de faire gagner des Points d’Expérience à tous les Pokémon de l’équipe.",
                      "Um aparelho que, quando ligado, também dá metade da experiência ao resto da equipe.",
-                     "Ein Gerät, durch das eingeschaltet auch die anderen Pokémon im Team die halbe Erfahrung erhalten.",
+                     "Solange der EP-Teiler angeschaltet ist, erhält jedes Team-Pokémon nach einem Sieg Erfahrungspunkte.",
                      "Устройство, которое во включённом состоянии даёт половину опыта и остальной команде.")
         }
     }
@@ -1798,14 +1798,14 @@ struct L {
         t("포켓몬 알", "Pokémon Egg", "ポケモンのタマゴ", "Huevo Pokémon", "Œuf Pokémon", "Ovo Pokémon", "Pokémon-Ei", "Яйцо покемона")
     }
     func eggDescription(_ tier: Rarity?) -> String {
-        t("포켓몬의 알. 무엇이 태어날지 모른다.",
-          "A Pokémon Egg. No one knows what will hatch from it.",
-          "ポケモンのタマゴ。何が生まれるかは分からない。",
-          "Un Huevo Pokémon. Nadie sabe qué saldrá de él.",
-          "Un Œuf Pokémon. Personne ne sait ce qui en sortira.",
-          "Um Ovo Pokémon. Ninguém sabe o que vai nascer dele.",
-          "Ein Pokémon-Ei. Niemand weiß, was daraus schlüpft.",
-          "Яйцо покемона. Никто не знает, кто из него вылупится.")
+        t("이상한 모양의 알. 어떤 알인지 모른다.",
+          "An Egg with a mysterious pattern on it. What is in the Egg is unknown.",
+          "不思議なもようのタマゴ。なんのタマゴかわからない。",
+          "Misterioso Huevo con dibujos. Nadie sabe qué contiene.",
+          "Un Œuf étrange. Personne ne sait ce qu’il contient.",
+          "Um Ovo com um desenho misterioso. Ninguém sabe o que há dentro dele.",
+          "Ein seltsam gemustertes Ei. Sein Inhalt liegt im Dunkeln.",
+          "Яйцо с загадочным узором. Что внутри, неизвестно.")
     }
     /// 알을 살 자리가 없을 때(파티 6칸 + 모든 박스 가득) — 구매 버튼 옆 한 줄.
     var eggShopNoRoomHint: String {
@@ -1928,72 +1928,65 @@ struct L {
 
 // MARK: 진화 도구 (#65) — 상점·가방 문구. 도구 이름은 `EvolutionItem.displayName`(PokéAPI 공식 이름).
 extension L {
+    /// The official game text, plus one sentence for the four items that only work at a certain time.
+    /// Portuguese and Russian have no official text: that sentence, or a short text by kind of item.
     func evolutionItemDescription(_ item: EvolutionItem) -> String {
-        switch item.role {
-        case .use where item == .peatBlock:
-            return t("보름달 밤에 링곰을 진화시키는 석탄 덩어리.",
-                     "A block of peat that makes Ursaring evolve on a full-moon night.",
-                     "満月の夜にリングマを進化させる泥炭のかたまり。",
-                     "Un bloque de turba que hace evolucionar a Ursaring en una noche de luna llena.",
-                     "Un bloc de tourbe qui fait évoluer Ursaring une nuit de pleine lune.",
-                     "Um bloco de turfa que faz Ursaring evoluir em uma noite de lua cheia.",
-                     "Ein Torfblock, durch den sich Ursaring in einer Vollmondnacht entwickelt.",
-                     "Брикет торфа, который заставляет Ursaring эволюционировать в полнолуние ночью.")
-        case .use where item.isStone:
-            return t("어느 특정 포켓몬을 진화시키는 이상한 돌.",
-                     "A peculiar stone that can make certain species of Pokémon evolve.",
-                     "ある特定のポケモンを進化させる不思議な石。",
-                     "Una piedra peculiar que hace evolucionar a ciertas especies de Pokémon.",
-                     "Une pierre étrange qui fait évoluer certaines espèces de Pokémon.",
-                     "Uma pedra peculiar que faz certas espécies de Pokémon evoluírem.",
-                     "Ein sonderbarer Stein, durch den sich bestimmte Pokémon entwickeln.",
-                     "Странный камень, который заставляет некоторых покемонов эволюционировать.")
-        case .use:
-            return t("어느 특정 포켓몬을 진화시키는 도구.",
-                     "An item that can make certain species of Pokémon evolve.",
-                     "ある特定のポケモンを進化させる道具。",
-                     "Un objeto que hace evolucionar a ciertas especies de Pokémon.",
-                     "Un objet qui fait évoluer certaines espèces de Pokémon.",
-                     "Um item que faz certas espécies de Pokémon evoluírem.",
-                     "Ein Item, durch das sich bestimmte Pokémon entwickeln.",
-                     "Предмет, который заставляет некоторых покемонов эволюционировать.")
-        case .heldLevelUp:
-            return item == .ovalStone
-                ? t("대표 포켓몬이 지니고 낮에 레벨이 오르면 진화한다.",
-                    "If your representative Pokémon levels up during the day while holding it, it evolves.",
-                    "代表ポケモンが持って昼にレベルアップすると進化します。",
-                    "Si el Pokémon representante sube de nivel de día llevándolo, evoluciona.",
-                    "Si le Pokémon représentant monte de niveau le jour en le tenant, il évolue.",
-                    "Se o Pokémon representante subir de nível de dia segurando-o, ele evolui.",
-                    "Steigt das Repräsentanten-Pokémon tagsüber ein Level auf, während es ihn trägt, entwickelt es sich.",
-                    "Если главный покемон держит его и повышает уровень днём, он эволюционирует.")
-                : t("대표 포켓몬이 지니고 밤에 레벨이 오르면 진화한다.",
-                    "If your representative Pokémon levels up during the night while holding it, it evolves.",
-                    "代表ポケモンが持って夜にレベルアップすると進化します。",
-                    "Si el Pokémon representante sube de nivel de noche llevándolo, evoluciona.",
-                    "Si le Pokémon représentant monte de niveau la nuit en le tenant, il évolue.",
-                    "Se o Pokémon representante subir de nível à noite segurando-o, ele evolui.",
-                    "Steigt das Repräsentanten-Pokémon nachts ein Level auf, während es ihn trägt, entwickelt es sich.",
-                    "Если главный покемон держит его и повышает уровень ночью, он эволюционирует.")
-        case .heldTrade:
-            return t("지니게 하고 교환하면 어느 특정 포켓몬이 진화한다.",
-                     "Certain Pokémon evolve when traded while holding it.",
-                     "持たせて交換すると、ある特定のポケモンが進化します。",
-                     "Ciertos Pokémon evolucionan si se intercambian llevándolo.",
-                     "Certains Pokémon évoluent s'ils sont échangés en le tenant.",
-                     "Certos Pokémon evoluem se forem trocados segurando-o.",
-                     "Bestimmte Pokémon entwickeln sich, wenn sie ihn beim Tausch tragen.",
-                     "Некоторые покемоны эволюционируют, если обменять их с этим предметом.")
-        case .preventsEvolution:
-            return t("지닌 동안에는 진화하지 않게 되는 이상한 돌.",
-                     "A Pokémon holding this peculiar stone is prevented from evolving.",
-                     "持たせている間はポケモンが進化しなくなる不思議な石。",
-                     "Una piedra peculiar que impide evolucionar al Pokémon que la lleve.",
-                     "Une pierre étrange qui empêche d'évoluer le Pokémon qui la tient.",
-                     "Uma pedra peculiar que impede de evoluir o Pokémon que a segurar.",
-                     "Ein sonderbarer Stein, der ein Pokémon am Entwickeln hindert, solange es ihn trägt.",
-                     "Странный камень: пока покемон держит его, он не эволюционирует.")
+        let official = EvolutionItem.officialDescriptions[item]?[lang.rawValue]
+        guard let condition = evolutionItemCondition(item) else { return official ?? evolutionItemKindDescription(item) }
+        guard let official else { return condition }
+        return official + (lang == .ja ? "" : " ") + condition
+    }
+
+    private func evolutionItemCondition(_ item: EvolutionItem) -> String? {
+        switch item {
+        case .peatBlock:
+            t("보름달 밤에 링곰을 진화시킨다.",
+              "It makes Ursaring evolve on a full-moon night.",
+              "満月の夜にリングマを進化させる。",
+              "Hace evolucionar a Ursaring en una noche de luna llena.",
+              "Il fait évoluer Ursaring une nuit de pleine lune.",
+              "Um bloco de turfa que faz Ursaring evoluir em uma noite de lua cheia.",
+              "In einer Vollmondnacht entwickelt sich Ursaring damit.",
+              "Брикет торфа, который заставляет Ursaring эволюционировать в полнолуние ночью.")
+        case .ovalStone:
+            t("대표 포켓몬이 지니고 낮에 레벨이 오르면 진화한다.",
+              "If your representative Pokémon levels up during the day while holding it, it evolves.",
+              "代表ポケモンが持って昼にレベルアップすると進化する。",
+              "Si el Pokémon representante sube de nivel de día llevándolo, evoluciona.",
+              "Si le Pokémon représentant monte de niveau le jour en le tenant, il évolue.",
+              "Se o Pokémon representante subir de nível de dia segurando-o, ele evolui.",
+              "Steigt das Repräsentanten-Pokémon tagsüber ein Level auf, während es ihn trägt, entwickelt es sich.",
+              "Если главный покемон держит его и повышает уровень днём, он эволюционирует.")
+        case .razorClaw, .razorFang:
+            t("대표 포켓몬이 지니고 밤에 레벨이 오르면 진화한다.",
+              "If your representative Pokémon levels up during the night while holding it, it evolves.",
+              "代表ポケモンが持って夜にレベルアップすると進化する。",
+              "Si el Pokémon representante sube de nivel de noche llevándolo, evoluciona.",
+              "Si le Pokémon représentant monte de niveau la nuit en le tenant, il évolue.",
+              "Se o Pokémon representante subir de nível à noite segurando-o, ele evolui.",
+              "Steigt das Repräsentanten-Pokémon nachts ein Level auf, während es ihn trägt, entwickelt es sich.",
+              "Если главный покемон держит его и повышает уровень ночью, он эволюционирует.")
+        default: nil
         }
+    }
+
+    private func evolutionItemKindDescription(_ item: EvolutionItem) -> String {
+        let (pt, ru) = switch item.role {
+        case .use where item.isStone:
+            ("Uma pedra peculiar que faz certas espécies de Pokémon evoluírem.",
+             "Странный камень, который заставляет некоторых покемонов эволюционировать.")
+        case .use:
+            ("Um item que faz certas espécies de Pokémon evoluírem.",
+             "Предмет, который заставляет некоторых покемонов эволюционировать.")
+        case .heldTrade:
+            ("Certos Pokémon evoluem se forem trocados segurando-o.",
+             "Некоторые покемоны эволюционируют, если обменять их с этим предметом.")
+        // The held level-up items are all covered by `evolutionItemCondition`.
+        case .preventsEvolution, .heldLevelUp:
+            ("Uma pedra peculiar que impede de evoluir o Pokémon que a segurar.",
+             "Странный камень: пока покемон держит его, он не эволюционирует.")
+        }
+        return lang == .ru ? ru : pt
     }
     var bagUseItem: String { t("쓰기", "Use", "使う", "Usar", "Utiliser", "Usar", "Benutzen", "Использовать") }
     var bagGiveItem: String { t("지니게 하기", "Give", "持たせる", "Dar", "Donner", "Entregar", "Geben", "Дать") }
