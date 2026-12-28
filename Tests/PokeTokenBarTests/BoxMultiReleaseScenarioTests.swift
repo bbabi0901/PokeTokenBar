@@ -665,7 +665,7 @@ final class BoxMultiReleaseScenarioTests: XCTestCase {
     func test_GivenFullStorageAndReleasedCount0_When_Releasing5_Then_TheFreeEggFitsIntoAFreedCell() throws {
         let party = [slotJSON("bulb")] + (1..<CompanionState.maxPartySize).map { slotJSON("p\($0)", base: 19) }
         let s = try openStore(saveJSON(party: party, boxes: [boxJSON(mons: ids("f", 0..<Box.capacity))]))
-        XCTAssertEqual(s.state.freeCells, 0)
+        XCTAssertFalse(s.state.hasRoomForEgg, "Given: no free cell")
         let c = BoxController(store: s)
         c.toggleSelecting()
         for id in ids("f", 0..<5) { c.togglePick(id) }

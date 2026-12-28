@@ -6,6 +6,7 @@ import XCTest
 // Reuses the fixtures of PokerusScenarioTests (`pkSlot`, `pkEgg`, `inf`).
 //
 // Interface these tests assume (new; see report):
+//   Core/PokerusText.swift       struct PokerusHelp: Equatable { title; effect };  PokerusText.help(slotID:in:l:) -> PokerusHelp?   (#137)
 //   Core/PokerusMark.swift
 //     enum PokerusMark: Equatable, Sendable { case infected, cured
 //         static func of(_ status: PokerusStatus?, isEgg: Bool = false) -> PokerusMark? }   // nil = no mark (no status, or an egg)
@@ -138,5 +139,47 @@ final class PokerusMarkScenarioTests: XCTestCase {
             seenCured.insert(cured)
         }
         XCTAssertGreaterThan(seenCured.count, 1, "the cured line is per language, not one string for all")
+    }
+
+    // MARK: #137 AC5 - the hover bubble's two lines (D61)
+
+    func test_Given_OneInfectedWith3DaysLeftAndOneCured_When_TheHelpIsBuilt_Then_EachGivesItsOwnTitleAndEffectLine() throws {
+        let s = try store(lead: inf(4, 3), others: [.cured])
+        let ko = L(.ko)
+        XCTAssertEqual(PokerusText.help(slotID: "lead", in: s.state, l: ko),
+                       PokerusHelp(title: "포케러스 · 3일 남음", effect: "걸려 있는 동안 경험치를 2배로 받는다."))
+        XCTAssertEqual(PokerusText.help(slotID: "p0", in: s.state, l: ko),
+                       PokerusHelp(title: "포케러스 완치", effect: "다시 걸리지 않는다."))
+    }
+
+    func test_Given_BoxedIndividuals_When_TheHelpIsBuilt_Then_TheyReadByProfileIDWithTheirOwnDays() throws {
+        let s = try store(lead: nil, others: [inf(4, 1), .cured])
+        let ko = L(.ko)
+        XCTAssertEqual(PokerusText.help(slotID: "b0", in: s.state, l: ko)?.title, "포케러스 · 1일 남음")
+        XCTAssertEqual(PokerusText.help(slotID: "b1", in: s.state, l: ko)?.effect, "다시 걸리지 않는다.")
+    }
+
+    func test_Given_NoPokerusAnEggAnUnknownIDOrNoID_When_TheHelpIsBuilt_Then_ThereIsNoBubble() throws {
+        let s = try store(lead: nil, others: [inf(4, 2)])
+        for id in ["lead", "egg", "boxegg", "nobody", nil] as [String?] {
+            XCTAssertNil(PokerusText.help(slotID: id, in: s.state, l: L(.ko)), "\(id ?? "nil")")
+        }
+    }
+
+    func test_Given_EachOfTheEightLanguages_When_TheHelpIsBuilt_Then_TitleIsTheDetailLineAndTheEffectsAreFilledAndDistinct() throws {
+        let s = try store(lead: inf(4, 3), others: [.cured])
+        var infected = Set<String>(), cured = Set<String>()
+        for language in AppLanguage.allCases {
+            let l = L(language)
+            let a = try XCTUnwrap(PokerusText.help(slotID: "lead", in: s.state, l: l))
+            let b = try XCTUnwrap(PokerusText.help(slotID: "p0", in: s.state, l: l))
+            XCTAssertEqual(a.title, PokerusText.detail(slotID: "lead", in: s.state, l: l), "\(language)")
+            XCTAssertEqual(b.title, PokerusText.detail(slotID: "p0", in: s.state, l: l), "\(language)")
+            XCTAssertFalse(a.effect.isEmpty, "\(language)"); XCTAssertFalse(b.effect.isEmpty, "\(language)")
+            XCTAssertNotEqual(a.effect, b.effect, "\(language)")
+            infected.insert(a.effect); cured.insert(b.effect)
+        }
+        XCTAssertEqual(infected.count, AppLanguage.allCases.count)
+        XCTAssertEqual(cured.count, AppLanguage.allCases.count)
     }
 }
