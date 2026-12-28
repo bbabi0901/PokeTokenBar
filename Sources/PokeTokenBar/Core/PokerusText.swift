@@ -5,13 +5,13 @@ struct PokerusNotification: Equatable {
     let body: String
 }
 
-/// The words of Pokérus (#117): the mark's letters, the detail line (also the hover bubble's title) and the notifications.
 /// The mark's hover bubble: the detail line and what it does.
 struct PokerusHelp: Equatable {
     let title: String
     let effect: String
 }
 
+/// The words of Pokérus (#117): the mark's letters, the detail line (also the hover bubble's title) and the notifications.
 enum PokerusText {
     /// The same letters in every language.
     static let badge = "PKRS"

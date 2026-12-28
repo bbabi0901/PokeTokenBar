@@ -8,7 +8,8 @@ struct PokerusMarkView: View {
     let help: PokerusHelp?
     let size: CGFloat
     var horizontalPadding: CGFloat = 4
-    @State private var hovering = false
+    @State private var showingHelp = false
+    @State private var hoverTask: Task<Void, Never>?
 
     var body: some View {
         let infected = mark == .infected
@@ -20,8 +21,21 @@ struct PokerusMarkView: View {
             .overlay { if !infected { Capsule().strokeBorder(Color.secondary.opacity(0.5), lineWidth: 1) } }
             .fixedSize()
             .accessibilityLabel(help.map { "\($0.title), \($0.effect)" } ?? PokerusText.badge)
-            .onHover { hovering = $0 && help != nil }   // hover only: clicks still reach the cell or row underneath
-            .popover(isPresented: $hovering, arrowEdge: .top) {
+            // Hover only, so clicks still reach the cell or row underneath. Opens after a rest, closes at once:
+            // the main popover ignores `performClose` while this one is up.
+            .onHover { hovering in
+                hoverTask?.cancel()
+                if hovering, help != nil {
+                    hoverTask = Task {
+                        try? await Task.sleep(for: .milliseconds(300))
+                        guard !Task.isCancelled else { return }
+                        showingHelp = true
+                    }
+                } else {
+                    showingHelp = false
+                }
+            }
+            .popover(isPresented: $showingHelp, arrowEdge: .top) {
                 if let help {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(help.title).font(.caption.weight(.semibold))
@@ -31,6 +45,9 @@ struct PokerusMarkView: View {
                     .padding(8)
                 }
             }
-            .onDisappear { hovering = false }
+            .onDisappear {
+                hoverTask?.cancel()
+                showingHelp = false
+            }
     }
 }
