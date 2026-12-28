@@ -18,7 +18,7 @@ import XCTest
 //   Core/TradeNetworkTransport.swift
 //     TradeNetworkTransport.isPolicyDenied(_ error: NWError) -> Bool       // pure: true only for .dns(PolicyDenied = -65570)
 //   Core/Localization.swift
-//     L.localNetworkDeniedNotice: String      // ko: 로컬 네트워크 접근이 꺼져 있어 근처 Mac을 찾을 수 없습니다
+//     L.localNetworkDeniedNotice: String      // ko: 로컬 네트워크 접근이 꺼져 있어 근처 Mac을 찾을 수 없다
 //     L.localNetworkOpenSettings: String      // ko: 설정 열기   (no existing "open settings" string: `L.settings` is the noun only)
 
 private struct EmptyProvider: PokeProviding {

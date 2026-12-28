@@ -73,7 +73,7 @@ final class CompanionDisplayStateTests: XCTestCase {
 
     /// 회귀(#4): 진화 문구(justEvolvedTo)는 진화가 연 .levelUp 창 **전체** 동안 유지돼야 한다.
     /// 과거엔 update() 초입에서 매 틱 무조건 nil 로 밀어, 창 도중 틱이 끼면 표시가
-    /// "…(으)로 진화했어요"→"성장했어요"(statusEvolved→statusGrew)로 되돌아갔다.
+    /// "…(으)로 진화했다"→"성장했다"(statusEvolved→statusGrew)로 되돌아갔다.
     func testEvolveStatusSurvivesUpdateWithinEventWindow() async {
         let (s, clock) = await hatchedStore()
         clock.now = dNow.addingTimeInterval(60)   // 부화 창 만료 — 이후엔 진화 이벤트만 남게

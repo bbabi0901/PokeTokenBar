@@ -233,6 +233,40 @@ final class KoreanPlainTextScenarioTests: XCTestCase {
         }
     }
 
+    /// AC1: every name slot takes both endings, so a particle written into the text cannot pass.
+    /// 구구 ends in a vowel, 리자몽 in a consonant, 마릴 in ㄹ (which takes 「로」, not 「으로」).
+    func test_GivenNamesWithAndWithoutAFinalConsonant_WhenReadingEveryTextWithAParticle_ThenEachSlotTakesItsOwnParticle() {
+        let l = L(.ko)
+        let names = [(name: "구구", subject: "구구가", object: "구구를", direction: "구구로"),
+                     (name: "리자몽", subject: "리자몽이", object: "리자몽을", direction: "리자몽으로"),
+                     (name: "마릴", subject: "마릴이", object: "마릴을", direction: "마릴로")]
+        for n in names {
+            XCTAssertEqual(l.statusEvolved(n.name), "\(n.direction) 진화했다!")
+            XCTAssertEqual(l.notifHatchBody(n.name), "알에서 \(n.subject) 태어났다!")
+            XCTAssertEqual(l.notifShinyHatchBody(n.name, odds: 48), "이로치 \(n.subject) 태어났다! (1/48)")
+            XCTAssertEqual(l.notifPrayerHatchBody(n.name, prayers: 31, shiny: true), "기도 31번 만에 이로치 \(n.subject) 태어났다!")
+            XCTAssertEqual(l.notifPrayerHatchBody(n.name, prayers: 62, shiny: false), "기도 62번 만에 \(n.subject) 태어났다!")
+            XCTAssertEqual(l.buyConfirm(n.name), "\(n.object) 구매하겠습니까?")
+            XCTAssertEqual(l.eggBuyConfirm(n.name, destination: .party), "\(n.object) 사서 파티에 넣겠습니까?")
+            XCTAssertEqual(l.eggBuyConfirm(n.name, destination: .box), "\(n.object) 사서 박스에 넣겠습니까?")
+            XCTAssertEqual(l.partyReleaseConfirm(n.name), "\(n.object) 내보내겠습니까? 되돌릴 수 없다.")
+            XCTAssertEqual(l.tradeReceivedTitle(n.name), "\(n.object) 받았다!")
+            XCTAssertEqual(l.tradeEvolvedTitle(n.name), "\(n.direction) 진화했다!")
+            XCTAssertEqual(l.tradeEvolvedDetail(n.name), "\(n.subject) 교환으로 진화했다!")
+            XCTAssertEqual(l.pokerusOnsetBody(n.name), "\(n.subject) 포케러스에 걸렸다!")
+        }
+        // Two slots: (old, new) with opposite endings both ways, and ㄹ in the 「로」 slot.
+        for (old, new) in [(names[0], names[1]), (names[1], names[0]), (names[1], names[2])] {
+            let pair = "\(old.subject) \(new.direction)"
+            XCTAssertEqual(l.notifEvolveBody(from: old.name, to: new.name), "\(pair) 진화했다!")
+            XCTAssertEqual(l.notifMegaBody(from: old.name, to: new.name), "\(pair) 메가진화했다!")
+            XCTAssertEqual(l.notifPrimalBody(from: old.name, to: new.name), "\(pair) 원시회귀했다!")
+            XCTAssertEqual(l.notifMegaRevertBody(from: old.name, to: new.name), "\(pair) 돌아왔다!")
+            XCTAssertEqual(l.notifGmaxBody(from: old.name, to: new.name), "\(pair) 거다이맥스했다!")
+            XCTAssertEqual(l.tradeEvolvedDetail(new.name, from: old.name), "\(pair) 진화했다!")
+        }
+    }
+
     // MARK: - AC2: source scan
 
     private static let sourceFiles = ["Localization.swift", "LocalizationErrors.swift", "PokerusText.swift", "HiddenEvolutionText.swift"]

@@ -325,7 +325,7 @@ final class SessionKeyLimitsTests: XCTestCase {
     /// 권한 없음"이 아니라 **이 키로는 아무것도 못 본다**는 뜻이다.
     ///
     /// 이게 `httpStatus(403)` 으로 새 나가면 `UsageStore.updateAuthExpired` 가 401/403 을 OAuth
-    /// 만료로 분류해, 세션 키 사용자에게 "Claude Code 를 한 번 실행하면 자동 갱신됩니다"라는 듣지
+    /// 만료로 분류해, 세션 키 사용자에게 "Claude Code를 실행하면 갱신된다"라는 듣지
     /// 않는 안내와 Keychain 을 읽는 재시도 버튼이 나간다 — 세션 키 만료 안내를 따로 만든 의미가 없어진다.
     ///
     /// **조직 단위 403 은 건드리지 않는다**: 캐시된 조직의 usage 가 403 이면 그건 진짜로 그 조직
