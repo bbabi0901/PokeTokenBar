@@ -71,6 +71,14 @@ final class OwnAppScenarioTests: XCTestCase {
         }
     }
 
+    func test_GivenTheThreeLogFiles_WhenTheirNamesAreRead_ThenEachIsItsOwnV2NameAndNoneIsTheOfficialApps() {
+        let names = [AppLog.logFileURL, CrashReporter.markerURL, CrashReporter.crashLogURL].map(\.lastPathComponent)
+        XCTAssertEqual(names, ["PokeTokenBarV2.log", "PokeTokenBarV2.running", "PokeTokenBarV2.crash.log"])
+        for official in ["PokeTokenBar.log", "PokeTokenBar.running", "PokeTokenBar.crash.log"] {
+            XCTAssertFalse(names.contains(official), official)
+        }
+    }
+
     func test_GivenAnOfficialSchemeLink_WhenParsed_ThenItIsIgnoredAndTheV2OneIsNot() throws {
         let official = try XCTUnwrap(URL(string: "poketokenbar://agent?state=working"))
         let own = try XCTUnwrap(URL(string: "poketokenbarv2://agent?state=working"))

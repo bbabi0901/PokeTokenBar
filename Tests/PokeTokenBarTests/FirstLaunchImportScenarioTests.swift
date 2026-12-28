@@ -204,30 +204,154 @@ final class FirstLaunchImportScenarioTests: XCTestCase {
         XCTAssertFalse(FirstLaunchImport.isAllowed(isBundledApp: false, stateDirOverride: "/tmp/qa-state"))
     }
 
-    func test_GivenTheAppLaunchSource_WhenRead_ThenTheImportRunsBeforeTheStoresAndTheTokenMacMoveIsGone() throws {
+    // MARK: the launch step
+
+    /// Answers for the official bundle id only; any other id gets different settings.
+    private func domain(_ id: String) -> [String: Any]? {
+        id == "io.github.chattymin.poketokenbar" ? officialSettings : ["ptb143.difficulty": 9.9, "ptb143.foreign": id]
+    }
+
+    private var launchFailures = 0
+
+    private func atLaunch(bundled: Bool = true, stateDir: String? = nil, fileManager: FileManager = .default) -> Bool {
+        FirstLaunchImport.atLaunch(isBundledApp: bundled, stateDirOverride: stateDir, supportFolder: base,
+                                   settings: settings, settingsOfApp: { self.domain($0) },
+                                   fileManager: fileManager, onFailure: { self.launchFailures += 1 })
+    }
+
+    func test_GivenAnOfficialFolderAndOfficialSettings_WhenLaunching_ThenBothAreImportedFromTheOfficialNamesAndTheLaunchGoesOn() throws {
+        try makeOfficialFolder()
+
+        XCTAssertTrue(atLaunch())
+
+        XCTAssertEqual(try snapshot(folder), try snapshot(official))
+        XCTAssertEqual(stored["ptb143.difficulty"] as? Double, 2.5)
+        XCTAssertEqual(stored["ptb143.trainer"] as? String, "official-trainer")
+        XCTAssertNil(stored["ptb143.foreign"], "settings read from another app's domain")
+        XCTAssertEqual(launchFailures, 0)
+    }
+
+    func test_GivenAV2FolderWithItsOwnSave_WhenLaunching_ThenTheLaunchGoesOnAndNothingChanges() throws {
+        try makeOfficialFolder()
+        try write(#"{"save":"already-v2"}"#, folder.appendingPathComponent("companion-state.json"), permissions: 0o644)
+        let before = try snapshot(folder, dates: true)
+
+        XCTAssertTrue(atLaunch())
+
+        XCTAssertEqual(try snapshot(folder, dates: true), before)
+        XCTAssertNil(stored["ptb143.difficulty"])
+        XCTAssertEqual(launchFailures, 0)
+    }
+
+    func test_GivenOnlyAnUnrelatedFolder_WhenLaunching_ThenTheLaunchGoesOnAndNothingIsImported() throws {
+        try write("old", base.appendingPathComponent("TokenMac/companion-state.json"), permissions: 0o644)
+
+        XCTAssertTrue(atLaunch())
+
+        XCTAssertEqual(try siblings, ["TokenMac"])
+        XCTAssertNil(stored["ptb143.difficulty"])
+        XCTAssertEqual(launchFailures, 0)
+    }
+
+    func test_GivenACopyThatFailsAtLaunch_WhenLaunching_ThenOnFailureRunsOnceTheLaunchStopsAndTheNextLaunchImports() throws {
+        try makeOfficialFolder()
+        let fileManager = HalfCopyFileManager()
+
+        XCTAssertFalse(atLaunch(fileManager: fileManager), "a failed import must stop the launch")
+
+        XCTAssertGreaterThan(fileManager.failures, 0)
+        XCTAssertEqual(launchFailures, 1)
+        XCTAssertEqual(try siblings, ["PokeTokenBar"])
+        XCTAssertNil(stored["ptb143.difficulty"])
+
+        XCTAssertTrue(atLaunch())
+        XCTAssertEqual(launchFailures, 1)
+        XCTAssertEqual(try snapshot(folder), try snapshot(official))
+    }
+
+    func test_GivenAProcessThatIsNotTheBundledApp_WhenLaunching_ThenTheLaunchGoesOnAndNothingIsCopied() throws {
+        try makeOfficialFolder()
+
+        XCTAssertTrue(atLaunch(bundled: false))
+
+        XCTAssertEqual(try siblings, ["PokeTokenBar"])
+        XCTAssertNil(stored["ptb143.difficulty"])
+        XCTAssertEqual(launchFailures, 0)
+    }
+
+    func test_GivenTheBundledAppWithPTBStateDirSet_WhenLaunching_ThenTheLaunchGoesOnAndNothingIsCopied() throws {
+        try makeOfficialFolder()
+
+        XCTAssertTrue(atLaunch(stateDir: base.appendingPathComponent("qa-state").path))
+
+        XCTAssertEqual(try siblings, ["PokeTokenBar"])
+        XCTAssertNil(stored["ptb143.difficulty"])
+        XCTAssertEqual(launchFailures, 0)
+    }
+
+    // MARK: the app's call (only the source can show it)
+
+    func test_GivenTheAppLaunchSource_WhenRead_ThenItsSingleAtLaunchCallPassesTheRealValuesStopsOnFailureAndRunsFirst() throws {
         let source = try String(contentsOf: URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent("Sources/PokeTokenBar/PokeTokenBarApp.swift"), encoding: .utf8)
         let code = source.components(separatedBy: "\n")
-            .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
+            .map { $0.replacingOccurrences(of: #"(^|\s)//.*$"#, with: "", options: .regularExpression) }
             .joined(separator: "\n")
         XCTAssertFalse(code.contains("migrateLegacyStorageIfNeeded"))
         XCTAssertFalse(code.contains("TokenMac"))
-        XCTAssertTrue(code.contains("FirstLaunchImport.isAllowed("))
-        XCTAssertTrue(code.contains("officialBundleID"), "settings come from the official app's domain")
+        XCTAssertFalse(code.contains("FirstLaunchImport.run("), "the app imports through atLaunch only")
 
-        let run = try XCTUnwrap(code.range(of: "FirstLaunchImport.run("), "the app never imports")
-        // The call may sit in a helper: then judge where the helper is called.
-        var at = run.lowerBound
-        if let function = code[..<at].range(of: "func ", options: .backwards) {
-            let name = String(code[function.upperBound...].prefix { $0.isLetter || $0.isNumber })
-            if !name.hasPrefix("application") {
-                at = try XCTUnwrap(code.range(of: name + "()"), "\(name) is never called").lowerBound
-            }
+        let calls = code.components(separatedBy: "FirstLaunchImport.atLaunch(")
+        XCTAssertEqual(calls.count, 2, "exactly one atLaunch call")
+        let call = try XCTUnwrap(code.range(of: "FirstLaunchImport.atLaunch("), "the app never imports")
+
+        // Split the call into its labelled arguments.
+        var depth = 0, current = "", parts: [String] = []
+        var end = code.endIndex
+        for index in code[call.upperBound...].indices {
+            let character = code[index]
+            if "([{".contains(character) { depth += 1 }
+            if ")]}".contains(character) { depth -= 1 }
+            if depth < 0 { end = code.index(after: index); break }
+            if character == "," && depth == 0 { parts.append(current); current = "" } else { current.append(character) }
         }
-        for store in ["UsageStore()", "CompanionStore()"] {
-            let made = try XCTUnwrap(code.range(of: store))
-            XCTAssertTrue(at < made.lowerBound, "import must run before \(store) creates the V2 folder")
+        parts.append(current)
+        var arguments: [String: String] = [:]
+        for part in parts {
+            guard let colon = part.firstIndex(of: ":") else { continue }
+            arguments[part[..<colon].trimmingCharacters(in: .whitespacesAndNewlines)] =
+                part[part.index(after: colon)...].trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+
+        XCTAssertTrue(code[..<call.lowerBound].trimmingCharacters(in: .whitespacesAndNewlines).hasSuffix("guard"))
+        XCTAssertNotNil(code[end...].range(of: #"^\s*else\s*\{\s*return\s*\}"#, options: .regularExpression),
+                        "a failed import must leave the launch")
+        XCTAssertEqual(arguments["isBundledApp"], "AppEnv.isBundledApp")
+        XCTAssertEqual(arguments["stateDirOverride"], "AppStatePaths.stateDirOverride")
+        XCTAssertNotNil(arguments["onFailure"]?.range(of: "NSApp.terminate("), "a failed import quits the app")
+        XCTAssertTrue([nil, ".default", "FileManager.default"].contains(arguments["fileManager"]))
+        XCTAssertTrue([".standard", "UserDefaults.standard"].contains(arguments["settings"] ?? ""))
+
+        let lookup = try XCTUnwrap(arguments["settingsOfApp"])
+        let reads = [#"^\{\s*(\w+)\s+in\s+(return\s+)?UserDefaults\.standard\.persistentDomain\(forName:\s*\1\)\s*\}$"#,
+                     #"^\{\s*UserDefaults\.standard\.persistentDomain\(forName:\s*\$0\)\s*\}$"#,
+                     #"^UserDefaults\.standard\.persistentDomain\(forName:\)$"#]
+        XCTAssertTrue(reads.contains { lookup.range(of: $0, options: .regularExpression) != nil },
+                      "the settings come from the domain atLaunch asks for: \(lookup)")
+
+        // The real Application Support folder, inline or through one constant.
+        var support = try XCTUnwrap(arguments["supportFolder"])
+        if let constant = code.range(of: "let \(support) = ") {
+            support = String(code[constant.upperBound...].prefix { $0 != "\n" })
+        }
+        XCTAssertEqual(support, "FileManager.default.urls(for: .application" + "SupportDirectory, in: .userDomainMask)[0]")
+
+        let function = try XCTUnwrap(code[..<call.lowerBound].range(of: "func ", options: .backwards))
+        XCTAssertTrue(code[function.upperBound...].hasPrefix("application"), "guard's return must leave the launch itself")
+        for later in ["CrashReporter.install(", "UsageStore()", "CompanionStore()"] {
+            let found = try XCTUnwrap(code.range(of: later), later)
+            XCTAssertTrue(call.lowerBound < found.lowerBound, "import must run before \(later)")
         }
     }
 }
