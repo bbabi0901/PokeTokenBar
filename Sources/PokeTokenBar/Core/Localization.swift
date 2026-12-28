@@ -1809,17 +1809,9 @@ struct L {
     }
     /// 알을 살 자리가 없을 때(파티 6칸 + 모든 박스 가득) — 구매 버튼 옆 한 줄.
     var eggShopNoRoomHint: String {
-        t("파티와 박스가 가득 찼어요", "Party and boxes are full", "パーティとボックスが満員です",
-          "Equipo y cajas llenos", "Équipe et boîtes pleines", "Equipe e caixas cheias",
-          "Team und Boxen sind voll", "Команда и боксы заполнены")
-    }
-    /// 박스 머리줄·알 카드의 "자리가 얼마 안 남음" 알약.
-    func storageCellsLeft(_ n: Int) -> String {
-        t("남은 칸 \(n)", "\(n) left", "残り\(n)マス", n == 1 ? "Queda 1" : "Quedan \(n)", n == 1 ? "1 restante" : "\(n) restantes", n == 1 ? "Resta 1" : "Restam \(n)", "Noch \(n) frei", "Мест: \(n)")
-    }
-    /// 알 카드가 가득 찼을 때 박스 탭으로 가는 작은 버튼.
-    var shopTidyBoxes: String {
-        t("박스 정리", "Tidy boxes", "ボックス整理", "Ordenar cajas", "Ranger les boîtes", "Organizar caixas", "Boxen aufräumen", "Убрать в боксах")
+        t("빈 칸이 없어 살 수 없다", "No free space to buy it", "空きマスがないので買えない",
+          "No hay espacio para comprarlo", "Aucune place pour l’acheter", "Sem espaço para comprar",
+          "Kein Platz zum Kaufen", "Нет места для покупки")
     }
     /// 알 구매 확인 — 무엇을 사는지와 어디에 들어가는지만 말한다.
     func eggBuyConfirm(_ eggName: String, destination: EggDestination) -> String {

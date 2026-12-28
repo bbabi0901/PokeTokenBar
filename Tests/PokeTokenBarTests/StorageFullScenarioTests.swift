@@ -1,24 +1,18 @@
+import AppKit
+import SwiftUI
+import Vision
 import XCTest
 @testable import PokeTokenBar
 
-// Scenario tests for issue #128 (full-storage guidance; D60).
+// Scenario tests for issue #128 (full storage: buying blocked, Shedinja to a box; D60), reworked by #137:
+// the cells-left notice and the [Tidy boxes] button are gone, and a full egg card shows only why it cannot sell.
 //
 // Interface these tests assume (see report):
-//   Core/PartyBox.swift
-//     extension CompanionState { var freeCells: Int }          // free party slots + free cells of every box; no box yet = a free first box (30)
-//     extension CompanionState { var totalCells: Int; var usedCells: Int }      // #134: party + every box (min. one box)
-//     enum StorageNotice {
-//       enum Surface { case boxHeader, eggCard }
-//       static let threshold = 5
-//       static func cellsLeft(for state: CompanionState, surface: Surface) -> Int?   // boxHeader: 0...5, eggCard: 1...5, else nil
-//     }
-//   Core/EggPurchase.swift
-//     extension EggPurchaseStatus { var offersTidy: Bool }     // true only for .noRoom
-//     extension EggPurchase { @MainActor static func openTidy(nav: PopoverNavigation) }   // nav.tab = .box
 //   Core/HiddenEvolutionStore.swift  spawnShedinja: party slot first, else the first box with room (a box is created when none exists), else none
-//   Core/Localization.swift  L.storageCellsLeft(_ n: Int) -> String ("남은 칸 N"), L.shopTidyBoxes ("박스 정리"), 8 languages
 //   Core/HiddenEvolutionText.swift  condShed mentions the box (ko "박스", en "box")
-// The orange capsule and the tidy button drawing are not asserted here (model values only).
+//   Core/Localization.swift  L.eggShopNoRoomHint (ko "빈 칸이 없어 살 수 없다"), 8 languages
+//   StorageNotice, L.storageCellsLeft, L.shopTidyBoxes, EggPurchaseStatus.offersTidy, EggPurchase.openTidy,
+//   CompanionState.totalCells / usedCells / freeCells are removed
 
 private func monBody(_ id: String, path: [Int] = [4], level: Int) -> String {
     let exp = PokemonBalance.cumulativeAtStart(of: level, group: SpeciesGrowth.group(of: path.last!), difficulty: 1, growthMultiplier: 1)
@@ -31,16 +25,10 @@ private func boxJSON(mons: Int, eggs: Int = 0, tag: String = "b") -> String {
     let e = (0..<eggs).map { eggSlot("\(tag)e\($0)") }.joined(separator: ",")
     return #"{"mons":[\#(m)],"eggs":[\#(e)]}"#
 }
-private func partyEggs(_ n: Int) -> [String] { (0..<n).map { eggSlot("pe\($0)") } }
-
 /// A save with the given party slots (first slot is the representative "r"), boxes as raw JSON.
 private func saveJSON(party: [String], boxes: [String], used: Int = 0) -> String {
-    #"{"saveVersion":2,"installBaselineSet":true,"lastDate":"d1","claimedTodayTokensByProvider":{"t":0},"usedSinceInstall":\#(used),"spentTokens":0,"party":[\#(party.joined(separator: ","))],"boxes":[\#(boxes.joined(separator: ","))],"representativeID":"r","dex":[],"inventory":{},"friendshipDate":"d1"}"#
+    #"{"saveVersion":2,"language":"en","installBaselineSet":true,"lastDate":"d1","claimedTodayTokensByProvider":{"t":0},"usedSinceInstall":\#(used),"spentTokens":0,"party":[\#(party.joined(separator: ","))],"boxes":[\#(boxes.joined(separator: ","))],"representativeID":"r","dex":[],"inventory":{},"friendshipDate":"d1"}"#
 }
-private func decodeState(party: [String], boxes: [String]) throws -> CompanionState {
-    try JSONDecoder().decode(CompanionState.self, from: Data(saveJSON(party: party, boxes: boxes).utf8))
-}
-
 /// Answers per base id (an arguments-ignoring fake would hide a swapped lookup). Unknown ids throw.
 private struct Provider: PokeProviding {
     private static func line(_ base: Int, _ tree: EvoNode) -> EvoLine {
@@ -70,12 +58,8 @@ private func waitUntil(timeout: TimeInterval = 3, _ condition: @MainActor @escap
 
 private final class ShedSent: @unchecked Sendable { var titles: [String] = [] }
 
-/// A state that really has no box: init and decoding both normalize `boxes: []` into one empty box.
-private func stateWithoutBoxes(party: [String]) throws -> CompanionState {
-    var s = try decodeState(party: party, boxes: [])
-    s.boxes = []
-    return s
-}
+private let repoRoot = URL(fileURLWithPath: #filePath)
+    .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
 
 @MainActor
 final class StorageFullScenarioTests: XCTestCase {
@@ -200,144 +184,198 @@ final class StorageFullScenarioTests: XCTestCase {
         for (lang, word) in boxWord { XCTAssertTrue(row.conditionText(lang).contains(word), "\(lang): \(row.conditionText(lang))") }
     }
 
-    // MARK: AC2 - free cells
+    // MARK: #137 AC1 - the egg card with no free cell
 
-    func test_Given_Party6AndOneBoxAt27Of30_When_ReadingFreeCells_Then_3() throws {
-        let s = try decodeState(party: (0..<6).map { monSlot($0 == 0 ? "r" : "p\($0)") }, boxes: [boxJSON(mons: 27)])
-        XCTAssertEqual(s.freeCells, 3)
+    private func sixInParty() -> [String] { (0..<6).map { monSlot($0 == 0 ? "r" : "p\($0)") } }
+    private func fullStore(used: Int) throws -> CompanionStore {
+        try store(saveJSON(party: sixInParty(), boxes: [boxJSON(mons: 30, tag: "a"), boxJSON(mons: 30, tag: "c")], used: used))
+    }
+    /// 63 of 66 cells used: party 6 + box 1 full + box 2 at 27.
+    private func nearlyFullStore() throws -> CompanionStore {
+        try store(saveJSON(party: sixInParty(), boxes: [boxJSON(mons: 30, tag: "a"), boxJSON(mons: 27, tag: "c")],
+                           used: 1_000_000_000))
     }
 
-    func test_Given_Party4AndBoxesAt30And28WithOneEggAmongThem_When_ReadingFreeCells_Then_4() throws {
-        let party = [monSlot("r"), monSlot("p1"), monSlot("p2"), monSlot("p3")]
-        let s = try decodeState(party: party, boxes: [boxJSON(mons: 30, tag: "a"), boxJSON(mons: 27, eggs: 1, tag: "c")])
-        XCTAssertEqual(s.freeCells, 4, "2 party + 0 + 2; the egg occupies a cell")
-    }
+    private let noRoomKo = "빈 칸이 없어 살 수 없다"
 
-    func test_Given_Party6AndNoBoxes_When_ReadingFreeCells_Then_30() throws {
-        let s = try stateWithoutBoxes(party: (0..<6).map { monSlot($0 == 0 ? "r" : "p\($0)") })
-        XCTAssertTrue(s.boxes.isEmpty)
-        XCTAssertEqual(s.freeCells, 30, "the free first box counts as 30, like hasRoomForEgg")
-        XCTAssertTrue(s.hasRoomForEgg)
-    }
-
-    func test_Given_PartyOfEggsWith3SlotsFreeAndAFullBox_When_ReadingFreeCells_Then_3() throws {
-        let s = try decodeState(party: [monSlot("r")] + partyEggs(2), boxes: [boxJSON(mons: 20, eggs: 10)])
-        XCTAssertEqual(s.freeCells, 3)
-    }
-
-    // MARK: #134 AC5 - used / total over party plus all boxes
-
-    func test_Given_Party6AndBoxesAt30And27_When_ReadingTotalAndUsedCells_Then_66And63() throws {
-        let s = try decodeState(party: (0..<6).map { monSlot($0 == 0 ? "r" : "p\($0)") },
-                                boxes: [boxJSON(mons: 30, tag: "a"), boxJSON(mons: 27, tag: "c")])
-        XCTAssertEqual(s.totalCells, 66)
-        XCTAssertEqual(s.usedCells, 63)
-    }
-
-    func test_Given_Party4AndOneBoxOf29MonsAndEggs_When_ReadingTotalAndUsedCells_Then_36And33() throws {
-        let s = try decodeState(party: [monSlot("r"), monSlot("p1")] + partyEggs(2), boxes: [boxJSON(mons: 24, eggs: 5)])
-        XCTAssertEqual(s.totalCells, 36)
-        XCTAssertEqual(s.usedCells, 33, "eggs occupy cells in the party and in the box")
-    }
-
-    func test_Given_NoBoxAndParty2_When_ReadingTotalAndUsedCells_Then_36And2() throws {
-        let s = try stateWithoutBoxes(party: [monSlot("r"), monSlot("p1")])
-        XCTAssertEqual(s.totalCells, 36, "the free first box counts, like freeCells")
-        XCTAssertEqual(s.usedCells, 2)
-    }
-
-    // MARK: AC3 - the notice
-
-    func test_Given_6FreeCells_When_AskingBothSurfaces_Then_NilOnBoth() throws {
-        let s = try decodeState(party: (0..<6).map { monSlot($0 == 0 ? "r" : "p\($0)") }, boxes: [boxJSON(mons: 24)])
-        XCTAssertEqual(s.freeCells, 6)
-        XCTAssertNil(StorageNotice.cellsLeft(for: s, surface: .boxHeader))
-        XCTAssertNil(StorageNotice.cellsLeft(for: s, surface: .eggCard))
-    }
-
-    func test_Given_5FreeCells_When_AskingBothSurfaces_Then_5OnBoth() throws {
-        let s = try decodeState(party: (0..<6).map { monSlot($0 == 0 ? "r" : "p\($0)") }, boxes: [boxJSON(mons: 25)])
-        XCTAssertEqual(StorageNotice.threshold, 5)
-        XCTAssertEqual(StorageNotice.cellsLeft(for: s, surface: .boxHeader), 5)
-        XCTAssertEqual(StorageNotice.cellsLeft(for: s, surface: .eggCard), 5)
-    }
-
-    func test_Given_2FreeCells_When_AskingBothSurfaces_Then_2OnBoth() throws {
-        let s = try decodeState(party: (0..<6).map { monSlot($0 == 0 ? "r" : "p\($0)") }, boxes: [boxJSON(mons: 28)])
-        XCTAssertEqual(StorageNotice.cellsLeft(for: s, surface: .boxHeader), 2)
-        XCTAssertEqual(StorageNotice.cellsLeft(for: s, surface: .eggCard), 2)
-    }
-
-    func test_Given_0FreeCells_When_AskingBothSurfaces_Then_0OnTheBoxHeaderAndNilOnTheEggCard() throws {
-        let s = try decodeState(party: (0..<6).map { monSlot($0 == 0 ? "r" : "p\($0)") }, boxes: [boxJSON(mons: 30)])
-        XCTAssertEqual(s.freeCells, 0)
-        XCTAssertEqual(StorageNotice.cellsLeft(for: s, surface: .boxHeader), 0)
-        XCTAssertNil(StorageNotice.cellsLeft(for: s, surface: .eggCard), "the egg card shows the existing full hint instead")
-    }
-
-    func test_Given_PlentyOfRoomOrNoBoxes_When_AskingTheBoxHeader_Then_Nil() throws {
-        let roomy = try decodeState(party: [monSlot("r")], boxes: [boxJSON(mons: 3)])
-        XCTAssertNil(StorageNotice.cellsLeft(for: roomy, surface: .boxHeader))
-        let none = try stateWithoutBoxes(party: (0..<6).map { monSlot($0 == 0 ? "r" : "p\($0)") })
-        XCTAssertTrue(none.boxes.isEmpty)
-        XCTAssertNil(StorageNotice.cellsLeft(for: none, surface: .boxHeader), "30 free, never above 5")
-    }
-
-    func test_Given_TheTextsOf3And5Cells_When_ReadingEveryLanguage_Then_KoSaysNamgeunKanAndEveryLanguageCarriesTheNumber() {
-        XCTAssertEqual(L(.ko).storageCellsLeft(3), "남은 칸 3")
-        for lang in AppLanguage.allCases {
-            let l = L(lang)
-            XCTAssertTrue(l.storageCellsLeft(3).contains("3"), "\(lang)")
-            XCTAssertTrue(l.storageCellsLeft(5).contains("5"), "\(lang)")
-            XCTAssertNotEqual(l.storageCellsLeft(3), l.storageCellsLeft(5), "\(lang)")
-        }
-        XCTAssertEqual(Set(AppLanguage.allCases.map { L($0).storageCellsLeft(3) }).count, AppLanguage.allCases.count)
-    }
-
-    func test_Given_OneOrThreeCellsLeft_When_ReadingEsFrPt_Then_SingularAndPluralFormsAgree() {
-        XCTAssertEqual(L(.es).storageCellsLeft(1), "Queda 1")
-        XCTAssertEqual(L(.fr).storageCellsLeft(1), "1 restante")
-        XCTAssertEqual(L(.pt).storageCellsLeft(1), "Resta 1")
-        XCTAssertEqual(L(.es).storageCellsLeft(3), "Quedan 3")
-        XCTAssertEqual(L(.fr).storageCellsLeft(3), "3 restantes")
-        XCTAssertEqual(L(.pt).storageCellsLeft(3), "Restam 3")
-    }
-
-    // MARK: AC4 - tidy button
-
-    private func fullStore() throws -> CompanionStore {
-        try store(saveJSON(party: (0..<6).map { monSlot($0 == 0 ? "r" : "p\($0)") }, boxes: [boxJSON(mons: 30)]))
-    }
-
-    func test_Given_PartyAndBoxFull_When_ReadingTheEggStatus_Then_NoRoomOffersTidyAndOpeningItSelectsTheBoxTab() throws {
-        let s = try fullStore()
-        let status = EggPurchase.status(tier: nil, store: s)
+    func test_Given_PartyAndBoxesFullAndEnoughTokens_When_ReadingTheEggStatus_Then_NoRoomWithTheNoFreeCellText() throws {
+        let status = EggPurchase.status(tier: nil, store: try fullStore(used: 1_000_000_000))
         XCTAssertEqual(status, .noRoom)
-        XCTAssertTrue(status.offersTidy)
-        let nav = PopoverNavigation()
-        nav.tab = .shop
-        EggPurchase.openTidy(nav: nav)
-        XCTAssertEqual(nav.tab, .box)
+        XCTAssertEqual(status.reasonText(in: L(.ko)), noRoomKo)
     }
 
-    func test_Given_RoomButNoTokens_When_ReadingTheEggStatus_Then_NotEnoughTokensDoesNotOfferTidy() throws {
-        let s = try store(saveJSON(party: [monSlot("r")], boxes: [boxJSON(mons: 1)]))
-        let status = EggPurchase.status(tier: nil, store: s)
-        XCTAssertEqual(status, .notEnoughTokens)
-        XCTAssertFalse(status.offersTidy)
+    func test_Given_PartyAndBoxesFullAndTooFewTokens_When_ReadingTheEggStatus_Then_StillNoRoomNotNotEnoughTokens() throws {
+        let status = EggPurchase.status(tier: nil, store: try fullStore(used: 0))
+        XCTAssertEqual(status, .noRoom)
+        XCTAssertEqual(status.reasonText(in: L(.ko)), noRoomKo)
+        XCTAssertNotEqual(status.reasonText(in: L(.ko)), L(.ko).notEnoughTokens)
     }
 
-    func test_Given_RoomAndPlentyOfTokens_When_ReadingTheEggStatus_Then_BuyableDoesNotOfferTidy() throws {
-        let s = try store(saveJSON(party: [monSlot("r")], boxes: [boxJSON(mons: 1)], used: 1_000_000_000))
-        let status = EggPurchase.status(tier: nil, store: s)
-        XCTAssertEqual(status, .buyable)
-        XCTAssertFalse(status.offersTidy)
+    func test_Given_EveryLanguage_When_ReadingTheNoRoomText_Then_FilledDistinctAndNotTheOldFullText() throws {
+        let old: [AppLanguage: String] = [
+            .ko: "파티와 박스가 가득 찼어요", .en: "Party and boxes are full", .ja: "パーティとボックスが満員です",
+            .es: "Equipo y cajas llenos", .fr: "Équipe et boîtes pleines", .pt: "Equipe e caixas cheias",
+            .de: "Team und Boxen sind voll", .ru: "Команда и боксы заполнены",
+        ]
+        XCTAssertEqual(Set(old.keys), Set(AppLanguage.allCases))
+        var seen = Set<String>()
+        for (lang, was) in old {
+            let text = try XCTUnwrap(EggPurchaseStatus.noRoom.reasonText(in: L(lang)))
+            XCTAssertFalse(text.isEmpty, "\(lang)")
+            XCTAssertNotEqual(text, was, "\(lang) still says the party and boxes are full")
+            XCTAssertNotEqual(text, L(lang).notEnoughTokens, "\(lang)")
+            seen.insert(text)
+        }
+        XCTAssertEqual(seen.count, AppLanguage.allCases.count)
     }
 
-    func test_Given_TheTidyLabel_When_ReadingEveryLanguage_Then_KoSaysBakseuJeongriAndAllAreFilledAndDistinct() {
-        XCTAssertEqual(L(.ko).shopTidyBoxes, "박스 정리")
-        let all = AppLanguage.allCases.map { L($0).shopTidyBoxes }
-        XCTAssertFalse(all.contains(""))
-        XCTAssertEqual(Set(all).count, all.count)
+    // MARK: #137 AC1 / AC2 - rendered egg card and box header
+
+    private func render<V: View>(_ view: V, height: CGFloat) async throws -> NSBitmapImageRep {
+        let host = try await mount(view, height: height)
+        let bitmap = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+        host.cacheDisplay(in: host.bounds, to: bitmap)
+        return bitmap
+    }
+
+    private func mount<V: View>(_ view: V, height: CGFloat) async throws -> NSView {
+        let width = PopoverMetrics.scrollContentWidth
+        let host = NSHostingView(rootView: AnyView(view.frame(width: width, height: height, alignment: .topLeading)
+            .background(Color.white).environment(\.colorScheme, .light)))
+        host.frame = NSRect(x: 0, y: 0, width: width, height: height)
+        let window = NSWindow(contentRect: host.frame, styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.appearance = NSAppearance(named: .aqua)
+        window.contentView = host
+        window.setFrameOrigin(NSPoint(x: -10000, y: -10000))
+        window.orderFront(nil)
+        addTeardownBlock { @MainActor in window.close(); SpriteLoader.imageCache.removeAllObjects() }
+        try await Task.sleep(for: .milliseconds(500))
+        host.layoutSubtreeIfNeeded()
+        return host
+    }
+
+    private func sprites() throws -> SpriteStore {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("storage-full-sprites-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: dir) }
+        return SpriteStore(directory: dir)
+    }
+
+    private func recognized(_ bitmap: NSBitmapImageRep) throws -> String {
+        let request = VNRecognizeTextRequest()
+        request.recognitionLevel = .accurate
+        request.recognitionLanguages = ["en-US"]
+        return try TestOCR.perform(request, on: XCTUnwrap(bitmap.cgImage))
+            .compactMap { $0.topCandidates(1).first?.string }.joined(separator: "|").replacingOccurrences(of: " ", with: "")
+    }
+
+    /// Orange pixels right of `minX` points (the card's egg icon sits left of 50 and is not text).
+    private func orangePixels(_ bitmap: NSBitmapImageRep, fromX minX: CGFloat) -> Int {
+        let scale = CGFloat(bitmap.pixelsWide) / bitmap.size.width
+        var count = 0
+        for y in 0..<bitmap.pixelsHigh {
+            for x in Int(minX * scale)..<bitmap.pixelsWide {
+                guard let c = bitmap.colorAt(x: x, y: y)?.usingColorSpace(.deviceRGB) else { continue }
+                if c.redComponent > 0.85, c.greenComponent > 0.35, c.greenComponent < 0.75, c.blueComponent < 0.35 { count += 1 }
+            }
+        }
+        return count
+    }
+
+    func test_Given_63Of66CellsUsed_When_RenderingTheEggCard_Then_NoCellCountNoTidyButtonAndNoOrange() async throws {
+        let s = try nearlyFullStore()
+        let bitmap = try await render(EggCard(store: s, nav: PopoverNavigation(), tier: nil, spriteStore: try sprites()), height: 160)
+        let text = try recognized(bitmap)
+        XCTAssertTrue(text.contains("Egg"), "positive control: the card drew: \(text)")
+        XCTAssertFalse(text.contains("63/66"), text)
+        XCTAssertFalse(text.contains("Tidy"), text)
+        XCTAssertEqual(orangePixels(bitmap, fromX: 52), 0)
+    }
+
+    func test_Given_NoFreeCell_When_RenderingTheEggCard_Then_NoCellCountNoTidyButtonAndNoBuyButton() async throws {
+        let s = try fullStore(used: 1_000_000_000)
+        let bitmap = try await render(EggCard(store: s, nav: PopoverNavigation(), tier: nil, spriteStore: try sprites()), height: 160)
+        let text = try recognized(bitmap)
+        XCTAssertTrue(text.contains("Egg"), "positive control: the card drew: \(text)")
+        XCTAssertFalse(text.contains("66/66"), text)
+        XCTAssertFalse(text.contains("Tidy"), text)
+        XCTAssertFalse(text.split(separator: "|").contains("Buy"), text)
+        XCTAssertEqual(orangePixels(bitmap, fromX: 52), 0)
+    }
+
+    func test_Given_FiveOrFewerFreeCells_When_RenderingTheBoxHeader_Then_TheCountHasNoOrangePixel() async throws {
+        for (name, s) in [("3 free", try nearlyFullStore()), ("0 free", try fullStore(used: 0))] {
+            let bitmap = try await render(BoxGridView(store: s, controller: BoxController(store: s), spriteStore: try sprites()), height: 28)
+            let text = try recognized(bitmap)
+            XCTAssertTrue(text.contains("30/30"), "\(name): positive control, box 1's own count drew: \(text)")
+            XCTAssertEqual(orangePixels(bitmap, fromX: 0), 0, name)
+        }
+    }
+
+    // Box 1 reads "30 / 30" in all three; only the free cells elsewhere differ (box 2): 0, 3 or 30 free.
+    private func secondBoxStore(filled: Int) throws -> CompanionStore {
+        try store(saveJSON(party: sixInParty(), boxes: [boxJSON(mons: 30, tag: "a"), boxJSON(mons: filled, tag: "c")]))
+    }
+
+    private func boxHeader(secondBox filled: Int) async throws -> Data {
+        let s = try secondBoxStore(filled: filled)
+        let bitmap = try await render(BoxGridView(store: s, controller: BoxController(store: s), spriteStore: try sprites()), height: 28)
+        return try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
+    }
+
+    func test_Given_TheSameFullBoxWithFewOrPlentyFreeCellsElsewhere_When_RenderingItsHeader_Then_ThePixelsAreIdentical() async throws {
+        let plenty = try await boxHeader(secondBox: 0)
+        for filled in [27, 30] {
+            let few = try await boxHeader(secondBox: filled)
+            XCTAssertEqual(few, plenty, "header differs with \(30 - filled) free cells (weight, color or extra content)")
+        }
+    }
+
+    /// (label, tooltip) of every accessibility element of the grid. SwiftUI builds the tree only for an assistive
+    /// client, which `AXEnhancedUserInterface` stands in for; `.help` shows up as `accessibilityHelp`.
+    private func spokenTexts(secondBox filled: Int) async throws -> [[String]] {
+        let attribute = NSAccessibility.Attribute(rawValue: "AXEnhancedUserInterface")
+        NSApplication.shared.accessibilitySetValue(true, forAttribute: attribute)
+        addTeardownBlock { @MainActor in NSApplication.shared.accessibilitySetValue(false, forAttribute: attribute) }
+        let s = try secondBoxStore(filled: filled)
+        let host = try await mount(BoxGridView(store: s, controller: BoxController(store: s), spriteStore: try sprites()), height: 520)
+        var found: [[String]] = []
+        func walk(_ element: Any) {
+            guard let object = element as? NSObject else { return }
+            func get(_ name: String) -> Any? {
+                let selector = NSSelectorFromString(name)
+                return object.responds(to: selector) ? object.perform(selector)?.takeUnretainedValue() : nil
+            }
+            found.append([get("accessibilityLabel") as? String ?? "", get("accessibilityHelp") as? String ?? ""])
+            (get("accessibilityChildren") as? [Any] ?? []).forEach(walk)
+        }
+        walk(host)
+        return found
+    }
+
+    func test_Given_FiveOrFewerFreeCells_When_ReadingTheBoxHeader_Then_LabelIsNameAndCountOnlyWithNoTooltip() async throws {
+        let plenty = try await spokenTexts(secondBox: 0)
+        for filled in [0, 27, 30] {
+            let texts = try await spokenTexts(secondBox: filled)
+            let header = try XCTUnwrap(texts.first { $0[0].hasPrefix("Box 1") }, "positive control, the tree was read: \(texts)")
+            XCTAssertEqual(header, ["Box 1, 30 / 30", ""], "\(30 - filled) free")
+            XCTAssertEqual(texts, plenty, "no label or tooltip anywhere in the grid depends on the free cells")
+        }
+    }
+
+    // MARK: #137 AC2 - the notice code is gone
+
+    func test_Given_TheSources_When_LookingForTheCellsLeftNotice_Then_NoneOfItRemains() throws {
+        let banned = ["StorageNotice", "storageCellsLeft", "shopTidyBoxes", "offersTidy", "openTidy",
+                      "totalCells", "usedCells", "freeCells"]
+        let url = repoRoot.appendingPathComponent("Sources/PokeTokenBar")
+        let files = try XCTUnwrap(FileManager.default.enumerator(at: url, includingPropertiesForKeys: nil))
+            .compactMap { $0 as? URL }.filter { $0.pathExtension == "swift" }
+        XCTAssertFalse(files.isEmpty)
+        for file in files {
+            let code = try String(contentsOf: file, encoding: .utf8)
+            for word in banned { XCTAssertFalse(code.contains(word), "\(file.lastPathComponent) still has \(word)") }
+        }
     }
 }

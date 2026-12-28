@@ -24,6 +24,8 @@ struct BoxGridView: View {
     var onLayout: (@MainActor (BoxGridLayout) -> Void)? = nil
     /// Shows the [Trade] button left of the page arrows (#102); nil in tests and anywhere without a trade entry.
     var onTrade: (@MainActor () -> Void)? = nil
+    /// Opens a species' Pokédex detail page (`PopoverNavigation.openDexEntry`). nil = no [Pokédex] button.
+    var onOpenDexEntry: ((String) -> Void)? = nil
 
     private static let space = "boxGrid"
     private static let spacing: CGFloat = 4
@@ -78,19 +80,15 @@ struct BoxGridView: View {
 
     private func header(_ head: BoxHeader, _ l: L) -> some View {
         HStack(spacing: 6) {
-            let left = StorageNotice.cellsLeft(for: store.state, surface: .boxHeader)
-            let notice = left.map(l.storageCellsLeft)
             HStack(spacing: 6) {
                 Text(l.boxName(head.number)).font(.system(size: 13, weight: .semibold))
                 Text("\(head.filled) / \(head.capacity)")
-                    .font(.system(size: 12, weight: left == nil ? .regular : .semibold)).monospacedDigit()
-                    .foregroundStyle(left == nil ? Color.secondary : Color.orange)
+                    .font(.system(size: 12)).monospacedDigit()
+                    .foregroundStyle(.secondary)
             }
             .lineLimit(1).fixedSize().layoutPriority(1)
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel([l.boxName(head.number), "\(head.filled) / \(head.capacity)", notice]
-                .compactMap { $0 }.joined(separator: ", "))
-            .help(notice ?? "")
+            .accessibilityLabel("\(l.boxName(head.number)), \(head.filled) / \(head.capacity)")
             Spacer(minLength: 4)
             Button { controller.toggleSelecting() } label: {
                 HStack(spacing: 4) {
@@ -125,7 +123,7 @@ struct BoxGridView: View {
                       selected: cell.slotID != nil && cell.slotID == controller.selectedSlotID,
                       label: cell.slotID.map { slotName($0, l) } ?? "",
                       emptyLabel: l.partyEmptySlot,
-                      pokerusLabel: PokerusText.detail(slotID: cell.slotID, in: store.state, l: l),
+                      pokerusHelp: PokerusText.help(slotID: cell.slotID, in: store.state, l: l),
                       spriteStore: spriteStore) {
             if controller.isSelecting { controller.togglePick(cell.slotID) } else { controller.select(cell.slotID) }
         }
@@ -184,6 +182,10 @@ struct BoxGridView: View {
                         Text(shownName).font(.caption.weight(.semibold)).lineLimit(1).truncationMode(.tail)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
+                    if let onOpenDexEntry, let target = BoxGrid.dexTarget(for: id, in: store) {
+                        Button(l.dexTitle) { onOpenDexEntry(target) }
+                            .buttonStyle(.bordered).controlSize(.small).fixedSize()
+                    }
                     ForEach(actions.filter { !$0.kind.isMega }, id: \.kind) { action in
                         Button(title(action.kind, l)) { controller.perform(action.kind) }
                             .buttonStyle(.bordered).controlSize(.small).fixedSize()

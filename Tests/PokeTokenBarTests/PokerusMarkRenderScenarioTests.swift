@@ -246,7 +246,7 @@ final class PokerusMarkRenderScenarioTests: XCTestCase {
         }
     }
 
-    /// A 60 x 60 `StripCellView` with no `pokerusLabel`, sprites from an empty directory (the placeholder sprite, nothing downloaded).
+    /// A 60 x 60 `StripCellView` with no `pokerusHelp`, sprites from an empty directory (the placeholder sprite, nothing downloaded).
     private func renderCell(_ kind: PartyStripCell.Kind, mark: PokerusMark?) async throws -> Pixels {
         let cell = PartyStripCell(slotID: "c", kind: kind, isRepresentative: false, pokerusMark: mark)
         let view = StripCellView(cell: cell, selected: false, label: "cell", emptyLabel: "empty",

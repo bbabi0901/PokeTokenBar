@@ -672,7 +672,8 @@ struct BoxTabView: View {
         VStack(alignment: .leading, spacing: 6) {
             let controller = navigation.boxController(for: store)
             BoxGridView(store: store, controller: controller, spriteStore: spriteStore,
-                        onTrade: { navigation.openTrade(TradeScreenModel(store: store, nearby: .live())) })
+                        onTrade: { navigation.openTrade(TradeScreenModel(store: store, nearby: .live())) },
+                        onOpenDexEntry: { navigation.openDexEntry(collectionID: $0) })
                 .background(ScrollWheelPager(axis: .horizontal) { step in controller.page(by: step) })
             Spacer(minLength: 0)
         }
