@@ -1748,25 +1748,27 @@ struct L {
         case .expShare: return t("학습장치", "Exp. Share", "がくしゅうそうち", "Repartir Experiencia", "Multi Exp", "Compartilhar Exp.", "EP-Teiler", "Делёж опыта")
         }
     }
-    func itemDescription(_ kind: ItemKind) -> String {
+    /// `official` is the fetched game text; nil gives our own.
+    func itemDescription(_ kind: ItemKind, official: String? = nil) -> String {
+        if let official { return official }
         switch kind {
         case .shinyCharm:
-            return t("지니고 있으면 빛나는 포켓몬과 만나기 쉬워진다고 전해지는 이상하고 매우 반짝이는 부적.",
-                     "Having one of these mysterious shining charms makes it more likely you’ll encounter Shiny Pokémon in the wild.",
-                     "持っているとひかるポケモンと出会いやすくなるといわれる不思議でひかりかがやくおまもり。",
-                     "Misterioso amuleto brillante que aumenta la probabilidad de encontrar Pokémon variocolor.",
-                     "Un mystérieux charme scintillant qui facilite la rencontre avec les Pokémon chromatiques.",
+            return t("지니고 있으면 빛나는 포켓몬이 태어나기 쉬워지는 이상한 부적.",
+                     "A mysterious charm that makes Shiny Pokémon more likely to hatch while you have it.",
+                     "持っていると色違いのポケモンが生まれやすくなる不思議なおまもり。",
+                     "Un misterioso amuleto que, mientras lo tengas, hace más probable que nazca un Pokémon variocolor.",
+                     "Un charme mystérieux qui augmente les chances qu'un Pokémon chromatique éclose tant que tu le possèdes.",
                      "Um amuleto misterioso que, enquanto estiver com você, aumenta a chance de nascer um Pokémon shiny.",
-                     "Ein mysteriöser, schillernder Glücksbringer, der die Wahrscheinlichkeit erhöht, Schillernde Pokémon zu finden.",
+                     "Ein mysteriöser Pin, durch den leichter ein schillerndes Pokémon schlüpft, solange du ihn besitzt.",
                      "Загадочный талисман: пока он у вас, шанс вылупления шайни выше.")
         case .expShare:
-            return t("스위치를 켜면 지닌 포켓몬 모두가 경험치를 받을 수 있는 장치.",
-                     "Turning on this special device will allow all the Pokémon on your team to share in Exp. Points gained.",
-                     "スイッチをいれると手持ちのポケモンすべてが経験値をもらえる装置。",
-                     "Al activar el dispositivo, todos los Pokémon de tu equipo ganan puntos de experiencia tras los combates.",
-                     "Objet à activer. Il permet de faire gagner des Points d’Expérience à tous les Pokémon de l’équipe.",
+            return t("스위치를 켜면 파티의 다른 포켓몬도 경험치를 절반 받는 장치.",
+                     "A device that, when switched on, also gives the rest of your party half the experience.",
+                     "スイッチを入れると、パーティの他のポケモンも経験値を半分もらえる装置。",
+                     "Un dispositivo que, al encenderlo, hace que el resto del equipo también reciba la mitad de la experiencia.",
+                     "Un appareil qui, une fois allumé, donne aussi la moitié de l'expérience au reste de l'équipe.",
                      "Um aparelho que, quando ligado, também dá metade da experiência ao resto da equipe.",
-                     "Solange der EP-Teiler angeschaltet ist, erhält jedes Team-Pokémon nach einem Sieg Erfahrungspunkte.",
+                     "Ein Gerät, durch das eingeschaltet auch die anderen Pokémon im Team die halbe Erfahrung erhalten.",
                      "Устройство, которое во включённом состоянии даёт половину опыта и остальной команде.")
         }
     }
@@ -1928,10 +1930,9 @@ struct L {
 
 // MARK: 진화 도구 (#65) — 상점·가방 문구. 도구 이름은 `EvolutionItem.displayName`(PokéAPI 공식 이름).
 extension L {
-    /// The official game text, plus one sentence for the four items that only work at a certain time.
-    /// Portuguese and Russian have no official text: that sentence, or a short text by kind of item.
-    func evolutionItemDescription(_ item: EvolutionItem) -> String {
-        let official = EvolutionItem.officialDescriptions[item]?[lang.rawValue]
+    /// The official game text (nil gives our own text by kind of item), plus one sentence for the four
+    /// items that only work at a certain time.
+    func evolutionItemDescription(_ item: EvolutionItem, official: String? = nil) -> String {
         guard let condition = evolutionItemCondition(item) else { return official ?? evolutionItemKindDescription(item) }
         guard let official else { return condition }
         return official + (lang == .ja ? "" : " ") + condition
@@ -1971,22 +1972,45 @@ extension L {
     }
 
     private func evolutionItemKindDescription(_ item: EvolutionItem) -> String {
-        let (pt, ru) = switch item.role {
+        switch item.role {
         case .use where item.isStone:
-            ("Uma pedra peculiar que faz certas espécies de Pokémon evoluírem.",
-             "Странный камень, который заставляет некоторых покемонов эволюционировать.")
+            return t("어느 특정 포켓몬을 진화시키는 이상한 돌.",
+                     "A peculiar stone that can make certain species of Pokémon evolve.",
+                     "ある特定のポケモンを進化させる不思議な石。",
+                     "Una piedra peculiar que hace evolucionar a ciertas especies de Pokémon.",
+                     "Une pierre étrange qui fait évoluer certaines espèces de Pokémon.",
+                     "Uma pedra peculiar que faz certas espécies de Pokémon evoluírem.",
+                     "Ein sonderbarer Stein, durch den sich bestimmte Pokémon entwickeln.",
+                     "Странный камень, который заставляет некоторых покемонов эволюционировать.")
         case .use:
-            ("Um item que faz certas espécies de Pokémon evoluírem.",
-             "Предмет, который заставляет некоторых покемонов эволюционировать.")
+            return t("어느 특정 포켓몬을 진화시키는 도구.",
+                     "An item that can make certain species of Pokémon evolve.",
+                     "ある特定のポケモンを進化させる道具。",
+                     "Un objeto que hace evolucionar a ciertas especies de Pokémon.",
+                     "Un objet qui fait évoluer certaines espèces de Pokémon.",
+                     "Um item que faz certas espécies de Pokémon evoluírem.",
+                     "Ein Item, durch das sich bestimmte Pokémon entwickeln.",
+                     "Предмет, который заставляет некоторых покемонов эволюционировать.")
         case .heldTrade:
-            ("Certos Pokémon evoluem se forem trocados segurando-o.",
-             "Некоторые покемоны эволюционируют, если обменять их с этим предметом.")
+            return t("지니게 하고 교환하면 어느 특정 포켓몬이 진화한다.",
+                     "Certain Pokémon evolve when traded while holding it.",
+                     "持たせて交換すると、ある特定のポケモンが進化します。",
+                     "Ciertos Pokémon evolucionan si se intercambian llevándolo.",
+                     "Certains Pokémon évoluent s'ils sont échangés en le tenant.",
+                     "Certos Pokémon evoluem se forem trocados segurando-o.",
+                     "Bestimmte Pokémon entwickeln sich, wenn sie ihn beim Tausch tragen.",
+                     "Некоторые покемоны эволюционируют, если обменять их с этим предметом.")
         // The held level-up items are all covered by `evolutionItemCondition`.
         case .preventsEvolution, .heldLevelUp:
-            ("Uma pedra peculiar que impede de evoluir o Pokémon que a segurar.",
-             "Странный камень: пока покемон держит его, он не эволюционирует.")
+            return t("지닌 동안에는 진화하지 않게 되는 이상한 돌.",
+                     "A Pokémon holding this peculiar stone is prevented from evolving.",
+                     "持たせている間はポケモンが進化しなくなる不思議な石。",
+                     "Una piedra peculiar que impide evolucionar al Pokémon que la lleve.",
+                     "Une pierre étrange qui empêche d'évoluer le Pokémon qui la tient.",
+                     "Uma pedra peculiar que impede de evoluir o Pokémon que a segurar.",
+                     "Ein sonderbarer Stein, der ein Pokémon am Entwickeln hindert, solange es ihn trägt.",
+                     "Странный камень: пока покемон держит его, он не эволюционирует.")
         }
-        return lang == .ru ? ru : pt
     }
     var bagUseItem: String { t("쓰기", "Use", "使う", "Usar", "Utiliser", "Usar", "Benutzen", "Использовать") }
     var bagGiveItem: String { t("지니게 하기", "Give", "持たせる", "Dar", "Donner", "Entregar", "Geben", "Дать") }

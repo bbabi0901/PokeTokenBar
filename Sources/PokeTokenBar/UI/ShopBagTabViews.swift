@@ -180,8 +180,9 @@ struct ShopEvolutionRow: View {
             }
             if confirming { Text(l.buyConfirm(name)).font(.caption2).foregroundStyle(.secondary) }
             if isExpanded {
-                Text(l.evolutionItemDescription(item)).font(.caption).foregroundStyle(.secondary)
+                Text(store.evolutionItemDescription(item)).font(.caption).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
+                    .task(id: item) { await store.loadItemText(itemName: item.rawValue) }
             }
         }
         .padding(.horizontal, 10).padding(.vertical, 6)
