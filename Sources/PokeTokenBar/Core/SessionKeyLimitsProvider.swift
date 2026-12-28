@@ -191,7 +191,7 @@ struct SessionKeyLimitsProvider: ClaudeLimitsProviding, SessionKeyManaging {
             // 실측(2026-08-30): 실제 앱에서 저장된 세션 키의 한 글자를 바꾸자 usage 와 organizations 가
             // 함께 403 을 냈다(`session key limits failed: httpStatus(403)`). 죽은 키는 401 이 아니라
             // 403 이다 — mapFailure 가 401 만 sessionKeyInvalid 로 접는 탓에, 세션 키 만료가 UsageStore
-            // 에서 OAuth 만료로 분류돼 "Claude Code 를 실행하세요"라는 엉뚱한 안내가 나갔다.
+            // 에서 OAuth 만료로 분류돼 "Claude Code를 실행하면 갱신된다"라는 엉뚱한 안내가 나갔다.
             // (curl 로는 확인 못 한다 — 파일 상단 '검증 함정' 주석 참조.)
             throw LimitsError.sessionKeyInvalid
         }

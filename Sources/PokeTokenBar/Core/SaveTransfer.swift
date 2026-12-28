@@ -24,7 +24,7 @@ struct SaveEnvelope: Codable, Sendable {
 }
 
 /// 봉투의 앞부분만 읽는 최소 구조 — 본문(`state`)이 상위 스키마라 못 읽히더라도 "새 버전 세이브"임을
-/// 알아보고 정확한 안내를 하기 위해서다. 이게 없으면 상위 스키마 파일이 "세이브 파일이 아니에요"로
+/// 알아보고 정확한 안내를 하기 위해서다. 이게 없으면 상위 스키마 파일이 "세이브 파일이 아니다"로
 /// 뜬다(사용자는 앱을 업데이트하면 된다는 걸 모른다).
 private struct SaveHeader: Decodable {
     let format: String

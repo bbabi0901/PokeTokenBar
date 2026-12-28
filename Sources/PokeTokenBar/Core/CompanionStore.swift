@@ -929,7 +929,7 @@ final class CompanionStore {
         judgePokerus(tokensUsedNow: false)
         // 이벤트(진화/졸업/부화) 창 만료 — .levelUp 창이 끝날 때 문구 플래그를 함께 정리한다.
         // justEvolvedTo 는 여기(창 만료)에서만 지운다: 과거엔 매 update() 초입에 무조건 nil 로 밀어,
-        // 진화 후 4초 창 도중 update 틱이 끼면 "…(으)로 진화했어요"→"성장했어요"로 되돌아갔다(회귀 #4).
+        // 진화 후 4초 창 도중 update 틱이 끼면 "…(으)로 진화했다!"→"성장했다!"로 되돌아갔다(회귀 #4).
         if let until = eventUntil, clock() > until {
             justGraduated = nil; justEvolvedTo = nil; eventUntil = nil
         }
@@ -1024,7 +1024,7 @@ final class CompanionStore {
             let newName = formDisplayName(line.localizedName(next.speciesID, state.language),
                                           speciesID: next.speciesID, form: state.active?.form)   // the evolved form (e.g. Basculegion female)
             celebrateRepresentativeEvolution(from: oldName, to: newName)
-            if let shed { spawnShedinja(shed, from: a, level: level, sourceName: oldName) }
+            if let shed { spawnShedinja(shed, from: a, level: level) }
         }
         // A held level-up item evolves on a level-up, or at Lv.100 on any update (no further level-up can come).
         if leveledUp || level >= PokemonBalance.maxLevel { evolveByHeldItem(in: line) }
@@ -1061,7 +1061,7 @@ final class CompanionStore {
     func celebrateRepresentativeEvolution(from oldName: String, to newName: String) {
         justEvolvedTo = newName
         fireCelebration(.evolve)
-        // 짧은 levelUp 창 — 진화 순간 "…(으)로 진화했어요" 문구 노출(hatch/graduate 와 동일 패턴).
+        // 짧은 levelUp 창 — 진화 순간 "…(으)로 진화했다!" 문구 노출(hatch/graduate 와 동일 패턴).
         // 이게 없으면 computeState 가 .levelUp 을 안 내 statusEvolved 가 도달 불가(dead code)였다.
         eventUntil = clock().addingTimeInterval(4)
         showRepresentativeOnPet()
