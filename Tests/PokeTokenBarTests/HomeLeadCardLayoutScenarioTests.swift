@@ -312,7 +312,7 @@ final class HomeLeadCardLayoutScenarioTests: XCTestCase {
         // Where the egg lines were before D57 (measured on the unchanged card, en): the egg card is not part of the new layout.
         let incubating = try line(r, { $0.norm.contains("incubat") }, "the incubation label")
         let toHatch = try line(r, { $0.norm.contains("tohatch") }, "the tokens-to-hatch line")
-        let hint = try line(r, { $0.norm.hasPrefix("growsfrom") }, "the first-run hint")
+        let hint = try line(r, { $0.norm.hasPrefix("youregghatches") }, "the first-run hint")
         XCTAssertEqual(incubating.rect.minY, 112.5, accuracy: 1.5, "incubation label: \(incubating.rect)")
         XCTAssertEqual(toHatch.rect.minY, 146.0, accuracy: 1.5, "to-hatch line: \(toHatch.rect)")
         XCTAssertEqual(hint.rect.minY, 161.8, accuracy: 1.5, "hint line: \(hint.rect)")

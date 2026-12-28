@@ -298,8 +298,8 @@ final class ShopBagSearchScenarioTests: XCTestCase {
 
     func test_Given_ADescriptionWord_When_Searching_Then_OnlyNamesAreSearched() throws {
         let s = try store(.en)
-        XCTAssertEqual(s.l.eggDescription(nil).localizedCaseInsensitiveContains("adds"), true, "fixture: the egg description holds the word")
-        XCTAssertEqual(s.shopSearchResults("adds"), [])
+        XCTAssertEqual(s.l.eggDescription(nil).localizedCaseInsensitiveContains("what"), true, "fixture: the egg description holds the word")
+        XCTAssertEqual(s.shopSearchResults("what"), [])
     }
 
     func test_Given_TheKoreanScreen_When_SearchingAnEnglishName_Then_NoResult_AndTheJapaneseScreenFindsOnlyJapanese() throws {
