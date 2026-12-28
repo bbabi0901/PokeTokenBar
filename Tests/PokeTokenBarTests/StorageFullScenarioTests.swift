@@ -232,6 +232,13 @@ final class StorageFullScenarioTests: XCTestCase {
     // MARK: #137 AC1 / AC2 - rendered egg card and box header
 
     private func render<V: View>(_ view: V, height: CGFloat) async throws -> NSBitmapImageRep {
+        let host = try await mount(view, height: height)
+        let bitmap = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+        host.cacheDisplay(in: host.bounds, to: bitmap)
+        return bitmap
+    }
+
+    private func mount<V: View>(_ view: V, height: CGFloat) async throws -> NSView {
         let width = PopoverMetrics.scrollContentWidth
         let host = NSHostingView(rootView: AnyView(view.frame(width: width, height: height, alignment: .topLeading)
             .background(Color.white).environment(\.colorScheme, .light)))
@@ -245,9 +252,7 @@ final class StorageFullScenarioTests: XCTestCase {
         addTeardownBlock { @MainActor in window.close(); SpriteLoader.imageCache.removeAllObjects() }
         try await Task.sleep(for: .milliseconds(500))
         host.layoutSubtreeIfNeeded()
-        let bitmap = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
-        host.cacheDisplay(in: host.bounds, to: bitmap)
-        return bitmap
+        return host
     }
 
     private func sprites() throws -> SpriteStore {
@@ -305,6 +310,57 @@ final class StorageFullScenarioTests: XCTestCase {
             let text = try recognized(bitmap)
             XCTAssertTrue(text.contains("30/30"), "\(name): positive control, box 1's own count drew: \(text)")
             XCTAssertEqual(orangePixels(bitmap, fromX: 0), 0, name)
+        }
+    }
+
+    // Box 1 reads "30 / 30" in all three; only the free cells elsewhere differ (box 2): 0, 3 or 30 free.
+    private func secondBoxStore(filled: Int) throws -> CompanionStore {
+        try store(saveJSON(party: sixInParty(), boxes: [boxJSON(mons: 30, tag: "a"), boxJSON(mons: filled, tag: "c")]))
+    }
+
+    private func boxHeader(secondBox filled: Int) async throws -> Data {
+        let s = try secondBoxStore(filled: filled)
+        let bitmap = try await render(BoxGridView(store: s, controller: BoxController(store: s), spriteStore: try sprites()), height: 28)
+        return try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
+    }
+
+    func test_Given_TheSameFullBoxWithFewOrPlentyFreeCellsElsewhere_When_RenderingItsHeader_Then_ThePixelsAreIdentical() async throws {
+        let plenty = try await boxHeader(secondBox: 0)
+        for filled in [27, 30] {
+            let few = try await boxHeader(secondBox: filled)
+            XCTAssertEqual(few, plenty, "header differs with \(30 - filled) free cells (weight, color or extra content)")
+        }
+    }
+
+    /// (label, tooltip) of every accessibility element of the grid. SwiftUI builds the tree only for an assistive
+    /// client, which `AXEnhancedUserInterface` stands in for; `.help` shows up as `accessibilityHelp`.
+    private func spokenTexts(secondBox filled: Int) async throws -> [[String]] {
+        let attribute = NSAccessibility.Attribute(rawValue: "AXEnhancedUserInterface")
+        NSApplication.shared.accessibilitySetValue(true, forAttribute: attribute)
+        addTeardownBlock { @MainActor in NSApplication.shared.accessibilitySetValue(false, forAttribute: attribute) }
+        let s = try secondBoxStore(filled: filled)
+        let host = try await mount(BoxGridView(store: s, controller: BoxController(store: s), spriteStore: try sprites()), height: 520)
+        var found: [[String]] = []
+        func walk(_ element: Any) {
+            guard let object = element as? NSObject else { return }
+            func get(_ name: String) -> Any? {
+                let selector = NSSelectorFromString(name)
+                return object.responds(to: selector) ? object.perform(selector)?.takeUnretainedValue() : nil
+            }
+            found.append([get("accessibilityLabel") as? String ?? "", get("accessibilityHelp") as? String ?? ""])
+            (get("accessibilityChildren") as? [Any] ?? []).forEach(walk)
+        }
+        walk(host)
+        return found
+    }
+
+    func test_Given_FiveOrFewerFreeCells_When_ReadingTheBoxHeader_Then_LabelIsNameAndCountOnlyWithNoTooltip() async throws {
+        let plenty = try await spokenTexts(secondBox: 0)
+        for filled in [0, 27, 30] {
+            let texts = try await spokenTexts(secondBox: filled)
+            let header = try XCTUnwrap(texts.first { $0[0].hasPrefix("Box 1") }, "positive control, the tree was read: \(texts)")
+            XCTAssertEqual(header, ["Box 1, 30 / 30", ""], "\(30 - filled) free")
+            XCTAssertEqual(texts, plenty, "no label or tooltip anywhere in the grid depends on the free cells")
         }
     }
 
