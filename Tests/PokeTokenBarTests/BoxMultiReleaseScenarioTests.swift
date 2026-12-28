@@ -701,7 +701,7 @@ final class BoxMultiReleaseScenarioTests: XCTestCase {
         XCTAssertEqual(l.boxSelect, "선택")
         XCTAssertEqual(l.boxSelectDone, "완료")
         XCTAssertEqual(l.boxPickedCount(3), "3마리 선택")
-        XCTAssertEqual(l.boxBulkReleaseConfirm(12), "12마리를 내보낼까요? 되돌릴 수 없어요")
+        XCTAssertEqual(l.boxBulkReleaseConfirm(12), "12마리를 내보내겠습니까? 되돌릴 수 없다.")
     }
 
     func test_GivenEveryLanguage_When_ReadingTheStrings_Then_NonEmptyDistinctAndTheNumberAppears() {

@@ -33,11 +33,11 @@ final class KoreanParticleTests: XCTestCase {
     /// 실제 문구 — 스크린샷으로 보고된 "유니란이(가)"·"듀란(으)로"·"란쿨루스(으)로"가 사라진다.
     func testKoreanCopyUsesTheMatchingParticle() {
         let l = L(.ko)
-        XCTAssertEqual(l.notifHatchBody("유니란"), "알에서 유니란이 나왔어요!")
-        XCTAssertEqual(l.notifShinyHatchBody("뚜벅쵸", odds: 48), "이로치 뚜벅쵸가 태어났어요! (1/48)")
-        XCTAssertEqual(l.notifEvolveBody(from: "솔록", to: "듀란"), "솔록이 듀란으로 진화했어요!")
-        XCTAssertEqual(l.statusEvolved("란쿨루스"), "란쿨루스로 진화했어요!")
-        XCTAssertEqual(l.eggBuyConfirm(l.eggName(nil), destination: .party), "포켓몬 알을 사서 파티에 넣을까요?")
+        XCTAssertEqual(l.notifHatchBody("유니란"), "알에서 유니란이 태어났다!")
+        XCTAssertEqual(l.notifShinyHatchBody("뚜벅쵸", odds: 48), "이로치 뚜벅쵸가 태어났다! (1/48)")
+        XCTAssertEqual(l.notifEvolveBody(from: "솔록", to: "듀란"), "솔록이 듀란으로 진화했다!")
+        XCTAssertEqual(l.statusEvolved("란쿨루스"), "란쿨루스로 진화했다!")
+        XCTAssertEqual(l.eggBuyConfirm(l.eggName(nil), destination: .party), "포켓몬 알을 사서 파티에 넣겠습니까?")
     }
 
     /// 조사 선택은 한국어 문구에만 적용된다.

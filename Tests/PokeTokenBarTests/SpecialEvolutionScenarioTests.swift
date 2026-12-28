@@ -18,7 +18,7 @@ import XCTest
 //       the target is an individual whose current species has a HiddenEvolution with `peatBlock == true` (Ursaring), no Everstone held,
 //       and `MoonPhase.isFullMoonNight(clock())` (the store's injected clock). A failed use changes nothing (the bag keeps its count).
 //   Core/HiddenEvolutions.swift
-//     HiddenEvolutionCategory.special                // 6th category; hint(_:) non-empty in every language, ko reads "특별한 경험이 필요할 것 같다…"
+//     HiddenEvolutionCategory.special                // 6th category; hint(_:) non-empty in every language, ko reads "특별한 조건이 있다" (#139)
 //     HiddenEvolution gains (declare AFTER `shed`, all default nil / false):
 //       var releasedCount: Int? = nil     // releases of the evolving species itself (save-wide) needed
 //       var usageSegments: Int? = nil     // segments as representative with tokens used
@@ -760,7 +760,7 @@ final class SpecialEvolutionScenarioTests: XCTestCase {
         XCTAssertEqual(HiddenEvolutionCategory.allCases.count, 6)
         XCTAssertEqual(Set(HiddenEvolutionCategory.allCases.map { $0.hint(.en) }).count, 6)
         for language in AppLanguage.allCases { XCTAssertFalse(HiddenEvolutionCategory.special.hint(language).isEmpty, "\(language)") }
-        XCTAssertTrue(HiddenEvolutionCategory.special.hint(.ko).contains("특별한 경험"))
+        XCTAssertTrue(HiddenEvolutionCategory.special.hint(.ko).contains("특별한 조건이 있다"))
         let rows = [HiddenEvolution(to: 983, releasedCount: 3), HiddenEvolution(to: 899, usageSegments: 20),
                     HiddenEvolution(to: 979, heavySegments: 20), HiddenEvolution(to: 901, peatBlock: true)]
         for row in rows {

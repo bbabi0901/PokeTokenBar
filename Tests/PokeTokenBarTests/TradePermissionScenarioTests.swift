@@ -153,7 +153,7 @@ final class TradePermissionScenarioTests: XCTestCase {
     }
 
     func test_Given_Korean_When_TheNoticeAndButtonTextsAreBuilt_Then_TheyAreTheExactSentences() {
-        XCTAssertEqual(L(.ko).localNetworkDeniedNotice, "로컬 네트워크 접근이 꺼져 있어 근처 Mac을 찾을 수 없습니다")
+        XCTAssertEqual(L(.ko).localNetworkDeniedNotice, "로컬 네트워크 접근이 꺼져 있어 근처 Mac을 찾을 수 없다")
         XCTAssertEqual(L(.ko).localNetworkOpenSettings, "설정 열기")
     }
 

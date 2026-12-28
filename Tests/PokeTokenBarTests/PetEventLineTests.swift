@@ -96,9 +96,9 @@ final class PetEventLineTests: XCTestCase {
 
     func testEvolutionLineNamesBothWithTheRightKoreanParticles() {
         let ko = L(.ko)
-        XCTAssertEqual(ko.notifEvolveBody(from: "피카츄", to: "라이츄"), "피카츄가 라이츄로 진화했어요!")
-        XCTAssertEqual(ko.notifEvolveBody(from: "리자드", to: "리자몽"), "리자드가 리자몽으로 진화했어요!")
-        XCTAssertEqual(ko.notifEvolveBody(from: "이상해씨", to: "이상해풀"), "이상해씨가 이상해풀로 진화했어요!")
+        XCTAssertEqual(ko.notifEvolveBody(from: "피카츄", to: "라이츄"), "피카츄가 라이츄로 진화했다!")
+        XCTAssertEqual(ko.notifEvolveBody(from: "리자드", to: "리자몽"), "리자드가 리자몽으로 진화했다!")
+        XCTAssertEqual(ko.notifEvolveBody(from: "이상해씨", to: "이상해풀"), "이상해씨가 이상해풀로 진화했다!")
         XCTAssertEqual(L(.en).notifEvolveBody(from: "Pichu", to: "Pikachu"), "Pichu evolved into Pikachu!")
         for language in AppLanguage.allCases {
             let text = L(language).notifEvolveBody(from: "AAA", to: "BBB")
