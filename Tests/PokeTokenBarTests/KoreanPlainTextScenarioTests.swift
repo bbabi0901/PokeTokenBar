@@ -117,6 +117,9 @@ final class KoreanPlainTextScenarioTests: XCTestCase {
         Row("grokAuthExpiredHint", "Grok CLI를 실행하면 갱신된다. 안 되면 grok login을 실행할 것.") { $0.grokAuthExpiredHint },
         Row("cursorAuthExpiredTitle", "Cursor 세션이 만료됐다") { $0.cursorAuthExpiredTitle },
         Row("cursorAuthExpiredHint", "Cursor IDE에 다시 로그인할 것.") { $0.cursorAuthExpiredHint },
+        Row("skippedVersion", "건너뛴 버전: v2.5.1") { $0.skippedVersion("2.5.1") },
+        Row("updateFound", "새 버전: v2.5.2") { $0.updateFound("2.5.2") },
+        Row("reportMailFallback", "메일 앱을 열 수 없다. 받는 주소: \(SupportMail.address)") { $0.reportMailFallback(SupportMail.address) },
         Row("upToDate", "최신 버전이다 (v2.5.1)") { $0.upToDate("2.5.1") },
         Row("bagEmptyTitle", "가방이 비어 있다!") { $0.bagEmptyTitle },
         Row("itemDescription shinyCharm", "지니고 있으면 빛나는 포켓몬이 태어나기 쉬워지는 이상한 부적.") { $0.itemDescription(.shinyCharm) },
@@ -156,8 +159,8 @@ final class KoreanPlainTextScenarioTests: XCTestCase {
         Row("bagPickGiveTarget", "누구에게 지니게 하겠습니까?") { $0.bagPickGiveTarget },
         Row("tradeNoPeers", "근처에 교환할 수 있는 Mac이 없다") { $0.tradeNoPeers },
         Row("tradeNoPeersHint", "두 Mac 모두 이 화면을 열어 두어야 한다.") { $0.tradeNoPeersHint },
-        Row("tradeIncoming 구구", "구구가 교환을 요청했다") { $0.tradeIncoming("구구") },
-        Row("tradeIncoming 리자몽", "리자몽이 교환을 요청했다") { $0.tradeIncoming("리자몽") },
+        Row("tradeIncoming 구구", "교환 요청이 왔다: 구구") { $0.tradeIncoming("구구") },
+        Row("tradeIncoming latin", "교환 요청이 왔다: MacBook Pro") { $0.tradeIncoming("MacBook Pro") },
         Row("tradeDeclinedNotice", "상대가 교환을 거절했다") { $0.tradeDeclinedNotice },
         Row("tradeConnectionFailedNotice", "연결하지 못했다. 두 Mac이 같은 네트워크에 있는지 확인할 것.") { $0.tradeConnectionFailedNotice },
         Row("tradeJournalNotice", "끝나지 않은 교환이 있다. 같은 상대와 다시 연결하면 이어진다.") { $0.tradeJournalNotice },
@@ -215,8 +218,24 @@ final class KoreanPlainTextScenarioTests: XCTestCase {
         Row("hintSpecial", "특별한 조건이 있다") { $0.hintSpecial },
         Row("condShed", "빈 칸이 있으면 껍질몬도 생긴다") { $0.condShed },
         Row("evolutionEverstone", "변함없는돌을 지녀 진화하지 않는다") { $0.evolutionEverstone },
-        Row("shedinjaAppearedBody", "껍질몬이 빈 칸에 들어왔다!") { $0.shedinjaAppearedBody("토중몬") },
+        Row("shedinjaAppearedBody", "껍질몬이 빈 칸에 들어왔다!") { $0.shedinjaAppearedBody },
     ] }
+
+    private static var longTexts: [(String, Text)] { [
+        ("importConfirmBody", { $0.importConfirmBody(incomingDex: 82, incomingTokens: "ZQXA", exportedAt: "ZQXB",
+                                                     sourceDevice: "ZQXC", currentDex: 83, currentTokens: "ZQXD") }),
+        ("restoreConfirmBody", { $0.restoreConfirmBody(snapshotDate: "ZQXB", snapshotDex: 82, snapshotTokens: "ZQXA",
+                                                       currentDex: 83, currentTokens: "ZQXD") }),
+        ("reportMailBody", { $0.reportMailBody(version: "ZQXA", os: "ZQXB") }),
+    ] }
+
+    func test_GivenKorean_WhenReadingTheLongTexts_ThenTheirChangedPartReadsAsWritten() {
+        let l = L(.ko)
+        let text = Dictionary(uniqueKeysWithValues: Self.longTexts.map { ($0.0, $0.1(l)) })
+        XCTAssertTrue(text["importConfirmBody"]!.hasSuffix("\n\n이 Mac의 진행은 대체된다. 직전 상태는 백업으로 남는다. (최근 5개)"), text["importConfirmBody"]!)
+        XCTAssertTrue(text["restoreConfirmBody"]!.hasSuffix("\n\n현재 상태는 새 스냅샷으로 저장한다."), text["restoreConfirmBody"]!)
+        XCTAssertTrue(text["reportMailBody"]!.contains("\n(언제, 어떤 화면에서, 어떻게 됐는지 적을 것)\n"), text["reportMailBody"]!)
+    }
 
     private static func cocoa(_ code: Int) -> NSError { NSError(domain: NSCocoaErrorDomain, code: code) }
 
@@ -225,17 +244,6 @@ final class KoreanPlainTextScenarioTests: XCTestCase {
         for row in Self.rows {
             XCTAssertEqual(row.text(l), row.expected, row.member)
         }
-    }
-
-    /// AC1: a version number or a mail address still gets one particle, read aloud (1 일, 2 이, .com 컴).
-    func test_GivenAValueEndingInADigitOrLatinLetter_WhenReadingKorean_ThenOneParticleIsChosen() {
-        let l = L(.ko)
-        XCTAssertEqual(l.skippedVersion("2.5.1"), "v2.5.1을 건너뛰었다")
-        XCTAssertEqual(l.skippedVersion("2.5.2"), "v2.5.2를 건너뛰었다")
-        XCTAssertEqual(l.updateFound("2.5.1"), "새 버전 v2.5.1이 있다")
-        XCTAssertEqual(l.updateFound("2.5.2"), "새 버전 v2.5.2가 있다")
-        XCTAssertEqual(l.reportMailFallback(SupportMail.address),
-                       "메일 앱을 열 수 없다. \(SupportMail.address)으로 직접 보낼 것.")
     }
 
     // MARK: - AC2: source scan
@@ -329,9 +337,9 @@ final class KoreanPlainTextScenarioTests: XCTestCase {
     func test_GivenTheOtherSevenLanguages_WhenReadingTheChangedTexts_ThenNoSentencesAreJoinedByADash() {
         for language in AppLanguage.allCases where language != .ko {
             let l = L(language)
-            for row in Self.rows {
-                let text = row.text(l)
-                XCTAssertNil(text.range(of: "—| – |―", options: .regularExpression), "\(language).\(row.member): \(text)")
+            for (member, read) in Self.rows.map({ ($0.member, $0.text) }) + Self.longTexts {
+                let text = read(l)
+                XCTAssertNil(text.range(of: "—| – |―", options: .regularExpression), "\(language).\(member): \(text)")
             }
         }
     }
@@ -381,7 +389,7 @@ final class KoreanPlainTextScenarioTests: XCTestCase {
 
     // MARK: - AC5: values keep showing
 
-    /// `shedinjaAppearedBody` is left out: the new Korean text has no name (reported to the planner).
+    /// `shedinjaAppearedBody` is exempt: its new text has no name in any language.
     func test_GivenADistinctMarkerPerValue_WhenReadingAChangedTextInEveryLanguage_ThenEveryMarkerAppears() {
         let a = "ZQXA", b = "ZQXB"
         let cases: [(String, [String], Text)] = [
@@ -428,6 +436,9 @@ final class KoreanPlainTextScenarioTests: XCTestCase {
             ("tradeEvolvedDetail from", [a, b], { $0.tradeEvolvedDetail(a, from: b) }),
             ("pokerusOnsetBody", [a], { $0.pokerusOnsetBody(a) }),
             ("pokerusSpreadBody", [a], { $0.pokerusSpreadBody(a) }),
+            ("importConfirmBody", ["82", "83", "ZQXA", "ZQXB", "ZQXC", "ZQXD"], Self.longTexts[0].1),
+            ("restoreConfirmBody", ["82", "83", "ZQXA", "ZQXB", "ZQXD"], Self.longTexts[1].1),
+            ("reportMailBody", ["ZQXA", "ZQXB"], Self.longTexts[2].1),
         ]
         for language in AppLanguage.allCases {
             let l = L(language)
