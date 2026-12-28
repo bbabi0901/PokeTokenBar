@@ -5,7 +5,13 @@ struct PokerusNotification: Equatable {
     let body: String
 }
 
-/// The words of Pokérus (#117): the mark's letters, the detail line (also the mark's label and help) and the notifications.
+/// The words of Pokérus (#117): the mark's letters, the detail line (also the hover bubble's title) and the notifications.
+/// The mark's hover bubble: the detail line and what it does.
+struct PokerusHelp: Equatable {
+    let title: String
+    let effect: String
+}
+
 enum PokerusText {
     /// The same letters in every language.
     static let badge = "PKRS"
@@ -20,6 +26,12 @@ enum PokerusText {
     /// The detail line of an individual by id (party slot id or box profile instance id); nil = none to show.
     static func detail(slotID: String?, in state: CompanionState, l: L) -> String? {
         slotID.flatMap { state.individual(id: $0)?.pokerus }.map { detail(for: $0, l: l) }
+    }
+
+    static func help(slotID: String?, in state: CompanionState, l: L) -> PokerusHelp? {
+        slotID.flatMap { state.individual(id: $0)?.pokerus }.map {
+            PokerusHelp(title: detail(for: $0, l: l), effect: l.pokerusEffect($0))
+        }
     }
 
     /// One notification per kind present, onset first. `names`: slot id -> display name. Cured is not announced.
@@ -46,6 +58,17 @@ extension L {
           "Pokérus · noch \(n) Tag\(n == 1 ? "" : "e")", "Покерус · осталось дней: \(n)")
     }
     var pokerusCuredDetail: String { t("포케러스 완치", "Pokérus cured", "ポケルス 完治", "Pokérus curado", "Pokérus guéri", "Pokérus curado", "Pokérus geheilt", "Покерус вылечен") }
+    func pokerusEffect(_ status: PokerusStatus) -> String {
+        switch status {
+        case .infected:
+            t("걸려 있는 동안 경험치를 2배로 받는다.", "Earns double experience while infected.", "かかっている間、経験値が2倍になる。",
+              "Gana el doble de experiencia mientras lo tenga.", "Gagne le double d’expérience tant qu’il est infecté.",
+              "Ganha o dobro de experiência enquanto estiver infectado.", "Erhält doppelte Erfahrung, solange es infiziert ist.", "Пока он длится, опыт удваивается.")
+        case .cured:
+            t("다시 걸리지 않는다.", "Cannot catch it again.", "二度とかからない。", "No vuelve a contagiarse.", "Ne peut plus l’attraper.",
+              "Não pega de novo.", "Steckt sich nicht erneut an.", "Повторно не заразится.")
+        }
+    }
     var pokerusOnsetTitle: String { t("포케러스!", "Pokérus!", "ポケルス！", "¡Pokérus!", "Pokérus !", "Pokérus!", "Pokérus!", "Покерус!") }
     func pokerusOnsetBody(_ names: String) -> String {
         t("\(names)이(가) 포케러스에 걸렸습니다. 걸려 있는 동안 경험치를 2배로 받습니다.", "\(names) caught Pokérus. It earns double experience while infected.",

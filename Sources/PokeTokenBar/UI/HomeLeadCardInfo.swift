@@ -14,7 +14,7 @@ struct HomeLeadCardInfo: View {
         let nature: String
         let originalTrainer: (label: String, name: String)?
         let growthBadge: String?
-        let pokerus: (mark: PokerusMark, label: String)?
+        let pokerus: (mark: PokerusMark, help: PokerusHelp?)?
 
         @MainActor init(store: CompanionStore, lead: HomePartyRow, trainerName: String?) {
             let l = store.l
@@ -34,7 +34,7 @@ struct HomeLeadCardInfo: View {
             originalTrainer = HomePartyMenu.originalTrainerParts(
                 store: store, myName: trainerName ?? TrainerName.current(defaults: .standard, hostName: TrainerName.hostName))
             growthBadge = store.growthMultiplier.map(l.growthBoost)
-            pokerus = lead.pokerusMark.map { ($0, PokerusText.detail(slotID: lead.slotID, in: store.state, l: l) ?? "") }
+            pokerus = lead.pokerusMark.map { ($0, PokerusText.help(slotID: lead.slotID, in: store.state, l: l)) }
         }
     }
 
@@ -55,7 +55,7 @@ struct HomeLeadCardInfo: View {
             if !content.nature.isEmpty || content.pokerus != nil {
                 HStack(spacing: 4) {
                     if !content.nature.isEmpty { singleLine(Text(content.nature).font(font).foregroundStyle(.secondary)) }
-                    if let p = content.pokerus { PokerusMarkView(mark: p.mark, label: p.label, size: 8, horizontalPadding: 5) }
+                    if let p = content.pokerus { PokerusMarkView(mark: p.mark, help: p.help, size: 8, horizontalPadding: 5) }
                 }
             }
             if let ot = content.originalTrainer {

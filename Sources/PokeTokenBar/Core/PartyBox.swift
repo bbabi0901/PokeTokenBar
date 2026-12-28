@@ -149,11 +149,6 @@ extension CompanionState {
         return true
     }
 
-    /// Party slots plus the cells of every box; with no box yet the free first box counts as a whole one (like `hasRoomForEgg`).
-    var totalCells: Int { Self.maxPartySize + max(1, boxes.count) * Box.capacity }
-    var freeCells: Int { totalCells - party.count - boxes.reduce(0) { $0 + $1.filled } }
-    var usedCells: Int { totalCells - freeCells }
-
     var hasRoomForEgg: Bool { party.count < Self.maxPartySize || boxes.isEmpty || boxes.contains(where: \.hasRoom) }
 
     var boxMons: [MonState] { boxes.flatMap(\.mons) }
@@ -312,16 +307,5 @@ extension DexEntry {
                   prayers: mon.prayers)
         originalTrainer = mon.originalTrainer
         namesVersion = mon.namesVersion
-    }
-}
-
-/// The "N cells left" notice: shown from `threshold` free cells down. The egg card shows the full hint at 0 instead.
-enum StorageNotice {
-    enum Surface { case boxHeader, eggCard }
-    static let threshold = 5
-
-    static func cellsLeft(for state: CompanionState, surface: Surface) -> Int? {
-        let n = state.freeCells
-        return n <= threshold && n >= (surface == .eggCard ? 1 : 0) ? n : nil
     }
 }

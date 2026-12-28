@@ -88,6 +88,11 @@ enum BoxGrid {
         return PartyStrip.displayName(for: PartySlot(id: slotID, mon: mon), language: language)
     }
 
+    /// The Pokédex cell of the species a boxed individual's cell shows (a disguised Ditto: the disguise). Eggs and unknown ids: nil.
+    @MainActor static func dexTarget(for slotID: String, in store: CompanionStore) -> String? {
+        store.state.boxMons.first { $0.profile?.instanceID == slotID }.flatMap { store.dexLinkTargets[$0.currentID] }
+    }
+
     static func boxIndex(of slotID: String, in state: CompanionState) -> Int? {
         state.boxes.firstIndex { box in
             box.mons.contains { $0.profile?.instanceID == slotID } || box.eggs.contains { $0.id == slotID }
