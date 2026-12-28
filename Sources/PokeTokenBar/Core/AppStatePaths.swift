@@ -15,8 +15,10 @@ enum AppStatePaths {
         base.appendingPathComponent(AppIdentity.name, isDirectory: true)
     }
 
+    static var stateDirOverride: String? { ProcessInfo.processInfo.environment["PTB_STATE_DIR"] }
+
     static func directory() -> URL {
-        let override = (ProcessInfo.processInfo.environment["PTB_STATE_DIR"] ?? "")
+        let override = (stateDirOverride ?? "")
             .trimmingCharacters(in: .whitespacesAndNewlines)
         let dir: URL
         if !override.isEmpty {

@@ -95,7 +95,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         // First launch: copy the official app's data. Keep this above everything that creates the V2 folder
         // or writes a setting (CrashReporter, the stores). After the duplicate check, so only one instance copies.
         if FirstLaunchImport.isAllowed(isBundledApp: AppEnv.isBundledApp,
-                                       stateDirOverride: ProcessInfo.processInfo.environment["PTB_STATE_DIR"]) {
+                                       stateDirOverride: AppStatePaths.stateDirOverride) {
             let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             let outcome = FirstLaunchImport.run(
                 officialFolder: base.appendingPathComponent(AppIdentity.officialName, isDirectory: true),
