@@ -28,7 +28,7 @@ struct L {
     var costUnavailable: String { t("계산 불가", "Unavailable", "計算不可", "No disponible", "Indisponible", "Indisponível", "Nicht verfügbar", "Недоступно") }
     var costEstimateHint: String { t("모델 단가로 계산한 추정 비용이다. 실제 청구액이 아니다.", "Estimated from model token rates. This is not the actual bill.", "モデル単価による推定です。実際の請求額ではありません。", "Estimación por tarifas del modelo; no es la factura real.", "Estimation selon les tarifs du modèle, pas une facture.", "Estimativa pelas tarifas do modelo; não é uma fatura.", "Schätzung anhand der Modellpreise, keine Rechnung.", "Оценка по тарифам моделей за токены. Это не счёт.") }
     var costReportedHint: String { t("도구가 기록한 비용이다. 실제 청구액과 다를 수 있다.", "Cost recorded by the tool; it may differ from the actual bill.", "ツールが記録したコストです。実際の請求額とは異なる場合があります。", "Coste registrado por la herramienta; puede diferir de la factura.", "Coût enregistré par l’outil, pouvant différer de la facture.", "Custo registrado pela ferramenta; pode diferir da fatura.", "Vom Tool gemeldete Kosten; die Rechnung kann abweichen.", "Стоимость по данным инструмента; счёт может отличаться.") }
-    var costUnavailableHint: String { t("비용 기록이나 단가가 없어 계산할 수 없다.", "No cost record or model rate is available, so it can't be calculated.", "コスト記録や単価がないため計算できません。", "No se puede calcular: falta el coste o la tarifa.", "Calcul impossible : coût ou tarif indisponible.", "Não dá para calcular: falta o custo ou a tarifa.", "Nicht berechenbar: Kostenangabe oder Preis fehlen.", "Рассчитать нельзя: нет записи о стоимости или тарифа.") }
+    var costUnavailableHint: String { t("비용 기록이나 단가가 없어 계산할 수 없다.", "No cost record or model rate is available, so it can't be calculated.", "コスト記録や単価がないため計算できません。", "No se puede calcular: falta el coste o la tarifa.", "Calcul impossible : coût ou tarif indisponible.", "Não dá para calcular: falta o custo ou a tarifa.", "Nicht berechenbar: Kostenangabe oder Preis fehlt.", "Рассчитать нельзя: нет записи о стоимости или тарифа.") }
     var costPartialHint: String { t("계산할 수 없는 사용량은 뺐다. 실제 청구액이 아니다.", "Some usage could not be priced and is excluded. This is not an invoice.", "計算できない使用量は除いています。請求額ではありません。", "Excluye el uso sin precio; no es una factura.", "Hors usage non chiffrable, pas une facture.", "Sem o uso não calculável; não é uma fatura.", "Ohne nicht berechenbare Nutzung, keine Rechnung.", "Расход, который не удалось оценить, исключён. Это не счёт.") }
 
     // MARK: 헤더 (오늘/주/월)
@@ -700,13 +700,13 @@ struct L {
     var additionalClaudeAccountsLabel: String { t("추가 Claude 계정", "Additional Claude accounts", "追加のClaudeアカウント", "Cuentas de Claude adicionales", "Comptes Claude supplémentaires", "Contas extras do Claude", "Weitere Claude-Konten", "Дополнительные аккаунты Claude") }
     var additionalClaudeAccountsHint: String {
         t("~/.claude-* 폴더와 CLAUDE_CONFIG_DIR은 자동으로 찾는다. 다른 위치의 폴더만 쉼표나 줄바꿈으로 구분해 추가할 것.",
-          "~/.claude-* folders and an exported CLAUDE_CONFIG_DIR are detected automatically. Add only folders stored elsewhere, comma/newline separated.",
+          "~/.claude-* folders and CLAUDE_CONFIG_DIR are detected automatically. Add only folders stored elsewhere, comma/newline separated.",
           "~/.claude-* フォルダと CLAUDE_CONFIG_DIR は自動検出されます。別の場所のフォルダだけをカンマ・改行区切りで追加してください。",
-          "Las carpetas ~/.claude-* y un CLAUDE_CONFIG_DIR exportado se detectan solos. Añade solo las carpetas guardadas en otro lugar, separadas por coma o salto de línea.",
-          "Les dossiers ~/.claude-* et un CLAUDE_CONFIG_DIR exporté sont détectés automatiquement. Ajoute seulement les dossiers rangés ailleurs, séparés par des virgules ou des retours à la ligne.",
-          "As pastas ~/.claude-* e um CLAUDE_CONFIG_DIR exportado são detectados automaticamente. Adicione só pastas guardadas em outro lugar, separadas por vírgula ou quebra de linha.",
-          "~/.claude-*-Ordner und ein exportiertes CLAUDE_CONFIG_DIR werden automatisch erkannt. Füge nur Ordner an anderen Orten hinzu, durch Kommas oder Zeilenumbrüche getrennt.",
-          "Папки ~/.claude-* и экспортированный CLAUDE_CONFIG_DIR находятся автоматически. Добавляйте только папки в других местах, через запятую или с новой строки.")
+          "Las carpetas ~/.claude-* y CLAUDE_CONFIG_DIR se detectan solos. Añade solo las carpetas guardadas en otro lugar, separadas por coma o salto de línea.",
+          "Les dossiers ~/.claude-* et CLAUDE_CONFIG_DIR sont détectés automatiquement. Ajoute seulement les dossiers rangés ailleurs, séparés par des virgules ou des retours à la ligne.",
+          "As pastas ~/.claude-* e CLAUDE_CONFIG_DIR são detectados automaticamente. Adicione só pastas guardadas em outro lugar, separadas por vírgula ou quebra de linha.",
+          "~/.claude-*-Ordner und CLAUDE_CONFIG_DIR werden automatisch erkannt. Füge nur Ordner an anderen Orten hinzu, durch Kommas oder Zeilenumbrüche getrennt.",
+          "Папки ~/.claude-* и CLAUDE_CONFIG_DIR находятся автоматически. Добавляйте только папки в других местах, через запятую или с новой строки.")
     }
     func additionalClaudeAccountsDetected(_ folders: String) -> String {
         t("자동 감지: \(folders)", "Detected: \(folders)", "自動検出: \(folders)", "Detectadas: \(folders)", "Détectés : \(folders)", "Detectadas: \(folders)", "Erkannt: \(folders)", "Найдено: \(folders)")
@@ -870,7 +870,7 @@ struct L {
           "Saves your current progress (keeps up to 10)",
           "現在の進行状況を保存します（最新10件を保持）",
           "Guarda tu progreso actual (mantiene hasta 10)",
-          "Enregistre ta progression actuelle (jusqu'à 10 conservées)",
+          "Enregistre ta progression actuelle (10 au maximum)",
           "Salva seu progresso atual (mantém até 10)",
           "Speichert deinen aktuellen Fortschritt (behält bis zu 10)",
           "Сохраняет текущий прогресс (хранится до 10)")
@@ -976,13 +976,13 @@ struct L {
     }
     var noSnapshotsYet: String {
         t("저장된 스냅샷이 없다",
-          "No snapshots saved yet",
-          "保存されたスナップショットはまだありません",
-          "Aún no hay instantáneas guardadas",
-          "Aucun instantané enregistré pour l'instant",
-          "Nenhum instantâneo salvo ainda",
-          "Noch keine Snapshots gespeichert",
-          "Снимков пока нет")
+          "No snapshots saved",
+          "保存されたスナップショットはありません",
+          "No hay instantáneas guardadas",
+          "Aucun instantané enregistré",
+          "Nenhum instantâneo salvo",
+          "Keine Snapshots gespeichert",
+          "Снимков нет")
     }
     func snapshotDexAndTokens(dex: Int, tokens: String) -> String {
         t("도감 \(dex)마리 · 누적 \(tokens)",
@@ -1358,7 +1358,7 @@ struct L {
         }
     }
 
-    /// Hatch notification body once the egg was prayed over; the joke follows the outcome.
+    /// Hatch notification body once the egg was prayed over; a shiny one says so.
     func notifPrayerHatchBody(_ name: String, prayers n: Int, shiny: Bool) -> String {
         if shiny {
             return t("기도 \(n)번 만에 이로치 \(KoreanParticle.subject.attach(to: name)) 태어났다!", "A shiny \(name) hatched after \(n) prayers!", "お祈り\(n)回で色違いの \(name) が生まれました！", "¡Tras \(n) oraciones salió un \(name) variocolor!", "Après \(n) prières, un \(name) chromatique est né !", "Após \(n) orações, nasceu um \(name) shiny!", "Nach \(n) Gebeten ist ein schillerndes \(name) geschlüpft!", "После \(n) молитв вылупился шайни \(name)!")
@@ -1478,9 +1478,9 @@ struct L {
           "🌍 Pokédex national terminé !", "🌍 Pokédex Nacional completa!", "🌍 National-Dex komplett!", "🌍 Национальный Покедекс завершён!")
     }
     var notifDexNationalCompleteBody: String {
-        t("모든 지방의 포켓몬을 모두 모았다!", "You've caught every Pokémon from every generation!", "全世代のすべてのポケモンを集めました！",
-          "¡Has capturado todos los Pokémon de todas las generaciones!", "Tu as capturé tous les Pokémon de toutes les générations !",
-          "Você capturou todos os Pokémon de todas as gerações!", "Du hast alle Pokémon aller Generationen gefangen!", "Вы поймали всех покемонов всех поколений!")
+        t("모든 지방의 포켓몬을 모두 모았다!", "You've caught every Pokémon from every region!", "全地方のすべてのポケモンを集めました！",
+          "¡Has capturado todos los Pokémon de todas las regiones!", "Tu as capturé tous les Pokémon de toutes les régions !",
+          "Você capturou todos os Pokémon de todas as regiões!", "Du hast alle Pokémon aller Regionen gefangen!", "Вы поймали всех покемонов всех регионов!")
     }
 
     var notifDexNationalShinyCompleteTitle: String {
@@ -1572,13 +1572,13 @@ struct L {
     }
     func additionalAccountExpiredHint(_ folder: String) -> String {
         t("CLAUDE_CONFIG_DIR=\(folder)로 Claude Code를 실행한 뒤 다시 시도할 것.",
-          "Run Claude Code once with CLAUDE_CONFIG_DIR=\(folder), then retry.",
-          "CLAUDE_CONFIG_DIR=\(folder) で Claude Code を一度実行してから再試行してください。",
-          "Ejecuta Claude Code una vez con CLAUDE_CONFIG_DIR=\(folder) y reinténtalo.",
-          "Lance Claude Code une fois avec CLAUDE_CONFIG_DIR=\(folder), puis réessaie.",
-          "Rode o Claude Code uma vez com CLAUDE_CONFIG_DIR=\(folder) e tente de novo.",
-          "Starte Claude Code einmal mit CLAUDE_CONFIG_DIR=\(folder) und versuch es dann erneut.",
-          "Один раз запустите Claude Code с CLAUDE_CONFIG_DIR=\(folder), затем повторите попытку.")
+          "Run Claude Code with CLAUDE_CONFIG_DIR=\(folder), then retry.",
+          "CLAUDE_CONFIG_DIR=\(folder) で Claude Code を実行してから再試行してください。",
+          "Ejecuta Claude Code con CLAUDE_CONFIG_DIR=\(folder) y reinténtalo.",
+          "Lance Claude Code avec CLAUDE_CONFIG_DIR=\(folder), puis réessaie.",
+          "Rode o Claude Code com CLAUDE_CONFIG_DIR=\(folder) e tente de novo.",
+          "Starte Claude Code mit CLAUDE_CONFIG_DIR=\(folder) und versuch es dann erneut.",
+          "Запустите Claude Code с CLAUDE_CONFIG_DIR=\(folder), затем повторите попытку.")
     }
     var retry: String { t("다시 시도", "Retry", "再試行", "Reintentar", "Réessayer", "Tentar de novo", "Erneut versuchen", "Повторить") }
 
@@ -1597,10 +1597,10 @@ struct L {
         t("Antigravity IDE를 실행하면 갱신된다.",
           "Run Antigravity IDE to refresh it.",
           "Antigravity IDE を実行すると更新されます。",
-          "Ejecuta Antigravity IDE para actualizarlo.",
+          "Ejecuta Antigravity IDE para actualizarla.",
           "Lance Antigravity IDE pour actualiser.",
           "Abra o Antigravity IDE para atualizar.",
-          "Starte Antigravity IDE, um es zu aktualisieren.",
+          "Starte Antigravity IDE, um sie zu aktualisieren.",
           "Запустите Antigravity IDE, чтобы обновить.")
     }
 
@@ -1651,13 +1651,13 @@ struct L {
     }
     var grokAuthExpiredHint: String {
         t("Grok CLI를 실행하면 갱신된다. 안 되면 grok login을 실행할 것.",
-          "Run Grok CLI once to refresh the login, or run grok login.",
-          "Grok CLI を一度実行するとログインが更新されます。だめなら grok login を実行してください。",
-          "Ejecuta Grok CLI una vez para renovar la sesión, o ejecuta grok login.",
-          "Lance Grok CLI une fois pour renouveler la connexion, ou lance grok login.",
-          "Abra o Grok CLI uma vez para renovar o login, ou rode grok login.",
-          "Starte Grok CLI einmal, um die Anmeldung zu erneuern, oder führe grok login aus.",
-          "Запустите Grok CLI один раз, чтобы обновить вход, или выполните grok login.")
+          "Run Grok CLI to refresh the login, or run grok login.",
+          "Grok CLI を実行するとログインが更新されます。だめなら grok login を実行してください。",
+          "Ejecuta Grok CLI para renovar la sesión, o ejecuta grok login.",
+          "Lance Grok CLI pour renouveler la connexion, ou lance grok login.",
+          "Abra o Grok CLI para renovar o login, ou rode grok login.",
+          "Starte Grok CLI, um die Anmeldung zu erneuern, oder führe grok login aus.",
+          "Запустите Grok CLI, чтобы обновить вход, или выполните grok login.")
     }
 
     // MARK: Cursor 공식 한도(월간 포함 allowance)
@@ -1738,7 +1738,7 @@ struct L {
 
     // MARK: 가방 / 아이템
     var bag: String { t("가방", "Bag", "バッグ", "Bolsa", "Sac", "Bolsa", "Beutel", "Сумка") }
-    var bagEmptyTitle: String { t("가방이 비어 있다!", "Your bag is empty!", "バッグはまだ空っぽです！", "¡Tu bolsa todavía está vacía!", "Ton sac est encore vide !", "Sua bolsa ainda está vazia!", "Dein Beutel ist noch leer!", "Сумка пуста!") }
+    var bagEmptyTitle: String { t("가방이 비어 있다!", "Your bag is empty!", "バッグは空っぽです！", "¡Tu bolsa está vacía!", "Ton sac est vide !", "Sua bolsa está vazia!", "Dein Beutel ist leer!", "Сумка пуста!") }
     var cancel: String { t("취소", "Cancel", "キャンセル", "Cancelar", "Annuler", "Cancelar", "Abbrechen", "Отменить") }
 
     /// 아이템 표시명 — species 처럼 공식 현지명.
@@ -1782,7 +1782,7 @@ struct L {
     var evolutionGroupHeld: String { t("지닌 채 진화", "Held Level-Up Items", "持たせて進化", "Objetos para llevar", "Objets à tenir", "Itens para segurar", "Tragen & Aufleveln", "С собой при уровне") }
     var evolutionGroupTrade: String { t("교환", "Trade", "交換", "Intercambio", "Échange", "Troca", "Tausch", "Обмен") }
     var evolutionGroupOther: String { t("기타", "Other", "その他", "Otros", "Autres", "Outros", "Sonstige", "Прочее") }
-    var bagEvolutionEmpty: String { t("진화 도구가 없다.", "No evolution items yet.", "進化アイテムはまだありません。", "Aún no tienes objetos de evolución.", "Aucun objet d'évolution.", "Nenhum item de evolução ainda.", "Noch keine Entwicklungsitems.", "Предметов эволюции пока нет.") }
+    var bagEvolutionEmpty: String { t("진화 도구가 없다.", "No evolution items.", "進化アイテムはありません。", "No tienes objetos de evolución.", "Aucun objet d'évolution.", "Nenhum item de evolução.", "Keine Entwicklungsitems.", "Предметов эволюции нет.") }
     var bagBasicEmpty: String { t("기본 아이템이 없다.", "No basic items.", "基本アイテムはありません。", "No hay objetos básicos.", "Aucun objet de base.", "Nenhum item básico.", "Keine Basis-Items.", "Основных предметов нет.") }
     var shopHint: String { t("사용한 토큰으로 아이템을 살 수 있다.", "Spend the tokens you've used on items.", "使ったトークンでアイテムを購入できます。", "Usa los tokens que has consumido para comprar objetos.", "Dépense les tokens que tu as consommés pour acheter des objets.", "Compre itens com os tokens que você já usou.", "Mit deinen verbrauchten Tokens kannst du Gegenstände kaufen.", "Тратьте использованные токены на предметы.") }
     var buy: String { t("구매", "Buy", "購入", "Comprar", "Acheter", "Comprar", "Kaufen", "Купить") }
@@ -1952,20 +1952,20 @@ extension L {
             t("대표 포켓몬이 지니고 낮에 레벨이 오르면 진화한다.",
               "If your representative Pokémon levels up during the day while holding it, it evolves.",
               "代表ポケモンが持って昼にレベルアップすると進化する。",
-              "Si el Pokémon representante sube de nivel de día llevándolo, evoluciona.",
-              "Si le Pokémon représentant monte de niveau le jour en le tenant, il évolue.",
-              "Se o Pokémon representante subir de nível de dia segurando-o, ele evolui.",
-              "Steigt das Repräsentanten-Pokémon tagsüber ein Level auf, während es ihn trägt, entwickelt es sich.",
-              "Если главный покемон держит его и повышает уровень днём, он эволюционирует.")
+              "Si el Pokémon representante sube de nivel de día con este objeto, evoluciona.",
+              "Si le Pokémon représentant monte de niveau le jour avec cet objet, il évolue.",
+              "Se o Pokémon representante subir de nível de dia segurando este item, ele evolui.",
+              "Steigt das Repräsentanten-Pokémon tagsüber ein Level auf, während es dieses Item trägt, entwickelt es sich.",
+              "Если главный покемон держит этот предмет и повышает уровень днём, он эволюционирует.")
         case .razorClaw, .razorFang:
             t("대표 포켓몬이 지니고 밤에 레벨이 오르면 진화한다.",
               "If your representative Pokémon levels up during the night while holding it, it evolves.",
               "代表ポケモンが持って夜にレベルアップすると進化する。",
-              "Si el Pokémon representante sube de nivel de noche llevándolo, evoluciona.",
-              "Si le Pokémon représentant monte de niveau la nuit en le tenant, il évolue.",
-              "Se o Pokémon representante subir de nível à noite segurando-o, ele evolui.",
-              "Steigt das Repräsentanten-Pokémon nachts ein Level auf, während es ihn trägt, entwickelt es sich.",
-              "Если главный покемон держит его и повышает уровень ночью, он эволюционирует.")
+              "Si el Pokémon representante sube de nivel de noche con este objeto, evoluciona.",
+              "Si le Pokémon représentant monte de niveau la nuit avec cet objet, il évolue.",
+              "Se o Pokémon representante subir de nível à noite segurando este item, ele evolui.",
+              "Steigt das Repräsentanten-Pokémon nachts ein Level auf, während es dieses Item trägt, entwickelt es sich.",
+              "Если главный покемон держит этот предмет и повышает уровень ночью, он эволюционирует.")
         default: nil
         }
     }
