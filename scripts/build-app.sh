@@ -1,10 +1,15 @@
 #!/bin/bash
-# PokeTokenBar.app 번들 조립 + /Applications 설치
+# PokeTokenBarV2.app 번들 조립 + /Applications 설치
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-VERSION="2.5.7"
-APP_NAME="PokeTokenBar"
+VERSION="2.0.0"
+# Two names: the SwiftPM product keeps upstream's; the bundle and its process are this fork's.
+# The identity values equal `AppIdentity` (Sources/PokeTokenBar/Core/AppIdentity.swift).
+PRODUCT="PokeTokenBar"
+APP_NAME="PokeTokenBarV2"
+BUNDLE_ID="io.github.bbabi0901.poketokenbarv2"
+URL_SCHEME="poketokenbarv2"
 BUILD_DIR="build"
 APP="$BUILD_DIR/$APP_NAME.app"
 
@@ -20,7 +25,7 @@ SLICES=()
 for arch in "${ARCHS[@]}"; do
     echo "==> swift build -c release --arch $arch"
     swift build -c release --arch "$arch"
-    SLICES+=("$(swift build -c release --arch "$arch" --show-bin-path)/$APP_NAME")
+    SLICES+=("$(swift build -c release --arch "$arch" --show-bin-path)/$PRODUCT")
 done
 
 echo "==> $APP 조립"
@@ -38,7 +43,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-    <key>CFBundleIdentifier</key><string>io.github.chattymin.poketokenbar</string>
+    <key>CFBundleIdentifier</key><string>$BUNDLE_ID</string>
     <key>CFBundleName</key><string>$APP_NAME</string>
     <key>CFBundleExecutable</key><string>$APP_NAME</string>
     <key>CFBundlePackageType</key><string>APPL</string>
@@ -48,7 +53,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
     <key>CFBundleIconFile</key><string>AppIcon</string>
     <key>LSUIElement</key><true/>
     <key>NSHighResolutionCapable</key><true/>
-    <key>NSLocalNetworkUsageDescription</key><string>PokeTokenBar looks for nearby Macs on your local network so you can trade Pokémon with them.</string>
+    <key>NSLocalNetworkUsageDescription</key><string>$APP_NAME looks for nearby Macs on your local network so you can trade Pokémon with them.</string>
     <key>NSBonjourServices</key>
     <array>
         <string>_ptb-trade-nw._tcp</string>
@@ -58,38 +63,13 @@ cat > "$APP/Contents/Info.plist" <<PLIST
     <key>CFBundleURLTypes</key>
     <array>
         <dict>
-            <key>CFBundleURLName</key><string>io.github.chattymin.poketokenbar.agent</string>
-            <key>CFBundleURLSchemes</key><array><string>poketokenbar</string></array>
+            <key>CFBundleURLName</key><string>$BUNDLE_ID.agent</string>
+            <key>CFBundleURLSchemes</key><array><string>$URL_SCHEME</string></array>
         </dict>
     </array>
 </dict>
 </plist>
 PLIST
-
-# Keep the old LaunchAgent definition so SMAppService can query and unregister it
-# when upgrading. New login items register the main app.
-mkdir -p "$APP/Contents/Library/LaunchAgents"
-cat > "$APP/Contents/Library/LaunchAgents/io.github.chattymin.poketokenbar.login.plist" <<AGENT
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-    <key>Label</key><string>io.github.chattymin.poketokenbar.login</string>
-    <key>ProgramArguments</key>
-    <array>
-        <string>/Applications/$APP_NAME.app/Contents/MacOS/$APP_NAME</string>
-    </array>
-    <key>RunAtLoad</key><true/>
-    <key>KeepAlive</key>
-    <dict>
-        <key>SuccessfulExit</key><false/>
-    </dict>
-    <key>ThrottleInterval</key><integer>10</integer>
-    <key>LimitLoadToSessionType</key><string>Aqua</string>
-    <key>ProcessType</key><string>Interactive</string>
-</dict>
-</plist>
-AGENT
 
 echo "==> codesign"
 SIGN_IDENTITY="${CODESIGN_IDENTITY:-PokeTokenBar Local}"
