@@ -1,5 +1,8 @@
 # 릴리스 프로세스
 
+> upstream(`chattymin/PokeTokenBar`)의 절차다. PokeTokenBarV2는 릴리스를 배포하지 않으며 `scripts/release.sh`는
+> 바로 종료된다. V2 설치는 `./scripts/build-app.sh`로 한다.
+
 버전 배포 시 **코드뿐 아니라 문서(README·웹페이지·cask)까지 일관되게** 갱신하기 위한 런북.
 기계적 단계는 `scripts/release.sh` 가 자동화하고, 내용 판단이 필요한 부분은 아래 체크리스트로 검토한다.
 
