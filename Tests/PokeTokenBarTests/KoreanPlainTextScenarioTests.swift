@@ -122,6 +122,8 @@ final class KoreanPlainTextScenarioTests: XCTestCase {
         Row("reportMailFallback", "메일 앱을 열 수 없다. 받는 주소: \(SupportMail.address)") { $0.reportMailFallback(SupportMail.address) },
         Row("upToDate", "최신 버전이다 (v2.5.1)") { $0.upToDate("2.5.1") },
         Row("bagEmptyTitle", "가방이 비어 있다!") { $0.bagEmptyTitle },
+        Row("itemDescription shinyCharm", "지니고 있으면 빛나는 포켓몬이 태어나기 쉬워지는 이상한 부적.") { $0.itemDescription(.shinyCharm) },
+        Row("itemDescription expShare", "스위치를 켜면 파티의 다른 포켓몬도 경험치를 절반 받는 장치.") { $0.itemDescription(.expShare) },
         Row("bagEvolutionEmpty", "진화 도구가 없다.") { $0.bagEvolutionEmpty },
         Row("bagBasicEmpty", "기본 아이템이 없다.") { $0.bagBasicEmpty },
         Row("shopHint", "사용한 토큰으로 아이템을 살 수 있다.") { $0.shopHint },
@@ -142,6 +144,17 @@ final class KoreanPlainTextScenarioTests: XCTestCase {
         Row("partyReleaseConfirm 리자몽", "리자몽을 내보내겠습니까? 되돌릴 수 없다.") { $0.partyReleaseConfirm("리자몽") },
         Row("notifFreeEggTitle", "🥚 알을 받았다!") { $0.notifFreeEggTitle },
         Row("notifFreeEggBody", "포켓몬 5마리를 내보내 알을 받았다!") { $0.notifFreeEggBody },
+        Row("peatBlock", "보름달 밤에 링곰을 진화시킨다.") { $0.evolutionItemDescription(.peatBlock) },
+        Row("fireStone", "어느 특정 포켓몬을 진화시키는 이상한 돌.") { $0.evolutionItemDescription(.fireStone) },
+        Row("tartApple", "어느 특정 포켓몬을 진화시키는 도구.") { $0.evolutionItemDescription(.tartApple) },
+        Row("ovalStone", "대표 포켓몬이 지니고 낮에 레벨이 오르면 진화한다.") { $0.evolutionItemDescription(.ovalStone) },
+        Row("heldLevelUp night", "대표 포켓몬이 지니고 밤에 레벨이 오르면 진화한다.") { l in
+            l.evolutionItemDescription(EvolutionItem.allCases.first { $0.role == .heldLevelUp && $0 != .ovalStone }!)
+        },
+        Row("heldTrade", "지니게 하고 교환하면 어느 특정 포켓몬이 진화한다.") { l in
+            l.evolutionItemDescription(EvolutionItem.allCases.first { $0.role == .heldTrade }!)
+        },
+        Row("everstone", "지닌 동안에는 진화하지 않게 되는 이상한 돌.") { $0.evolutionItemDescription(.everstone) },
         Row("bagPickUseTarget", "누구에게 쓰겠습니까?") { $0.bagPickUseTarget },
         Row("bagPickGiveTarget", "누구에게 지니게 하겠습니까?") { $0.bagPickGiveTarget },
         Row("tradeNoPeers", "근처에 교환할 수 있는 Mac이 없다") { $0.tradeNoPeers },
@@ -372,6 +385,40 @@ final class KoreanPlainTextScenarioTests: XCTestCase {
             XCTAssertFalse(l.floatingPetAgentActivityHint.contains("README"), "\(language)")
             XCTAssertFalse(l.limitRefreshHTTPError(401).contains("Codex"), "\(language)")
             XCTAssertFalse(l.limitRefreshNoCredential.contains("Codex"), "\(language)")
+        }
+    }
+
+    func test_GivenTheExpShare_WhenReadingItsShopDescriptionInEveryLanguage_ThenItIsOneSentenceWithoutEggsOrLevel100() {
+        let egg: [AppLanguage: String] = [.ko: "알", .en: "(?i)\\beggs?\\b", .ja: "タマゴ", .es: "(?i)\\bhuevos?\\b",
+                                          .fr: "(?i)œufs?", .pt: "(?i)\\bovos?\\b", .de: "\\bEi(er)?\\b|-Ei", .ru: "(?i)яйц|яиц"]
+        for language in AppLanguage.allCases {
+            let text = L(language).itemDescription(.expShare)
+            let ends = text.matches(of: /。|[.!?](?=\s+\p{Lu}|\s*$)/).count
+            XCTAssertEqual(ends, 1, "\(language): \(text)")
+            XCTAssertFalse(text.contains("100"), "\(language): \(text)")
+            XCTAssertNil(text.range(of: egg[language]!, options: .regularExpression), "\(language): \(text)")
+        }
+    }
+
+    // MARK: - AC4: item descriptions
+
+    func test_GivenAStoneAUseItemAndThePeatBlock_WhenReadingInEveryLanguage_ThenTheThreeDescriptionsDiffer() {
+        for language in AppLanguage.allCases {
+            let l = L(language)
+            let three = [EvolutionItem.fireStone, .tartApple, .peatBlock].map { l.evolutionItemDescription($0) }
+            XCTAssertEqual(Set(three).count, 3, "\(language): \(three)")
+        }
+    }
+
+    func test_GivenEveryUseItem_WhenReadingInEveryLanguage_ThenStonesShareOneTextAndTheRestAnother() {
+        XCTAssertEqual(EvolutionItemGroup.stones.items.count, 10)
+        for language in AppLanguage.allCases {
+            let l = L(language)
+            let stones = Set(EvolutionItemGroup.stones.items.map { l.evolutionItemDescription($0) })
+            let others = Set(EvolutionItemGroup.useItems.items.map { l.evolutionItemDescription($0) })
+            XCTAssertEqual(stones.count, 1, "\(language)")
+            XCTAssertEqual(others.count, 1, "\(language)")
+            XCTAssertNotEqual(stones, others, "\(language)")
         }
     }
 
