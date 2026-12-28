@@ -107,6 +107,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
                 // Going on would create an empty V2 folder, and the import would never run again.
                 let alert = NSAlert()
                 alert.messageText = L(.systemDefault).firstLaunchImportFailed
+                alert.informativeText = AppLog.logFileURL.path   // the logged error says why
                 NSApp.activate(ignoringOtherApps: true)
                 alert.runModal()
                 NSApp.terminate(nil)

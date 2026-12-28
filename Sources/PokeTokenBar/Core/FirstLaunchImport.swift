@@ -6,6 +6,8 @@ enum FirstLaunchImport {
 
     /// The rename to `folder` comes last and marks the import as done: a launch that fails or is killed
     /// before it leaves no V2 folder, so the next launch imports again.
+    /// A setting V2 already has wins over the official one, so importing again from scratch means clearing
+    /// the V2 settings along with the V2 folder.
     static func run(officialFolder: URL, folder: URL, officialSettings: [String: Any], settings: UserDefaults,
                     fileManager: FileManager = .default) -> Outcome {
         if fileManager.fileExists(atPath: folder.path) { return .alreadyPresent }
