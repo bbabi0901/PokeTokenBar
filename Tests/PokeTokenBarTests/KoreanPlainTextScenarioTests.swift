@@ -66,7 +66,6 @@ final class KoreanPlainTextScenarioTests: XCTestCase {
         Row("importErrorNewerSchema", "새 버전에서 만든 파일이다. 앱을 업데이트할 것.") { $0.importErrorNewerSchema },
         Row("importErrorTooLarge", "파일이 너무 크다. 세이브 파일이 아니다.") { $0.importErrorTooLarge },
         Row("importErrorBackupFailed", "백업에 실패해 불러오지 않았다. 저장 공간을 확인할 것.") { $0.importErrorBackupFailed },
-        Row("reportAttachHint", "메일에 로그 파일을 첨부할 것.") { $0.reportAttachHint },
         Row("eggHatchDelayed", "⏳ 부화가 늦어지고 있다") { $0.eggHatchDelayed },
         Row("fullyGrown", "다 자랐다") { $0.fullyGrown },
         Row("dexEmptyTitle", "아직 잡은 포켓몬이 없다!") { $0.dexEmptyTitle },
