@@ -69,11 +69,26 @@ enum MegaEvolutions {
         PokemonNameResource(kind: .megaForm, name: String(entry.formID))
     }
 
-    /// "Mega Charizard X" in the app language; the identifier ("Mega X") until the names load.
+    /// "Mega Charizard X" in the app language, composed from `speciesName` where PokéAPI has none ("메가라이츄X",
+    /// "원시가이오가"); English without a species name, the identifier ("Mega X") until the names load.
     @MainActor
-    static func label(_ entry: MegaEntry, language: AppLanguage, names: PokemonNameDisplayStore = .shared) -> String {
-        names.names[nameResource(entry)].flatMap(language.resolveName)
-            ?? PokemonNameLocalization.identifier(entry.value)
+    static func label(_ entry: MegaEntry, language: AppLanguage, speciesName: String? = nil,
+                      names: PokemonNameDisplayStore = .shared) -> String {
+        // Only a one-letter last part is part of the name (mega-x, mega-z); words like "original" or "curly" are not.
+        let last = entry.value.split(separator: "-").last ?? ""
+        let letter = last.count == 1 ? last.uppercased() : ""
+        // PokéAPI's ko / ja / es primal names are the bare form ("원시회귀의 모습").
+        return SpecialFormName.resolve(names.names[nameResource(entry)], language: language, speciesName: speciesName,
+                                       ownIsBareForm: entry.isPrimal && [.ko, .ja, .es].contains(language), compose: { species in
+            switch (entry.isPrimal, language) {
+            case (true, .ko): "원시\(species)"
+            case (true, .ja): "ゲンシ\(species)"
+            case (true, .es): "\(species) Primigenio"
+            case (false, .ko): "메가\(species)\(letter)"
+            case (false, .es), (false, .de): "Mega-\(species)" + (letter.isEmpty ? "" : " \(letter)")
+            default: nil
+            }
+        }, unloaded: PokemonNameLocalization.identifier(entry.value))
     }
 }
 

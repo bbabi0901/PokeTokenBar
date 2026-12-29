@@ -367,7 +367,9 @@ final class CompanionStore {
 
     var displayName: String {
         guard let a = state.active, let line = currentLine else { return "Token Egg" }
-        if let mega = a.megaEntry { return MegaEvolutions.label(mega, language: state.language) }
+        if let mega = a.megaEntry {
+            return MegaEvolutions.label(mega, language: state.language, speciesName: line.localizedName(a.currentID, state.language))
+        }
         if let gmax = a.gmaxEntry {
             return Gigantamax.label(gmax, language: state.language, speciesName: line.localizedName(a.currentID, state.language))
         }
