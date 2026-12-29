@@ -120,7 +120,6 @@ final class KoreanPlainTextScenarioTests: XCTestCase {
         Row("updateFound", "새 버전: v2.5.2") { $0.updateFound("2.5.2") },
         Row("reportFallback", "브라우저를 열 수 없다. 이슈 주소: https://example.invalid/new") { $0.reportFallback("https://example.invalid/new") },
         Row("reportAttachHint", "GitHub 이슈 작성 화면을 연다. 이슈는 누구나 볼 수 있다.") { $0.reportAttachHint },
-        Row("originalAppLink", "원작 PokeTokenBar") { $0.originalAppLink },
         Row("reportMailSubject", "[PokeTokenBarV2] 문제 리포트 (v2.0.0)") { $0.reportMailSubject("2.0.0") },
         Row("upToDate", "최신 버전이다 (v2.5.1)") { $0.upToDate("2.5.1") },
         Row("bagEmptyTitle", "가방이 비어 있다!") { $0.bagEmptyTitle },
