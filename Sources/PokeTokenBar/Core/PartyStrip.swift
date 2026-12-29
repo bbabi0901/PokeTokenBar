@@ -43,12 +43,11 @@ enum PartyStrip {
     /// The mon's own saved name for its current species, `#<id>` while none is saved (#9). Eggs have no mon: "".
     @MainActor static func displayName(for slot: PartySlot, language: AppLanguage) -> String {
         guard let mon = slot.mon else { return "" }
-        if let mega = mon.megaEntry { return MegaEvolutions.label(mega, language: language) }
         let id = mon.currentID
-        if let gmax = mon.gmaxEntry {
-            return Gigantamax.label(gmax, language: language, speciesName: mon.names?[id].flatMap { language.resolveName($0) })
-        }
-        let name = mon.names?[id].flatMap { language.resolveName($0) } ?? "#\(id)"
+        let speciesName = mon.names?[id].flatMap { language.resolveName($0) }
+        if let mega = mon.megaEntry { return MegaEvolutions.label(mega, language: language, speciesName: speciesName) }
+        if let gmax = mon.gmaxEntry { return Gigantamax.label(gmax, language: language, speciesName: speciesName) }
+        let name = speciesName ?? "#\(id)"
         return PokemonForm.displayName(name, speciesID: id, form: mon.form, language: language)
     }
 

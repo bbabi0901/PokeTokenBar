@@ -30,7 +30,7 @@ enum SpecialEntry: Equatable {
     @MainActor
     func label(language: AppLanguage, speciesName: String) -> String {
         switch self {
-        case .mega(let e): MegaEvolutions.label(e, language: language)
+        case .mega(let e): MegaEvolutions.label(e, language: language, speciesName: speciesName)
         case .gmax(let e): Gigantamax.label(e, language: language, speciesName: speciesName)
         }
     }
@@ -40,6 +40,20 @@ enum SpecialEntry: Equatable {
     static func seen(speciesID: Int, in state: CompanionState) -> [SpecialEntry] {
         MegaEvolutions.entries(speciesID: speciesID).filter { state.megaSeen.contains($0.pokemonID) }.map(SpecialEntry.mega)
             + Gigantamax.entries(speciesID: speciesID).filter { state.gmaxSeen.contains($0.pokemonID) }.map(SpecialEntry.gmax)
+    }
+}
+
+/// The one naming rule of Mega, Primal and Gigantamax (#152). PokéAPI lacks ko / es / de names for newer forms, so the
+/// app composes them: the name in the app language, else `compose` with the species name, else English, else `unloaded`.
+enum SpecialFormName {
+    static func resolve(_ loaded: [String: String]?, language: AppLanguage, speciesName: String?,
+                        compose: (String) -> String?, unloaded: String) -> String {
+        if let loaded, let own = language.apiCodes.lazy.compactMap({ loaded[PokemonNameLocalization.languageCode($0)] }).first {
+            return own
+        }
+        // "#26" is a caller's placeholder for a species name it does not have yet.
+        let species = speciesName.flatMap { $0.hasPrefix("#") ? nil : $0 }
+        return species.flatMap(compose) ?? loaded.flatMap(language.resolveName) ?? unloaded
     }
 }
 

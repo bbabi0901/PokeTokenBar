@@ -33,22 +33,23 @@ enum Gigantamax {
         PokemonNameResource(kind: .gmaxForm, name: String(entry.formID))
     }
 
-    /// "Gigantamax Charizard" in the app language. PokeAPI has no ko / ja full name, so those compose the word and
-    /// `speciesName` ("거다이맥스 리자몽", "キョダイマックスリザードン"). Until the names load: the identifier and the species ("Gmax #6").
+    /// "Gigantamax Charizard" in the app language. PokéAPI has no ko / ja / es full name, so those compose the word and
+    /// `speciesName` ("거다이맥스 리자몽", "キョダイマックスリザードン", "Charizard Gigamax"). Without a species name: English,
+    /// or the identifier and the number ("Gmax #6", so two species stay apart) until the names load.
     @MainActor
     static func label(_ entry: GigantamaxEntry, language: AppLanguage, speciesName: String? = nil,
                       names: PokemonNameDisplayStore = .shared) -> String {
         let loaded = names.names[nameResource(entry)]
-        if let loaded, let own = language.apiCodes.lazy.compactMap({ loaded[PokemonNameLocalization.languageCode($0)] }).first {
-            return own
-        }
         let word = L(language).partyGigantamax
-        let species = speciesName ?? "#\(entry.speciesID)"
-        switch language {
-        case .ko: return "\(word) \(species)"
-        case .ja: return "\(word)\(species)"
-        default: return loaded.flatMap(language.resolveName) ?? "\(PokemonNameLocalization.identifier(entry.value)) \(species)"
-        }
+        let identifier = PokemonNameLocalization.identifier(entry.value)
+        return SpecialFormName.resolve(loaded, language: language, speciesName: speciesName, compose: { species in
+            switch language {
+            case .ko: "\(word) \(species)"
+            case .ja: "\(word)\(species)"
+            case .es: "\(species) \(word)"
+            default: loaded == nil ? "\(identifier) \(species)" : nil
+            }
+        }, unloaded: "\(identifier) #\(entry.speciesID)")
     }
 }
 

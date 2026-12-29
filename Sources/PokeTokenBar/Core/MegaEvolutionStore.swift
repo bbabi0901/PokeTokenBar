@@ -55,7 +55,7 @@ extension CompanionStore {
         }
         Task { await self.loadMegaDetails(entry); await self.loadFormNames([MegaEvolutions.nameResource(entry)]) }
         save()
-        announceMegaToggle(instanceID, before: before, after: MegaEvolutions.label(entry, language: language), title: entry.isPrimal ? l.notifPrimalTitle : l.notifMegaTitle, body: { entry.isPrimal ? l.notifPrimalBody(from: $0, to: $1) : l.notifMegaBody(from: $0, to: $1) })
+        announceMegaToggle(instanceID, before: before, after: megaToggleName(instanceID, mon), title: entry.isPrimal ? l.notifPrimalTitle : l.notifMegaTitle, body: { entry.isPrimal ? l.notifPrimalBody(from: $0, to: $1) : l.notifMegaBody(from: $0, to: $1) })
         return true
     }
 
