@@ -203,6 +203,8 @@ final class TestSettingsIsolationScenarioTests: XCTestCase {
 
         XCTAssertTrue(entry.contains("TestUserDefaults.swift"), "the guard is not named")
         XCTAssertTrue(entry.contains("removePersistentDomain"), "the cause is not named")
+        XCTAssertTrue(entry.contains("empty plist"), "what the cause leaves behind is not said")
+        XCTAssertTrue(entry.contains("Why missed"), "why no test caught it is not said")
     }
 
     func test_GivenTheProviderExtensionDoc_WhenRead_ThenItDoesNotSendReadersToTheOriginalRepository() throws {
