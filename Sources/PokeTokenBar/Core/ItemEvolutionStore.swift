@@ -35,8 +35,8 @@ extension CompanionStore {
 
     func itemCount(_ item: EvolutionItem) -> Int { state.inventory[item.rawValue] ?? 0 }
 
-    /// Base price × shop difficulty.
-    func price(of item: EvolutionItem) -> Int { PokemonBalance.scaled(item.basePrice, by: shopDifficulty) }
+    /// The shop price.
+    func price(of item: EvolutionItem) -> Int { item.basePrice }
 
     /// Several of one item can be owned, so only the wallet decides.
     func canBuy(_ item: EvolutionItem) -> Bool { availableTokens >= price(of: item) }

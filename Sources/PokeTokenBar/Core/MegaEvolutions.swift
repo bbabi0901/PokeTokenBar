@@ -7,7 +7,7 @@ struct MegaStone: Hashable, Sendable {
     let itemName: String
     init(_ itemName: String) { self.itemName = itemName }
 
-    /// 1.25B at shop difficulty 1.0 (D56); the shop multiplies by the difficulty.
+    /// 1.25B (D56).
     var basePrice: Int { 1_250_000_000 }
     var spriteName: String { itemName }
 

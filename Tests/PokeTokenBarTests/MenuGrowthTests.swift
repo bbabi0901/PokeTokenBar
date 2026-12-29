@@ -115,17 +115,13 @@ final class MenuGrowthTests: XCTestCase {
         }
     }
 
-    func testUsageDifficultyLanguageAndToggleInvalidateMenuWithoutUsageRefresh() async throws {
+    func testUsageLanguageAndToggleInvalidateMenuWithoutUsageRefresh() async throws {
         try await fixture { usage, companion in
             await companion.hatch(baseID: 1)
             let candy = observe(usage, companion)
             companion.applyUsage(100_000_000)
             XCTAssertTrue(candy.changed)
             XCTAssertEqual(companion.menuGrowthText, "Growth 56%", "100M at 39M a level: 22M into Lv.7")
-            let difficulty = observe(usage, companion)
-            companion.setGrowthDifficulty(0.5)
-            XCTAssertTrue(difficulty.changed)
-            XCTAssertEqual(companion.menuGrowthText, "Growth 56%", "the level and the 56% of it stay; only the tokens per level change")
             let language = observe(usage, companion)
             companion.setLanguage(.ko)
             XCTAssertTrue(language.changed)

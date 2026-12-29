@@ -104,8 +104,6 @@ final class UnownTests: XCTestCase {
         let date = now
         let suite = "unown-tests-\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite)!
-        defaults.set(1.0, forKey: "growthDifficulty")
-        defaults.set(1.0, forKey: "shopDifficulty")
         addTeardownBlock { UserDefaults().removePersistentDomain(forName: suite) }
         return CompanionStore(provider: provider, clock: { date },
                               fileURL: url, rng: rng ?? SeededRNG(seed: seed),
@@ -437,38 +435,34 @@ final class UnownTests: XCTestCase {
         XCTAssertTrue(s.pokemonIndividuals(speciesID: 201, form: .question).isEmpty)
     }
 
-    func testDifferentLettersKeepSpeciesBasedRepeatGrowthAtEveryDifficulty() async throws {
-        for difficulty in [0.1, 1.0, 2.0] {
-            let s = try store(seed: 17)
-            s.setGrowthDifficulty(difficulty)
-            await s.hatch(baseID: 201)
-            XCTAssertFalse(try XCTUnwrap(s.state.active).hasGrowthBoost)
-            let firstForm = try XCTUnwrap(s.currentForm)
-            let group = SpeciesGrowth.group(of: 201)
-            XCTAssertEqual(s.tokensToMaxLevel, 95 * PokemonBalance.tokensPerLevel(group: group, difficulty: difficulty))
-            s.applyUsage(s.tokensToMaxLevel)
-            XCTAssertNotNil(s.state.active)
-            XCTAssertEqual(s.state.collectedFinals, ["201:201"])
-            var nextEgg = s.state
-            // The first individual moves to the box; the party slot becomes the next egg.
-            nextEgg.boxes[0].mons.append(try XCTUnwrap(nextEgg.active))
-            nextEgg.active = nil
-            nextEgg.pendingHatchID = 201
-            nextEgg.pendingForm = firstForm == .a ? .b : .a
-            nextEgg.eggUsage = PokemonBalance.eggHatchThreshold
-            let repeated = try store(nextEgg)
-            repeated.setGrowthDifficulty(difficulty)
-            await repeated.hatchIfNeeded()
-            XCTAssertEqual(repeated.currentForm, nextEgg.pendingForm)
-            XCTAssertNotEqual(repeated.currentForm, firstForm)
-            XCTAssertTrue(try XCTUnwrap(repeated.state.active).hasGrowthBoost)
-            XCTAssertEqual(repeated.tokensToMaxLevel, 95 * PokemonBalance.tokensPerLevel(
-                group: group, difficulty: difficulty, growthMultiplier: PokemonBalance.repeatGrowthMultiplier))
-            XCTAssertEqual(repeated.state.boxMons.first?.form, firstForm)
-            repeated.applyUsage(repeated.tokensToMaxLevel)
-            XCTAssertEqual(repeated.state.ownedMons.count, 2)
-            XCTAssertTrue(repeated.state.ownedMons.allSatisfy { $0.profile?.level == 100 })
-        }
+    func testDifferentLettersKeepSpeciesBasedRepeatGrowth() async throws {
+        let s = try store(seed: 17)
+        await s.hatch(baseID: 201)
+        XCTAssertFalse(try XCTUnwrap(s.state.active).hasGrowthBoost)
+        let firstForm = try XCTUnwrap(s.currentForm)
+        let group = SpeciesGrowth.group(of: 201)
+        XCTAssertEqual(s.tokensToMaxLevel, 95 * PokemonBalance.tokensPerLevel(group: group))
+        s.applyUsage(s.tokensToMaxLevel)
+        XCTAssertNotNil(s.state.active)
+        XCTAssertEqual(s.state.collectedFinals, ["201:201"])
+        var nextEgg = s.state
+        // The first individual moves to the box; the party slot becomes the next egg.
+        nextEgg.boxes[0].mons.append(try XCTUnwrap(nextEgg.active))
+        nextEgg.active = nil
+        nextEgg.pendingHatchID = 201
+        nextEgg.pendingForm = firstForm == .a ? .b : .a
+        nextEgg.eggUsage = PokemonBalance.eggHatchThreshold
+        let repeated = try store(nextEgg)
+        await repeated.hatchIfNeeded()
+        XCTAssertEqual(repeated.currentForm, nextEgg.pendingForm)
+        XCTAssertNotEqual(repeated.currentForm, firstForm)
+        XCTAssertTrue(try XCTUnwrap(repeated.state.active).hasGrowthBoost)
+        XCTAssertEqual(repeated.tokensToMaxLevel, 95 * PokemonBalance.tokensPerLevel(
+            group: group, growthMultiplier: PokemonBalance.repeatGrowthMultiplier))
+        XCTAssertEqual(repeated.state.boxMons.first?.form, firstForm)
+        repeated.applyUsage(repeated.tokensToMaxLevel)
+        XCTAssertEqual(repeated.state.ownedMons.count, 2)
+        XCTAssertTrue(repeated.state.ownedMons.allSatisfy { $0.profile?.level == 100 })
     }
 
     func testSaveExportAndImportPreserveActiveDexAndRepresentativeForms() throws {

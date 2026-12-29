@@ -127,13 +127,6 @@ Open a species in the <b>Pokédex</b> to inspect each individual: level, gender,
 </td>
 </tr>
 <tr>
-<td width="45%" align="center"><img src="assets/screenshot-difficulty.png" width="300" alt="Choose your growth pace"></td>
-<td width="55%" valign="middle">
-<h3>Choose your growth pace</h3>
-Set growth thresholds and shop prices independently from <b>10% to 200%</b>, with Easy/Hard and Cheap/Expensive labels at the slider ends. Dragging only edits a draft; press <b>Save</b> to apply it. Changing growth difficulty preserves your current stage progress instead of triggering an evolution. A hatch from a line whose final form you already have grows <b>2× faster</b>. Hover the hatch or growth bar on Home to see used tokens, the target, and progress as a percentage.
-</td>
-</tr>
-<tr>
 <td width="45%" align="center"><img src="assets/screenshot-activity-views.png" width="300" alt="Activity views with selectable bar periods and a 16-week grid"></td>
 <td width="55%" valign="middle">
 <h3>Choose your activity view</h3>
@@ -151,6 +144,7 @@ Reset countdowns include the clock time, and the colored percentage stays aligne
 
 ## Also in the box
 
+- **Growth progress** — A hatch from a line whose final form you already have grows <b>2× faster</b>. Hover the hatch or growth bar on Home to see used tokens, the target, and progress as a percentage.
 - **Menu-bar shortcuts** — right-click or Control-click for today's summary, Refresh, Pokédex, Settings, floating-pet visibility, and Quit.
 - **Low Power Mode** — menu-bar animation continues at Power saver quality.
 - **Reconnect refresh** — usage and limits refresh when the network comes back.
@@ -171,7 +165,7 @@ Reset countdowns include the clock time, and the colored percentage stays aligne
 
 <img src="assets/screenshot-usage-recap.png" width="360" alt="Usage recap for a selected period">
 
-<small>The Home, Settings, form, difficulty, activity, pet-interaction, and recap images above are local renders of the production UI with sample data. The pet board combines separate native UI component renders. Animated GIFs are illustrative demonstrations and may show an earlier layout.</small>
+<small>The Home, Settings, form, activity, pet-interaction, and recap images above are local renders of the production UI with sample data. The pet board combines separate native UI component renders. Animated GIFs are illustrative demonstrations and may show an earlier layout.</small>
 
 ## Agent activity
 

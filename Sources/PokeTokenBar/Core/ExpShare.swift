@@ -9,7 +9,6 @@ extension CompanionStore {
     func shareExperience(_ delta: Int) {
         let half = delta / 2
         guard isExpShareEnabled, half > 0 else { return }
-        let difficulty = growthDifficulty
         let details = pokemonDetailsByID
         mutateState { s in
             let rep = s.representativeIndex
@@ -18,7 +17,7 @@ extension CompanionStore {
                     // The check has not seen the levels this grants, so evolution can tell what is new (as for the representative).
                     profile.evolutionCheckedLevel = profile.evolutionCheckedLevel ?? profile.level
                     let experience = mon.pokerusExperience(half)
-                    profile.receiveExperience(experience, group: SpeciesGrowth.group(of: mon.currentID), difficulty: difficulty,
+                    profile.receiveExperience(experience, group: SpeciesGrowth.group(of: mon.currentID),
                                               growthMultiplier: mon.hasGrowthBoost ? PokemonBalance.repeatGrowthMultiplier : 1)
                     if let d = details[mon.currentID] { profile.enrich(with: d) }
                     mon.profile = profile
@@ -81,7 +80,7 @@ extension CompanionStore {
         var (mon, showShiny, odds) = makeHatchling(line: line, pendingForm: current.pendingForm, prayers: current.prayers)
         // The overflow is real usage: it becomes experience; the evolution it unlocks happens in the same pass (`settleSharedParty` re-reads `sharedSlotIDs()`).
         let (grp, multiplier) = (group(of: mon), growthMultiplier(of: mon))
-        mon.profile?.receiveExperience(overflow, group: grp, difficulty: growthDifficulty, growthMultiplier: multiplier)
+        mon.profile?.receiveExperience(overflow, group: grp, growthMultiplier: multiplier)
         let slotID = mon.profile?.instanceID ?? id
         mutateState { $0.party[j] = PartySlot(id: slotID, mon: mon) }
         let (title, body) = hatchAnnouncement(line: line, mon: mon, showShiny: showShiny, shinyOdds: odds)

@@ -111,26 +111,27 @@ final class PokemonProfileLogicTests: XCTestCase {
         var profile = PokemonProfile.generate(seed: 1, instanceID: "growth")
         XCTAssertEqual(profile.level, 5)
         XCTAssertEqual(profile.experienceTokens, 0, "a hatch starts with no experience, not as a pre-levels save")
-        profile.receiveExperience(95 * 39_000_000 - 1, group: .mediumSlow, difficulty: 1, growthMultiplier: 1)
+        profile.receiveExperience(95 * 39_000_000 - 1, group: .mediumSlow, growthMultiplier: 1)
         XCTAssertEqual(profile.level, 99)
-        profile.receiveExperience(1, group: .mediumSlow, difficulty: 1, growthMultiplier: 1)
+        profile.receiveExperience(1, group: .mediumSlow, growthMultiplier: 1)
         XCTAssertEqual(profile.level, 100)
         let experience = profile.experienceTokens
-        profile.receiveExperience(1_000_000_000, group: .mediumSlow, difficulty: 1, growthMultiplier: 1)
+        profile.receiveExperience(1_000_000_000, group: .mediumSlow, growthMultiplier: 1)
         XCTAssertEqual(profile.experienceTokens, experience, "Lv.100 takes no more experience")
     }
 
     func testALevelAlreadyEarnedIsNeverLowered() {
         var profile = PokemonProfile.generate(seed: 1, instanceID: "keeps")
-        profile.receiveExperience(10 * 39_000_000, group: .mediumSlow, difficulty: 1, growthMultiplier: 1)
+        profile.receiveExperience(10 * 39_000_000, group: .mediumSlow, growthMultiplier: 1)
         XCTAssertEqual(profile.level, 15)
-        profile.receiveExperience(1, group: .mediumSlow, difficulty: 2, growthMultiplier: 1)   // harder: 10 levels would be Lv.10
-        XCTAssertEqual(profile.level, 15)
+        profile.level = 20   // above what the experience buys (a migrated or evolved individual)
+        profile.receiveExperience(1, group: .mediumSlow, growthMultiplier: 1)
+        XCTAssertEqual(profile.level, 20)
     }
 
     func testRebaseKeepsTheLevelAndTheFractionInsideIt() {
         var profile = PokemonProfile.generate(seed: 1, instanceID: "rebase")
-        profile.receiveExperience(10 * 39_000_000 + 15_600_000, group: .mediumSlow, difficulty: 1, growthMultiplier: 1)   // Lv.15, 40%
+        profile.receiveExperience(10 * 39_000_000 + 15_600_000, group: .mediumSlow, growthMultiplier: 1)   // Lv.15, 40%
         for (old, new, expected) in [(1.0, 2.0, 10 * 78_000_000 + 31_200_000), (2.0, 0.5, 10 * 19_500_000 + 7_800_000)] {
             profile.rebaseExperience(group: .mediumSlow, growthMultiplier: 1, from: old, to: new)
             XCTAssertEqual(profile.level, 15)
@@ -206,7 +207,7 @@ final class PokemonProfileLogicTests: XCTestCase {
         profile.enrich(with: profileDetails)
         let ivs = profile.ivs
 
-        profile.receiveExperience(500_000_000, group: .mediumSlow, difficulty: 1, growthMultiplier: 1)
+        profile.receiveExperience(500_000_000, group: .mediumSlow, growthMultiplier: 1)
         profile.rebaseForSpeciesIdentity()
 
         XCTAssertEqual(profile.instanceID, "ditto")

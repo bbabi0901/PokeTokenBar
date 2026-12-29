@@ -105,16 +105,8 @@ final class CompanionStore {
     private var legacyBackupPending = false
     private(set) var availableSnapshots: [SaveSnapshot] = []
 
-    // MARK: 난이도 배율 (설정 — UserDefaults)
-    //
-    // 세이브(CompanionState)가 아니라 UserDefaults 에 둔다. 이건 진행 상황이 아니라 취향 설정이고
-    // (설정창의 다른 슬라이더와 같은 자리), 세이브에 넣으면 남의 세이브를 불러올 때 내 난이도가 조용히
-    // 바뀌며 SaveTransfer 의 관대 디코딩·검증까지 새 수치 필드를 떠안는다.
-
-    /// 성장 배율 — 알 부화 임계 + 진화/졸업 임계에 곱한다. 낮을수록 빨리 자란다.
-    private(set) var growthDifficulty: Double
-    /// 상점 배율 — 아이템·알 가격에 곱한다. 낮을수록 싸다.
-    private(set) var shopDifficulty: Double
+    /// Set while progress re-priced from a stored growth scale is not on disk yet; `save()` then drops the stored keys.
+    private var storedScalesPendingRemoval = false
     /// The dice of the Pokérus day, and the hook for what a tick's judged days produced (#115; notifications hang here).
     @ObservationIgnored var pokerusRandom: any PokerusRandom
     @ObservationIgnored var onPokerusEvents: (([PokerusEvent]) -> Void)?
@@ -147,22 +139,11 @@ final class CompanionStore {
         self.rng = rng
         self.dittoDisguiseRollingEnabled = dittoDisguiseRollingEnabled
         self.defaults = defaults
-        let storedGrowth = defaults.object(forKey: "growthDifficulty") as? Double ?? PokemonBalance.defaultDifficulty
-        // Previous releases accepted 0.01%–2000%. Reprice their banked progress before
-        // persisting the narrower range, otherwise an upgrade silently changes completion.
-        let previousGrowth = storedGrowth.isFinite ? min(20, max(0.0001, storedGrowth)) : 1
-        growthDifficulty = PokemonBalance.clampDifficulty(storedGrowth)
-        shopDifficulty = PokemonBalance.clampDifficulty(
-            defaults.object(forKey: "shopDifficulty") as? Double ?? PokemonBalance.defaultDifficulty)
         load()
+        repriceStoredGrowth()   // in memory only, and first: experience filled in below is already at today's price
         migrateExperienceIfNeeded()   // takes the pre-levels backup of the original bytes, so the refund's save() must come after
         refundLegacyItemsIfNeeded()
-        if previousGrowth != growthDifficulty {
-            rescaleBankedGrowth(from: previousGrowth, to: growthDifficulty)
-            save()
-        }
-        defaults.set(growthDifficulty, forKey: "growthDifficulty")
-        defaults.set(shopDifficulty, forKey: "shopDifficulty")
+        if storedScalesPendingRemoval { save() }
         migratePokemonProfilesIfNeeded()
         seedDexCompletionsIfNeeded()
         if convertedFromLegacy { save() }
@@ -189,25 +170,31 @@ final class CompanionStore {
     var language: AppLanguage { state.language }
     func setLanguage(_ lang: AppLanguage) { state.language = lang; save() }
 
-    // MARK: 난이도 — 저장할 때만 적용
+    // MARK: 고정 비용 (#151, D65)
 
-    /// Keep the earned fraction of every egg and the earned level and in-level fraction of every individual. These are progression credits,
-    /// not actual usage: lifetime tokens, provider ledgers and wallet never change here.
-    func setGrowthDifficulty(_ value: Double) {
-        let clamped = PokemonBalance.clampDifficulty(value)
-        guard clamped != growthDifficulty else { return }
-        rescaleBankedGrowth(from: growthDifficulty, to: clamped)
-        growthDifficulty = clamped
-        defaults.set(clamped, forKey: "growthDifficulty")
-        // Do not evolve, graduate or hatch just because Settings changed.
-        save()
+    /// Releases before D65 let growth and shop costs be scaled. Progress banked under a stored growth scale is re-priced
+    /// once; the stored keys go only after that progress is on disk, so a failed save is re-priced again next launch.
+    private func repriceStoredGrowth() {
+        let stored = defaults.object(forKey: "growthDifficulty") as? Double ?? PokemonBalance.defaultDifficulty
+        // Releases accepted 0.01%–2000%. NaN, infinity, zero and negative values name no scale to re-price from.
+        let scale = stored.isFinite && stored > 0 ? min(20, max(0.0001, stored)) : PokemonBalance.defaultDifficulty
+        guard scale != PokemonBalance.defaultDifficulty else { return removeStoredScales() }
+        rescaleBankedGrowth(from: scale)
+        storedScalesPendingRemoval = true
     }
 
-    private func rescaleBankedGrowth(from old: Double, to new: Double) {
+    private func removeStoredScales() {
+        defaults.removeObject(forKey: "growthDifficulty")
+        defaults.removeObject(forKey: "shopDifficulty")
+    }
+
+    /// Keep the earned fraction of every egg and the earned level and in-level fraction of every individual, banked when costs
+    /// were `old` times today's. These are progression credits, not actual usage: lifetime tokens, provider ledgers and
+    /// wallet never change here.
+    private func rescaleBankedGrowth(from old: Double) {
         func rescaled(_ credits: Int, base: Int) -> Int {
-            // Calculate the old threshold without the new range clamp during migration.
             let oldThreshold = max(1, Int((Double(base) * old).rounded()))
-            let newThreshold = max(1, Int((Double(base) * new).rounded()))
+            let newThreshold = base
             let value = Double(credits) / Double(oldThreshold) * Double(newThreshold)
             let rounded = Int(min(Double(SaveTransfer.maxTokenValue), max(0, value.rounded(.down))))
             // Rounding must never turn an incomplete stage into a completed one.
@@ -220,7 +207,7 @@ final class CompanionStore {
             var m = m
             let group = SpeciesGrowth.group(of: m.currentID)
             let multiplier = m.hasGrowthBoost ? PokemonBalance.repeatGrowthMultiplier : 1
-            m.profile?.rebaseExperience(group: group, growthMultiplier: multiplier, from: old, to: new)
+            m.profile?.rebaseExperience(group: group, growthMultiplier: multiplier, from: old, to: PokemonBalance.defaultDifficulty)
             return m
         }
         func egg(_ e: EggState) -> EggState {
@@ -238,32 +225,22 @@ final class CompanionStore {
         state.boxes = state.boxes.map { Box(mons: $0.mons.map(mon), eggs: $0.eggs.map(slot)) }
     }
 
-    /// 상점 배율 변경 — 가격은 순수 읽기(파생값)라 재평가할 상태가 없다.
-    func setShopDifficulty(_ value: Double) {
-        let clamped = PokemonBalance.clampDifficulty(value)
-        guard clamped != shopDifficulty else { return }
-        shopDifficulty = clamped
-        defaults.set(clamped, forKey: "shopDifficulty")
-    }
+    /// 알 부화 임계. 첫 실행 안내 문구도 이 값을 보여준다.
+    var eggHatchThreshold: Int { PokemonBalance.eggHatchThreshold }
 
-    /// 난이도를 반영한 알 부화 임계. 첫 실행 안내 문구도 이 값을 보여준다.
-    var eggHatchThreshold: Int {
-        PokemonBalance.scaled(PokemonBalance.eggHatchThreshold, by: growthDifficulty)
-    }
-
-    // MARK: 레벨 (#59) — 경험치 그룹·난이도·반복 보정은 이 헬퍼들만 거친다
+    // MARK: 레벨 (#59) — 경험치 그룹·반복 보정은 이 헬퍼들만 거친다
 
     func group(of mon: MonState) -> ExperienceGroup { SpeciesGrowth.group(of: mon.currentID) }
     func growthMultiplier(of mon: MonState) -> Int { mon.hasGrowthBoost ? PokemonBalance.repeatGrowthMultiplier : 1 }
     func level(of mon: MonState) -> Int { mon.profile?.level ?? PokemonBalance.hatchLevel }
     private func experience(of mon: MonState) -> Int { mon.profile?.experienceTokens ?? 0 }
 
-    /// Tokens one level costs this individual (group x difficulty / repeat boost).
+    /// Tokens one level costs this individual (group / repeat boost).
     private func tokensPerLevel(of mon: MonState) -> Int {
-        PokemonBalance.tokensPerLevel(group: group(of: mon), difficulty: growthDifficulty, growthMultiplier: growthMultiplier(of: mon))
+        PokemonBalance.tokensPerLevel(group: group(of: mon), growthMultiplier: growthMultiplier(of: mon))
     }
     private func experienceAtStart(of level: Int, for mon: MonState) -> Int {
-        PokemonBalance.cumulativeAtStart(of: level, group: group(of: mon), difficulty: growthDifficulty,
+        PokemonBalance.cumulativeAtStart(of: level, group: group(of: mon),
                                          growthMultiplier: growthMultiplier(of: mon))
     }
     /// Tokens still to receive before the individual reaches `level` (0 once there).
@@ -296,9 +273,9 @@ final class CompanionStore {
             && level(of: mon) > (mon.profile?.evolutionCheckedLevel ?? level(of: mon))
     }
 
-    /// 상점 표시·결제에 쓰는 실제 가격 — 기본가 × 상점 난이도. 미판매면 nil.
+    /// 상점 표시·결제에 쓰는 실제 가격 — 미판매면 nil.
     func price(of kind: ItemKind) -> Int? {
-        kind.shopPrice.map { PokemonBalance.scaled($0, by: shopDifficulty) }
+        kind.shopPrice
     }
 
     /// 알을 포함한 상점 한 줄의 실제 가격.
@@ -306,7 +283,7 @@ final class CompanionStore {
         switch entry {
         case .item(let kind): return price(of: kind) ?? 0
         case .evolutionItem(let item): return price(of: item)
-        case .egg(let tier): return PokemonBalance.scaled(FreshEgg.price(guaranteeing: tier), by: shopDifficulty)
+        case .egg(let tier): return FreshEgg.price(guaranteeing: tier)
         case .extraBox: return extraBoxPrice ?? 0
         case .megaStone(let stone): return price(of: stone)
         case .maxSoup: return maxSoupPrice
@@ -976,7 +953,7 @@ final class CompanionStore {
         let (group, multiplier) = (group(of: a), growthMultiplier(of: a))
         if let profile = a.profile { a.profile?.evolutionCheckedLevel = profile.evolutionCheckedLevel ?? profile.level }
         let experience = a.pokerusExperience(delta)
-        a.profile?.receiveExperience(experience, group: group, difficulty: growthDifficulty, growthMultiplier: multiplier)
+        a.profile?.receiveExperience(experience, group: group, growthMultiplier: multiplier)
         if let details = pokemonDetailsByID[a.currentID] { a.profile?.enrich(with: details) }
         state.active = a
         guard let line = currentLine else { save(); return }
@@ -1239,10 +1216,10 @@ final class CompanionStore {
 
     // MARK: 추가 박스 (첫 박스는 무료 — 산 수 = 박스 수 − 1)
 
-    /// 다음 추가 박스의 실제 가격(기본가 × 상점 난이도). 박스가 최대(10개)면 nil.
+    /// 다음 추가 박스의 가격. 박스가 최대(10개)면 nil.
     var extraBoxPrice: Int? {
         guard state.boxes.count < ExtraBox.maxBoxes else { return nil }
-        return PokemonBalance.scaled(ExtraBox.price(forPurchased: state.boxes.count - 1), by: shopDifficulty)
+        return ExtraBox.price(forPurchased: state.boxes.count - 1)
     }
 
     var canBuyExtraBox: Bool { extraBoxPrice.map { availableTokens >= $0 } ?? false }
@@ -1903,7 +1880,7 @@ final class CompanionStore {
     /// 내보내기 페이로드. 파일 쓰기는 호출자(UI)가 사용자가 고른 위치에 수행한다.
     func exportedSaveData(appVersion: String, deviceName: String) throws -> Data {
         try SaveTransfer.encode(state: state, appVersion: appVersion, deviceName: deviceName, now: clock(),
-                                growthDifficulty: growthDifficulty)
+                                growthDifficulty: PokemonBalance.defaultDifficulty)
     }
 
     /// 검증된 세이브를 이 기기에 적용 — 기존 상태 백업 → 기기 기준 재정렬 → 저장 → 라인 재로딩.
@@ -1917,10 +1894,10 @@ final class CompanionStore {
                                                   todayTokensByProvider: todayTokensByProvider,
                                                   todayDate: todayDate,
                                                   hasUsageData: hasUsageData)
-        // Experience and egg credits are tokens at the exporter's difficulty: keep levels and fractions here.
-        // An envelope without the field (older export) is taken as this device's difficulty.
-        if let exported = envelope.growthDifficulty, exported != growthDifficulty {
-            rescaleBankedGrowth(from: exported, to: growthDifficulty)
+        // Experience and egg credits of an older export are tokens at the exporter's scale: keep levels and fractions.
+        // An envelope without the field is taken as today's costs.
+        if let exported = envelope.growthDifficulty, exported != PokemonBalance.defaultDifficulty {
+            rescaleBankedGrowth(from: exported)
         }
         // 이전 개체 기준으로 진행 중이던 비동기·연출을 전부 무효화한다. activeGeneration 을 올리지
         // 않으면 먼저 떠 있던 라인 로드가 완료되며 새로 불러온 개체를 덮어쓴다.
@@ -1986,7 +1963,7 @@ final class CompanionStore {
             date: timestamp,
             appVersion: SaveSnapshotManager.defaultAppVersion,
             deviceName: SaveSnapshotManager.defaultDeviceName,
-            growthDifficulty: growthDifficulty
+            growthDifficulty: PokemonBalance.defaultDifficulty
         )
         lastAutoSnapshotDate = timestamp
         refreshSnapshots()
@@ -2296,7 +2273,7 @@ final class CompanionStore {
         }
         profile.level = fullyGrown ? PokemonBalance.maxLevel : evolutionLevels.max() ?? PokemonBalance.hatchLevel
         profile.experienceTokens = PokemonBalance.cumulativeAtStart(
-            of: profile.level, group: SpeciesGrowth.group(of: chain.last ?? 0), difficulty: growthDifficulty,
+            of: profile.level, group: SpeciesGrowth.group(of: chain.last ?? 0),
             growthMultiplier: boosted ? PokemonBalance.repeatGrowthMultiplier : 1)
         profile.evolutionCheckedLevel = profile.level
         return profile
@@ -2326,8 +2303,8 @@ final class CompanionStore {
         AppLog.write("experience migration complete — previous state kept as \(backup.lastPathComponent)")
     }
 
-    /// One-time migration (#61, D39): mints and rare candies left in the bag are paid back at today's shop prices
-    /// (x shop difficulty) into the spendable balance (`refundedTokens`) and removed from the inventory. The original file is copied next to the save first
+    /// One-time migration (#61, D39): mints and rare candies left in the bag are paid back at their old shop prices
+    /// into the spendable balance (`refundedTokens`) and removed from the inventory. The original file is copied next to the save first
     /// and never overwritten; nothing to refund (no keys, or only zero counts) means no copy. An imported save skips
     /// the copy (`backupStateBeforeImport` kept what it replaces).
     private func refundLegacyItemsIfNeeded(backUp: Bool = true) {
@@ -2335,7 +2312,7 @@ final class CompanionStore {
         guard keys.contains(where: { state.inventory[$0] != nil }) else { return }
         func owed(_ key: String, price: Int) -> Int {
             let count = min(max(0, state.inventory[key] ?? 0), LegacyItemRefund.maxCount)
-            return PokemonBalance.scaled(price, by: shopDifficulty) * count
+            return price * count
         }
         let refund = owed(LegacyItemRefund.mintKey, price: LegacyItemRefund.mintPrice)
             + owed(LegacyItemRefund.rareCandyKey, price: LegacyItemRefund.rareCandyPrice)
@@ -2419,6 +2396,10 @@ final class CompanionStore {
             guard ensureLegacyBackup() else { return }   // keep the v1 original until it is backed up
             legacyBackupPending = false
         }
-        try? data.write(to: fileURL, options: .atomic)   // 부분 쓰기 손상 방지(펫 상태)
+        guard (try? data.write(to: fileURL, options: .atomic)) != nil else { return }   // 부분 쓰기 손상 방지(펫 상태)
+        if storedScalesPendingRemoval {
+            removeStoredScales()
+            storedScalesPendingRemoval = false
+        }
     }
 }

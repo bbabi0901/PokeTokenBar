@@ -12,11 +12,11 @@ struct EvolutionProgress: Equatable {
 extension CompanionStore {
     static let segmentLength: TimeInterval = 5 * 3600
     static let weekLength: TimeInterval = 7 * 24 * 3600
-    /// Tokens in one fallback segment (without limit info) that stand in for "half of the five-hour limit", at difficulty 1.0.
+    /// Tokens in one fallback segment (without limit info) that stand in for "half of the five-hour limit".
     static let heavySegmentTokens = 100_000_000
-    /// Tokens in one fallback segment that stand in for "all of the five-hour limit" (D46: twice the half-limit value), at difficulty 1.0.
+    /// Tokens in one fallback segment that stand in for "all of the five-hour limit" (D46: twice the half-limit value).
     static let fullSegmentTokens = 200_000_000
-    /// Tokens of the last 7 days that stand in for "all of the weekly limit" (D46), at difficulty 1.0.
+    /// Tokens of the last 7 days that stand in for "all of the weekly limit" (D46).
     static let fullWeekTokens = 1_000_000_000
 
     func releasedCount(ofSpecies speciesID: Int) -> Int { state.releasedBySpecies[speciesID] ?? 0 }
@@ -82,8 +82,8 @@ extension CompanionStore {
                 s.tokenSegmentTokens = Self.saturatingAdd(s.tokenSegmentTokens, delta)
             }
             start = state.tokenSegmentStart ?? at
-            heavy = Double(state.tokenSegmentTokens) >= Double(Self.heavySegmentTokens) * growthDifficulty
-            full = Double(state.tokenSegmentTokens) >= Double(Self.fullSegmentTokens) * growthDifficulty
+            heavy = state.tokenSegmentTokens >= Self.heavySegmentTokens
+            full = state.tokenSegmentTokens >= Self.fullSegmentTokens
         }
         let crossedWeek = recordDayTokens(delta)
         let segmentStart = start ?? at
@@ -103,7 +103,7 @@ extension CompanionStore {
     }
 
     /// Adds `delta` to today's bucket (local calendar day of the injected clock) and drops buckets older than 6 days. True when the
-    /// sum of the last 7 days crosses 1B x growth difficulty from below with this update (the weekly-limit fallback, D46).
+    /// sum of the last 7 days crosses 1B from below with this update (the weekly-limit fallback, D46).
     private func recordDayTokens(_ delta: Int) -> Bool {
         let calendar = Calendar.current
         func key(_ date: Date) -> String {
@@ -112,7 +112,7 @@ extension CompanionStore {
         }
         let valid = Set((0...6).compactMap { calendar.date(byAdding: .day, value: -$0, to: now) }.map(key))
         let today = key(now)
-        let threshold = Double(Self.fullWeekTokens) * growthDifficulty
+        let threshold = Double(Self.fullWeekTokens)
         var crossed = false
         mutateState { s in
             s.recentDayTokens = s.recentDayTokens.filter { valid.contains($0.key) }

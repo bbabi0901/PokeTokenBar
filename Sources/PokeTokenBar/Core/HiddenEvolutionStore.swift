@@ -142,7 +142,7 @@ extension CompanionStore {
                            hasGrowthBoost: source.hasGrowthBoost)
         let multiplier = growthMultiplier(of: mon)
         mon.profile?.experienceTokens = PokemonBalance.cumulativeAtStart(
-            of: level, group: SpeciesGrowth.group(of: edge.to), difficulty: growthDifficulty, growthMultiplier: multiplier)
+            of: level, group: SpeciesGrowth.group(of: edge.to), growthMultiplier: multiplier)
         if let details = pokemonDetailsByID[edge.to] { mon.profile?.enrich(with: details) }
         let slotID = mon.profile?.instanceID ?? UUID().uuidString
         mutateState {

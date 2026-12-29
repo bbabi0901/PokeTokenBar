@@ -1,7 +1,7 @@
 import XCTest
 @testable import PokeTokenBar
 
-// Internal unit tests (issue #7 rework, levels since #59): a growth-difficulty change or the launch-time range migration
+// Internal unit tests (issue #7 rework, levels since #59, launch-time only since #151): re-pricing a stored growth scale
 // reaches EVERY cell that carries progress — party individuals and eggs, boxed individuals and eggs — not just the
 // representative. An egg keeps its earned fraction; an individual keeps its level and the fraction of it already earned
 // (its experience is re-priced, nobody gains or loses a level).
@@ -9,9 +9,9 @@ import XCTest
 final class GrowthRescaleSlotsTests: XCTestCase {
     private let eggBase = PokemonBalance.eggHatchThreshold
 
-    /// A Bulbasaur-line individual at `level`, `fraction` of the way through it at difficulty `growth`.
+    /// A Bulbasaur-line individual at `level`, `fraction` of the way through it at scale `growth`.
     private func mon(stage: Int = 0, level: Int, fraction: Double, growth: Double) -> MonState {
-        let perLevel = PokemonBalance.tokensPerLevel(group: .mediumSlow, difficulty: growth)
+        let perLevel = Int(Double(ExperienceGroup.mediumSlow.tokensPerLevel) * growth)
         var profile = PokemonProfile.generate(seed: UInt64(level), instanceID: "cell-\(level)")
         profile.level = level
         profile.experienceTokens = (level - 5) * perLevel + Int(Double(perLevel) * fraction)
@@ -42,14 +42,21 @@ final class GrowthRescaleSlotsTests: XCTestCase {
         return s
     }
 
-    private func makeStore(_ state: CompanionState, storedGrowth: Double) throws -> CompanionStore {
-        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("growth-rescale-\(UUID().uuidString)")
+    private func makeStore(_ state: CompanionState, storedGrowth: Double, defaults: UserDefaults? = nil,
+                           readOnlyDir: URL? = nil) throws -> CompanionStore {
+        let dir = readOnlyDir ?? FileManager.default.temporaryDirectory.appendingPathComponent("growth-rescale-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         addTeardownBlock { try? FileManager.default.removeItem(at: dir) }
         let url = dir.appendingPathComponent("companion-state.json")
         try JSONEncoder().encode(state).write(to: url)
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: "growth-rescale-\(UUID().uuidString)"))
+        let suite = "growth-rescale-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(defaults ?? UserDefaults(suiteName: suite))
+        addTeardownBlock { UserDefaults().removePersistentDomain(forName: suite) }
         defaults.set(storedGrowth, forKey: "growthDifficulty")
+        if readOnlyDir != nil {
+            try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: dir.path)
+            addTeardownBlock { try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: dir.path) }
+        }
         let line = EvoLine(baseID: 1, tree: EvoNode(speciesID: 1, children: []), rarity: .common, names: [:])
         return CompanionStore(provider: StubProvider(value: line),
                               clock: { Date(timeIntervalSince1970: 1_700_000_000) },
@@ -57,17 +64,14 @@ final class GrowthRescaleSlotsTests: XCTestCase {
                               defaults: defaults)
     }
 
-    private func fraction(_ e: EggState, growth: Double) -> Double {
-        Double(e.usage) / Double(PokemonBalance.scaled(eggBase, by: growth))
-    }
+    private func fraction(_ e: EggState) -> Double { Double(e.usage) / Double(eggBase) }
 
     private let startLevels = [20, 33, 50, 8]   // party rep, party member, boxed, second boxed
     private let startFractions = [0.6, 0.25, 0.75, 0.1]
 
-    private func assertEveryCellKeepsItsFraction(_ s: CompanionStore, seen: [Double],
+    private func assertEveryCellKeepsItsFraction(_ s: CompanionStore,
                                                  file: StaticString = #filePath, line: UInt = #line) throws {
         let p = s.state.party, b = s.state.boxes[0]
-        let growth = try XCTUnwrap(seen.last)
         let acc = 0.0001
         let cells = [try XCTUnwrap(p[0].mon), try XCTUnwrap(p[1].mon), b.mons[0], b.mons[1]]
         for (cell, name) in zip(cells.indices, ["representative", "party individual", "boxed individual", "second boxed individual"]) {
@@ -76,77 +80,59 @@ final class GrowthRescaleSlotsTests: XCTestCase {
             XCTAssertEqual(s.growthProgress(of: m), startFractions[cell], accuracy: acc, "\(name): fraction kept", file: file, line: line)
             XCTAssertEqual(m.usedAtStage, 0, "\(name): the legacy usage counter is not touched", file: file, line: line)
         }
-        XCTAssertEqual(fraction(try XCTUnwrap(p[2].egg), growth: growth), 0.5, accuracy: acc, "party egg", file: file, line: line)
-        XCTAssertEqual(fraction(try XCTUnwrap(p[3].egg), growth: growth), 0.9, accuracy: acc, "second party egg", file: file, line: line)
-        XCTAssertEqual(fraction(try XCTUnwrap(b.eggs[0].egg), growth: growth), 0.4, accuracy: acc, "boxed egg", file: file, line: line)
+        XCTAssertEqual(fraction(try XCTUnwrap(p[2].egg)), 0.5, accuracy: acc, "party egg", file: file, line: line)
+        XCTAssertEqual(fraction(try XCTUnwrap(p[3].egg)), 0.9, accuracy: acc, "second party egg", file: file, line: line)
+        XCTAssertEqual(fraction(try XCTUnwrap(b.eggs[0].egg)), 0.4, accuracy: acc, "boxed egg", file: file, line: line)
     }
 
-    // The reviewer's repro: an egg that is not the representative must not hatch from a Settings change alone.
-    func test_eggTakenOffRepresentativeKeepsItsProgressWhenDifficultyDropsAndItIsChosenAgain() async throws {
-        let s = try makeStore(state(growth: 1), storedGrowth: 1)
-        let eggID = s.state.party[2].id
-        s.setGrowthDifficulty(0.1)
-        XCTAssertTrue(s.setRepresentative(slotID: eggID))
-        XCTAssertEqual(s.eggProgress, 0.5, accuracy: 0.0001, "500K of a 500K threshold would hatch it")
+    // The reviewer's repro: an egg that is not the representative must not hatch from the re-pricing alone.
+    func test_eggThatIsNotTheRepresentativeKeepsItsProgressAfterRepricingAndBeingChosen() async throws {
+        let s = try makeStore(state(growth: 0.1), storedGrowth: 0.1)
+        XCTAssertTrue(s.setRepresentative(slotID: s.state.party[2].id))
+        XCTAssertEqual(s.eggProgress, 0.5, accuracy: 0.0001)
         XCTAssertTrue(s.isEgg)
         // let the prefetch task started by `setRepresentative` finish before the test ends
         _ = await waitUntil { s.state.pendingHatchID != nil }
     }
 
-    func test_everyCellKeepsItsFractionWhenDifficultyDropsThenRises() throws {
-        let s = try makeStore(state(growth: 1), storedGrowth: 1)
-        s.setGrowthDifficulty(0.1)
-        try assertEveryCellKeepsItsFraction(s, seen: [1, 0.1])
-        s.setGrowthDifficulty(2.0)
-        try assertEveryCellKeepsItsFraction(s, seen: [1, 0.1, 2.0])
-    }
-
-    func test_nothingIsCutWhenDifficultyRisesFromALowSetting() throws {
-        let s = try makeStore(state(growth: 0.1), storedGrowth: 0.1)
-        s.setGrowthDifficulty(1.5)
-        try assertEveryCellKeepsItsFraction(s, seen: [0.1, 1.5])
-        XCTAssertEqual(s.state.party[0].mon?.profile?.level, 20, "nothing is cut when it gets harder")
-    }
-
-    func test_anIncompleteEggStaysIncompleteInEveryCellAfterRounding() throws {
-        var st = state(growth: 1)
-        let oneShort = eggBase - 1
-        st.party[2].egg?.usage = oneShort
-        st.boxes[0].eggs[0].egg?.usage = oneShort
-        let s = try makeStore(st, storedGrowth: 1)
-        s.setGrowthDifficulty(0.1)
-        let below = PokemonBalance.scaled(eggBase, by: 0.1)
-        XCTAssertLessThan(try XCTUnwrap(s.state.party[2].egg).usage, below)
-        XCTAssertLessThan(try XCTUnwrap(s.state.boxes[0].eggs[0].egg).usage, below)
-    }
-
-    func test_aCompletedEggAndALv100StayCompletedInTheirCells() throws {
-        var st = state(growth: 1)
-        st.party[2].egg?.usage = eggBase * 2                         // already past its threshold
-        st.boxes[0].mons[0].profile?.level = 100
-        let s = try makeStore(st, storedGrowth: 1)
-        s.setGrowthDifficulty(0.1)
-        XCTAssertEqual(s.state.party[2].egg?.usage, PokemonBalance.scaled(eggBase, by: 0.1) * 2)
-        XCTAssertEqual(s.state.boxes[0].mons[0].profile?.level, 100, "a fully grown individual stays fully grown")
-    }
-
-    // Launch-time path: UserDefaults holds a value from the pre-narrowing range, the save holds progress
-    // priced in that range. Both must be repriced into the clamped range for every cell.
-    func test_launchMigrationRepricesEveryCellForBothOutOfRangeEnds() throws {
-        for (stored, clamped) in [(20.0, 2.0), (0.01, 0.1)] {
+    // 20 and 0.01 are outside the last settings range; older releases banked progress there.
+    func test_launchRepricesEveryCellFromEveryStoredScale() throws {
+        for stored in [0.0001, 0.01, 0.1, 2.0, 20.0] {
             let s = try makeStore(state(growth: stored), storedGrowth: stored)
-            XCTAssertEqual(s.growthDifficulty, clamped)
-            try assertEveryCellKeepsItsFraction(s, seen: [clamped])
+            try assertEveryCellKeepsItsFraction(s)
         }
     }
 
-    func test_launchWithAnInRangeStoredDifficultyLeavesEveryCellUntouched() throws {
-        let st = state(growth: 0.5)
-        let s = try makeStore(st, storedGrowth: 0.5)
-        XCTAssertEqual(s.state.party[2].egg?.usage, st.party[2].egg?.usage)
-        XCTAssertEqual(s.state.party[1].mon?.profile, st.party[1].mon?.profile)
-        XCTAssertEqual(s.state.boxes[0].mons[0].profile, st.boxes[0].mons[0].profile)
-        XCTAssertEqual(s.state.boxes[0].eggs[0].egg?.usage, st.boxes[0].eggs[0].egg?.usage)
+    func test_anIncompleteEggStaysIncompleteInEveryCellAfterRounding() throws {
+        var st = state(growth: 2)
+        let oneShort = eggBase * 2 - 1
+        st.party[2].egg?.usage = oneShort
+        st.boxes[0].eggs[0].egg?.usage = oneShort
+        let s = try makeStore(st, storedGrowth: 2)
+        XCTAssertLessThan(try XCTUnwrap(s.state.party[2].egg).usage, eggBase)
+        XCTAssertLessThan(try XCTUnwrap(s.state.boxes[0].eggs[0].egg).usage, eggBase)
+    }
+
+    func test_aCompletedEggAndALv100StayCompletedInTheirCells() throws {
+        var st = state(growth: 0.1)
+        st.party[2].egg?.usage = eggBase / 5                         // twice its threshold at 0.1
+        st.boxes[0].mons[0].profile?.level = 100
+        let s = try makeStore(st, storedGrowth: 0.1)
+        XCTAssertEqual(s.state.party[2].egg?.usage, eggBase * 2)
+        XCTAssertEqual(s.state.boxes[0].mons[0].profile?.level, 100, "a fully grown individual stays fully grown")
+    }
+
+    func test_aFailedSaveKeepsTheStoredScaleUntilTheRepricedProgressIsOnDisk() throws {
+        let suite = "growth-rescale-keys-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        addTeardownBlock { UserDefaults().removePersistentDomain(forName: suite) }
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("growth-rescale-locked-\(UUID().uuidString)")
+        let s = try makeStore(state(growth: 0.1), storedGrowth: 0.1, defaults: defaults, readOnlyDir: dir)
+        XCTAssertEqual(defaults.object(forKey: "growthDifficulty") as? Double, 0.1,
+                       "the file is still at 0.1, so the next launch must know it")
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: dir.path)
+        s.save()
+        XCTAssertNil(defaults.object(forKey: "growthDifficulty"))
     }
 }
 

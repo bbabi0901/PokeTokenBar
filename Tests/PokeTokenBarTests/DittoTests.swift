@@ -12,7 +12,7 @@ private func dLine(base: Int, tree: EvoNode, rarity: Rarity) -> EvoLine {
 }
 private let disguiseLine = dLine(base: 1, tree: dNode(1, [dNode(2, [dNode(3)])]), rarity: .common) // 커먼 3형태: 첫 진화 Lv.16
 private let dittoGroup = SpeciesGrowth.group(of: PokemonOdds.dittoSpeciesID)
-private let toReveal = 11 * ExperienceGroup.mediumSlow.tokensPerLevel   // Lv.5 -> Lv.16 Bulbasaur at difficulty 1.0
+private let toReveal = 11 * ExperienceGroup.mediumSlow.tokensPerLevel   // Lv.5 -> Lv.16 Bulbasaur
 private let prunedDisguiseLine = dLine(base: 206, tree: dNode(206, [dNode(1026)]), rarity: .common)
 private let dittoLine = dLine(base: 132, tree: dNode(132), rarity: .rare)                           // 메타몽: rare 단일형태
 private let dNow = Date(timeIntervalSince1970: 1_700_000_000)
@@ -98,7 +98,7 @@ final class DittoDisguiseRollTests: XCTestCase {
 
 @MainActor
 final class DittoRevealTests: XCTestCase {
-    /// A saved individual profile at `level` holding `experience` (difficulty 1.0); `checked` is the level evolution was last
+    /// A saved individual profile at `level` holding `experience`; `checked` is the level evolution was last
     /// evaluated at (nil = not stored, which the store reads as "up to date").
     private func profileJSON(experience: Int, boosted: Bool, checked: Int? = nil) -> String {
         let level = PokemonBalance.level(cumulative: experience, group: .mediumSlow, growthMultiplier: boosted ? 2 : 1)
@@ -181,15 +181,14 @@ final class DittoRevealTests: XCTestCase {
         XCTAssertEqual(profile?.experienceTokens, 12 * dittoGroup.tokensPerLevel + Int(Double(dittoGroup.tokensPerLevel) * (32.0 / 39.0)))
     }
 
-    func testBoostedEasyDittoRetainsLevelAndIdentityAcrossReveal() async throws {
+    func testBoostedDittoRetainsLevelAndIdentityAcrossReveal() async throws {
         let suite = "ditto-profile-\(UUID())"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         let s = seedDisguise(boosted: true, defaults: defaults)
-        s.setGrowthDifficulty(0.1)
         await s.loadPokemonDetails(speciesID: 1)
         let initial = try XCTUnwrap(s.state.active?.profile)
-        let perLevel = ExperienceGroup.mediumSlow.tokensPerLevel / 20   // difficulty 0.1, repeat boost 2
+        let perLevel = ExperienceGroup.mediumSlow.tokensPerLevel / 2   // repeat boost 2
         s.applyUsage(11 * perLevel + perLevel / 2) // Lv.16 (the reveal) plus half a level
         let earnedLevel = s.state.active?.profile?.level
         XCTAssertEqual(earnedLevel, 16)

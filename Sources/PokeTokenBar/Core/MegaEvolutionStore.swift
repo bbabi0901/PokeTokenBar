@@ -12,7 +12,7 @@ extension CompanionState {
 extension CompanionStore {
     func ownsMegaStone(_ stone: MegaStone) -> Bool { state.ownsMegaStone(stone) }
 
-    func price(of stone: MegaStone) -> Int { PokemonBalance.scaled(stone.basePrice, by: shopDifficulty) }
+    func price(of stone: MegaStone) -> Int { stone.basePrice }
 
     /// Unowned stones with a base species the Pokédex has (one stone can serve several species' looks), in catalog order.
     var shopMegaStones: [MegaStone] {

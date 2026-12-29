@@ -65,7 +65,6 @@ struct SettingsView: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 18) {
                         generalGroup(store)
-                        difficultyGroup
                         menuBarGroup(store)
                         trackedProvidersGroup(store)
                         floatingPetGroup(store)
@@ -270,10 +269,6 @@ struct SettingsView: View {
                     .disabled(!isBundledApp)
             }
         }
-    }
-
-    private var difficultyGroup: some View {
-        DifficultySettingsSection(companion: companion)
     }
 
     @ViewBuilder
