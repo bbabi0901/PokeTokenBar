@@ -173,4 +173,19 @@ final class HeldItemConversionScenarioTests: XCTestCase {
         XCTAssertEqual(s.state.individual(id: "g")?.gmaxFed, true)
         XCTAssertEqual(s.state.individual(id: "g")?.gmax, "gmax")
     }
+
+    func test_Given_an_old_save_whose_trade_journal_names_a_Mega_individual_When_loaded_Then_the_stone_stays_in_the_bag() throws {
+        var state = Held.state(boxes: [[Held.mon("zard", [4, 5, 6], mega: "mega-x")]], inventory: ["charizardite-x": 1])
+        state.pendingTrade = PendingTrade(tradeID: "t", partnerDeviceID: "d", givenID: "zard", receivedID: "in",
+                                          receivedSlot: Data(), givenSpeciesID: 6)
+        let (file, defaults) = try Held.files(self)
+        try JSONEncoder().encode(state).write(to: file)
+        for load in ["first load", "second load"] {
+            let s = Held.open(file, defaults)
+            XCTAssertNil(s.state.individual(id: "zard")?.megaStone, load)
+            XCTAssertNil(s.state.individual(id: "zard")?.mega, load)
+            XCTAssertEqual(Held.bag("charizardite-x", s), 1, load)
+            s.save()
+        }
+    }
 }

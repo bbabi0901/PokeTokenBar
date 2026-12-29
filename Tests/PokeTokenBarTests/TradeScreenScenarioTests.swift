@@ -1244,4 +1244,28 @@ final class TradeScreenScenarioTests: XCTestCase {
         XCTAssertFalse(a.model.isConfirmingClear)
         XCTAssertEqual(a.model.phase, .lobby)
     }
+
+    // MARK: #153 — the held stone on the table
+
+    func test_Given_AStoneHolderInTheBox_When_ItsCellIsClickedOnTheHeldIconAndOffered_Then_ItIsOfferedAndMyCardNamesTheStone() async throws {
+        let venu = monBody("venu", path: [1, 2, 3], planned: [1, 2, 3])
+            .replacingOccurrences(of: #""friendship":0"#, with: #""friendship":0,"megaStone":"venusaurite""#)
+        let (a, b, w) = try world2(a: save(boxes: [([venu], [])]).replacingOccurrences(of: #""saveVersion":2"#, with: #""saveVersion":2,"language":"en""#), b: save(boxes: [([pikachu("pik")], [])]))
+        await toTable(a, b, w)
+        XCTAssertEqual(a.store.state.individual(id: "venu")?.megaStone, "venusaurite")
+        let probe = HeldProbe(self, TradeTableView(store: a.store, model: a.model, spriteStore: .shared, onBack: {}),
+                              width: PopoverMetrics.contentWidth, height: 620)
+        await probe.settle()
+        let grid = try XCTUnwrap(probe.scrollViewFrame(), "the box grid scroll view")
+        try probe.click(CGPoint(x: grid.minX + 25, y: grid.minY + 25))
+        await probe.settle()
+        XCTAssertEqual(a.model.myOffer, "venu", "control: the cell's middle offers")
+        a.model.toggleOffer("venu")
+        try probe.click(CGPoint(x: grid.minX + 49.5, y: grid.minY + 49.5))   // the icon's centre, cell 0
+        await probe.settle()
+        XCTAssertEqual(a.model.myOffer, "venu")
+        if a.model.myOffer == nil { a.model.toggleOffer("venu") }
+        let seen = try await probe.waits("Venusaurite")
+        XCTAssertTrue(seen, "the card names the stone")
+    }
 }

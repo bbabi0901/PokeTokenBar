@@ -147,7 +147,7 @@ final class PokerusTradeScenarioTests: XCTestCase {
         XCTAssertNil(pokerus(s))
     }
 
-    func test_Given_Pokerus_When_ReadingTheProtocolVersion_Then_StillVersion1() {
-        XCTAssertEqual(TradeSession.protocolVersion, 1)
+    func test_Given_Pokerus_When_ReadingTheProtocolVersion_Then_ItIsVersion2() {
+        XCTAssertEqual(TradeSession.protocolVersion, 2)
     }
 }

@@ -216,4 +216,15 @@ final class HeldItemWindowScenarioTests: XCTestCase {
             for polite in ["니다", "세요", "해요", "어요", "아요", "에요", "예요"] { XCTAssertFalse(text.contains(polite), text) }
         }
     }
+
+    func test_Given_the_individual_promised_in_an_interrupted_trade_When_its_window_is_built_Then_it_offers_no_take_back_give_or_feed() throws {
+        let s = try Held.store(self, Held.state(boxes: [[Held.mon("zard", [4, 5, 6], stone: "charizardite-x")]],
+                                                inventory: ["charizardite-y": 1, "everstone": 1, heldSoup: 1]))
+        s.beginPendingTrade(PendingTrade(tradeID: "t", partnerDeviceID: "d", givenID: "zard", receivedID: "in",
+                                         receivedSlot: Data(), givenSpeciesID: 6))
+        let window = try XCTUnwrap(HeldItemWindow(store: s, instanceID: "zard"))
+        XCTAssertNil(window.takeBackTitle)
+        XCTAssertEqual(window.holdable, [])
+        if case .feed = window.maxSoup { XCTFail("Feed would do nothing") }
+    }
 }
