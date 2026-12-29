@@ -703,7 +703,7 @@ final class TradeSessionScenarioTests: XCTestCase {
 
     private func isCancelled(_ o: TradeOutcome?) -> Bool { if case .cancelled = o { return true }; return false }
     private func isRecovered(_ o: TradeOutcome?) -> Bool { if case .recovered = o { return true }; return false }
-    private func helloB(_ device: String = "device-B") -> Data { Data(#"{"type":"hello","version":1,"deviceID":"\#(device)"}"#.utf8) }
+    private func helloB(_ device: String = "device-B") -> Data { Data(#"{"type":"hello","version":\#(TradeSession.protocolVersion),"deviceID":"\#(device)"}"#.utf8) }
     private func sentMessage(_ c: FakeChannel, _ type: String) -> Data? { c.sent.first { messageType($0) == type } }
     private func partySlot(_ json: String) throws -> PartySlot { try JSONDecoder().decode(PartySlot.self, from: Data(json.utf8)) }
     private func count(_ id: String, _ stores: CompanionStore...) -> Int { stores.filter { $0.owns(id: id) }.count }
@@ -1377,7 +1377,7 @@ final class TradeSessionScenarioTests: XCTestCase {
     // hello.deviceID (128) and hello.nonce (64) go into the journal and the trade id, the offered slot's id (128) into both as well;
     // the trade id is then kept in `appliedTradeIDs` (64 entries), so one unbounded string would be stored 64 times over.
 
-    private func helloB(device: String = "device-B", nonce: String) -> Data { Data(#"{"type":"hello","version":1,"deviceID":"\#(device)","nonce":"\#(nonce)"}"#.utf8) }
+    private func helloB(device: String = "device-B", nonce: String) -> Data { Data(#"{"type":"hello","version":\#(TradeSession.protocolVersion),"deviceID":"\#(device)","nonce":"\#(nonce)"}"#.utf8) }
     private func offerB(_ slotJSON: String) -> Data { Data(#"{"type":"offer","slot":"\#(Data(slotJSON.utf8).base64EncodedString())","rev":1}"#.utf8) }
 
     func test_Given_APeerStringOutsideItsByteBounds_When_DeliveredToA_Then_ACancelsWithProtocolViolationClosesTheChannelAndTheSaveIsByteIdentical() async throws {

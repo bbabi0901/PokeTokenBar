@@ -302,7 +302,7 @@ final class OriginalTrainerScenarioTests: XCTestCase {
         let link = Link()
         let sb = TradeSession(store: b.store, channel: link.b, deviceID: b.device, trainerName: b.name)
         try sb.start()
-        await link.deliver(Data(#"{"type":"hello","version":1,"deviceID":"device-X","nonce":"nx"}"#.utf8), to: 1)
+        await link.deliver(Data(#"{"type":"hello","version":\#(TradeSession.protocolVersion),"deviceID":"device-X","nonce":"nx"}"#.utf8), to: 1)
         await link.deliver(Data(#"{"type":"offer","slot":"\#(Data(slotJSON.utf8).base64EncodedString())","rev":1}"#.utf8), to: 1)
         try sb.offer(slotID: "pik")
         try sb.confirm()
