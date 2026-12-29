@@ -23,9 +23,54 @@ private struct LineProvider: PokeProviding {
     func baseSpecies(id: Int) async throws -> BaseSpecies? { nil }
 }
 
+/// Never answers: the evolution line stays unloaded.
+private struct OfflineProvider: PokeProviding {
+    func line(baseSpeciesID: Int) async throws -> EvoLine { throw URLError(.notConnectedToInternet) }
+    func baseSpeciesIndex() async throws -> [BaseSpecies] { [] }
+    func baseSpecies(id: Int) async throws -> BaseSpecies? { nil }
+}
+
+/// The disguise's line (Alolan Rattata → Raticate) and Ditto's, by the asked base.
+private struct DisguiseProvider: PokeProviding {
+    func line(baseSpeciesID: Int) async throws -> EvoLine {
+        if baseSpeciesID == PokemonOdds.dittoSpeciesID {
+            return EvoLine(baseID: 132, tree: EvoNode(speciesID: 132, children: []), rarity: .rare,
+                           names: [132: ["en": "Ditto", "ko": "메타몽"]])
+        }
+        return EvoLine(baseID: 19, tree: EvoNode(speciesID: 19, children: [EvoNode(speciesID: 20, children: [])]), rarity: .common,
+                       names: [19: ["en": "Rattata", "ko": "꼬렛"], 20: ["en": "Raticate", "ko": "레트라"]])
+    }
+    func baseSpeciesIndex() async throws -> [BaseSpecies] { [] }
+    func baseSpecies(id: Int) async throws -> BaseSpecies? { nil }
+}
+
+@MainActor private final class Pipe: TradeChannel {
+    var onReceive: ((Data) async -> Void)?
+    var onDisconnect: (() async -> Void)?
+    weak var other: Pipe?
+    func send(_ data: Data) { Task { @MainActor [weak other] in await other?.onReceive?(data) } }
+    func close() {}
+}
+
+private final class PipeTransport: TradeTransport {
+    let kind = TradeTransportKind.network
+    var onPeersChanged: (([TradePeer]) -> Void)?
+    var onIncoming: ((TradeIncomingRequest) -> Void)?
+    let channel: Pipe
+    init(_ channel: Pipe) { self.channel = channel }
+    func start() {}
+    func stop() {}
+    func connect(to peer: TradePeer) async throws -> any TradeChannel { channel }
+}
+
+private final class Sent { var bodies: [String] = [] }
+
 private let speciesNames: [Int: [String: String]] = [
     26: ["en": "Raichu", "ko": "라이츄", "es": "Raichu", "de": "Raichu", "fr": "Raichu", "pt-br": "Raichu", "ja": "ライチュウ"],
     58: ["en": "Growlithe", "ko": "가디", "es": "Growlithe"],
+    37: ["en": "Vulpix", "ko": "식스테일"],
+    75: ["en": "Graveler", "ko": "데구리"],
+    76: ["en": "Golem", "ko": "딱구리"],
     79: ["en": "Slowpoke", "ko": "야돈", "es": "Slowpoke"],
     128: ["en": "Tauros", "ko": "켄타로스", "es": "Tauros"],
     194: ["en": "Wooper", "ko": "우파", "es": "Wooper"],
@@ -73,7 +118,7 @@ final class RegionalMoveEggNameScenarioTests: XCTestCase {
         return PartyStrip.displayName(for: PartySlot(id: "m", mon: m), language: language)
     }
 
-    private func store(_ state: CompanionState, lineSpecies: Int = 26) throws -> CompanionStore {
+    private func store(_ state: CompanionState, lineSpecies: Int = 26, provider: (any PokeProviding)? = nil) throws -> CompanionStore {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("names155-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let suite = "names155-\(UUID().uuidString)"
@@ -84,7 +129,7 @@ final class RegionalMoveEggNameScenarioTests: XCTestCase {
         }
         let file = dir.appendingPathComponent("companion-state.json")
         try JSONEncoder().encode(state).write(to: file)
-        return CompanionStore(provider: LineProvider(speciesID: lineSpecies, names: speciesNames[lineSpecies] ?? [:]),
+        return CompanionStore(provider: provider ?? LineProvider(speciesID: lineSpecies, names: speciesNames[lineSpecies] ?? [:]),
                               clock: { Date(timeIntervalSince1970: 1_700_000_000) }, fileURL: file,
                               rng: SeededRNG(seed: 7), dittoDisguiseRollingEnabled: false, defaults: defaults)
     }
@@ -92,6 +137,52 @@ final class RegionalMoveEggNameScenarioTests: XCTestCase {
     private func assertNoLatin(_ text: String, _ message: String = "", line: UInt = #line) {
         XCTAssertFalse(text.isEmpty, message, line: line)
         XCTAssertNil(text.range(of: "[A-Za-z]", options: .regularExpression), "\(message) \(text)", line: line)
+    }
+
+    private func sprites() -> SpriteStore {
+        SpriteStore(directory: FileManager.default.temporaryDirectory
+            .appendingPathComponent("names155-sprites-\(UUID().uuidString)", isDirectory: true))
+    }
+
+    /// Hosts the view in an off-screen window; the caller closes it.
+    private func mount<V: View>(_ view: V, height: CGFloat) async throws -> (NSView, NSWindow) {
+        let size = NSSize(width: PopoverMetrics.contentWidth, height: height)
+        let host = NSHostingView(rootView: view.frame(width: size.width, height: size.height, alignment: .top)
+            .background(Color.white).environment(\.colorScheme, .light))
+        host.frame = NSRect(origin: .zero, size: size)
+        let window = NSWindow(contentRect: host.frame, styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.appearance = NSAppearance(named: .aqua)
+        window.contentView = host
+        window.setFrameOrigin(NSPoint(x: -10000, y: -10000))
+        window.orderFront(nil)
+        try await Task.sleep(for: .seconds(1))
+        host.layoutSubtreeIfNeeded()
+        return (host, window)
+    }
+
+    private func ocr<V: View>(_ view: V, height: CGFloat) async throws -> String {
+        let (host, window) = try await mount(view, height: height)
+        defer { window.close() }
+        let size = host.bounds.size
+        let bitmap = try XCTUnwrap(NSBitmapImageRep(
+            bitmapDataPlanes: nil, pixelsWide: Int(size.width * 3), pixelsHigh: Int(size.height * 3),
+            bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+            colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
+        bitmap.size = size
+        host.cacheDisplay(in: host.bounds, to: bitmap)
+        let request = VNRecognizeTextRequest()
+        request.recognitionLevel = .accurate
+        request.recognitionLanguages = ["ko-KR", "en-US"]
+        request.usesLanguageCorrection = false
+        return try TestOCR.perform(request, on: XCTUnwrap(bitmap.cgImage))
+            .compactMap { $0.topCandidates(1).first?.string }.joined(separator: " ")
+    }
+
+    /// OCR text without spaces; Vision reads the small "츄" as "쥬" or "주".
+    private func squeeze(_ text: String) -> String {
+        text.replacingOccurrences(of: " ", with: "")
+            .replacingOccurrences(of: "라이[쥬주]", with: "라이츄", options: .regularExpression)
     }
 
     // MARK: AC1 region + species name
@@ -137,6 +228,9 @@ final class RegionalMoveEggNameScenarioTests: XCTestCase {
             XCTAssertTrue(text.contains("팔데아") && text.contains("켄타로스"), text)
             assertNoLatin(text)
         }
+        XCTAssertTrue(ko[0].contains("컴뱃종"), ko[0])
+        XCTAssertTrue(ko[1].contains("블레이즈종"), ko[1])
+        XCTAssertTrue(ko[2].contains("워터종"), ko[2])
         for text in es { XCTAssertTrue(text.contains("Tauros") && text.contains("de Paldea"), text) }
         XCTAssertEqual(Set(ko).count, 3, "\(ko)")
         XCTAssertEqual(Set(es).count, 3, "\(es)")
@@ -282,8 +376,8 @@ final class RegionalMoveEggNameScenarioTests: XCTestCase {
         XCTAssertEqual(s.formDisplayName("라이츄", speciesID: 26, form: PokemonForm("alola")), "알로라 라이츄", "Pokédex")
     }
 
-    /// The page opens on the plain Raichu, so the only place that names the Alolan one is the form picker.
-    func test_Given_the_Pokedex_form_picker_in_Korean_When_rendered_Then_it_names_the_regional_form_the_same_way() async throws {
+    /// Owns both Raichu; the page opens on the plain one, so only the form picker names the Alolan one.
+    private func pickerPage() async throws -> (CompanionStore, CompanionStore.DexSpecies) {
         try await loadForm(26, "alola", ["en": "Alolan Raichu"])
         var state = CompanionState()
         state.language = .ko
@@ -296,38 +390,160 @@ final class RegionalMoveEggNameScenarioTests: XCTestCase {
         let species = try XCTUnwrap(s.formSpecies(speciesID: 26).first { PokemonForm.isDefault($0.form, speciesID: 26) })
         XCTAssertEqual(s.formSpecies(speciesID: 26).count, 2, "both forms are owned, so both labels are drawn in full")
 
-        let sprites = SpriteStore(directory: FileManager.default.temporaryDirectory
-            .appendingPathComponent("names155-sprites-\(UUID().uuidString)", isDirectory: true))
-        let size = NSSize(width: PopoverMetrics.contentWidth, height: 560)
-        let host = NSHostingView(rootView: PokemonDetailView(store: s, species: species, onBack: {}, spriteStore: sprites, facing: .front)
-            .frame(width: size.width, height: size.height).background(Color.white).environment(\.colorScheme, .light))
-        host.frame = NSRect(origin: .zero, size: size)
-        let window = NSWindow(contentRect: host.frame, styleMask: .borderless, backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        window.appearance = NSAppearance(named: .aqua)
-        window.contentView = host
-        window.setFrameOrigin(NSPoint(x: -10000, y: -10000))
-        window.orderFront(nil)
-        defer { window.close() }
-        try await Task.sleep(for: .seconds(1))
-        host.layoutSubtreeIfNeeded()
-        let bitmap = try XCTUnwrap(NSBitmapImageRep(
-            bitmapDataPlanes: nil, pixelsWide: Int(size.width * 3), pixelsHigh: Int(size.height * 3),
-            bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
-            colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
-        bitmap.size = size
-        host.cacheDisplay(in: host.bounds, to: bitmap)
-        let request = VNRecognizeTextRequest()
-        request.recognitionLevel = .accurate
-        request.recognitionLanguages = ["ko-KR", "en-US"]
-        request.usesLanguageCorrection = false
-        let text = try TestOCR.perform(request, on: XCTUnwrap(bitmap.cgImage))
-            .compactMap { $0.topCandidates(1).first?.string }.joined(separator: " ")
-        // Vision reads the small "츄" as "쥬" or "주".
-        let squeezed = text.replacingOccurrences(of: " ", with: "")
-            .replacingOccurrences(of: "라이[쥬주]", with: "라이츄", options: .regularExpression)
+        return (s, species)
+    }
+
+    func test_Given_the_Pokedex_form_picker_in_Korean_When_rendered_Then_it_names_the_regional_form_the_same_way() async throws {
+        let (s, species) = try await pickerPage()
+        let text = try await ocr(PokemonDetailView(store: s, species: species, onBack: {}, spriteStore: sprites(), facing: .front),
+                                 height: 560)
+        let squeezed = squeeze(text)
         XCTAssertTrue(squeezed.contains("라이츄"), "the page really drew the species: \(text)")
         XCTAssertTrue(squeezed.contains("알로라라이츄"), text)
         XCTAssertFalse(text.contains("Alolan"), text)
+    }
+
+    func test_Given_the_Pokedex_form_picker_in_Korean_When_read_by_VoiceOver_Then_the_regional_button_says_the_same_name() async throws {
+        let attribute = NSAccessibility.Attribute(rawValue: "AXEnhancedUserInterface")
+        NSApplication.shared.accessibilitySetValue(true, forAttribute: attribute)
+        addTeardownBlock { @MainActor in NSApplication.shared.accessibilitySetValue(false, forAttribute: attribute) }
+        let (s, species) = try await pickerPage()
+        let (host, window) = try await mount(PokemonDetailView(store: s, species: species, onBack: {}, spriteStore: sprites(),
+                                                               facing: .front), height: 560)
+        defer { window.close() }
+        var labels: [String] = []
+        func walk(_ element: Any) {
+            guard let object = element as? NSObject else { return }
+            func get(_ name: String) -> Any? {
+                let selector = NSSelectorFromString(name)
+                return object.responds(to: selector) ? object.perform(selector)?.takeUnretainedValue() : nil
+            }
+            if let label = get("accessibilityLabel") as? String { labels.append(label) }
+            (get("accessibilityChildren") as? [Any] ?? []).forEach(walk)
+        }
+        walk(host)
+        XCTAssertTrue(labels.contains("알로라 라이츄"), "\(labels)")
+    }
+
+    func test_Given_an_owned_Alolan_Raichu_When_its_Pokedex_page_entry_is_built_Then_its_name_is_the_composed_one() async throws {
+        let (s, _) = try await pickerPage()
+        let alolan = try XCTUnwrap(s.formSpecies(speciesID: 26).first { $0.form == PokemonForm("alola") })
+        XCTAssertEqual(alolan.name, "알로라 라이츄")
+    }
+
+    func test_Given_an_Alolan_Vulpix_hatches_When_the_notification_text_is_built_Then_it_says_the_Korean_regional_name() async throws {
+        try await loadForm(37, "alola", ["en": "Alolan Vulpix"])
+        var state = CompanionState()
+        state.language = .ko
+        let s = try store(state)
+        let line = EvoLine(baseID: 37, tree: EvoNode(speciesID: 37, children: []), rarity: .common, names: [37: speciesNames[37]!])
+        for shiny in [false, true] {
+            let body = s.hatchAnnouncement(line: line, mon: mon(37, "alola"), showShiny: shiny, shinyOdds: 4096).body
+            XCTAssertTrue(body.contains("알로라 식스테일"), body)
+        }
+    }
+
+    func test_Given_a_Ditto_disguised_as_Alolan_Rattata_When_it_is_revealed_Then_the_notification_names_the_Alolan_one() async throws {
+        try await loadForm(19, "alola", ["en": "Alolan Rattata"])
+        var disguised = MonState(baseID: 19, pathIDs: [19], plannedPathIDs: [19, 20], stageIndex: 0, usedAtStage: 0,
+                                 rarity: .common, totalForms: 2, isShiny: false, form: PokemonForm("alola"))
+        disguised.profile = PokemonProfile.generate(seed: 5, instanceID: "d")
+        disguised.dittoDisguise = 19
+        var state = CompanionState()
+        state.language = .ko
+        state.installBaselineSet = true
+        state.lastDate = "d1"
+        state.party = [PartySlot(id: "d", mon: disguised)]
+        state.representativeID = "d"
+        let s = try store(state, provider: DisguiseProvider())
+        XCTAssertEqual(s.state.active?.form, PokemonForm("alola"), "the fixture really is the Alolan disguise")
+        let sent = Sent()
+        s.companionNotificationSink = { _, body in sent.bodies.append(body) }
+        s.applyUsage(2_000_000_000)   // past the first evolution level while the line is not loaded
+        s.update(todayTokensByProvider: ["test": 0], todayDate: "d1", monthTotal: 0, burnTier: .idle, limitWarning: false, hasUsageData: true)
+        for _ in 0..<100 where !(s.state.active?.dittoRevealed ?? false) { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertTrue(s.state.active?.dittoRevealed ?? false, "the fixture really reveals")
+        XCTAssertTrue(sent.bodies.contains { $0.contains("알로라 꼬렛") }, "\(sent.bodies)")
+    }
+
+    // MARK: AC5 trade screen
+
+    private func boxed(_ m: MonState) throws -> CompanionStore {
+        var state = CompanionState()
+        state.language = .ko
+        var box = Box()
+        box.mons = [m]
+        state.boxes = [box]
+        return try store(state, provider: OfflineProvider())
+    }
+
+    func test_Given_both_sides_offer_a_regional_form_When_the_trade_table_names_them_Then_both_read_in_Korean() async throws {
+        try await loadForm(26, "alola", ["en": "Alolan Raichu"])
+        try await loadForm(79, "galar", ["en": "Galarian Slowpoke"])
+        let mine = try boxed(mon(26, "alola", id: "mine")), theirs = try boxed(mon(79, "galar", id: "theirs"))
+        let a = Pipe(), b = Pipe()
+        a.other = b
+        b.other = a
+        let partner = TradeSession(store: theirs, channel: b, deviceID: "them", trainerName: "Them")
+        let transport = PipeTransport(a)
+        let nearby = TradeNearby(deviceID: "me", displayName: "Me", transports: [transport])
+        let model = TradeScreenModel(store: mine, nearby: nearby)
+        model.open()
+        defer { model.close() }
+        transport.onPeersChanged?([TradePeer(deviceID: "them", displayName: "Them")])
+        model.request(TradePeer(deviceID: "them", displayName: "Them"))
+        for _ in 0..<100 where model.phase != .table { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertEqual(model.phase, .table)
+        try partner.start()
+        for _ in 0..<100 where model.theirOffer == nil || model.myOffer == nil {
+            if model.myOffer == nil { model.toggleOffer("mine") }
+            if model.theirOffer == nil { try? partner.offer(slotID: "theirs") }
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        XCTAssertEqual(model.myOffer, "mine")
+        XCTAssertNotNil(model.theirOffer)
+        XCTAssertEqual(model.theirName, "가라르 야돈", "trade model")
+        let text = try await ocr(TradeTableView(store: mine, model: model, spriteStore: sprites(), onBack: {}), height: 560)
+        XCTAssertTrue(squeeze(text).contains("알로라라이츄"), "my card: \(text)")
+        XCTAssertTrue(squeeze(text).contains("가라르야돈"), "their card: \(text)")
+    }
+
+    private func resultText(_ received: MonState, evolvedFrom: Int?) async throws -> String {
+        let s = try boxed(received)
+        let model = TradeScreenModel(store: s, nearby: TradeNearby(deviceID: "me", displayName: "Me", transports: []))
+        let result = TradeScreenResult.received(id: "got", species: received.currentID, evolvedFrom: evolvedFrom)
+        return try await ocr(TradeResultView(store: s, model: model, result: result, spriteStore: sprites()), height: 520)
+    }
+
+    func test_Given_a_received_Alolan_Raichu_When_the_trade_result_is_shown_Then_it_is_named_in_Korean() async throws {
+        try await loadForm(26, "alola", ["en": "Alolan Raichu"])
+        let text = try await resultText(mon(26, "alola", id: "got"), evolvedFrom: nil)
+        XCTAssertTrue(squeeze(text).contains("알로라라이츄"), text)
+    }
+
+    func test_Given_an_Alolan_Graveler_that_evolves_by_trade_When_the_result_is_shown_Then_both_names_carry_the_region() async throws {
+        try await loadForm(75, "alola", ["en": "Alolan Graveler"])
+        try await loadForm(76, "alola", ["en": "Alolan Golem"])
+        var golem = MonState(baseID: 74, pathIDs: [74, 75, 76], plannedPathIDs: [74, 75, 76], stageIndex: 2, usedAtStage: 0,
+                             rarity: .common, totalForms: 3, isShiny: false, form: PokemonForm("alola"))
+        golem.profile = PokemonProfile.generate(seed: 5, instanceID: "got")
+        golem.names = [75: speciesNames[75]!, 76: speciesNames[76]!]
+        let text = try await resultText(golem, evolvedFrom: 75)
+        XCTAssertTrue(squeeze(text).contains("알로라데구리가"), text)
+    }
+
+    // MARK: AC4 the evolution card before its line is loaded
+
+    func test_Given_a_loaded_English_form_name_and_no_evolution_line_When_the_evolution_card_is_shown_Then_the_row_is_not_a_number() async throws {
+        try await loadForm(26, "alola", ["en": "Alolan Raichu"])
+        var state = CompanionState()
+        state.language = .ko
+        let s = try store(state, provider: OfflineProvider())
+        let section = EvolutionSection(rows: [EvolutionRow(speciesID: 26, condition: .trade, form: PokemonForm("alola"))],
+                                       holdsEverstone: false)
+        let text = try await ocr(EvolutionSectionView(store: s, section: section, instanceID: "x", baseID: 172,
+                                                      spriteStore: sprites()), height: 140)
+        XCTAssertTrue(squeeze(text).contains("AlolanRaichu"), text)
+        XCTAssertFalse(text.contains("#26"), text)
     }
 }
