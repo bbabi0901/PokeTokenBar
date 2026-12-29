@@ -5,8 +5,7 @@ enum AppIdentity {
     static let urlScheme = "poketokenbarv2"
     static let repositoryURL = "https://github.com/bbabi0901/PokeTokenBarV2"
 
-    /// The app this is a fork of. `officialName` is also its Application Support folder name.
-    static let originalRepositoryURL = "https://github.com/chattymin/PokeTokenBar"
+    /// The app this is a fork of, for copying its save. `officialName` is also its Application Support folder name.
     static let officialName = "PokeTokenBar"
     static let officialBundleID = "io.github.chattymin.poketokenbar"
 }

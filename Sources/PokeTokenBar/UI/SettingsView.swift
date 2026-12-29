@@ -161,11 +161,6 @@ struct SettingsView: View {
             Text("v\(Self.appVersion)")
             Text("·")
             footerLink("GitHub", AppIdentity.repositoryURL)
-            Text("·")
-            footerLink(l.originalAppLink, AppIdentity.originalRepositoryURL)
-            Text("·")
-            // Sponsors the original author; a plain footer link with no gating.
-            footerLink("♥ " + l.sponsor, "https://github.com/sponsors/chattymin")
             Spacer()
         }
         .font(.caption2)

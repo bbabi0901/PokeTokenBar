@@ -17,7 +17,7 @@ final class LanguageSurfaceRegressionTests: XCTestCase {
             let stamp = SettingsView.exportedAtText(date, language: language)
             XCTAssertEqual(stamp, formatter.string(from: date))
             let labels = [l.tokenInput, l.tokenOutput, l.tokenCacheWrite, l.tokenCacheRead,
-                          l.originalAppLink, l.sponsor, l.evolutionScrollPrevious, l.evolutionScrollNext]
+                          l.evolutionScrollPrevious, l.evolutionScrollNext]
             XCTAssertFalse(labels.contains(where: { $0.isEmpty }))
             let renderer = ImageRenderer(content: VStack(alignment: .leading, spacing: 6) {
                 Text(language.label).bold()

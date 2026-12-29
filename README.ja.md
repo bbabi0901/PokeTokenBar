@@ -297,7 +297,7 @@ cd PokeTokenBarV2
 
 大小を問わずあらゆる貢献を歓迎します — ビルド・テスト・プルリクエストの方法は [CONTRIBUTING.ja.md](CONTRIBUTING.ja.md) をご覧ください。
 
-[![Contributors](https://contrib.rocks/image?repo=chattymin/PokeTokenBar)](https://github.com/chattymin/PokeTokenBar/graphs/contributors)
+[![Contributors](https://contrib.rocks/image?repo=bbabi0901/PokeTokenBarV2)](https://github.com/bbabi0901/PokeTokenBarV2/graphs/contributors)
 
 ## ライセンス & 免責
 
