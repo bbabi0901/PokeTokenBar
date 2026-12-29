@@ -106,7 +106,7 @@ final class UnownTests: XCTestCase {
         let defaults = UserDefaults(suiteName: suite)!
         defaults.set(1.0, forKey: "growthDifficulty")
         defaults.set(1.0, forKey: "shopDifficulty")
-        addTeardownBlock { UserDefaults.standard.removePersistentDomain(forName: suite) }
+        addTeardownBlock { UserDefaults().removePersistentDomain(forName: suite) }
         return CompanionStore(provider: provider, clock: { date },
                               fileURL: url, rng: rng ?? SeededRNG(seed: seed),
                               dittoDisguiseRollingEnabled: false, defaults: defaults)

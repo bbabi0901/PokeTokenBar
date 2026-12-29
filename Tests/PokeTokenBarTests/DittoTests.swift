@@ -112,7 +112,7 @@ final class DittoRevealTests: XCTestCase {
     /// `experience` = the experience it already holds (Lv.5 at 0).
     private func seedDisguise(experience: Int = 0, shiny: Bool = false, revealed: Bool = false,
                               boosted: Bool = false, collectedFinals: [String] = [], checked: Int? = nil,
-                              defaults: UserDefaults = .standard) -> CompanionStore {
+                              defaults: Foundation.UserDefaults = .standard) -> CompanionStore {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("ditto-\(UUID().uuidString).json")
         let active = "{\"baseID\":1,\"pathIDs\":[1],\"plannedPathIDs\":[1,2,3],\"stageIndex\":0,\"usedAtStage\":0,"
             + "\"rarity\":\"common\",\"totalForms\":3,\"isShiny\":\(shiny),\"hasGrowthBoost\":\(boosted),"
