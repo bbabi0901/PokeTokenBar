@@ -1752,7 +1752,8 @@ final class CompanionStore {
         guard activeGeneration == generation,
               var m = state.active, m.dittoDisguise != nil, !m.dittoRevealed else { return }
         guard level(of: m) >= dittoRevealLevel(of: m) else { return }
-        let disguiseName = currentLine?.localizedName(m.baseID, state.language) ?? "#\(m.baseID)"
+        let disguiseName = formDisplayName(currentLine?.localizedName(m.baseID, state.language) ?? "#\(m.baseID)",
+                                           speciesID: m.baseID, form: m.form)
         let levelFraction = growthProgress(of: m)   // 레벨 안 진행도는 메타몽의 Lv.1당 토큰으로 옮겨 유지
         // 메타몽으로 전환 — rarity/forms 는 로드한 라인에서, isShiny/nature/dittoDisguise 는 유지.
         m.baseID = dittoLine.baseID

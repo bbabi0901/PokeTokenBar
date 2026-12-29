@@ -1487,7 +1487,7 @@ struct PokemonDetailView: View {
                             Text(label).font(.system(size: 11, weight: .semibold))
                                 .multilineTextAlignment(.center)
                                 .lineLimit(columns > 4 ? 1 : 2, reservesSpace: columns <= 4)
-                                .minimumScaleFactor(0.6)
+                                .minimumScaleFactor(0.5)   // "Tauros de Paldea (Variedad Combatiente)"
                                 .padding(.horizontal, 2)
                         }
                         .frame(maxWidth: .infinity).padding(.vertical, 3)

@@ -54,7 +54,8 @@ struct EvolutionSectionView: View {
 
     /// The target's name; a regional look reads as its own name (Alolan Ninetales).
     private func name(of row: EvolutionRow) -> String {
-        guard let name = line?.localizedName(row.speciesID, store.language) else { return "#\(row.speciesID)" }
+        // Without the line the number goes through the form rule too: a loaded English form name stands in.
+        let name = line?.localizedName(row.speciesID, store.language) ?? "#\(row.speciesID)"
         return store.formDisplayName(name, speciesID: row.speciesID, form: row.form)
     }
 

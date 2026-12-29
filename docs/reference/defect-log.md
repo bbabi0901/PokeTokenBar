@@ -1732,3 +1732,6 @@ read_when:
   through `SpecialFormName.resolve` in `PokemonForm.label` (pass the species name), move names through the loaded
   PokéAPI name or `HiddenEvolutions.moveNames`. Guard: `RegionalMoveEggNameScenarioTests`. Sweep for identifiers
   (`PokemonNameLocalization.identifier`) and string literals shown as names, not only for `resolveName`.
+  An individual's name is also built away from its `label` function and then loses the form (trade result "from",
+  Ditto reveal, evolution card without its line): grep `localizedName(`, `names?[`, `speciesLabel(`, `species.name`
+  and `?? "#` as well, and pass each individual's name through `formDisplayName`.

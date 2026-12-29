@@ -107,6 +107,8 @@ extension PokemonForm {
 
     /// A regional form's name in the app language while PokéAPI has none (#155: it has no ko / ja / es / pt / ru
     /// regional names): the region with the species name, plus the look where one region alone does not tell it.
+    /// en / de / fr have PokéAPI names, spelled a little differently here (de "Alola-Raichu" against "Alola Raichu"),
+    /// so such a name changes once loaded.
     func regionalName(_ species: String, speciesID: Int, language: AppLanguage) -> String {
         let l = L(language)
         let name: String
