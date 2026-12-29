@@ -10,6 +10,11 @@ private let bypasses = [
     #"typealias\s+\w+\s*=\s*(Foundation\s*\.\s*|NS)UserDefaults\b"#,
     #"\bstandard\s*[?!]?\s*\.\s*setPersistentDomain\b"#,
     #"\bCFPreferencesSet\w*"#,
+    // `.init(suiteName:)` with the type left to inference can be Foundation's: only `UserDefaults.init` is allowed.
+    #"(?<!UserDefaults)(?<!UserDefaults )\.\s*init\s*\(\s*suiteName"#,
+    #"Foundation\s*\.\s*UserDefaults\s*(\.\s*init\s*)?\(\s*\)\s*\.\s*setPersistentDomain\b"#,
+    // `.standard` kept in a variable that later writes a domain.
+    #"(?s)\b(\w+)\s*(:\s*[\w.]+[?!]?\s*)?=\s*(Foundation\s*\.\s*)?(UserDefaults\s*)?\.\s*standard\b(?!\s*\.).*\b\1\s*[?!]?\s*\.\s*setPersistentDomain\b"#,
 ]
 
 private func goesAround(_ source: String) -> Bool {
@@ -53,6 +58,28 @@ final class TestSettingsIsolationScenarioTests: XCTestCase {
         while !FileManager.default.fileExists(atPath: plist.path), Date() < deadline { Thread.sleep(forTimeInterval: 0.05) }
         XCTAssertEqual(NSDictionary(contentsOf: plist)?["ptb147.value"] as? Int, 147, "no plist at \(plist.path)")
         XCTAssertFalse(FileManager.default.fileExists(atPath: preferences.appendingPathComponent("\(name).plist").path))
+    }
+
+    func test_GivenADomainWrittenByName_WhenTheSuiteOfThatNameReads_ThenItHasTheValueAndNoFileIsInPreferences() throws {
+        let (name, suite) = try makeSuite()
+        let leftover = preferences.appendingPathComponent("\(name).plist")
+        addTeardownBlock {
+            // Only a red run has this file: the write went to the real domain of that name.
+            guard FileManager.default.fileExists(atPath: leftover.path) else { return }
+            UserDefaults.standard.removePersistentDomain(forName: name)
+            UserDefaults.standard.synchronize()
+            try? FileManager.default.removeItem(at: leftover)
+        }
+
+        UserDefaults().setPersistentDomain(["ptb147.byName": "written"], forName: name)
+        suite.synchronize()
+
+        XCTAssertEqual(suite.string(forKey: "ptb147.byName"), "written")
+        let plist = URL(fileURLWithPath: UserDefaults.suiteDirectory).appendingPathComponent("\(name).plist")
+        let deadline = Date().addingTimeInterval(5)
+        while !FileManager.default.fileExists(atPath: plist.path), Date() < deadline { Thread.sleep(forTimeInterval: 0.05) }
+        XCTAssertTrue(FileManager.default.fileExists(atPath: plist.path), "no plist at \(plist.path)")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: leftover.path))
     }
 
     // MARK: AC2
@@ -118,11 +145,20 @@ final class TestSettingsIsolationScenarioTests: XCTestCase {
             "Foundation.UserDefaults.standard\n    .setPersistentDomain([:], forName: name)",
             "CFPreferencesSetAppValue(key, value, name as CFString)",
             "CFPreferencesSetMultiple(values, nil, name, user, host)",
+            "take(.init(suiteName: \"zz\")!)",
+            "open(file: url, defaults: .init(suiteName: x)!)",
+            "let d: Foundation.UserDefaults? = .init(suiteName: \"zz\")",
+            "Foundation.UserDefaults().setPersistentDomain([:], forName: name)",
+            "let d = UserDefaults.standard\n    d.setPersistentDomain([:], forName: name)",
+            "let d: Foundation.UserDefaults = .standard\n    d.setPersistentDomain([:], forName: name)",
         ] {
             XCTAssertTrue(goesAround(source), "not caught: \(source)")
         }
         for source in [
             "let d = UserDefaults(suiteName: name)",
+            "let d = UserDefaults.init(suiteName: name)",
+            "UserDefaults().setPersistentDomain([:], forName: name)",
+            "let d = UserDefaults.standard\n    d.string(forKey: key)",
             "UserDefaults.standard.persistentDomain(forName: suite)",
             "UserDefaults.standard.removePersistentDomain(forName: suite)",
             "let asProduct: Foundation.UserDefaults = d",
@@ -149,5 +185,41 @@ final class TestSettingsIsolationScenarioTests: XCTestCase {
             goesAround(try String(contentsOf: tests.appendingPathComponent($0), encoding: .utf8))
         }
         XCTAssertEqual(offenders, [])
+    }
+
+    // MARK: AC5, AC6
+
+    private func repositoryFile(_ path: String) throws -> String {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        return try String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
+    }
+
+    func test_GivenTheDefectLog_WhenRead_ThenItsEntryFor147NamesTheSupportFileAndTheCause() throws {
+        let log = try repositoryFile("docs/reference/defect-log.md")
+        // One entry: from its list item up to the next item or heading.
+        let entry = try XCTUnwrap(log.components(separatedBy: "\n- ")
+            .first { $0.contains("#147") }?.components(separatedBy: "\n## ").first, "no entry for #147")
+
+        XCTAssertTrue(entry.contains("TestUserDefaults.swift"), "the guard is not named")
+        XCTAssertTrue(entry.contains("removePersistentDomain"), "the cause is not named")
+    }
+
+    func test_GivenTheProviderExtensionDoc_WhenRead_ThenItDoesNotSendReadersToTheOriginalRepository() throws {
+        let doc = try repositoryFile("docs/reference/provider-extension.md")
+
+        XCTAssertFalse(doc.contains("github.com/chattymin"))
+        XCTAssertFalse(doc.contains("issues/115"))
+    }
+
+    func test_GivenTheUpdateCheckerSource_WhenReadAtEnabledInThisBuild_ThenItsCommentNamesTheOfficialCask() throws {
+        let lines = try repositoryFile("Sources/PokeTokenBar/Core/UpdateChecker.swift").components(separatedBy: "\n")
+        let index = try XCTUnwrap(lines.firstIndex { $0.contains("static let enabledInThisBuild") })
+        let above = lines[..<index].reversed().prefix { $0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
+        let trailing = lines[index].range(of: "//").map { String(lines[index][$0.lowerBound...]) } ?? ""
+
+        let comment = (above.reversed() + [trailing]).joined(separator: "\n")
+
+        XCTAssertTrue(comment.contains("poke-token-bar"), "comment at the flag: \(comment)")
     }
 }
