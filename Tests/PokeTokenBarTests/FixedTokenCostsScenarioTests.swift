@@ -293,15 +293,77 @@ final class FixedTokenCostsScenarioTests: XCTestCase {
         assertKeysRemoved(defaults)
     }
 
+    // MARK: AC3 — once, even when the key removal is lost
+
+    private func restoreScales(_ defaults: UserDefaults) {
+        defaults.set(0.1, forKey: "growthDifficulty")
+        defaults.set(0.1, forKey: "shopDifficulty")
+    }
+
+    func test_GivenAConvertedSaveAndTheKeysStillStored_WhenOpenedAgainAndAgain_ThenNothingIsRepricedAndTheKeysGoAgain() throws {
+        let f = try open(ftcCast(0.1), growth: 0.1, shop: 0.1)
+        try assertCastAtBase(f.store, "on the first launch")
+        let first = try json(f.file)
+        for attempt in 1...3 {
+            restoreScales(f.defaults)   // the progress reached the disk, the key removal did not
+            let again = launch(f.file, f.defaults)
+            try assertCastAtBase(again, "on repeat \(attempt)")
+            XCTAssertNil(again.state.party[2].mon, "the egg did not hatch on repeat \(attempt)")
+            XCTAssertEqual(try json(f.file), first, "repeat \(attempt) changes nothing on disk")
+            assertKeysRemoved(f.defaults, "after repeat \(attempt)")
+        }
+    }
+
+    func test_GivenNoSaveAndStoredScales_WhenANewStateIsSaved_ThenItIsMarkedAsPricedAtTheFixedCosts() throws {
+        let file = try tempDir().appendingPathComponent("companion-state.json")
+        let s = launch(file, try settings(growth: 0.1, shop: 0.1))
+        s.setLanguage(.ja)
+        XCTAssertEqual(try json(file)["costsFixed"] as? Bool, true)
+    }
+
+    // MARK: AC3 — the save from before the conversion is kept
+
+    private func keptCopy(_ file: URL) -> URL {
+        file.deletingLastPathComponent().appendingPathComponent("companion-state.pre-fixed-costs-v1.json")
+    }
+
+    func test_GivenStoredGrowthTenth_WhenTheStoreConverts_ThenTheOriginalIsKeptByteForByteAcrossLaunches() throws {
+        let original = ftcCast(0.1)
+        let f = try open(original, growth: 0.1)
+        XCTAssertEqual(try? Data(contentsOf: keptCopy(f.file)), Data(original.utf8), "after the conversion")
+        restoreScales(f.defaults)
+        _ = launch(f.file, f.defaults)
+        XCTAssertEqual(try? Data(contentsOf: keptCopy(f.file)), Data(original.utf8), "after another launch")
+    }
+
+    func test_GivenAnEarlierKeptCopy_WhenTheStoreConverts_ThenTheCopyIsNotOverwritten() throws {
+        let file = try tempDir().appendingPathComponent("companion-state.json")
+        try Data(ftcCast(0.1).utf8).write(to: file)
+        try Data("earlier copy".utf8).write(to: keptCopy(file))
+        let s = launch(file, try settings(growth: 0.1))
+        try assertCastAtBase(s, "converted")
+        XCTAssertEqual(try Data(contentsOf: keptCopy(file)), Data("earlier copy".utf8))
+    }
+
+    func test_GivenNothingToConvert_WhenTheStoreOpens_ThenNoCopyIsMade() throws {
+        let marked = ftcCast(1).replacingOccurrences(of: #"{"saveVersion":2,"#, with: #"{"saveVersion":2,"costsFixed":true,"#)
+        for (note, json, growth, shop) in [("no keys", ftcCast(1), nil, nil),
+                                           ("stored 1.0", ftcCast(1), 1.0, nil),
+                                           ("shop only", ftcCast(1), nil, 0.1),
+                                           ("unusable", ftcCast(1), 0.0, nil),
+                                           ("already marked", marked, 0.1, 0.1)] as [(String, String, Double?, Double?)] {
+            let f = try open(json, growth: growth, shop: shop)
+            try assertCastAtBase(f.store, note)
+            XCTAssertFalse(FileManager.default.fileExists(atPath: keptCopy(f.file).path), note)
+        }
+    }
+
     // MARK: AC4 — unusable stored values
 
-    func test_GivenAnUnusableStoredGrowth_WhenTheStoreOpens_ThenItOpensAndNoLevelChanges() throws {
+    func test_GivenAnUnusableStoredGrowth_WhenTheStoreOpens_ThenItOpensAndNoProgressChanges() throws {
         for value in [Double.nan, .infinity, -.infinity, 0, -1] {
             let f = try open(ftcCast(1), growth: value, shop: value)
-            for m in [ftcVenusaur, ftcIvysaur, ftcGyarados] {
-                XCTAssertEqual(mon(f.store, m.id)?.profile?.level, m.level, "\(m.id) with \(value)")
-                XCTAssertEqual(mon(f.store, m.id)?.currentID, m.path.last, "\(m.id) with \(value)")
-            }
+            try assertCastAtBase(f.store, "with \(value)")
             XCTAssertNil(f.store.state.party[2].mon, "the egg is still an egg with \(value)")
             XCTAssertEqual(f.store.eggHatchThreshold, 5 * ftcM, "\(value)")
             XCTAssertEqual(f.store.price(of: ShopEntry.egg(nil)), 500 * ftcM, "\(value)")
@@ -311,10 +373,21 @@ final class FixedTokenCostsScenarioTests: XCTestCase {
 
     // MARK: AC5 — import, restore, export
 
+    /// An envelope whose experience and eggs are banked at `banked` and which says `stated`. `marked` = the state carries
+    /// `costsFixed` (this build); otherwise the key is absent, as an older build wrote it.
+    private func envelopeData(banked: Double, stated: Double, marked: Bool) throws -> Data {
+        let state = try JSONDecoder().decode(CompanionState.self, from: Data(ftcCast(banked).utf8))
+        let data = try SaveTransfer.encode(state: state, appVersion: "1.0", deviceName: "source-mac", now: ftcEpoch,
+                                           growthDifficulty: stated)
+        var object = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        var body = try XCTUnwrap(object["state"] as? [String: Any])
+        body["costsFixed"] = marked ? true : nil
+        object["state"] = body
+        return try JSONSerialization.data(withJSONObject: object)
+    }
+
     private func envelopeData(at difficulty: Double) throws -> Data {
-        let state = try JSONDecoder().decode(CompanionState.self, from: Data(ftcCast(difficulty).utf8))
-        return try SaveTransfer.encode(state: state, appVersion: "1.0", deviceName: "source-mac", now: ftcEpoch,
-                                       growthDifficulty: difficulty)
+        try envelopeData(banked: difficulty, stated: difficulty, marked: false)
     }
 
     private func localSave() -> String {
@@ -327,6 +400,37 @@ final class FixedTokenCostsScenarioTests: XCTestCase {
         try s.applySave(try SaveTransfer.decode(try envelopeData(at: 0.1)), todayTokensByProvider: ["t": 0],
                         todayDate: "d1", hasUsageData: true)
         try assertCastAtBase(s, "after importing a 0.1 save")
+    }
+
+    func test_GivenAMarkedEnvelopeSayingTenth_WhenImported_ThenItIsNotRepriced() throws {
+        let s = try open(localSave()).store
+        try s.applySave(try SaveTransfer.decode(try envelopeData(banked: 1, stated: 0.1, marked: true)),
+                        todayTokensByProvider: ["t": 0], todayDate: "d1", hasUsageData: true)
+        try assertCastAtBase(s, "marked: the stated scale does not apply")
+    }
+
+    /// A store opened on an undecodable save with `snapshot` as the only snapshot.
+    private func recovered(from snapshot: Data, growth: Double? = nil, shop: Double? = nil)
+        throws -> (store: CompanionStore, file: URL, defaults: UserDefaults) {
+        let file = try tempDir().appendingPathComponent("companion-state.json")
+        try Data("not a save".utf8).write(to: file)
+        try snapshot.write(to: SaveSnapshotManager.snapshotsDirectory(for: file)
+            .appendingPathComponent(SaveSnapshotManager.snapshotFileName(date: ftcEpoch)))
+        let defaults = try settings(growth: growth, shop: shop)
+        return (launch(file, defaults), file, defaults)
+    }
+
+    func test_GivenAnOlderSnapshotTakenAtTenthAndAnUndecodableSave_WhenOpened_ThenRecoveryKeepsProgressAlsoAfterTheNextOpen() throws {
+        let f = try recovered(from: try envelopeData(at: 0.1))
+        try assertCastAtBase(f.store, "recovered from a 0.1 snapshot")
+        try assertCastAtBase(launch(f.file, f.defaults), "on the next open")
+    }
+
+    func test_GivenKeysStillAtTenthAndASnapshotFromThisBuild_WhenRecovered_ThenItIsNotConvertedASecondTime() throws {
+        let f = try recovered(from: try envelopeData(banked: 1, stated: 1, marked: true), growth: 0.1, shop: 0.1)
+        try assertCastAtBase(f.store, "recovered from a converted snapshot")
+        assertKeysRemoved(f.defaults)
+        try assertCastAtBase(launch(f.file, f.defaults), "on the next open")
     }
 
     func test_GivenASnapshotTakenAtHalf_WhenRestored_ThenLevelsAndFractionsAreKeptAtBaseCosts() throws {
