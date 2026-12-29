@@ -95,7 +95,9 @@ final class FirstLaunchImportScenarioTests: XCTestCase {
         return result
     }
 
-    private var stored: [String: Any] { UserDefaults.standard.persistentDomain(forName: suite) ?? [:] }
+    // Read through the suite's handle: the test target stores suites in a temporary folder, and only a
+    // `UserDefaults` made there maps the name (#147).
+    private var stored: [String: Any] { settings.persistentDomain(forName: suite) ?? [:] }
 
     private func run(fileManager: FileManager = .default) -> FirstLaunchImport.Outcome {
         FirstLaunchImport.run(officialFolder: official, folder: folder, officialSettings: officialSettings,
