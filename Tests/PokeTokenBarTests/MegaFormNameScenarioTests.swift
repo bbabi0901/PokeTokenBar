@@ -28,7 +28,7 @@ private final class SentNotifications { var bodies: [String] = [] }
 
 private let speciesNames: [Int: [String: String]] = [
     6: ["en": "Charizard", "ko": "리자몽", "es": "Charizard", "de": "Glurak", "ja": "リザードン"],
-    25: ["en": "Pikachu", "ko": "피카츄", "es": "Pikachu"],
+    25: ["en": "Pikachu", "ko": "피카츄", "es": "Pikachu", "ja": "ピカチュウ"],
     26: ["en": "Raichu", "ko": "라이츄", "es": "Raichu", "de": "Raichu", "ja": "ライチュウ"],
     36: ["en": "Clefable", "ko": "픽시", "es": "Clefable", "de": "Pixi"],
     359: ["en": "Absol", "ko": "앱솔", "es": "Absol", "de": "Absol"],
@@ -37,6 +37,7 @@ private let speciesNames: [Int: [String: String]] = [
     670: ["en": "Floette", "ko": "플라엣테"],
     678: ["en": "Meowstic", "ko": "냐오닉스"],
     801: ["en": "Magearna", "ko": "마기아나"],
+    849: ["en": "Toxtricity", "ja": "ストリンダー"],
     978: ["en": "Tatsugiri", "ko": "싸리용"],
 ]
 
@@ -64,9 +65,10 @@ final class MegaFormNameScenarioTests: XCTestCase {
     }
 
     private func mon(_ species: Int, id: String = "m", mega: String? = nil, gmax: String? = nil, form: String? = nil,
-                     gender: PokemonGender? = nil, named: Bool = true) -> MonState {
-        var m = MonState(baseID: species, pathIDs: [species], plannedPathIDs: [species], stageIndex: 0, usedAtStage: 0,
-                         rarity: .common, totalForms: 1, isShiny: false, form: form.map { PokemonForm($0) })
+                     gender: PokemonGender? = nil, named: Bool = true, from: Int? = nil) -> MonState {
+        let path = (from.map { [$0] } ?? []) + [species]
+        var m = MonState(baseID: path[0], pathIDs: path, plannedPathIDs: path, stageIndex: path.count - 1, usedAtStage: 0,
+                         rarity: .common, totalForms: path.count, isShiny: false, form: form.map { PokemonForm($0) })
         m.profile = PokemonProfile.generate(seed: 5, instanceID: id)
         m.profile?.gender = gender
         m.mega = mega
@@ -135,14 +137,23 @@ final class MegaFormNameScenarioTests: XCTestCase {
         XCTAssertEqual(shown(clefable, .de), "Mega-Pixi")
     }
 
-    func test_Given_Mega_Charizard_X_with_PokeAPI_names_When_shown_even_without_a_species_name_Then_they_are_used_as_is() async throws {
-        try await loadMega(6, "mega-x", ["en": "Mega Charizard X", "ko": "메가리자몽X", "es": "Mega-Charizard X", "de": "Mega-Glurak X"])
+    // The own names are invented spellings that composing from the species name could never give.
+    func test_Given_Mega_Charizard_X_with_own_names_unlike_the_composed_ones_When_shown_Then_they_are_used_as_is() async throws {
+        try await loadMega(6, "mega-x", ["en": "Mega Charizard X", "ko": "메가리자몽 고유X", "es": "Charizard Mega Propio X",
+                                         "de": "Eigen-Mega-Glurak X"])
         for named in [true, false] {
             let zard = mon(6, mega: "mega-x", named: named)
-            XCTAssertEqual(shown(zard, .ko), "메가리자몽X", "species named: \(named)")
-            XCTAssertEqual(shown(zard, .es), "Mega-Charizard X", "species named: \(named)")
-            XCTAssertEqual(shown(zard, .de), "Mega-Glurak X", "species named: \(named)")
+            XCTAssertEqual(shown(zard, .ko), "메가리자몽 고유X", "species named: \(named)")
+            XCTAssertEqual(shown(zard, .es), "Charizard Mega Propio X", "species named: \(named)")
+            XCTAssertEqual(shown(zard, .de), "Eigen-Mega-Glurak X", "species named: \(named)")
         }
+    }
+
+    func test_Given_Gigantamax_forms_with_own_fr_and_de_names_When_shown_with_a_known_species_name_Then_they_are_used_as_is() async throws {
+        await load(Gigantamax.nameResource(try gmax(6)), ["en": "Gigantamax Charizard", "fr": "Dracaufeu Forme Inventée"])
+        await load(Gigantamax.nameResource(try gmax(25)), ["en": "Gigantamax Pikachu", "de": "Erfundenes-Riesen-Pikachu"])
+        XCTAssertEqual(shown(mon(6, gmax: try gmax(6).value), .fr), "Dracaufeu Forme Inventée")
+        XCTAssertEqual(shown(mon(25, gmax: try gmax(25).value), .de), "Erfundenes-Riesen-Pikachu")
     }
 
     func test_Given_the_male_and_female_Meowstic_megas_When_shown_in_Korean_Then_no_gender_word_leaks_in() async throws {
@@ -193,6 +204,43 @@ final class MegaFormNameScenarioTests: XCTestCase {
         await load(Gigantamax.nameResource(try gmax(25)), ["en": "Gigantamax Pikachu"])
         XCTAssertEqual(shown(mon(6, gmax: try gmax(6).value), .es), "Charizard Gigamax")
         XCTAssertEqual(shown(mon(25, gmax: try gmax(25).value), .es), "Pikachu Gigamax")
+    }
+
+    // MARK: Japanese Gigantamax (PokéAPI has only a form name there)
+
+    /// Through the real client, so `form_names` is merged the way the app does it.
+    private func loadFormNameOnly(_ entry: GigantamaxEntry, code: String, formName: String, english: String) async {
+        let resource = Gigantamax.nameResource(entry)
+        let client = PokemonNameClient(directory: nil, fetch: { url in
+            guard url.lastPathComponent == resource.name else { throw URLError(.badServerResponse) }
+            return try JSONSerialization.data(withJSONObject: [
+                "form_names": [["language": ["name": code], "name": formName]],
+                "names": [["language": ["name": "en"], "name": english]],
+            ])
+        })
+        let loaded = await PokemonNameDisplayStore.shared.load(resource, provider: client)
+        XCTAssertTrue(loaded)
+        addTeardownBlock { _ = await PokemonNameDisplayStore.shared.load(resource, provider: FixedNames(value: [:])) }
+    }
+
+    func test_Given_Japanese_Gigantamax_values_that_are_only_a_form_name_When_two_species_are_shown_Then_each_names_its_species() async throws {
+        await loadFormNameOnly(try gmax(6), code: "ja-Hrkt", formName: "つくりもののすがた", english: "Gigantamax Charizard")
+        await loadFormNameOnly(try gmax(25), code: "ja", formName: "つくりもののすがた", english: "Gigantamax Pikachu")
+        let zard = shown(mon(6, gmax: try gmax(6).value), .ja)
+        let pika = shown(mon(25, gmax: try gmax(25).value), .ja)
+        XCTAssertEqual(zard, "キョダイマックスリザードン")
+        XCTAssertEqual(pika, "キョダイマックスピカチュウ")
+        XCTAssertNotEqual(zard, pika)
+    }
+
+    func test_Given_both_Toxtricity_looks_with_only_a_Japanese_form_name_When_shown_Then_both_name_the_species() async throws {
+        let entries = Gigantamax.entries(speciesID: 849)
+        XCTAssertEqual(entries.count, 2)
+        for entry in entries {
+            let look = try XCTUnwrap(entry.baseForm).rawValue
+            await loadFormNameOnly(entry, code: "ja-Hrkt", formName: "つくりもの\(look)", english: "Gigantamax Toxtricity")
+            XCTAssertEqual(shown(mon(849, gmax: entry.value, form: look, from: 848), .ja), "キョダイマックスストリンダー", look)
+        }
     }
 
     // MARK: AC4 failure paths
