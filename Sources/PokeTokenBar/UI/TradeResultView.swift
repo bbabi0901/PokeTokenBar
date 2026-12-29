@@ -62,10 +62,12 @@ struct TradeResultView: View {
         return PartyStrip.displayName(for: PartySlot(id: id, mon: mon), language: store.language)
     }
 
-    /// The received individual's species name before the arrival evolution, from the names it carries.
+    /// The received individual's name before the arrival evolution, from the names it carries. A trade evolution
+    /// keeps `form`, so it is also the form it had before.
     private func fromName(_ mon: MonState?) -> String? {
         guard case .received(_, _, let from?) = result else { return nil }
-        return mon?.names?[from].flatMap { store.language.resolveName($0) } ?? "#\(from)"
+        let name = mon?.names?[from].flatMap { store.language.resolveName($0) } ?? "#\(from)"
+        return store.formDisplayName(name, speciesID: from, form: mon?.form)
     }
 
     @ViewBuilder

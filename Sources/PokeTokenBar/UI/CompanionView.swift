@@ -1461,12 +1461,15 @@ struct PokemonDetailView: View {
         let allForms = PokemonForm.forms(speciesID: species.id)
         let selected = displayedSpecies.form
         let columns = Self.formPickerColumns(formCount: allForms.count)
+        // The bare species name: a regional form's label composes its own name from it.
+        let speciesName = species.names.flatMap(store.language.resolveName) ?? "#\(species.id)"
         return VStack(alignment: .leading, spacing: 6) {
             Text(store.l.formsCollected(forms.count, of: allForms.count)).font(.callout.weight(.semibold))
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 3), count: columns), spacing: 4) {
                 ForEach(allForms, id: \.self) { form in
                     let owned = forms.first { $0.form == form }
-                    let label = PokemonForm.label(speciesID: species.id, form: form, language: store.language) ?? ""
+                    let label = PokemonForm.label(speciesID: species.id, form: form, language: store.language,
+                                                  speciesName: speciesName) ?? ""
                     Button {
                         selectedMega = nil
                         selectedForm = form
@@ -1484,7 +1487,7 @@ struct PokemonDetailView: View {
                             Text(label).font(.system(size: 11, weight: .semibold))
                                 .multilineTextAlignment(.center)
                                 .lineLimit(columns > 4 ? 1 : 2, reservesSpace: columns <= 4)
-                                .minimumScaleFactor(0.6)
+                                .minimumScaleFactor(0.5)   // "Tauros de Paldea (Variedad Combatiente)"
                                 .padding(.horizontal, 2)
                         }
                         .frame(maxWidth: .infinity).padding(.vertical, 3)
@@ -1499,7 +1502,9 @@ struct PokemonDetailView: View {
                     }
                     .buttonStyle(.plain)
                     .disabled(owned == nil)
-                    .accessibilityLabel("\(species.name) [\(label)]")
+                    .accessibilityLabel(form.isRegional
+                                        ? PokemonForm.displayName(speciesName, speciesID: species.id, form: form, label: label)
+                                        : "\(speciesName) [\(label)]")
                     .accessibilityValue(owned == nil ? store.l.formNotCollected
                                         : (owned?.isShiny == true ? store.l.dexShinyLabel : ""))
                     .accessibilityAddTraits(selected == form ? .isSelected : [])

@@ -34,6 +34,9 @@ struct EvolutionSectionView: View {
         .padding(9)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Color.secondary.opacity(0.07), in: RoundedRectangle(cornerRadius: 9))
+        .task(id: Self.moveNameResources(section)) {   // `loadFormNames` takes any PokéAPI name resource
+            await store.loadFormNames(Self.moveNameResources(section))
+        }
         .task(id: baseID) {
             line = try? await store.provider.line(baseSpeciesID: baseID)
             await store.loadFormNames(section.rows.compactMap { row in
@@ -42,9 +45,17 @@ struct EvolutionSectionView: View {
         }
     }
 
-    /// The target's name; a regional look (Alolan Ninetales) reads with its form, "Ninetales [Alola]" until the full name loads.
+    /// The moves the revealed conditions name.
+    static func moveNameResources(_ section: EvolutionSection) -> [PokemonNameResource] {
+        section.rows.compactMap { row in
+            if case .revealed(let edge) = row.condition { edge.moveNameResource } else { nil }
+        }
+    }
+
+    /// The target's name; a regional look reads as its own name (Alolan Ninetales).
     private func name(of row: EvolutionRow) -> String {
-        guard let name = line?.localizedName(row.speciesID, store.language) else { return "#\(row.speciesID)" }
+        // Without the line the number goes through the form rule too: a loaded English form name stands in.
+        let name = line?.localizedName(row.speciesID, store.language) ?? "#\(row.speciesID)"
         return store.formDisplayName(name, speciesID: row.speciesID, form: row.form)
     }
 

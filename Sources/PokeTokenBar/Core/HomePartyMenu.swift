@@ -82,7 +82,7 @@ enum HomePartyMenu {
         let types = megaEntry.map { store.megaDetails($0)?.types ?? [] }
             ?? gmaxEntry.map { store.gigantamaxDetails($0)?.types ?? [] }
             ?? store.pokemonDetails(speciesID: mon.currentID, form: mon.form)?.types ?? []
-        // The lead's line may not be loaded yet (`displayName` then reads "Token Egg"): fall back to the saved name.
+        // The lead's line may not be loaded yet (`displayName` then reads as an egg): fall back to the saved name.
         let name = isLead && store.currentLine != nil ? store.displayName
                                                        : PartyStrip.displayName(for: slot, language: store.language)
         return HomePartyRow(slotID: slot.id, kind: .mon, name: name, level: mon.profile?.level ?? 5,
