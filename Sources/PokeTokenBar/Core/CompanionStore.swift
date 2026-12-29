@@ -105,8 +105,10 @@ final class CompanionStore {
     private var legacyBackupPending = false
     private(set) var availableSnapshots: [SaveSnapshot] = []
 
-    /// Set while progress re-priced from a stored growth scale is not on disk yet; `save()` then drops the stored keys.
+    /// Set while converted progress is not on disk yet; `save()` then drops the stored scale keys.
     private var storedScalesPendingRemoval = false
+    /// A `PTB_STATE_DIR` run works on another save: the stored keys belong to the real one and stay.
+    private let keepsStoredScales: Bool
     /// The dice of the Pokérus day, and the hook for what a tick's judged days produced (#115; notifications hang here).
     @ObservationIgnored var pokerusRandom: any PokerusRandom
     @ObservationIgnored var onPokerusEvents: (([PokerusEvent]) -> Void)?
@@ -124,7 +126,9 @@ final class CompanionStore {
          itemTextDirectory: URL? = nil,
          pokedexEntryProvider: (any PokedexEntryProviding)? = nil,
          pokedexEntryDirectory: URL? = nil,
-         pokerusRandom: any PokerusRandom = SystemPokerusRandom()) {
+         pokerusRandom: any PokerusRandom = SystemPokerusRandom(),
+         stateDirOverride: String? = AppStatePaths.stateDirOverride) {
+        keepsStoredScales = !(stateDirOverride ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         self.pokerusRandom = pokerusRandom
         self.provider = provider
         self.detailProvider = detailProvider ?? (provider as? any PokemonDetailProviding)
@@ -140,7 +144,7 @@ final class CompanionStore {
         self.dittoDisguiseRollingEnabled = dittoDisguiseRollingEnabled
         self.defaults = defaults
         load()
-        repriceStoredGrowth()   // in memory only, and first: experience filled in below is already at today's price
+        fixCosts()   // in memory only, and first: experience filled in below is already at today's price
         migrateExperienceIfNeeded()   // takes the pre-levels backup of the original bytes, so the refund's save() must come after
         refundLegacyItemsIfNeeded()
         if storedScalesPendingRemoval { save() }
@@ -172,18 +176,31 @@ final class CompanionStore {
 
     // MARK: 고정 비용 (#151, D65)
 
-    /// Releases before D65 let growth and shop costs be scaled. Progress banked under a stored growth scale is re-priced
-    /// once; the stored keys go only after that progress is on disk, so a failed save is re-priced again next launch.
-    private func repriceStoredGrowth() {
-        let stored = defaults.object(forKey: "growthDifficulty") as? Double ?? PokemonBalance.defaultDifficulty
-        // Releases accepted 0.01%–2000%. NaN, infinity, zero and negative values name no scale to re-price from.
+    /// Releases before D65 let growth and shop costs be scaled. Every way a state gets in (launch, import, snapshot
+    /// restore, automatic recovery) converts it here, and `costsFixed` stops a second conversion. The scale is the
+    /// envelope's when there is one, else the stored setting. The stored keys go only once that progress is on disk.
+    private func fixCosts(envelopeScale: Double? = nil, keepingCopy: Bool = true) {
+        let stored = envelopeScale ?? defaults.object(forKey: "growthDifficulty") as? Double ?? PokemonBalance.defaultDifficulty
+        // Releases accepted 0.01%–2000%. NaN, infinity, zero and negative values name no scale to convert from.
         let scale = stored.isFinite && stored > 0 ? min(20, max(0.0001, stored)) : PokemonBalance.defaultDifficulty
-        guard scale != PokemonBalance.defaultDifficulty else { return removeStoredScales() }
-        rescaleBankedGrowth(from: scale)
-        storedScalesPendingRemoval = true
+        if !state.costsFixed, scale != PokemonBalance.defaultDifficulty {
+            if keepingCopy { keepPreFixedCostsCopy() }
+            rescaleBankedGrowth(from: scale)
+            storedScalesPendingRemoval = true
+        }
+        state.costsFixed = true
+        if !storedScalesPendingRemoval { removeStoredScales() }
+    }
+
+    /// One recoverable copy of the save from before the conversion (same scheme as `pre-levels-v1`). Never overwritten.
+    private func keepPreFixedCostsCopy() {
+        let backup = fileURL.deletingLastPathComponent().appendingPathComponent("companion-state.pre-fixed-costs-v1.json")
+        guard FileManager.default.fileExists(atPath: fileURL.path), !FileManager.default.fileExists(atPath: backup.path) else { return }
+        do { try FileManager.default.copyItem(at: fileURL, to: backup) } catch { AppLog.write("fixed-costs backup failed: \(error)") }
     }
 
     private func removeStoredScales() {
+        guard !keepsStoredScales else { return }
         defaults.removeObject(forKey: "growthDifficulty")
         defaults.removeObject(forKey: "shopDifficulty")
     }
@@ -1894,11 +1911,8 @@ final class CompanionStore {
                                                   todayTokensByProvider: todayTokensByProvider,
                                                   todayDate: todayDate,
                                                   hasUsageData: hasUsageData)
-        // Experience and egg credits of an older export are tokens at the exporter's scale: keep levels and fractions.
-        // An envelope without the field is taken as today's costs.
-        if let exported = envelope.growthDifficulty, exported != PokemonBalance.defaultDifficulty {
-            rescaleBankedGrowth(from: exported)
-        }
+        // Credits of an older export are tokens at the exporter's scale. `backupStateBeforeImport` kept what this replaces.
+        fixCosts(envelopeScale: envelope.growthDifficulty, keepingCopy: false)
         // 이전 개체 기준으로 진행 중이던 비동기·연출을 전부 무효화한다. activeGeneration 을 올리지
         // 않으면 먼저 떠 있던 라인 로드가 완료되며 새로 불러온 개체를 덮어쓴다.
         activeGeneration += 1
@@ -2344,7 +2358,8 @@ final class CompanionStore {
             }
 
             if let recovered = SaveSnapshotManager.loadLatestValidSnapshot(for: fileURL) {
-                state = SaveTransfer.sanitized(recovered)
+                state = SaveTransfer.sanitized(recovered.state)
+                fixCosts(envelopeScale: recovered.growthDifficulty)   // before the save: the envelope is the only record of its scale
                 AppLog.write("automatically recovered companion state from snapshot")
                 save()
             } else {

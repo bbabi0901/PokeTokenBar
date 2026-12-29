@@ -649,6 +649,9 @@ struct CompanionState: Codable, Sendable {
     /// Save structure version. 1 = legacy (one raised individual + graduation records), 2 = party/box.
     /// A legacy file is converted while decoding; `isLegacyJSON` tells the store a backup is due.
     var saveVersion = 2
+    /// Token credits in this state are priced at the fixed costs (D65). Absent in older saves, which may still be banked
+    /// at a growth scale; it is saved in the same file as the credits, so they are converted once.
+    var costsFixed = true
     /// Up to 6 cells, each an individual or an egg. The representative slot is the one being raised
     /// (`active`); only it receives tokens.
     var party: [PartySlot] = []
@@ -727,6 +730,7 @@ struct CompanionState: Codable, Sendable {
         }
         lastDate           = c.lenient(String.self, forKey: .lastDate, default: "")
         // 도감은 항목별 격리 — 손상 항목 하나가 도감 전체를 날리지 않게.
+        costsFixed         = c.lenient(Bool.self, forKey: .costsFixed, default: false)
         dex                = c.lenient([Lossy<DexEntry>].self, forKey: .dex, default: []).compactMap(\.value)
         // A broken `saveVersion` must not send a v2 file down the legacy path (that would drop party/boxes).
         if c.lenient(Int.self, forKey: .saveVersion, default: 1) >= 2 || c.contains(.party) || c.contains(.boxes) {

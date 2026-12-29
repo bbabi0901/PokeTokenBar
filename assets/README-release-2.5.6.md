@@ -11,7 +11,6 @@ The renderer used source commit `9ae91bd5a8060d3b5c5dd17ad00237b699323648`. Its 
 | `screenshot-pokemon-forms{,-ko,-ja}.png` | Actual detail view, 548pt host; two Heat Rotom individuals and one Wash Rotom. The visible form counts, individual picker and default-form metadata note are production UI; lower stats continue in the scroll view | 720 × 1096 |
 | `screenshot-shop{,-ko,-ja}.png` | Actual Shop component, 548pt host, with 500M sample spendable tokens; further items continue in the scroll view | 720 × 1096 |
 | `screenshot-bag{,-ko,-ja}.png` | Actual Bag component, upper 285pt; three Rare Candies and two Mints. The valid Bulbasaur stage has 60M of 125M XP: one candy previews evolution with 35M carried over | 720 × 570 |
-| `screenshot-difficulty{,-ko,-ja}.png` | Actual Difficulty section; default 100% values and slider-end labels | 720 × 340 |
 | `screenshot-daily-trend{,-ko,-ja}.png` | Actual monthly trend component in a sample summary panel; provider-stacked bars on the fixed October axis | 720 × 460 |
 | `screenshot-usage-recap{,-ko,-ja}.png` | Actual recap screen; sample current/previous weeks and graduation records | 720 × 730 |
 

@@ -30,6 +30,7 @@ final class GrowthRescaleSlotsTests: XCTestCase {
     /// party: [representative individual, individual, egg, egg]   box: [individual, individual], [egg]
     private func state(growth: Double) -> CompanionState {
         var s = CompanionState()
+        s.costsFixed = false   // a save from before D65
         s.installBaselineSet = true
         s.lastDate = "d1"
         s.party = [PartySlot(id: "p-rep", mon: mon(level: 20, fraction: 0.6, growth: growth)),
@@ -43,7 +44,7 @@ final class GrowthRescaleSlotsTests: XCTestCase {
     }
 
     private func makeStore(_ state: CompanionState, storedGrowth: Double, defaults: UserDefaults? = nil,
-                           readOnlyDir: URL? = nil) throws -> CompanionStore {
+                           readOnlyDir: URL? = nil, stateDirOverride: String? = nil) throws -> CompanionStore {
         let dir = readOnlyDir ?? FileManager.default.temporaryDirectory.appendingPathComponent("growth-rescale-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         addTeardownBlock { try? FileManager.default.removeItem(at: dir) }
@@ -61,7 +62,7 @@ final class GrowthRescaleSlotsTests: XCTestCase {
         return CompanionStore(provider: StubProvider(value: line),
                               clock: { Date(timeIntervalSince1970: 1_700_000_000) },
                               fileURL: url, rng: SeededRNG(seed: 7), dittoDisguiseRollingEnabled: false,
-                              defaults: defaults)
+                              defaults: defaults, stateDirOverride: stateDirOverride)
     }
 
     private func fraction(_ e: EggState) -> Double { Double(e.usage) / Double(eggBase) }
@@ -120,6 +121,15 @@ final class GrowthRescaleSlotsTests: XCTestCase {
         let s = try makeStore(st, storedGrowth: 0.1)
         XCTAssertEqual(s.state.party[2].egg?.usage, eggBase * 2)
         XCTAssertEqual(s.state.boxes[0].mons[0].profile?.level, 100, "a fully grown individual stays fully grown")
+    }
+
+    func test_aStateDirOverrideRunLeavesTheStoredScaleForTheRealSave() throws {
+        let suite = "growth-rescale-override-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        addTeardownBlock { UserDefaults().removePersistentDomain(forName: suite) }
+        let s = try makeStore(state(growth: 0.1), storedGrowth: 0.1, defaults: defaults, stateDirOverride: "/tmp/qa-state")
+        try assertEveryCellKeepsItsFraction(s)
+        XCTAssertEqual(defaults.object(forKey: "growthDifficulty") as? Double, 0.1)
     }
 
     func test_aFailedSaveKeepsTheStoredScaleUntilTheRepricedProgressIsOnDisk() throws {
