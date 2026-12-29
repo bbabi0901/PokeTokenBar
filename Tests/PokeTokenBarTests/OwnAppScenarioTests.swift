@@ -315,7 +315,11 @@ final class OwnAppScenarioTests: XCTestCase {
             }
             XCTAssertTrue(readme.contains("**MIT**"), file)
         }
-        XCTAssertTrue(try text("LICENSE").contains("Copyright (c) 2026 chattymin"))
+        let license = try text("LICENSE")
+        for expected in ["Copyright (c) 2026 chattymin", "Permission is hereby granted, free of charge",
+                         "THE SOFTWARE IS PROVIDED"] {
+            XCTAssertTrue(license.contains(expected), expected)
+        }
     }
 }
 
