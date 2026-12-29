@@ -25,7 +25,8 @@ struct HeldItemBadge: View {
                 .help(name)
                 .accessibilityLabel(name)
         } else {
-            icon.accessibilityElement().accessibilityLabel(name)
+            // Without an action the click belongs to the cell underneath.
+            icon.allowsHitTesting(false).accessibilityElement().accessibilityLabel(name)
         }
     }
 
@@ -61,7 +62,7 @@ struct HeldItemWindowView: View {
                 Spacer()
                 Button(action: onClose) { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) }
                     .buttonStyle(.plain)
-                    .accessibilityLabel(l.cancel)
+                    .accessibilityLabel(l.close)
             }
             HStack(alignment: .top, spacing: 8) {
                 if let item = window.item { ItemIconView(held: item, size: 36).id(item) }
@@ -96,6 +97,8 @@ struct HeldItemWindowView: View {
         .background(Color(nsColor: .windowBackgroundColor))
         .clipShape(RoundedRectangle(cornerRadius: 10))
         .shadow(radius: 10)
+        .accessibilityElement(children: .contain)
+        .accessibilityAddTraits(.isModal)
         .task(id: window.item) {
             if case .evolutionItem(let item) = window.item { await store.loadItemText(itemName: item.rawValue) }
         }

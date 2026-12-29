@@ -76,7 +76,9 @@ extension CompanionStore {
     /// Species name and level of an individual, for the target list and the holder line.
     func individualLabel(_ instanceID: String) -> String {
         guard let mon = state.individual(id: instanceID) else { return "" }
-        let name = PartyStrip.displayName(for: PartySlot(id: instanceID, mon: mon), language: language)
+        // The same name source as the home card: the loaded line for the lead, the saved names otherwise.
+        let name = instanceID == state.representativeID && currentLine != nil ? displayName
+            : PartyStrip.displayName(for: PartySlot(id: instanceID, mon: mon), language: language)
         return "\(name) Lv.\(level(of: mon))"
     }
 
