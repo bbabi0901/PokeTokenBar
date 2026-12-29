@@ -103,6 +103,8 @@ final class CompanionStore {
     private var convertedFromLegacy = false
     /// The v1 file must not be overwritten until its `pre-party-v2` copy exists; `save()` retries the copy.
     private var legacyBackupPending = false
+    /// The original bytes while the `pre-held-items-v1` copy could not be written: `save()` retries and holds until then.
+    private var pendingHeldItemsBackup: Data?
     private(set) var availableSnapshots: [SaveSnapshot] = []
 
     /// Set while converted progress is not on disk yet; `save()` then drops the stored scale keys.
@@ -2385,15 +2387,27 @@ final class CompanionStore {
     }
 
     /// The original file, kept once when loading it moves or drops something in an individual's hands (D66). Never
-    /// overwritten. The conversion needs no marker: what it produces it leaves unchanged the next time.
+    /// overwritten, and the file is not saved over until the copy exists. The conversion needs no marker: what it produces it leaves unchanged the next time.
     private func backUpBeforeHeldItems(_ data: Data, decoded: CompanionState) {
         func hands(_ s: CompanionState) -> [[String?]] {
             s.ownedMons.map { [$0.mega, $0.megaStone, $0.heldItem?.rawValue, $0.gmaxFed ? "fed" : nil] }
         }
         guard hands(decoded) != hands(state) else { return }
+        pendingHeldItemsBackup = data
+        _ = ensureHeldItemsBackup()
+    }
+
+    private func ensureHeldItemsBackup() -> Bool {
+        guard let data = pendingHeldItemsBackup else { return true }
         let backup = fileURL.deletingLastPathComponent().appendingPathComponent("companion-state.pre-held-items-v1.json")
-        guard !FileManager.default.fileExists(atPath: backup.path) else { return }
-        do { try data.write(to: backup, options: .atomic) } catch { AppLog.write("held-items backup failed: \(error)") }
+        if !FileManager.default.fileExists(atPath: backup.path) {
+            do { try data.write(to: backup, options: .atomic) } catch {
+                AppLog.write("held-items backup failed, keeping the file as is: \(error)")
+                return false
+            }
+        }
+        pendingHeldItemsBackup = nil
+        return true
     }
 
     /// One-time copy of a save that still carries the removed `moves` key (#71), same scheme as `pre-profiles-v1`. Never overwritten.
@@ -2428,6 +2442,7 @@ final class CompanionStore {
             guard ensureLegacyBackup() else { return }   // keep the v1 original until it is backed up
             legacyBackupPending = false
         }
+        guard ensureHeldItemsBackup() else { return }   // likewise the pre-D66 original
         guard (try? data.write(to: fileURL, options: .atomic)) != nil else { return }   // 부분 쓰기 손상 방지(펫 상태)
         if storedScalesPendingRemoval {
             removeStoredScales()

@@ -177,6 +177,27 @@ final class MegaEvolutionRulesTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: copy), Data("first".utf8))
     }
 
+    func test_Given_the_pre_held_items_copy_cannot_be_written_When_saving_Then_the_file_is_kept_until_the_copy_exists() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("held-blocked-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: dir) }
+        let file = dir.appendingPathComponent("companion-state.json")
+        let copy = dir.appendingPathComponent("companion-state.pre-held-items-v1.json")
+        let original = try JSONEncoder().encode(state(rep: mon("lead", base: 6, path: [4, 5, 6], mega: "mega-x"),
+                                                      inventory: ["charizardite-x": 1]))
+        try original.write(to: file)
+        let suite = "held-blocked-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        addTeardownBlock { defaults.removePersistentDomain(forName: suite) }
+        try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: dir.path)   // no new file here
+        let s = CompanionStore(provider: Offline(), fileURL: file, dittoDisguiseRollingEnabled: false, defaults: defaults)
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: dir.path)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: copy.path), "the fixture really blocked the copy")
+        s.setLanguage(.ko)
+        XCTAssertEqual(try Data(contentsOf: copy), original)
+        XCTAssertNotEqual(try Data(contentsOf: file), original)
+    }
+
     func test_Given_Magearna_and_Tatsugiri_When_reading_the_form_catalog_Then_their_looks_are_catalogued_with_PokeAPI_ids() {
         XCTAssertEqual(PokemonForm.forms(speciesID: 978).map(\.rawValue), ["curly", "droopy", "stretchy"])
         XCTAssertEqual(PokemonForm.forms(speciesID: 801).map(\.rawValue), ["normal", "original"])
