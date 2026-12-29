@@ -145,6 +145,38 @@ final class MegaEvolutionRulesTests: XCTestCase {
         XCTAssertEqual(s.state.inventory["charizardite-x"], 0)
     }
 
+    func test_Given_the_stone_already_in_hand_When_given_again_and_an_egg_window_is_asked_Then_nothing_changes() throws {
+        var owned = state(rep: mon("lead", base: 6, path: [4, 5, 6], mega: "mega-x", stone: "charizardite-x"),
+                          inventory: ["charizardite-x": 1])
+        owned.party.append(PartySlot(id: "egg", mon: nil))
+        let s = try store(owned)
+        XCTAssertTrue(s.giveMegaStone(MegaStone("charizardite-x"), to: "lead"))
+        XCTAssertEqual(s.state.individual(id: "lead")?.mega, "mega-x")
+        XCTAssertEqual(s.state.inventory["charizardite-x"], 1)
+        let party = PartyStripController(store: s), box = BoxController(store: s)
+        party.openItemWindow("egg")
+        box.openItemWindow("lead")   // not in the shown box
+        XCTAssertNil(party.itemWindowSlotID)
+        XCTAssertNil(box.itemWindowSlotID)
+    }
+
+    func test_Given_a_pre_held_items_copy_already_there_When_another_old_save_is_converted_Then_the_first_copy_stays() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("held-copy-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: dir) }
+        let file = dir.appendingPathComponent("companion-state.json")
+        let copy = dir.appendingPathComponent("companion-state.pre-held-items-v1.json")
+        try Data("first".utf8).write(to: copy)
+        try JSONEncoder().encode(state(rep: mon("lead", base: 6, path: [4, 5, 6], mega: "mega-x"), inventory: ["charizardite-x": 1]))
+            .write(to: file)
+        let suite = "held-copy-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        addTeardownBlock { defaults.removePersistentDomain(forName: suite) }
+        let s = CompanionStore(provider: Offline(), fileURL: file, dittoDisguiseRollingEnabled: false, defaults: defaults)
+        XCTAssertEqual(s.state.individual(id: "lead")?.megaStone, "charizardite-x")
+        XCTAssertEqual(try Data(contentsOf: copy), Data("first".utf8))
+    }
+
     func test_Given_Magearna_and_Tatsugiri_When_reading_the_form_catalog_Then_their_looks_are_catalogued_with_PokeAPI_ids() {
         XCTAssertEqual(PokemonForm.forms(speciesID: 978).map(\.rawValue), ["curly", "droopy", "stretchy"])
         XCTAssertEqual(PokemonForm.forms(speciesID: 801).map(\.rawValue), ["normal", "original"])
