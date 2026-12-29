@@ -436,6 +436,10 @@ struct MonState: Codable, Sendable {
     /// The Gigantamax form the individual is in (`GigantamaxEntry.value`), nil = its usual look (#88). Absent in old saves; an
     /// unknown value or one that does not fit its species / look reads as nil (`gmaxEntry`).
     var gmax: String?
+    /// The Mega Stone this individual holds (item name, D66). It holds either this or `heldItem`, never both.
+    var megaStone: String?
+    /// It was fed a Max Soup (D66): Gigantamax can be switched on and off for free. Absent in old saves.
+    var gmaxFed = false
     /// The original trainer (#100). Nil = this Mac's player (hatched here, or came back home); set only by a trade.
     var originalTrainer: OriginalTrainer?
     /// Pokérus (#115, D58). Nil = none; absent in old saves, and an out-of-range saved status reads as nil (`PokerusStatus.init(from:)`).
@@ -514,6 +518,8 @@ struct MonState: Codable, Sendable {
         partyReleases = c.lenient(Int.self, forKey: .partyReleases, default: 0)
         mega = c.lenientOptional(String.self, forKey: .mega)
         gmax = c.lenientOptional(String.self, forKey: .gmax)
+        megaStone = c.lenientOptional(String.self, forKey: .megaStone)
+        gmaxFed = c.lenient(Bool.self, forKey: .gmaxFed, default: false)
         originalTrainer = c.lenientOptional(OriginalTrainer.self, forKey: .originalTrainer)
         pokerus = c.lenientOptional(PokerusStatus.self, forKey: .pokerus)
         form = PokemonForm.resolved(baseID: baseID, form: PokemonForm.decoded(from: decoder, keys: "form", "unownForm"))

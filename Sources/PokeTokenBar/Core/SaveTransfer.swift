@@ -210,22 +210,21 @@ enum SaveTransfer {
             active.fullWeeks = clampToken(active.fullWeeks)
             active.partyReleases = clampToken(active.partyReleases)   // release() adds 1 to every party individual
             if active.megaEntry == nil { active.mega = nil }   // unknown or mismatched (#86): the plain look
+            if active.gmaxEntry != nil { active.gmaxFed = true }   // D66 conversion: a Gigantamax individual was fed
             if active.gmaxEntry == nil || active.mega != nil { active.gmax = nil }   // likewise (#88); mega wins over gmax
         }
-        for index in s.party.indices where s.party[index].mon != nil {
-            sanitizeMon(&s.party[index].mon!)
-        }
-        for b in s.boxes.indices {
-            for m in s.boxes[b].mons.indices { sanitizeMon(&s.boxes[b].mons[m]) }
-        }
+        // Counts first: what the individuals' hands return below is added on top.
         // Evolution items stack and `buy` adds one: a saved count near Int.max would trap there.
         for item in EvolutionItem.allCases {
             if let count = s.inventory[item.rawValue] { s.inventory[item.rawValue] = min(max(0, count), LegacyItemRefund.maxCount) }
         }
+        // One of each stone can be bought, but a trade brings holders along, so there can be more (D66).
         for stone in MegaEvolutions.stones {
-            if let count = s.inventory[stone.itemName] { s.inventory[stone.itemName] = min(max(0, count), 1) }   // one purchase per stone
+            if let count = s.inventory[stone.itemName] { s.inventory[stone.itemName] = min(max(0, count), LegacyItemRefund.maxCount) }
         }
         if let count = s.inventory[Gigantamax.soupItemName] { s.inventory[Gigantamax.soupItemName] = min(max(0, count), LegacyItemRefund.maxCount) }   // soup stacks and `buy` adds one
+        s.updateEveryMon(sanitizeMon)
+        s.holdStonesOfMegas()
         s.megaSeen = s.megaSeen.filter { MegaEvolutions.entry(pokemonID: $0) != nil }
         s.gmaxSeen = s.gmaxSeen.filter { Gigantamax.entry(pokemonID: $0) != nil }
         for index in s.dex.indices {

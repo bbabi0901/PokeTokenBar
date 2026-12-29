@@ -149,32 +149,40 @@ extension CompanionStore {
 
     // MARK: Give and take back
 
-    /// Holds the item (one per individual): a previously held item returns to the bag.
+    /// Holds the item (one per individual): what it held before, item or Mega Stone, returns to the bag.
     @discardableResult
     func giveItem(_ item: EvolutionItem, to instanceID: String) -> Bool {
         guard item.role != .use, itemCount(item) >= 1, var mon = state.individual(id: instanceID) else { return false }
-        let previous = mon.heldItem
-        let remaining = itemCount(item) - 1
-        mon.heldItem = item
         mutateState {
-            if let previous { $0.inventory[previous.rawValue, default: 0] += 1 }
-            $0.inventory[item.rawValue, default: 0] = remaining + (previous == item ? 1 : 0)
+            $0.inventory[item.rawValue, default: 0] -= 1
+            $0.returnHeld(from: &mon)
+            mon.heldItem = item
             $0.setIndividual(id: instanceID, mon)
         }
         save()
         return true
     }
 
+    /// Takes back the evolution item or the Mega Stone (which switches its Mega off).
     @discardableResult
     func takeBackItem(from instanceID: String) -> Bool {
-        guard var mon = state.individual(id: instanceID), let item = mon.heldItem else { return false }
-        mon.heldItem = nil
+        guard var mon = state.individual(id: instanceID), mon.heldEntry != nil else { return false }
         mutateState {
-            $0.inventory[item.rawValue, default: 0] += 1
+            $0.returnHeld(from: &mon)
             $0.setIndividual(id: instanceID, mon)
         }
         save()
         return true
+    }
+
+    /// What the bag has that this individual can hold: evolution items, then fitting Mega Stones. Not what it holds already.
+    func holdableItems(for instanceID: String) -> [ShopEntry] {
+        guard let mon = state.individual(id: instanceID) else { return [] }
+        let items = EvolutionItem.allCases.filter { $0.role != .use && $0 != mon.heldItem && itemCount($0) > 0 }
+        let stones = MegaEvolutions.stones.filter {
+            (state.inventory[$0.itemName] ?? 0) > 0 && $0.itemName != mon.megaStone && mon.canHold($0)
+        }
+        return items.map { .evolutionItem($0) } + stones.map { .megaStone($0) }
     }
 
     // MARK: Held level-up item

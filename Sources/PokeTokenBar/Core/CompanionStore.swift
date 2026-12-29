@@ -1908,7 +1908,8 @@ final class CompanionStore {
     func applySave(_ envelope: SaveEnvelope, todayTokensByProvider: [String: Int], todayDate: String,
                    hasUsageData: Bool) throws {
         try backupStateBeforeImport()
-        state = SaveTransfer.rebasedForThisDevice(envelope.state,
+        // Sanitized again here: an old-style snapshot file reaches this without `SaveTransfer.decode`.
+        state = SaveTransfer.rebasedForThisDevice(SaveTransfer.sanitized(envelope.state),
                                                   current: state,
                                                   todayTokensByProvider: todayTokensByProvider,
                                                   todayDate: todayDate,
@@ -2374,12 +2375,25 @@ final class CompanionStore {
         // 극단값은 그대로 남아, 앱이 매 기동마다 같은 값을 읽어 산술 트랩으로 죽는 상태를 못 벗어난다
         // (디코드는 *성공*하므로 위의 .corrupt 복구도 발동하지 않는다). 여기서 걸면 자가 복구된다.
         state = SaveTransfer.sanitized(s)
+        backUpBeforeHeldItems(data, decoded: s)
         backUpBeforeMovesRemoval(data)
         if CompanionState.isLegacyJSON(data) {
             legacyBackupPending = true
             convertedFromLegacy = true
             if ensureLegacyBackup() { legacyBackupPending = false }
         }
+    }
+
+    /// The original file, kept once when loading it moves or drops something in an individual's hands (D66). Never
+    /// overwritten. The conversion needs no marker: what it produces it leaves unchanged the next time.
+    private func backUpBeforeHeldItems(_ data: Data, decoded: CompanionState) {
+        func hands(_ s: CompanionState) -> [[String?]] {
+            s.ownedMons.map { [$0.mega, $0.megaStone, $0.heldItem?.rawValue, $0.gmaxFed ? "fed" : nil] }
+        }
+        guard hands(decoded) != hands(state) else { return }
+        let backup = fileURL.deletingLastPathComponent().appendingPathComponent("companion-state.pre-held-items-v1.json")
+        guard !FileManager.default.fileExists(atPath: backup.path) else { return }
+        do { try data.write(to: backup, options: .atomic) } catch { AppLog.write("held-items backup failed: \(error)") }
     }
 
     /// One-time copy of a save that still carries the removed `moves` key (#71), same scheme as `pre-profiles-v1`. Never overwritten.
@@ -2405,6 +2419,7 @@ final class CompanionStore {
         return true
     }
     func save() {
+        if state.hasUnfitStone { state.returnUnfitStones() }   // an evolution can leave a stone that no longer fits
         refreshRepresentativeSubject()
         refreshPetSubject()
         checkDexCompletions()   // 보유 성장분이 영속되는 매 지점에서 세대 완성 알림을 한 번만 띄운다

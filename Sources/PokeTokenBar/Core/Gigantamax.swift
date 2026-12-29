@@ -62,6 +62,9 @@ extension MonState {
         return PokemonForm.isDefault(form, speciesID: currentID)
     }
 
+    /// The Gigantamax this individual's species and look have; nil when none.
+    var gigantamaxFit: GigantamaxEntry? { Gigantamax.entries(speciesID: currentID).first(where: fits) }
+
     /// What `gmax` names for this individual; nil for unknown or foreign values.
     var gmaxEntry: GigantamaxEntry? {
         guard let gmax, let entry = Gigantamax.entry(speciesID: currentID, value: gmax), fits(entry) else { return nil }
@@ -93,9 +96,9 @@ extension PokemonForm {
 extension CompanionState {
     var maxSoupCount: Int { inventory[Gigantamax.soupItemName] ?? 0 }
 
-    /// What the individual can turn into now: a soup in the bag, not gmax or mega, and an entry that fits its look.
+    /// What the individual can turn into now: fed a Max Soup, not gmax, and an entry that fits its look.
     func gigantamaxOption(forIndividual id: String) -> GigantamaxEntry? {
-        guard maxSoupCount >= 1, let mon = individual(id: id), !mon.hasSpecialLook else { return nil }
-        return Gigantamax.entries(speciesID: mon.currentID).first(where: mon.fits)
+        guard let mon = individual(id: id), mon.gmaxFed, mon.gmaxEntry == nil else { return nil }
+        return mon.gigantamaxFit
     }
 }

@@ -93,15 +93,83 @@ enum MegaEvolutions {
 }
 
 extension CompanionState {
-    func ownsMegaStone(_ stone: MegaStone) -> Bool { (inventory[stone.itemName] ?? 0) > 0 }
+    /// A stone counts as owned in the bag and in an individual's hands (D66).
+    func ownsMegaStone(_ stone: MegaStone) -> Bool {
+        (inventory[stone.itemName] ?? 0) > 0 || ownedMons.contains { $0.megaStone == stone.itemName }
+    }
 
-    /// What the individual can turn into now: stone owned (none needed for Rayquaza), the entry fits, not mega at the moment.
+    /// What the individual can turn into now: it holds the stone (none needed for Rayquaza), the entry fits, not mega at the moment.
     func megaOptions(forIndividual id: String) -> [MegaEntry] {
-        guard let mon = individual(id: id), !mon.hasSpecialLook else { return [] }
+        guard let mon = individual(id: id), mon.megaEntry == nil else { return [] }
         return MegaEvolutions.entries(speciesID: mon.currentID).filter { entry in
-            mon.fits(entry) && (entry.stone.map(ownsMegaStone) ?? true)
+            mon.fits(entry) && (entry.stone.map { mon.megaStone == $0.itemName } ?? true)
         }
     }
+
+    /// Empties the individual's hands into the bag. Its Mega goes off with the stone (Mega Rayquaza has none).
+    mutating func returnHeld(from mon: inout MonState) {
+        if let item = mon.heldItem { inventory[item.rawValue, default: 0] += 1 }
+        if let stone = mon.megaStone {
+            inventory[stone, default: 0] += 1
+            if mon.megaEntry?.stone != nil { mon.mega = nil }
+        }
+        mon.heldItem = nil
+        mon.megaStone = nil
+    }
+
+    /// Something for `returnUnfitStones` to do: a stone that does not fit, or a stone beside an evolution item.
+    var hasUnfitStone: Bool { ownedMons.contains { $0.holdsUnfitStone || ($0.megaStone != nil && $0.heldItem != nil) } }
+
+    /// A stone that does not fit its holder (an evolution, a hand-edited save) is not held: a known one goes back to the
+    /// bag, an unknown one is dropped. A holder of a fitting stone holds nothing else.
+    mutating func returnUnfitStones() {
+        var returned: [String] = []
+        updateEveryMon { mon in
+            guard let name = mon.megaStone else { return }
+            if mon.holdsUnfitStone {
+                if MegaEvolutions.stones.contains(MegaStone(name)) { returned.append(name) }
+                mon.megaStone = nil
+                if mon.megaEntry?.stone != nil { mon.mega = nil }
+            } else if let item = mon.heldItem {
+                returned.append(item.rawValue)
+                mon.heldItem = nil
+            }
+        }
+        for key in returned { inventory[key, default: 0] += 1 }
+    }
+
+    /// D66 conversion of Mega individuals saved without a held stone: each takes its stone out of the bag, the lead first,
+    /// then party order, then box order. One that finds none returns to its usual look. A second run changes nothing:
+    /// every mega individual holds its stone by then.
+    mutating func holdStonesOfMegas() {
+        returnUnfitStones()
+        var bag = inventory
+        func claim(_ mon: inout MonState) {
+            guard let stone = mon.megaEntry?.stone?.itemName, mon.megaStone != stone else { return }
+            guard mon.megaStone == nil, let count = bag[stone], count > 0 else { mon.mega = nil; return }
+            bag[stone] = count - 1
+            if let item = mon.heldItem { bag[item.rawValue, default: 0] += 1 }
+            mon.heldItem = nil
+            mon.megaStone = stone
+        }
+        if let i = party.firstIndex(where: { $0.id == representativeID && $0.mon != nil }) { claim(&party[i].mon!) }
+        updateEveryMon(claim)
+        inventory = bag
+    }
+}
+
+extension MonState {
+    /// What it holds, as a shop / bag entry (the icon on its sprite, the trade screens).
+    var heldEntry: ShopEntry? {
+        megaStone.map { .megaStone(MegaStone($0)) } ?? heldItem.map { .evolutionItem($0) }
+    }
+
+    /// Some mega of this stone is this individual's.
+    func canHold(_ stone: MegaStone) -> Bool {
+        MegaEvolutions.entries(stone: stone).contains { $0.speciesID == currentID && fits($0) }
+    }
+
+    var holdsUnfitStone: Bool { megaStone.map { !canHold(MegaStone($0)) } ?? false }
 }
 
 extension MonState {
