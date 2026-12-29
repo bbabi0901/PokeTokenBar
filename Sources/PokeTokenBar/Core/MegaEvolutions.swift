@@ -139,14 +139,16 @@ extension CompanionState {
     }
 
     /// D66 conversion of Mega individuals saved without a held stone: each takes its stone out of the bag, the lead first,
-    /// then party order, then box order. One that finds none returns to its usual look. A second run changes nothing:
+    /// then party order, then box order. One that finds none, or is promised in an interrupted trade, returns to its usual look. A second run changes nothing:
     /// every mega individual holds its stone by then.
     mutating func holdStonesOfMegas() {
         returnUnfitStones()
         var bag = inventory
+        let promised = pendingTrade?.givenID
         func claim(_ mon: inout MonState) {
             guard let stone = mon.megaEntry?.stone?.itemName, mon.megaStone != stone else { return }
-            guard mon.megaStone == nil, let count = bag[stone], count > 0 else { mon.mega = nil; return }
+            guard promised == nil || mon.profile?.instanceID != promised,
+                  mon.megaStone == nil, let count = bag[stone], count > 0 else { mon.mega = nil; return }
             bag[stone] = count - 1
             if let item = mon.heldItem { bag[item.rawValue, default: 0] += 1 }
             mon.heldItem = nil

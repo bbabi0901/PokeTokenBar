@@ -81,7 +81,7 @@ struct HeldItemWindowView: View {
             if let soup = window.maxSoup { soupRow(soup) }
             if choosing {
                 picker(window)
-            } else {
+            } else if !window.isPromised {
                 HStack {
                     Button(window.giveTitle) { choosing = true }
                     Spacer(minLength: 4)

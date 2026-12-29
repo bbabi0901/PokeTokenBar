@@ -25,7 +25,7 @@ extension CompanionStore {
     /// Uses up one soup, for good, and switches Gigantamax on. False = nothing changed.
     @discardableResult
     func feedMaxSoup(to instanceID: String) -> Bool {
-        guard maxSoupCount >= 1, var mon = state.individual(id: instanceID), !mon.gmaxFed,
+        guard maxSoupCount >= 1, !isPromisedInTrade(instanceID), var mon = state.individual(id: instanceID), !mon.gmaxFed,
               let entry = mon.gigantamaxFit else { return false }
         mon.gmaxFed = true
         mutateState {

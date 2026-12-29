@@ -221,6 +221,7 @@ struct HolderLines: View {
                 Spacer()
                 Button(store.l.bagTakeBack) { _ = store.takeBackItem(from: id) }
                     .buttonStyle(.bordered).controlSize(.small)
+                    .disabled(store.isPromisedInTrade(id))
             }
         }
     }

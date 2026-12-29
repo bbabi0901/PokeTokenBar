@@ -18,9 +18,8 @@ extension CompanionStore {
     /// Unowned stones with a base species the Pokédex has (one stone can serve several species' looks), in catalog order.
     var shopMegaStones: [MegaStone] {
         let reached = Set(MegaEvolutions.catalog.map(\.speciesID)).filter(state.hasReached)
-        let owned = Set(bagMegaStones)
         return MegaEvolutions.stones.filter { stone in
-            !owned.contains(stone) && MegaEvolutions.entries(stone: stone).contains { reached.contains($0.speciesID) }
+            MegaEvolutions.entries(stone: stone).contains { reached.contains($0.speciesID) } && !ownsMegaStone(stone)
         }
     }
 
@@ -51,13 +50,13 @@ extension CompanionStore {
 
     /// Party then box individuals; eligible = one of the stone's megas is theirs.
     func itemTargets(for stone: MegaStone) -> [ItemTarget] {
-        state.individuals.map { ItemTarget(instanceID: $0.id, isEligible: $0.mon.canHold(stone)) }
+        state.individuals.map { ItemTarget(instanceID: $0.id, isEligible: $0.mon.canHold(stone) && !isPromisedInTrade($0.id)) }
     }
 
     /// Holds the stone (one thing per individual): what it held before returns to the bag. Mega stays off.
     @discardableResult
     func giveMegaStone(_ stone: MegaStone, to instanceID: String) -> Bool {
-        guard (state.inventory[stone.itemName] ?? 0) >= 1, var mon = state.individual(id: instanceID),
+        guard (state.inventory[stone.itemName] ?? 0) >= 1, !isPromisedInTrade(instanceID), var mon = state.individual(id: instanceID),
               mon.canHold(stone) else { return false }
         guard mon.megaStone != stone.itemName else { return true }   // already in its hands
         mutateState {

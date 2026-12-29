@@ -24,6 +24,8 @@ struct HeldItemWindow: Equatable {
     let holdable: [ShopEntry]
     /// Only when `holdable` is empty.
     let nothingToGive: String?
+    /// Offered or promised in a trade: no give, take back or feed.
+    let isPromised: Bool
 
     /// Nil for an egg or an unknown id.
     @MainActor init?(store: CompanionStore, instanceID: String) {
@@ -41,18 +43,23 @@ struct HeldItemWindow: Equatable {
             MegaSwitch(entry: $0, isOn: on != nil,
                        title: MegaEvolutions.buttonTitle(pokemonID: $0.pokemonID, language: store.language))
         }
+        // Promised in a trade: the store refuses every change to its hands, so none is offered.
+        let promised = store.isPromisedInTrade(instanceID)
+        isPromised = promised
         maxSoup = if mon.gigantamaxFit == nil {
             nil
         } else if mon.gmaxFed {
             .gigantamax(isOn: mon.gmaxEntry != nil)
+        } else if promised {
+            nil
         } else if store.maxSoupCount > 0 {
             .feed(button: l.maxSoupFeed)
         } else {
             .unavailable(note: l.maxSoupNote)
         }
         giveTitle = item == nil ? l.heldGive : l.heldGiveAnother
-        takeBackTitle = item == nil ? nil : l.bagTakeBack
-        holdable = store.holdableItems(for: instanceID)
+        takeBackTitle = item == nil || promised ? nil : l.bagTakeBack
+        holdable = promised ? [] : store.holdableItems(for: instanceID)
         nothingToGive = holdable.isEmpty ? l.heldNothingToGive : nil
     }
 }
