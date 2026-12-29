@@ -48,6 +48,23 @@ final class HeldProbe {
         }
     }
 
+    /// The darkest brightness drawn inside `rect` (top-left space): a disabled label is drawn lighter than an enabled one.
+    func darkest(in rect: CGRect) throws -> CGFloat {
+        host.layoutSubtreeIfNeeded()
+        let bitmap = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+        host.cacheDisplay(in: host.bounds, to: bitmap)
+        let scale = CGFloat(bitmap.pixelsWide) / host.bounds.width
+        var darkest: CGFloat = 1
+        for x in Int(rect.minX * scale)..<Int(rect.maxX * scale) {
+            for y in Int(rect.minY * scale)..<Int(rect.maxY * scale) {
+                if let c = bitmap.colorAt(x: x, y: y)?.usingColorSpace(.deviceRGB) {
+                    darkest = min(darkest, (c.redComponent + c.greenComponent + c.blueComponent) / 3)
+                }
+            }
+        }
+        return darkest
+    }
+
     func escape() throws {
         let event = try XCTUnwrap(NSEvent.keyEvent(
             with: .keyDown, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
