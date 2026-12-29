@@ -33,8 +33,8 @@ enum Gigantamax {
         PokemonNameResource(kind: .gmaxForm, name: String(entry.formID))
     }
 
-    /// "Gigantamax Charizard" in the app language. PokéAPI has no ko / ja / es full name, so those compose the word and
-    /// `speciesName` ("거다이맥스 리자몽", "キョダイマックスリザードン", "Charizard Gigamax"). Without a species name: English,
+    /// "Gigantamax Charizard" in the app language. PokéAPI has no ko / es name and only a
+    /// bare form name in ja, so those compose the word and `speciesName` ("거다이맥스 리자몽", "キョダイマックスリザードン", "Charizard Gigamax"). Without a species name: English,
     /// or the identifier and the number ("Gmax #6", so two species stay apart) until the names load.
     @MainActor
     static func label(_ entry: GigantamaxEntry, language: AppLanguage, speciesName: String? = nil,
@@ -42,7 +42,8 @@ enum Gigantamax {
         let loaded = names.names[nameResource(entry)]
         let word = L(language).partyGigantamax
         let identifier = PokemonNameLocalization.identifier(entry.value)
-        return SpecialFormName.resolve(loaded, language: language, speciesName: speciesName, compose: { species in
+        return SpecialFormName.resolve(loaded, language: language, speciesName: speciesName,
+                                       ownIsBareForm: language == .ja, compose: { species in
             switch language {
             case .ko: "\(word) \(species)"
             case .ja: "\(word)\(species)"

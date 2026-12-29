@@ -1721,7 +1721,8 @@ read_when:
 
 - **An English fallback looks like a valid name (#152).** "Mega Raichu X" showed in the Korean app: PokéAPI
   `pokemon-form` has no `ko` / `es` / `de` name for the newer Mega forms, no `es` Gigantamax name, and only the bare
-  form name for the Primal forms in `ko` / `ja` / `es` ("원시회귀의 모습"). `resolveName` falls back to `en`, so
+  form name for the Primal forms in `ko` / `ja` / `es` ("원시회귀의 모습") and for Gigantamax in `ja` (every species read
+  the same). `resolveName` falls back to `en`, so
   nothing failed: the fixtures carried the languages the code hoped for. Fix: `SpecialFormName.resolve` takes the app
   language's own name, else composes it from the species name. Guard: `MegaFormNameScenarioTests`. When a new kind of
   PokéAPI name is shown, check the real response per app language before relying on the fallback.

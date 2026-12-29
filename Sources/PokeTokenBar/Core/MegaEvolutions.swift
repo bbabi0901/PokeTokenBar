@@ -74,15 +74,12 @@ enum MegaEvolutions {
     @MainActor
     static func label(_ entry: MegaEntry, language: AppLanguage, speciesName: String? = nil,
                       names: PokemonNameDisplayStore = .shared) -> String {
-        var loaded = names.names[nameResource(entry)]
-        // PokéAPI's ko / ja / es primal names are the bare form ("원시회귀의 모습"), not the Pokémon's name.
-        if entry.isPrimal, [.ko, .ja, .es].contains(language) {
-            for code in language.apiCodes { loaded?[PokemonNameLocalization.languageCode(code)] = nil }
-        }
         // Only a one-letter last part is part of the name (mega-x, mega-z); words like "original" or "curly" are not.
         let last = entry.value.split(separator: "-").last ?? ""
         let letter = last.count == 1 ? last.uppercased() : ""
-        return SpecialFormName.resolve(loaded, language: language, speciesName: speciesName, compose: { species in
+        // PokéAPI's ko / ja / es primal names are the bare form ("원시회귀의 모습").
+        return SpecialFormName.resolve(names.names[nameResource(entry)], language: language, speciesName: speciesName,
+                                       ownIsBareForm: entry.isPrimal && [.ko, .ja, .es].contains(language), compose: { species in
             switch (entry.isPrimal, language) {
             case (true, .ko): "원시\(species)"
             case (true, .ja): "ゲンシ\(species)"

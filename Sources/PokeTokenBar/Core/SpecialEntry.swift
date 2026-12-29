@@ -46,8 +46,13 @@ enum SpecialEntry: Equatable {
 /// The one naming rule of Mega, Primal and Gigantamax (#152). PokéAPI lacks ko / es / de names for newer forms, so the
 /// app composes them: the name in the app language, else `compose` with the species name, else English, else `unloaded`.
 enum SpecialFormName {
-    static func resolve(_ loaded: [String: String]?, language: AppLanguage, speciesName: String?,
+    /// `ownIsBareForm`: what is loaded in the app language is only a form name, not the Pokémon's name, so drop it.
+    static func resolve(_ loaded: [String: String]?, language: AppLanguage, speciesName: String?, ownIsBareForm: Bool,
                         compose: (String) -> String?, unloaded: String) -> String {
+        var loaded = loaded
+        if ownIsBareForm {
+            for code in language.apiCodes { loaded?[PokemonNameLocalization.languageCode(code)] = nil }
+        }
         if let loaded, let own = language.apiCodes.lazy.compactMap({ loaded[PokemonNameLocalization.languageCode($0)] }).first {
             return own
         }
