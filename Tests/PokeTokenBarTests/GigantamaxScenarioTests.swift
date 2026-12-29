@@ -377,20 +377,6 @@ final class GigantamaxScenarioTests: XCTestCase {
         XCTAssertEqual(exact.availableTokens, 0)
     }
 
-    func test_Given_shop_difficulty_2_When_reading_the_Max_Soup_price_Then_it_is_1_25B_times_2() throws {
-        let s = try store(makeState(used: 2 * gBillion))
-        s.setShopDifficulty(2)
-        XCTAssertEqual(s.maxSoupPrice, 2_500_000_000)
-        XCTAssertEqual(s.price(of: ShopEntry.maxSoup), 2_500_000_000)
-        XCTAssertFalse(s.canBuyMaxSoup)
-        XCTAssertFalse(s.buyMaxSoup())
-        XCTAssertEqual(s.availableTokens, 2 * gBillion)
-        let rich = try store(makeState(used: 3 * gBillion))
-        rich.setShopDifficulty(2)
-        XCTAssertTrue(rich.buyMaxSoup())
-        XCTAssertEqual(rich.availableTokens, 500_000_000)
-    }
-
     // MARK: AC3 action row and toggle
 
     func test_Given_2_soups_and_a_party_Charizard_When_reading_the_action_row_Then_Gigantamax_shows_and_not_Revert_or_Mega() throws {

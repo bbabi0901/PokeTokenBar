@@ -7,7 +7,7 @@ import XCTest
 // Interface these tests assume (see report):
 //   Core/CompanionModel.swift
 //     ItemKind.expShare                        // rawValue "expShare", stored in `state.inventory["expShare"]`; ItemKind.allCases == [shinyCharm, expShare]
-//     enum ExpShare { static let price = 1_500_000_000 }   // difficulty 1.0; `price(of: .expShare)` = price x shop difficulty
+//     enum ExpShare { static let price = 1_500_000_000 }   // `price(of: .expShare)` = price
 //     CompanionState.expShareEnabled: Bool     // save key "expShareEnabled", the on/off toggle (absent -> false)
 //   Core/CompanionStore.swift
 //     var ownsExpShare: Bool                   // itemCount(.expShare) > 0
@@ -150,19 +150,18 @@ final class ExpShareScenarioTests: XCTestCase {
         return dir
     }
 
-    private func launch(file: URL, gate: LineGate = LineGate(), shopDifficulty: Double? = nil) throws -> CompanionStore {
+    private func launch(file: URL, gate: LineGate = LineGate()) throws -> CompanionStore {
         let suite = "exp-share-\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         addTeardownBlock { defaults.removePersistentDomain(forName: suite) }
-        if let shopDifficulty { defaults.set(shopDifficulty, forKey: "shopDifficulty") }
         return CompanionStore(provider: ESProvider(gate: gate), clock: { esEpoch }, fileURL: file,
                               rng: SeededRNG(seed: 7), dittoDisguiseRollingEnabled: false, defaults: defaults)
     }
 
-    private func open(_ json: String, gate: LineGate = LineGate(), shopDifficulty: Double? = nil) throws -> (store: CompanionStore, file: URL) {
+    private func open(_ json: String, gate: LineGate = LineGate()) throws -> (store: CompanionStore, file: URL) {
         let file = try tempDir().appendingPathComponent("companion-state.json")
         try Data(json.utf8).write(to: file)
-        return (try launch(file: file, gate: gate, shopDifficulty: shopDifficulty), file)
+        return (try launch(file: file, gate: gate), file)
     }
 
     private func push(_ s: CompanionStore, _ total: Int) {
@@ -202,14 +201,6 @@ final class ExpShareScenarioTests: XCTestCase {
         XCTAssertTrue(reopened.ownsExpShare)
         XCTAssertTrue(reopened.isExpShareEnabled)
         XCTAssertEqual(reopened.availableTokens, 2_000 * esM)
-    }
-
-    func test_Given_ShopDifficultyHalf_When_ReadingAndBuying_Then750MAndA2BWalletLeaves1250M() throws {
-        let f = try open(esSave(party: [esMon("a", path: bulbPath, planned: bulbPlan, exp: start(8))], rep: "a",
-                                owned: nil, enabled: nil, used: 2 * billion), shopDifficulty: 0.5)
-        XCTAssertEqual(f.store.price(of: ItemKind.expShare), 750 * esM)
-        XCTAssertTrue(f.store.buy(.expShare))
-        XCTAssertEqual(f.store.availableTokens, 1_250 * esM)
     }
 
     func test_Given_Exactly1_5B_When_BuyingExpShare_ThenItSucceedsAndTheWalletIsEmpty() throws {

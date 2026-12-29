@@ -65,22 +65,22 @@ private func hpmMon(_ id: String, base: Int, path: [Int], planned: [Int], rarity
     let slot = #"{"baseID":\#(base),"pathIDs":\#(path),"plannedPathIDs":\#(planned),"stageIndex":\#(path.count - 1),"usedAtStage":\#(used),"rarity":"\#(rarity)","totalForms":\#(planned.count),"isShiny":\#(shiny),"nature":"modest","profile":{"instanceID":"\#(id)","seed":42,"ivs":{"hp":1,"attack":2,"defense":3,"specialAttack":4,"specialDefense":5,"speed":6},"abilityIsHidden":false,"level":\#(level),"growthTokens":0,\#(expField)"moves":[]}}"#
     return #"{"id":"\#(id)","mon":\#(slot)}"#
 }
-// #59: experience is in raw tokens, so each fixture's partial level progress is stated at the difficulty its tests use.
-// Defaults are for difficulty 0.5 (medium slow 19.5M, medium fast 18.5M per level): Ivysaur 5M and Pidgey 9M into a level.
-private func hpmIvy(exp: Int = 55 * 19_500_000 + 5_000_000) -> String {
+// #59: experience is in raw tokens, so each fixture's partial level progress is stated at the level costs.
+// Medium slow 39M, medium fast 37M per level: Ivysaur 10M and Pidgey 18M into a level.
+private func hpmIvy(exp: Int = 55 * 39_000_000 + 10_000_000) -> String {
     hpmMon("ivy", base: 1, path: [1, 2], planned: [1, 2, 3], rarity: "common", used: 1_200_000, level: 60, exp: exp)
 }
 private func hpmRat(_ id: String = "rat") -> String { hpmMon(id, base: 19, path: [19, 20], planned: [19, 20], rarity: "common", used: 9_000_000, level: 100,
-                                                          exp: 95 * 18_500_000 + 2_000_000) }
+                                                          exp: 95 * 37_000_000 + 4_000_000) }
 private func hpmPid(_ id: String = "pid") -> String { hpmMon(id, base: 16, path: [16], planned: [16, 17, 18], rarity: "uncommon", used: 3_000_000, level: 35,
-                                                          exp: 30 * 19_500_000 + 9_000_000) }
+                                                          exp: 30 * 39_000_000 + 18_000_000) }
 private func hpmEgg(_ id: String, usage: Int) -> String { #"{"id":"\#(id)","egg":{"usage":\#(usage)}}"# }
 
 @MainActor
 final class HomePartyMenuScenarioTests: XCTestCase {
     // MARK: Fixtures
 
-    private func open(party: [String], rep: String, difficulty: Double = 1, types: [Int: [String]] = [:],
+    private func open(party: [String], rep: String, types: [Int: [String]] = [:],
                       language: AppLanguage = .en) throws -> CompanionStore {
         let json = #"{"saveVersion":2,"language":"\#(language.rawValue)","installBaselineSet":true,"lastDate":"d1","claimedTodayTokensByProvider":{"test":0},"usedSinceInstall":0,"spentTokens":0,"party":[\#(party.joined(separator: ","))],"boxes":[{"mons":[],"eggs":[]}],"representativeID":"\#(rep)","dex":[]}"#
         var state = try JSONDecoder().decode(CompanionState.self, from: Data(json.utf8))
@@ -92,7 +92,6 @@ final class HomePartyMenuScenarioTests: XCTestCase {
         try JSONEncoder().encode(state).write(to: file)
         let suite = "home-party-menu-\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        defaults.set(difficulty, forKey: "growthDifficulty")
         addTeardownBlock { defaults.removePersistentDomain(forName: suite) }
         let provider = HPMProvider(types: types)
         return CompanionStore(provider: provider, detailProvider: provider, clock: { hpmEpoch }, fileURL: file,
@@ -144,7 +143,7 @@ final class HomePartyMenuScenarioTests: XCTestCase {
     }
 
     func test_GivenTwoMembersWithDifferentLevelsNamesAndGrowth_WhenBuildingTheMenu_ThenEachRowKeepsItsOwnValuesInPartyOrder() async throws {
-        let s = try open(party: [hpmIvy(), hpmPid(), hpmRat(), hpmEgg("egg", usage: 100_000)], rep: "ivy", difficulty: 0.5)
+        let s = try open(party: [hpmIvy(), hpmPid(), hpmRat(), hpmEgg("egg", usage: 100_000)], rep: "ivy")
         await settle(s)
         let rows = HomePartyMenu.rows(store: s)
         XCTAssertEqual(slotIDs(rows), ["pid", "rat", "egg", nil, nil])
@@ -154,8 +153,8 @@ final class HomePartyMenuScenarioTests: XCTestCase {
         // #59: Raticate is Lv.100 (receives no more experience), so only the two growing members are compared.
         let bars = [rows[0].progress, lead.progress]
         XCTAssertEqual(Set(bars).count, 2, "different growth states must give different bars: \(bars)")
-        XCTAssertEqual(rows[0].progress, 9.0 / 19.5, accuracy: 1e-9)
-        XCTAssertEqual(lead.progress, 5.0 / 19.5, accuracy: 1e-9)
+        XCTAssertEqual(rows[0].progress, 18.0 / 39, accuracy: 1e-9)
+        XCTAssertEqual(lead.progress, 10.0 / 39, accuracy: 1e-9)
     }
 
     func test_GivenTypesLoadedPerSpecies_WhenBuildingTheMenu_ThenLeadShowsItsTypesAndEachRowStripeFollowsItsOwnFirstType() async throws {
@@ -175,7 +174,7 @@ final class HomePartyMenuScenarioTests: XCTestCase {
     // MARK: AC2
 
     func test_GivenTwoEggsWithDifferentUsage_WhenBuildingTheMenu_ThenEachEggRowCarriesItsOwnHatchProgress() async throws {
-        let s = try open(party: [hpmIvy(), hpmEgg("e1", usage: 1_250_000), hpmEgg("e2", usage: 3_750_000)], rep: "ivy", difficulty: 2)
+        let s = try open(party: [hpmIvy(), hpmEgg("e1", usage: 1_250_000), hpmEgg("e2", usage: 3_750_000)], rep: "ivy")
         await settle(s)
         let rows = HomePartyMenu.rows(store: s)
         XCTAssertEqual(rows[0].kind, .egg)
@@ -266,7 +265,7 @@ final class HomePartyMenuScenarioTests: XCTestCase {
     }
 
     func test_GivenTheLeadSlotSelected_WhenPerformingAnAction_ThenNothingChanges() async throws {
-        let s = try open(party: [hpmIvy(), hpmRat()], rep: "ivy", difficulty: 0.5)
+        let s = try open(party: [hpmIvy(), hpmRat()], rep: "ivy")
         await settle(s)
         let c = PartyStripController(store: s)
         c.select("ivy")
@@ -278,9 +277,9 @@ final class HomePartyMenuScenarioTests: XCTestCase {
 
     // MARK: AC5 — same numbers as the Home's own computation
 
-    func test_GivenMembersWithDifferentGrowthAtHalfDifficulty_WhenTheyBecomeTheLead_ThenTheirListValuesEqualWhatTheLeadComputesFromTheStore() async throws {
+    func test_GivenMembersWithDifferentGrowth_WhenTheyBecomeTheLead_ThenTheirListValuesEqualWhatTheLeadComputesFromTheStore() async throws {
         for id in ["rat", "pid"] {
-            let s = try open(party: [hpmIvy(), hpmRat(), hpmPid()], rep: "ivy", difficulty: 0.5)
+            let s = try open(party: [hpmIvy(), hpmRat(), hpmPid()], rep: "ivy")
             await settle(s)
             let before = try XCTUnwrap(HomePartyMenu.rows(store: s).first { $0.slotID == id }, id)
             let c = PartyStripController(store: s)
@@ -296,7 +295,7 @@ final class HomePartyMenuScenarioTests: XCTestCase {
     }
 
     func test_GivenTheLeadIvysaur_WhenBuildingTheLeadCard_ThenItsBarAndLevelAreTheStoresOwnHomeValues() async throws {
-        let s = try open(party: [hpmIvy(exp: 55 * 78_000_000 + 30_000_000), hpmRat()], rep: "ivy", difficulty: 2)
+        let s = try open(party: [hpmIvy(exp: 55 * 39_000_000 + 15_000_000), hpmRat()], rep: "ivy")
         await settle(s)
         let lead = HomePartyMenu.lead(store: s)
         XCTAssertEqual(lead.progress, s.progress, accuracy: 1e-9)
@@ -318,7 +317,7 @@ final class HomePartyMenuScenarioTests: XCTestCase {
     }
 
     func test_GivenTheRepresentativeIsAnEggWithHatchProgress_WhenBuildingTheMenu_ThenTheLeadIsAnEggWithItsProgressAndTheMemberStaysInTheList() async throws {
-        let s = try open(party: [hpmEgg("egg", usage: 2_500_000), hpmRat()], rep: "egg", difficulty: 2)
+        let s = try open(party: [hpmEgg("egg", usage: 1_250_000), hpmRat()], rep: "egg")
         await settle(s)
         XCTAssertTrue(s.isEgg)
         let lead = HomePartyMenu.lead(store: s)
@@ -326,7 +325,7 @@ final class HomePartyMenuScenarioTests: XCTestCase {
         XCTAssertEqual(lead.kind, .egg)
         XCTAssertNil(lead.level)
         XCTAssertEqual(lead.progress, s.eggProgress, accuracy: 1e-9)
-        XCTAssertEqual(lead.progress, 2_500_000 / Double(s.eggHatchThreshold), accuracy: 1e-9)
+        XCTAssertEqual(lead.progress, 1_250_000 / Double(s.eggHatchThreshold), accuracy: 1e-9)
         XCTAssertNil(lead.stripeType)
         XCTAssertEqual(lead.types, [])
         let rows = HomePartyMenu.rows(store: s)
@@ -443,12 +442,11 @@ final class HomePartyMenuScenarioTests: XCTestCase {
     }
 
     func test_GivenPartyIvysaurLv60RepRattataLv100AndAnEgg_WhenTheHomeRenders_ThenNamesAndLevelsOfTheLeadAndTheListAreDrawn() async throws {
-        // The fixture's experience is stated at difficulty 0.5 (see hpmIvy), so the Home is opened at 0.5: Ivysaur is 5M
-        // into Lv.60 and its caption is the 14.5M left to Lv.61 (migrated-past-32 rule), not the 1.11B a 1.0 store computed.
-        let s = try open(party: [hpmIvy(), hpmRat(), hpmEgg("egg", usage: 1_250_000)], rep: "ivy", difficulty: 0.5,
+        // Ivysaur is 10M into Lv.60, so its caption is the 29M left to Lv.61 (migrated-past-32 rule).
+        let s = try open(party: [hpmIvy(), hpmRat(), hpmEgg("egg", usage: 1_250_000)], rep: "ivy",
                          types: [2: ["grass", "poison"], 20: ["normal"]])
         await settle(s, speciesIDs: [2, 20])
-        XCTAssertEqual(HomeProgressCaption.make(store: s), .toNextEvolution(level: 61, tokens: 14_500_000))
+        XCTAssertEqual(HomeProgressCaption.make(store: s), .toNextEvolution(level: 61, tokens: 29_000_000))
         let host = mountHome(s)
         // OCR does not always read every word (CI read Ivysaur, LV.60, Lv.100 and Egg but not "Raticate", #48 class), so
         // the list is anchored on any of what its rows really draw: the name, the level or the egg row.
@@ -457,7 +455,7 @@ final class HomePartyMenuScenarioTests: XCTestCase {
     }
 
     func test_GivenARowSelected_WhenTheHomeRenders_ThenTheSameThreeActionsAreShown() async throws {
-        let s = try open(party: [hpmIvy(), hpmRat()], rep: "ivy", difficulty: 0.5)
+        let s = try open(party: [hpmIvy(), hpmRat()], rep: "ivy")
         await settle(s)
         let c = PartyStripController(store: s)
         c.select("rat")
@@ -477,7 +475,7 @@ final class HomePartyMenuScenarioTests: XCTestCase {
     }
 
     func test_GivenALeadWithUnknownTypes_WhenTheHomeRenders_ThenItsNameAndLevelAreStillDrawn() async throws {
-        let s = try open(party: [hpmIvy()], rep: "ivy", difficulty: 0.5, types: [2: ["shadow"]])
+        let s = try open(party: [hpmIvy()], rep: "ivy", types: [2: ["shadow"]])
         await settle(s, speciesIDs: [2])
         let host = mountHome(s)
         _ = try await waitForAll([["ivysaur", "ivysaui"], ["lv.60", "lv60", "lv.6o"]], in: host)

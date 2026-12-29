@@ -64,12 +64,12 @@ import XCTest
 //     Counting, like heavySegments (same segment key, same dedupe, on every update() with delta > 0, for the representative at that moment,
 //       before the level-up check of the same update):
 //       fullSegments: with a session window, its utilization >= 100; without one, the segment's tokens (summed over providers) >=
-//         200_000_000 x growth difficulty (D46). Independent of heavySegments (>= 50% / 100M).
+//         200_000_000 (D46). Independent of heavySegments (>= 50% / 100M).
 //       fullWeeks: with a weekly window known (grantCandies(from:limitsReady:) saw a weekly window), +1 once per weekly window (its epoch)
 //         whose utilization has reached >= 100 while an individual was the representative (counted by the next update() with delta > 0 at the
 //         latest); the token fallback is off while a weekly window is known. Without a weekly window (D46): the tokens of the last 7 days
 //         (the store's injected clock's local calendar days, today and the 6 before, summed from the per-update deltas) >= 1_000_000_000 x
-//         growth difficulty, +1 each time the sum crosses the threshold from below.
+//         threshold, +1 each time the sum crosses the threshold from below.
 //       partyReleases: release(slotID:) of an INDIVIDUAL (never an egg) adds 1 to every individual that is in the PARTY at that moment (the
 //         released one itself excluded; boxed individuals are not counted).
 //     The hidden rows apply on a level-up (representative, or any party individual through the Exp. Share for rows without a time of day), an
@@ -214,22 +214,19 @@ final class RegionalEvolutionScenarioTests: XCTestCase {
         return dir
     }
 
-    private func launch(file: URL, clock: ClockBox = ClockBox(), shopDifficulty: Double? = nil, growthDifficulty: Double? = nil,
+    private func launch(file: URL, clock: ClockBox = ClockBox(),
                         seed: UInt64 = 7) throws -> CompanionStore {
         let suite = "regional-evo-\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         addTeardownBlock { defaults.removePersistentDomain(forName: suite) }
-        if let shopDifficulty { defaults.set(shopDifficulty, forKey: "shopDifficulty") }
-        defaults.set(growthDifficulty ?? 1.0, forKey: "growthDifficulty")
         return CompanionStore(provider: Provider(), clock: { clock.date }, fileURL: file,
                               rng: SeededRNG(seed: seed), dittoDisguiseRollingEnabled: false, defaults: defaults)
     }
 
-    private func open(_ json: String, clock: ClockBox = ClockBox(), shopDifficulty: Double? = nil,
-                      growthDifficulty: Double? = nil) throws -> (store: CompanionStore, file: URL) {
+    private func open(_ json: String, clock: ClockBox = ClockBox()) throws -> (store: CompanionStore, file: URL) {
         let file = try tempDir().appendingPathComponent("companion-state.json")
         try Data(json.utf8).write(to: file)
-        return (try launch(file: file, clock: clock, shopDifficulty: shopDifficulty, growthDifficulty: growthDifficulty), file)
+        return (try launch(file: file, clock: clock), file)
     }
 
     private func push(_ s: CompanionStore, _ total: Int, day: String = "d1") {
@@ -674,20 +671,19 @@ final class RegionalEvolutionScenarioTests: XCTestCase {
         XCTAssertEqual(s.fullSegments(of: "r"), 0)
     }
 
-    private func fullAfter(tokens: Int, difficulty: Double) async throws -> Int {
+    private func fullAfter(tokens: Int) async throws -> Int {
         let clock = ClockBox(); clock.date = t0
-        let s = try open(farfetchd(count: 2), clock: clock, growthDifficulty: difficulty).store
-        XCTAssertEqual(s.growthDifficulty, difficulty)
+        let s = try open(farfetchd(count: 2), clock: clock).store
         await settle(s)
         push(s, tokens)
         return s.fullSegments(of: "r")
     }
 
-    func test_Given_NoLimitInfoAndDifficultyOne_When_ASegmentUses210MAnd190M_Then_Only210MCountsAndExactly200MDoes() async throws {
-        let over = try await fullAfter(tokens: 210_000_000, difficulty: 1.0)
-        let under = try await fullAfter(tokens: 190_000_000, difficulty: 1.0)
-        let exact = try await fullAfter(tokens: 200_000_000, difficulty: 1.0)
-        let justUnder = try await fullAfter(tokens: 199_999_999, difficulty: 1.0)
+    func test_Given_NoLimitInfo_When_ASegmentUses210MAnd190M_Then_Only210MCountsAndExactly200MDoes() async throws {
+        let over = try await fullAfter(tokens: 210_000_000)
+        let under = try await fullAfter(tokens: 190_000_000)
+        let exact = try await fullAfter(tokens: 200_000_000)
+        let justUnder = try await fullAfter(tokens: 199_999_999)
         XCTAssertEqual(over, 3)
         XCTAssertEqual(under, 2)
         XCTAssertEqual(exact, 3)
@@ -695,19 +691,8 @@ final class RegionalEvolutionScenarioTests: XCTestCase {
     }
 
     func test_Given_NoLimitInfo_When_ASegmentUses150M_Then_ItIsHeavyForPrimeapeButNotFullForFarfetchd() async throws {
-        let tokens = try await fullAfter(tokens: 150_000_000, difficulty: 1.0)
-        XCTAssertEqual(tokens, 2, "the full threshold is 200M x difficulty, double the heavy 100M")
-    }
-
-    func test_Given_GrowthDifficultyHalfAndTwo_When_ASegmentUsesAroundTheScaledThreshold_Then_ItScalesWithTheDifficulty() async throws {
-        let halfOver = try await fullAfter(tokens: 110_000_000, difficulty: 0.5)
-        let halfUnder = try await fullAfter(tokens: 90_000_000, difficulty: 0.5)
-        let twoOver = try await fullAfter(tokens: 410_000_000, difficulty: 2.0)
-        let twoUnder = try await fullAfter(tokens: 390_000_000, difficulty: 2.0)
-        XCTAssertEqual(halfOver, 3)
-        XCTAssertEqual(halfUnder, 2)
-        XCTAssertEqual(twoOver, 3)
-        XCTAssertEqual(twoUnder, 2)
+        let tokens = try await fullAfter(tokens: 150_000_000)
+        XCTAssertEqual(tokens, 2, "the full threshold is 200M, double the heavy 100M")
     }
 
     func test_Given_NoLimitInfo_When_TwoUpdatesOf120MFallInOneSegment_Then_CountedOnceWhenTheSumReaches200M() async throws {
@@ -845,9 +830,9 @@ final class RegionalEvolutionScenarioTests: XCTestCase {
     }
 
     /// Without limit info: tokens of the last 7 days. Each step is (days after t0, today's cumulative tokens).
-    private func weeklyHits(_ steps: [(days: Int, tokens: Int)], difficulty: Double = 1.0) async throws -> Int {
+    private func weeklyHits(_ steps: [(days: Int, tokens: Int)]) async throws -> Int {
         let clock = ClockBox(); clock.date = t0
-        let s = try open(yamask(), clock: clock, growthDifficulty: difficulty).store
+        let s = try open(yamask(), clock: clock).store
         await settle(s)
         for step in steps {
             clock.date = t0.addingTimeInterval(Double(step.days) * day)
@@ -875,15 +860,6 @@ final class RegionalEvolutionScenarioTests: XCTestCase {
     func test_Given_NoLimitInfoAndAHitAlreadyCounted_When_MoreTokensKeepComingTheSameWeek_Then_ItStaysOne() async throws {
         let hits = try await weeklyHits([(0, 600_000_000), (1, 450_000_000), (2, 300_000_000), (3, 100_000_000)])
         XCTAssertEqual(hits, 1)
-    }
-
-    func test_Given_GrowthDifficultyTwo_When_TheWeekUses1900MAnd2100M_Then_Only2100MCounts() async throws {
-        let under = try await weeklyHits([(0, 1_200_000_000), (1, 700_000_000)], difficulty: 2.0)
-        let over = try await weeklyHits([(0, 1_200_000_000), (1, 900_000_000)], difficulty: 2.0)
-        XCTAssertEqual(under, 0)
-        XCTAssertEqual(over, 1)
-        let half = try await weeklyHits([(0, 300_000_000), (1, 250_000_000)], difficulty: 0.5)
-        XCTAssertEqual(half, 1, "550M >= 500M")
     }
 
     // MARK: AC4 — Runerigus weekly counter boundaries (rework)
@@ -1292,10 +1268,10 @@ final class RegionalEvolutionScenarioTests: XCTestCase {
         XCTAssertEqual(try launch(file: f.file).itemCount(.galaricaCuff), 1, "saved")
     }
 
-    func test_Given_ShopDifficultyTwo_When_ReadingTheGalaricaPrices_Then_2BEach() throws {
-        let f = try open(save(party: [mon("a", path: [1], level: 5)], rep: "a", used: 3 * billion), shopDifficulty: 2)
-        XCTAssertEqual(f.store.price(of: EvolutionItem.galaricaCuff), 2 * billion)
-        XCTAssertEqual(f.store.price(of: EvolutionItem.galaricaWreath), 2 * billion)
+    func test_Given_TheShop_When_ReadingTheGalaricaPrices_Then_1BEach() throws {
+        let f = try open(save(party: [mon("a", path: [1], level: 5)], rep: "a", used: 3 * billion))
+        XCTAssertEqual(f.store.price(of: EvolutionItem.galaricaCuff), 1 * billion)
+        XCTAssertEqual(f.store.price(of: EvolutionItem.galaricaWreath), 1 * billion)
         XCTAssertTrue(f.store.shopEntries.contains(.evolutionItem(.galaricaCuff)))
         XCTAssertTrue(f.store.shopEntries.contains(.evolutionItem(.galaricaWreath)))
     }

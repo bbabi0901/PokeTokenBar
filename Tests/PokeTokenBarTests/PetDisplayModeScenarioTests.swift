@@ -260,7 +260,7 @@ final class PetDisplayModeScenarioTests: XCTestCase {
 
     private func evolveThreshold(_ store: CompanionStore) -> Int {
         // #59: the fixture "ivy" is a Lv.20 medium-slow Bulbasaur (past Lv.16), so one level-up evolves it.
-        PokemonBalance.tokensPerLevel(group: .mediumSlow, difficulty: store.growthDifficulty, growthMultiplier: 1)
+        PokemonBalance.tokensPerLevel(group: .mediumSlow, growthMultiplier: 1)
     }
 
     /// Random mode, rep = "ivy" (stage 0, ready to evolve), pet showing a non-representative member inside its period.

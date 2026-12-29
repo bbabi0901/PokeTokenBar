@@ -24,7 +24,7 @@ import XCTest
 //     struct MegaStone: Hashable, Sendable {
 //         let itemName: String                       // PokeAPI item name = inventory key = sprite name
 //         init(_ itemName: String)
-//         var basePrice: Int                         // 1_250_000_000 (D56); the shop multiplies by the shop difficulty
+//         var basePrice: Int                         // 1_250_000_000 (D56)
 //         var spriteName: String                     // == itemName (sprites/items/<name>.png)
 //         func displayName(_ language: AppLanguage) -> String   // PokeAPI names; pt / ru fall back to English
 //     }
@@ -468,15 +468,6 @@ final class MegaEvolutionScenarioTests: XCTestCase {
         XCTAssertEqual(s.bagMegaStones, [])
         XCTAssertTrue(s.shopEntries(for: .evolutionItems).contains(.megaStone(zardX)))
         XCTAssertTrue(try store(makeState(dex: [dexEntry([4, 5, 6])], used: 1_250_000_000)).canBuy(zardX), "exactly the price")
-    }
-
-    func test_Given_shop_difficulty_2_When_reading_the_price_Then_it_is_1_25B_times_2() throws {
-        let s = try store(makeState(dex: [dexEntry([4, 5, 6])], used: 2 * megaBillion))
-        s.setShopDifficulty(2)
-        XCTAssertEqual(s.price(of: zardX), 2_500_000_000)
-        XCTAssertFalse(s.canBuy(zardX))
-        XCTAssertFalse(s.buy(zardX))
-        XCTAssertEqual(s.availableTokens, 2 * megaBillion)
     }
 
     // MARK: AC3 actions
