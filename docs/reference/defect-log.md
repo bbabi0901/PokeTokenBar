@@ -774,6 +774,16 @@ read_when:
   확인하는 단계가 없었다. `swift build --arch arm64 --arch x86_64` 는 xcbuild(Xcode)가 필요해 CLT 환경에서
   실패하므로, 아키텍처별 빌드 + `lipo -create` 로 합친다. 회귀 가드: `build-app.sh` 의 `lipo -verify_arch`
   와 release.sh 4/8 의 `lipo -verify_arch arm64 x86_64` 하드 게이트(릴리스는 `PTB_NATIVE_ARCH_ONLY` 금지).
+- **A test cleanup that clears values but leaves the file (#147).** About 120 test files made
+  `UserDefaults(suiteName: "<name>-<UUID>")` and cleaned up with `removePersistentDomain`, which empties the
+  domain and leaves an empty plist in `~/Library/Preferences`: about 3,100 per full run, 286,594 files found on
+  2026-12-28. macOS had stopped saving the settings of any app since 2026-12-21; the link is likely but not
+  proven (saving worked again after the files were deleted and the Mac was restarted on 2026-12-29). Why missed:
+  the tests check values, and nobody looked at the folder. Fix: `TestUserDefaults.swift` hides Foundation's
+  `UserDefaults` in the test target and keeps every suite in a temporary folder of the test process. Guard: that
+  support file and `TestSettingsIsolationScenarioTests`, which fails when test code goes around it. A handle
+  typed `Foundation.UserDefaults`, `.standard` included, does not map a suite name: remove a suite through the
+  suite or `UserDefaults()`.
 
 ## 자격증명·Keychain
 

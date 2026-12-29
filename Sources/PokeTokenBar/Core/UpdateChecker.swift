@@ -30,6 +30,7 @@ final class UpdateChecker {
     /// false = never touches the network (the fork build, D15), so it never has an update to apply.
     let isEnabled: Bool
     /// The fork installs locally only, so this build never checks for updates. Upstream merges keep the code.
+    /// Applying an update still targets the official app's cask `poke-token-bar`: change that before turning this on.
     nonisolated static let enabledInThisBuild = false
     private let clock: () -> Date
     private let defaults: UserDefaults
