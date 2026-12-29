@@ -228,10 +228,10 @@ final class HomePartyMenuScenarioTests: XCTestCase {
         await settle(s)
         let c = PartyStripController(store: s)
 
-        // the three actions of today's strip, for a list row; none for the lead
+        // the item button and the three strip actions for a list row; only the item button for the lead (D66)
         let rowID = try XCTUnwrap(HomePartyMenu.rows(store: s).first?.slotID)
-        XCTAssertEqual(PartyStrip.actions(for: rowID, in: s.state).map(\.kind), threeKinds)
-        XCTAssertEqual(PartyStrip.actions(for: try XCTUnwrap(HomePartyMenu.lead(store: s).slotID), in: s.state), [])
+        XCTAssertEqual(PartyStrip.actions(for: rowID, in: s.state).map(\.kind), [.heldItem] + threeKinds)
+        XCTAssertEqual(PartyStrip.actions(for: try XCTUnwrap(HomePartyMenu.lead(store: s).slotID), in: s.state).map(\.kind), [.heldItem])
 
         c.select("rat")
         XCTAssertEqual(c.selectedSlotID, "rat")

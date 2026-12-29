@@ -152,12 +152,12 @@ final class HomePartyStripScenarioTests: XCTestCase {
 
     // MARK: AC2
 
-    func test_GivenMixedParty_WhenReadingActionsPerCell_ThenNonRepresentativeIndividualAndEggGetThreeEnabledActionsAndRepresentativeGetsNone() throws {
+    func test_GivenMixedParty_WhenReadingActionsPerCell_ThenIndividualAlsoGetsTheItemButtonTheEggGetsThreeAndRepresentativeOnlyTheItemButton() throws {
         let s = try open(v2State(party: [slot("bulb", bulbasaur()), slot("cm", charmeleon("cm", shiny: true)), eggSlot("egg")], rep: "bulb"))
         let three = kinds.map { PartyStripAction(kind: $0, disabledReason: nil) }
-        XCTAssertEqual(PartyStrip.actions(for: "cm", in: s.state), three)
+        XCTAssertEqual(PartyStrip.actions(for: "cm", in: s.state), [PartyStripAction(kind: .heldItem)] + three)
         XCTAssertEqual(PartyStrip.actions(for: "egg", in: s.state), three)
-        XCTAssertEqual(PartyStrip.actions(for: "bulb", in: s.state), [])
+        XCTAssertEqual(PartyStrip.actions(for: "bulb", in: s.state), [PartyStripAction(kind: .heldItem)])
         XCTAssertEqual(PartyStrip.actions(for: "no-such-slot", in: s.state), [])
     }
 
@@ -247,6 +247,7 @@ final class HomePartyStripScenarioTests: XCTestCase {
     func test_GivenEveryBoxCellTaken_WhenSelectingAPartyIndividual_ThenSendToBoxIsDisabledForBoxesFullAndTheOthersStayEnabled() throws {
         let s = try open(v2State(party: [slot("bulb", bulbasaur()), slot("ivy", ivysaur())], boxes: [fullBox()], rep: "bulb"))
         XCTAssertEqual(PartyStrip.actions(for: "ivy", in: s.state), [
+            PartyStripAction(kind: .heldItem, disabledReason: nil),
             PartyStripAction(kind: .makeRepresentative, disabledReason: nil),
             PartyStripAction(kind: .sendToBox, disabledReason: .boxesFull),
             PartyStripAction(kind: .release, disabledReason: nil),

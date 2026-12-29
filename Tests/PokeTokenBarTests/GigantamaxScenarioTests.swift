@@ -200,7 +200,8 @@ final class GigantamaxScenarioTests: XCTestCase {
     // MARK: Fixtures
 
     private func mon(_ id: String, base: Int, path: [Int]? = nil, planned: [Int]? = nil, form: String? = nil, gmax: String? = nil,
-                     mega: String? = nil, shiny: Bool = false, level: Int? = nil) -> MonState {
+                     mega: String? = nil, shiny: Bool = false, level: Int? = nil, fed: Bool = false,
+                     holding: String? = nil) -> MonState {
         let path = path ?? [base]
         var m = MonState(baseID: base, pathIDs: path, plannedPathIDs: planned ?? path, stageIndex: path.count - 1, usedAtStage: 0,
                          rarity: .common, totalForms: path.count, isShiny: shiny, form: form.map { PokemonForm($0) })
@@ -212,6 +213,9 @@ final class GigantamaxScenarioTests: XCTestCase {
         }
         m.gmax = gmax
         m.mega = mega
+        // D66: a gmax individual has been fed, a mega individual holds its stone.
+        m.gmaxFed = fed || m.gmaxEntry != nil
+        m.megaStone = holding ?? mega.flatMap { MegaEvolutions.entry(speciesID: path.last!, value: $0)?.stone?.itemName }
         return m
     }
 
@@ -259,8 +263,6 @@ final class GigantamaxScenarioTests: XCTestCase {
     private func partyKinds(_ id: String, _ state: CompanionState) -> [PartyStripAction.Kind] {
         PartyStrip.actions(for: id, in: state).map(\.kind)
     }
-
-    private func isMegaKind(_ k: PartyStripAction.Kind) -> Bool { if case .megaEvolve = k { true } else { k == .revertMega } }
 
     // MARK: AC1 catalog
 
@@ -379,94 +381,55 @@ final class GigantamaxScenarioTests: XCTestCase {
 
     // MARK: AC3 action row and toggle
 
-    func test_Given_2_soups_and_a_party_Charizard_When_reading_the_action_row_Then_Gigantamax_shows_and_not_Revert_or_Mega() throws {
-        let state = makeState(party: [mon("zard", base: 4, path: [4, 5, 6])], inventory: [soup: 2])
-        let k = partyKinds("zard", state)
-        XCTAssertTrue(k.contains(.gigantamax))
-        XCTAssertFalse(k.contains(.revertGigantamax))
-        XCTAssertEqual(state.gigantamaxOption(forIndividual: "zard")?.pokemonID, 10196)
-        XCTAssertTrue(k.contains(.makeRepresentative) && k.contains(.release), "the usual actions stay")
+    func test_Given_2_soups_and_a_party_Charizard_When_reading_the_window_Then_it_offers_Feed_and_the_row_has_no_gmax_button() throws {
+        let s = try store(makeState(party: [mon("zard", base: 4, path: [4, 5, 6])], inventory: [soup: 2]))
+        XCTAssertEqual(HeldItemWindow(store: s, instanceID: "zard")?.maxSoup, .feed(button: "Feed"))
+        XCTAssertEqual(partyKinds("zard", s.state), [.heldItem, .makeRepresentative, .sendToBox, .release])
     }
 
-    func test_Given_2_soups_When_pressing_Gigantamax_then_Revert_in_the_party_Then_the_mon_changes_and_changes_back_using_one_soup_each_time() throws {
+    func test_Given_2_soups_When_feeding_then_switching_off_and_on_Then_the_mon_changes_and_only_one_soup_is_used() throws {
         let s = try store(makeState(party: [mon("zard", base: 4, path: [4, 5, 6])], inventory: [soup: 2]))
-        let controller = PartyStripController(store: s)
-        controller.select("zard")
-        controller.perform(.gigantamax)
+        XCTAssertTrue(s.feedMaxSoup(to: "zard"))
         XCTAssertEqual(s.state.individual(id: "zard")?.gmax, "gmax")
         XCTAssertEqual(s.state.individual(id: "zard")?.gmaxEntry?.pokemonID, 10196)
         XCTAssertEqual(s.state.individual(id: "zard")?.currentID, 6, "the species is unchanged")
         XCTAssertEqual(s.maxSoupCount, 1)
-        let k = partyKinds("zard", s.state)
-        XCTAssertTrue(k.contains(.revertGigantamax))
-        XCTAssertFalse(k.contains(.gigantamax), "a gmax only offers Revert")
-        if controller.selectedSlotID != "zard" { controller.select("zard") }
-        controller.perform(.revertGigantamax)
+        XCTAssertTrue(s.revertGigantamax("zard"))
         XCTAssertNil(s.state.individual(id: "zard")?.gmax)
-        XCTAssertEqual(s.state.individual(id: "zard")?.currentID, 6)
-        XCTAssertEqual(s.maxSoupCount, 0, "reverting costs a soup too (D7)")
-        XCTAssertFalse(partyKinds("zard", s.state).contains(.gigantamax), "soup 0: no button")
+        XCTAssertTrue(s.gigantamax("zard", to: try gentry(10196)))
+        XCTAssertEqual(s.maxSoupCount, 1, "switching is free (D66)")
     }
 
-    func test_Given_a_boxed_Pikachu_and_1_soup_When_pressing_Gigantamax_in_the_box_Then_it_becomes_gmax_Pikachu_and_the_soup_is_gone() throws {
+    func test_Given_a_boxed_Pikachu_and_1_soup_When_fed_Then_it_is_gmax_Pikachu_the_soup_is_gone_and_it_can_still_switch() throws {
         let s = try store(makeState(box: [mon("boxed", base: 172, path: [172, 25])], inventory: [soup: 1]))
-        XCTAssertEqual(boxKinds(BoxGrid.actions(for: "boxed", in: s.state)).filter { $0 == .gigantamax }.count, 1)
-        let controller = BoxController(store: s)
-        controller.select("boxed")
-        controller.perform(.gigantamax)
-        XCTAssertEqual(s.state.individual(id: "boxed")?.gmax, "gmax")
+        XCTAssertTrue(s.feedMaxSoup(to: "boxed"))
         XCTAssertEqual(s.state.individual(id: "boxed")?.gmaxEntry?.pokemonID, 10199)
         XCTAssertEqual(s.maxSoupCount, 0)
-        XCTAssertFalse(boxKinds(BoxGrid.actions(for: "boxed", in: s.state)).contains(.revertGigantamax), "soup 0: no Revert either")
-        XCTAssertFalse(boxKinds(BoxGrid.actions(for: "boxed", in: s.state)).contains(.gigantamax))
+        XCTAssertTrue(s.revertGigantamax("boxed"))
+        XCTAssertTrue(s.gigantamax("boxed", to: try gentry(10199)))
+        XCTAssertEqual(s.state.individual(id: "boxed")?.gmax, "gmax")
     }
 
-    func test_Given_a_boxed_gmax_Pikachu_and_1_soup_When_pressing_Revert_in_the_box_Then_it_is_plain_again() throws {
+    func test_Given_a_boxed_gmax_Pikachu_and_1_soup_When_switching_off_Then_it_is_plain_and_the_soup_stays() throws {
         let s = try store(makeState(box: [mon("boxed", base: 172, path: [172, 25], gmax: "gmax")], inventory: [soup: 1]))
-        let k = boxKinds(BoxGrid.actions(for: "boxed", in: s.state))
-        XCTAssertTrue(k.contains(.revertGigantamax))
-        XCTAssertFalse(k.contains(.gigantamax))
-        let controller = BoxController(store: s)
-        controller.select("boxed")
-        controller.perform(.revertGigantamax)
+        XCTAssertTrue(s.revertGigantamax("boxed"))
         XCTAssertNil(s.state.individual(id: "boxed")?.gmax)
-        XCTAssertEqual(s.maxSoupCount, 0)
-    }
-
-    func test_Given_3_soups_When_toggling_on_off_on_Then_each_press_costs_one_and_the_fourth_fails() throws {
-        let s = try store(makeState(party: [mon("e", base: 133)], inventory: [soup: 3]))
-        let eevee = try gentry(10205)
-        XCTAssertTrue(s.gigantamax("e", to: eevee))
-        XCTAssertEqual(s.maxSoupCount, 2)
-        XCTAssertTrue(s.revertGigantamax("e"))
         XCTAssertEqual(s.maxSoupCount, 1)
-        XCTAssertTrue(s.gigantamax("e", to: eevee))
-        XCTAssertEqual(s.maxSoupCount, 0)
-        XCTAssertEqual(s.state.individual(id: "e")?.gmax, "gmax")
-        XCTAssertFalse(s.revertGigantamax("e"), "no soup left to turn back")
-        XCTAssertEqual(s.state.individual(id: "e")?.gmax, "gmax")
-        XCTAssertEqual(s.maxSoupCount, 0)
     }
 
-    func test_Given_no_soup_When_reading_the_action_rows_Then_there_is_no_Gigantamax_or_Revert_button_and_a_gmax_mon_stays_gmax() throws {
-        let plain = makeState(party: [mon("zard", base: 4, path: [4, 5, 6])])
-        let isGmax = makeState(party: [mon("zard", base: 4, path: [4, 5, 6], gmax: "gmax")],
-                               box: [mon("bz", base: 4, path: [4, 5, 6], gmax: "gmax")])
-        for state in [plain, isGmax] {
-            let k = partyKinds("zard", state)
-            XCTAssertFalse(k.contains(.gigantamax) || k.contains(.revertGigantamax), "\(k)")
-            XCTAssertNil(state.gigantamaxOption(forIndividual: "zard"))
-        }
-        XCTAssertFalse(boxKinds(BoxGrid.actions(for: "bz", in: isGmax)).contains(.revertGigantamax))
-        let s = try store(isGmax)
-        XCTAssertEqual(s.state.individual(id: "zard")?.gmax, "gmax", "soup 0 leaves a gmax individual as it is")
-        XCTAssertEqual(s.state.individual(id: "zard")?.gmaxEntry?.pokemonID, 10196)
+    func test_Given_no_soup_When_a_fed_and_an_unfed_mon_switch_Then_only_the_fed_one_can() throws {
+        let s = try store(makeState(party: [mon("zard", base: 4, path: [4, 5, 6]), mon("fed", base: 133, gmax: "gmax")]))
+        XCTAssertEqual(s.state.individual(id: "fed")?.gmax, "gmax", "soup 0 leaves a gmax individual as it is")
+        XCTAssertFalse(s.gigantamax("zard", to: try gentry(10196)))
+        XCTAssertTrue(s.revertGigantamax("fed"))
+        XCTAssertTrue(s.gigantamax("fed", to: try gentry(10205)))
     }
 
-    func test_Given_a_Charizard_Charizardite_X_and_soup_When_reading_the_action_row_Then_both_the_Mega_and_the_Gigantamax_buttons_show() throws {
-        let state = makeState(party: [mon("zard", base: 4, path: [4, 5, 6])], inventory: [soup: 1, "charizardite-x": 1])
-        let k = partyKinds("zard", state)
-        XCTAssertTrue(k.contains(.megaEvolve(10034)) && k.contains(.gigantamax))
+    func test_Given_a_fed_Charizard_holding_X_When_reading_the_window_Then_both_switches_show() throws {
+        let s = try store(makeState(party: [mon("zard", base: 4, path: [4, 5, 6], fed: true, holding: "charizardite-x")]))
+        let window = try XCTUnwrap(HeldItemWindow(store: s, instanceID: "zard"))
+        XCTAssertEqual(window.mega?.entry.pokemonID, 10034)
+        XCTAssertEqual(window.maxSoup, .gigantamax(isOn: false))
     }
 
     // MARK: AC4 look
@@ -598,7 +561,7 @@ final class GigantamaxScenarioTests: XCTestCase {
         try JSONEncoder().encode(makeState(party: [mon("zard", base: 4, path: [4, 5, 6]), mon("pika", base: 172, path: [172, 25])],
                                            inventory: [soup: 3])).write(to: file)
         let first = open(file: file, defaults: defaults)
-        XCTAssertTrue(first.gigantamax("zard", to: try gentry(10196)))
+        XCTAssertTrue(first.feedMaxSoup(to: "zard"))
         let again = open(file: file, defaults: defaults)
         XCTAssertEqual(again.state.individual(id: "zard")?.gmax, "gmax")
         XCTAssertEqual(again.state.individual(id: "zard")?.gmaxEntry?.pokemonID, 10196)
@@ -609,7 +572,7 @@ final class GigantamaxScenarioTests: XCTestCase {
         XCTAssertTrue(again.revertGigantamax("zard"))
         let last = open(file: file, defaults: defaults)
         XCTAssertNil(last.state.individual(id: "zard")?.gmax)
-        XCTAssertEqual(last.maxSoupCount, 1)
+        XCTAssertEqual(last.maxSoupCount, 2)
         XCTAssertEqual(last.state.gmaxSeen, [10196], "the Pokédex slot stays after reverting")
     }
 
@@ -617,9 +580,9 @@ final class GigantamaxScenarioTests: XCTestCase {
         let s = try store(makeState(party: [mon("zard", base: 4, path: [4, 5, 6]), mon("low", base: 848, path: [848, 849], form: "low-key"),
                                             mon("amp", base: 848, path: [848, 849], form: "amped")], inventory: [soup: 3]))
         XCTAssertEqual(s.state.gmaxSeen, [])
-        XCTAssertTrue(s.gigantamax("low", to: try gentry(10228)))
+        XCTAssertTrue(s.feedMaxSoup(to: "low"))
         XCTAssertEqual(s.state.gmaxSeen, [10228])
-        XCTAssertTrue(s.gigantamax("zard", to: try gentry(10196)))
+        XCTAssertTrue(s.feedMaxSoup(to: "zard"))
         XCTAssertEqual(s.state.gmaxSeen, [10228, 10196])
         XCTAssertFalse(s.state.gmaxSeen.contains(10219), "the amped slot is untouched")
         XCTAssertEqual(s.state.megaSeen, [], "a gmax never fills a mega slot")
@@ -632,7 +595,7 @@ final class GigantamaxScenarioTests: XCTestCase {
         XCTAssertNotNil(s.currentLine)
         let plainName = s.displayName
         XCTAssertNil(s.representativeSubject.form)
-        XCTAssertTrue(s.gigantamax("rep", to: try gentry(10196)))
+        XCTAssertTrue(s.feedMaxSoup(to: "rep"))
         // displayName hands the line's species name to the label; with the shared name store not loaded (the live
         // name-file download is gated under swift test) the label composes identifier + that species name.
         XCTAssertEqual(s.displayName, Gigantamax.label(try gentry(10196), language: .en, speciesName: "Charizard"))
@@ -647,33 +610,20 @@ final class GigantamaxScenarioTests: XCTestCase {
 
     // MARK: AC5 exclusivity, evolution, growth, hatching
 
-    func test_Given_Mega_Charizard_X_and_soup_When_reading_options_and_calling_Gigantamax_Then_it_is_refused_until_Revert() throws {
-        let s = try store(makeState(party: [mon("zard", base: 4, path: [4, 5, 6])], inventory: [soup: 2, "charizardite-x": 1]))
-        XCTAssertTrue(s.megaEvolve("zard", to: try mentry(10034)))
-        XCTAssertNil(s.state.gigantamaxOption(forIndividual: "zard"))
-        XCTAssertFalse(partyKinds("zard", s.state).contains(.gigantamax))
-        XCTAssertFalse(s.canGigantamax("zard", to: try gentry(10196)))
-        XCTAssertFalse(s.gigantamax("zard", to: try gentry(10196)))
-        XCTAssertNil(s.state.individual(id: "zard")?.gmax)
-        XCTAssertEqual(s.maxSoupCount, 2, "a refused call costs nothing")
-        XCTAssertTrue(s.revertMega("zard"))
-        XCTAssertTrue(partyKinds("zard", s.state).contains(.gigantamax))
+    func test_Given_Mega_Charizard_X_that_has_been_fed_When_switching_Gigantamax_on_Then_Mega_goes_off() throws {
+        let s = try store(makeState(party: [mon("zard", base: 4, path: [4, 5, 6], mega: "mega-x", fed: true)], inventory: [soup: 2]))
         XCTAssertTrue(s.gigantamax("zard", to: try gentry(10196)))
         XCTAssertNil(s.state.individual(id: "zard")?.mega)
+        XCTAssertEqual(s.state.individual(id: "zard")?.gmax, "gmax")
+        XCTAssertEqual(s.maxSoupCount, 2)
     }
 
-    func test_Given_Gigantamax_Charizard_and_Charizardite_X_When_reading_options_and_calling_Mega_Evolve_Then_it_is_refused_until_Revert() throws {
-        let s = try store(makeState(party: [mon("zard", base: 4, path: [4, 5, 6], gmax: "gmax")], inventory: [soup: 2, "charizardite-x": 1]))
-        XCTAssertEqual(s.state.megaOptions(forIndividual: "zard"), [])
-        XCTAssertTrue(partyKinds("zard", s.state).filter(isMegaKind).isEmpty, "no [Mega Evolve] on a gmax")
-        XCTAssertFalse(s.canMegaEvolve("zard", to: try mentry(10034)))
-        XCTAssertFalse(s.megaEvolve("zard", to: try mentry(10034)))
-        XCTAssertNil(s.state.individual(id: "zard")?.mega)
-        XCTAssertEqual(s.state.individual(id: "zard")?.gmax, "gmax")
-        XCTAssertTrue(s.revertGigantamax("zard"))
+    func test_Given_Gigantamax_Charizard_holding_X_When_switching_Mega_on_Then_Gigantamax_goes_off() throws {
+        let s = try store(makeState(party: [mon("zard", base: 4, path: [4, 5, 6], gmax: "gmax", holding: "charizardite-x")]))
         XCTAssertEqual(s.state.megaOptions(forIndividual: "zard").map(\.pokemonID), [10034])
         XCTAssertTrue(s.megaEvolve("zard", to: try mentry(10034)))
         XCTAssertNil(s.state.individual(id: "zard")?.gmax)
+        XCTAssertEqual(s.state.individual(id: "zard")?.mega, "mega-x")
     }
 
     func test_Given_a_gmax_Eevee_and_a_Water_Stone_When_using_it_Then_it_is_ineligible_fails_and_nothing_changes_until_Revert() async throws {
@@ -746,29 +696,30 @@ final class GigantamaxScenarioTests: XCTestCase {
         XCTAssertFalse(s.gigantamax("zard", to: try gentry(10196)))
         XCTAssertNil(s.state.individual(id: "zard")?.gmax)
         XCTAssertFalse(s.revertGigantamax("zard"), "nothing to revert")
+        XCTAssertFalse(s.feedMaxSoup(to: "zard"))
         XCTAssertEqual(s.maxSoupCount, 0)
     }
 
     func test_Given_a_species_without_gmax_and_a_stranger_id_When_calling_Gigantamax_directly_Then_it_fails_and_costs_nothing() throws {
         let s = try store(makeState(party: [mon("chomp", base: 443, path: [443, 444, 445]), mon("pika", base: 172, path: [172, 25])],
                                     inventory: [soup: 2]))
-        XCTAssertNil(s.state.gigantamaxOption(forIndividual: "chomp"))
-        XCTAssertFalse(partyKinds("chomp", s.state).contains(.gigantamax))
+        XCTAssertFalse(s.feedMaxSoup(to: "chomp"))
         XCTAssertFalse(s.gigantamax("chomp", to: try gentry(10196)), "Garchomp is not a Charizard")
         XCTAssertFalse(s.gigantamax("pika", to: try gentry(10196)), "and a Pikachu cannot take Charizard's entry")
         XCTAssertFalse(s.gigantamax("nobody", to: try gentry(10196)))
         XCTAssertNil(s.state.individual(id: "chomp")?.gmax)
         XCTAssertNil(s.state.individual(id: "pika")?.gmax)
         XCTAssertEqual(s.maxSoupCount, 2)
-        XCTAssertTrue(s.gigantamax("pika", to: try gentry(10199)), "its own entry works")
+        XCTAssertTrue(s.feedMaxSoup(to: "pika"), "its own species works")
     }
 
-    func test_Given_Pikachu_and_Raichu_with_soup_When_reading_options_Then_only_the_gmax_species_is_a_target() throws {
-        let state = makeState(party: [mon("pika", base: 172, path: [172, 25]), mon("raichu", base: 172, path: [172, 25, 26])],
-                              inventory: [soup: 1])
-        XCTAssertEqual(state.gigantamaxOption(forIndividual: "pika")?.pokemonID, 10199)
-        XCTAssertNil(state.gigantamaxOption(forIndividual: "raichu"), "Raichu has no gmax")
-        XCTAssertFalse(partyKinds("raichu", state).contains(.gigantamax))
+    func test_Given_Pikachu_and_Raichu_with_soup_When_reading_the_window_Then_only_the_gmax_species_can_be_fed() throws {
+        let s = try store(makeState(party: [mon("pika", base: 172, path: [172, 25]), mon("raichu", base: 172, path: [172, 25, 26])],
+                                    inventory: [soup: 1]))
+        XCTAssertEqual(HeldItemWindow(store: s, instanceID: "pika")?.maxSoup, .feed(button: "Feed"))
+        XCTAssertNil(HeldItemWindow(store: s, instanceID: "raichu")?.maxSoup, "Raichu has no gmax")
+        XCTAssertFalse(s.feedMaxSoup(to: "raichu"))
+        XCTAssertEqual(s.maxSoupCount, 1)
     }
 
     func test_Given_Galarian_and_Alolan_Meowth_with_soup_When_reading_options_and_calling_Gigantamax_Then_they_fail_while_the_plain_one_can() throws {
@@ -779,31 +730,30 @@ final class GigantamaxScenarioTests: XCTestCase {
         let s = try store(state)
         let meowth = try gentry(10200)
         for id in ["gal", "alo"] {
-            XCTAssertNil(s.state.gigantamaxOption(forIndividual: id), id)
-            XCTAssertFalse(partyKinds(id, s.state).contains(.gigantamax), id)
+            XCTAssertFalse(s.feedMaxSoup(to: id), id)
             XCTAssertFalse(s.canGigantamax(id, to: meowth), id)
             XCTAssertFalse(s.gigantamax(id, to: meowth), id)
             XCTAssertNil(s.state.individual(id: id)?.gmax, id)
         }
         XCTAssertEqual(s.maxSoupCount, 3)
-        XCTAssertEqual(s.state.gigantamaxOption(forIndividual: "pl")?.pokemonID, 10200)
-        XCTAssertTrue(s.gigantamax("pl", to: meowth))
+        XCTAssertTrue(s.feedMaxSoup(to: "pl"))
+        XCTAssertEqual(s.state.individual(id: "pl")?.gmaxEntry?.pokemonID, 10200)
         XCTAssertEqual(s.maxSoupCount, 2)
     }
 
     func test_Given_a_low_key_Toxtricity_and_a_Rapid_Strike_Urshifu_When_calling_the_other_look_directly_Then_it_fails_and_each_gets_only_its_own_option() throws {
-        let state = makeState(party: [mon("low", base: 848, path: [848, 849], form: "low-key"),
-                                      mon("amp", base: 848, path: [848, 849], form: "amped"),
-                                      mon("dflt", base: 848, path: [848, 849]),
-                                      mon("rapid", base: 891, path: [891, 892], form: "rapid-strike"),
-                                      mon("single", base: 891, path: [891, 892], form: "single-strike")],
+        let state = makeState(party: [mon("low", base: 848, path: [848, 849], form: "low-key", fed: true),
+                                      mon("amp", base: 848, path: [848, 849], form: "amped", fed: true),
+                                      mon("dflt", base: 848, path: [848, 849], fed: true),
+                                      mon("rapid", base: 891, path: [891, 892], form: "rapid-strike", fed: true),
+                                      mon("single", base: 891, path: [891, 892], form: "single-strike", fed: true)],
                               inventory: [soup: 6])
         let s = try store(state)
-        XCTAssertEqual(s.state.gigantamaxOption(forIndividual: "low")?.pokemonID, 10228)
-        XCTAssertEqual(s.state.gigantamaxOption(forIndividual: "amp")?.pokemonID, 10219)
-        XCTAssertEqual(s.state.gigantamaxOption(forIndividual: "dflt")?.pokemonID, 10219, "no form = the default look = amped")
-        XCTAssertEqual(s.state.gigantamaxOption(forIndividual: "rapid")?.pokemonID, 10227)
-        XCTAssertEqual(s.state.gigantamaxOption(forIndividual: "single")?.pokemonID, 10226)
+        XCTAssertTrue(s.canGigantamax("low", to: try gentry(10228)))
+        XCTAssertTrue(s.canGigantamax("amp", to: try gentry(10219)))
+        XCTAssertTrue(s.canGigantamax("dflt", to: try gentry(10219)), "no form = the default look = amped")
+        XCTAssertTrue(s.canGigantamax("rapid", to: try gentry(10227)))
+        XCTAssertTrue(s.canGigantamax("single", to: try gentry(10226)))
         XCTAssertFalse(s.canGigantamax("low", to: try gentry(10219)))
         XCTAssertFalse(s.gigantamax("low", to: try gentry(10219)), "Low Key cannot take the Amped gmax")
         XCTAssertFalse(s.gigantamax("amp", to: try gentry(10228)))
@@ -816,7 +766,7 @@ final class GigantamaxScenarioTests: XCTestCase {
         XCTAssertEqual(s.state.individual(id: "low")?.gmax, "low-key-gmax")
         XCTAssertTrue(s.gigantamax("rapid", to: try gentry(10227)))
         XCTAssertEqual(s.state.individual(id: "rapid")?.gmax, "rapid-strike-gmax")
-        XCTAssertEqual(s.maxSoupCount, 4)
+        XCTAssertEqual(s.maxSoupCount, 6, "switching is free")
     }
 
     func test_Given_saved_gmax_values_gmax_q_and_values_of_another_species_or_look_When_opening_Then_the_mons_show_their_original_look_without_a_crash() throws {
@@ -833,12 +783,10 @@ final class GigantamaxScenarioTests: XCTestCase {
         XCTAssertEqual(SpriteStore.spriteURL(speciesID: 25, animated: true, shiny: false, gmax: "amped-gmax").absoluteString, "\(gGifBase)/25.gif")
         XCTAssertEqual(SpriteStore.cacheKey(speciesID: 6, animated: true, shiny: false, form: nil, back: false, gmax: "gmax-q"),
                        SpriteStore.cacheKey(speciesID: 6, animated: true, shiny: false))
-        // The broken value is simply "not gmax": the soup still offers the real one, and nothing offers a revert.
-        let k = partyKinds("q", s.state)
-        XCTAssertTrue(k.contains(.gigantamax))
-        XCTAssertFalse(k.contains(.revertGigantamax))
+        // The broken value is simply "not gmax": the soup can still be fed.
+        XCTAssertEqual(HeldItemWindow(store: s, instanceID: "q")?.maxSoup, .feed(button: "Feed"))
         XCTAssertEqual(PartyStrip.cells(for: s.state)[1].kind, .mon(speciesID: 6, isShiny: false, form: nil))
-        XCTAssertTrue(s.gigantamax("q", to: try gentry(10196)))
+        XCTAssertTrue(s.feedMaxSoup(to: "q"))
         XCTAssertEqual(s.state.individual(id: "q")?.gmax, "gmax")
     }
 
@@ -1260,28 +1208,17 @@ final class GigantamaxScenarioTests: XCTestCase {
         return SpriteStore(directory: dir)
     }
 
-    func test_Given_a_selected_party_Charizard_When_the_action_row_is_rendered_Then_Gigantamax_shows_only_with_soup_and_Revert_only_while_gmax() async throws {
+    func test_Given_a_selected_party_Charizard_and_a_soup_When_the_action_row_is_rendered_Then_there_is_no_Gigantamax_or_Revert_button() async throws {
         let en = L(.en)
-        let withSoup = try store(makeState(party: [mon("zard", base: 4, path: [4, 5, 6])], inventory: [soup: 1]))
-        let c1 = PartyStripController(store: withSoup)
-        c1.select("zard")
-        let host1 = mount(HomePartyMenuView(store: withSoup, controller: c1, eggImminent: false, spriteStore: try sprites()) { EmptyView() })
-        let text1 = try await screenText(host1, anchors: [en.partySendToBox, "Gigantamax"])
-        XCTAssertFalse(text1.localizedCaseInsensitiveContains("Revert"), text1)
-
-        let isGmax = try store(makeState(party: [mon("zard", base: 4, path: [4, 5, 6], gmax: "gmax")], inventory: [soup: 1]))
-        let c2 = PartyStripController(store: isGmax)
-        c2.select("zard")
-        let host2 = mount(HomePartyMenuView(store: isGmax, controller: c2, eggImminent: false, spriteStore: try sprites()) { EmptyView() })
-        let text2 = try await screenText(host2, anchors: [en.partySendToBox, "Revert"])
-        XCTAssertFalse(text2.localizedCaseInsensitiveContains("Mega Evolve"), text2)
-
-        let none = try store(makeState(party: [mon("zard", base: 4, path: [4, 5, 6], gmax: "gmax")]))
-        let c3 = PartyStripController(store: none)
-        c3.select("zard")
-        let host3 = mount(HomePartyMenuView(store: none, controller: c3, eggImminent: false, spriteStore: try sprites()) { EmptyView() })
-        let text3 = try await screenText(host3, anchors: [en.partySendToBox])
-        XCTAssertFalse(text3.localizedCaseInsensitiveContains("Revert"), text3)
+        for gmax in [nil, "gmax"] {
+            let s = try store(makeState(party: [mon("zard", base: 4, path: [4, 5, 6], gmax: gmax)], inventory: [soup: 1]))
+            let controller = PartyStripController(store: s)
+            controller.select("zard")
+            let host = mount(HomePartyMenuView(store: s, controller: controller, eggImminent: false, spriteStore: try sprites()) { EmptyView() })
+            let text = try await screenText(host, anchors: [en.partySendToBox])
+            XCTAssertFalse(text.localizedCaseInsensitiveContains("Gigantamax"), text)
+            XCTAssertFalse(text.localizedCaseInsensitiveContains("Revert"), text)
+        }
     }
 
     func test_Given_Max_Soup_for_sale_and_owned_When_the_shop_Evolution_tab_and_the_bag_are_rendered_Then_Max_Soup_shows_and_the_bag_hides_it_at_zero() async throws {

@@ -132,6 +132,7 @@ final class PokerusEvolutionScenarioTests: XCTestCase {
                                 rep: "rep", inventory: #"{"charizardite-x":1}"#))
         infect(s, "zard", .cured)
         let entry = try XCTUnwrap(MegaEvolutions.entry(speciesID: 6, value: "mega-x"))
+        XCTAssertTrue(s.giveMegaStone(MegaStone("charizardite-x"), to: "zard"))
         XCTAssertTrue(s.megaEvolve("zard", to: entry))
         XCTAssertEqual(mon(s, "zard")?.mega, "mega-x")
         XCTAssertEqual(mon(s, "zard")?.pokerus, .cured)
