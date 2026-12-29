@@ -198,6 +198,31 @@ final class MegaEvolutionRulesTests: XCTestCase {
         XCTAssertNotEqual(try Data(contentsOf: file), original)
     }
 
+    func test_Given_a_lead_without_saved_names_When_its_line_has_loaded_Then_the_window_header_uses_the_line_name() async throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("held-label-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: dir) }
+        let file = dir.appendingPathComponent("companion-state.json")
+        try JSONEncoder().encode(state(rep: mon("lead", base: 25), party: [mon("zard", base: 6, path: [4, 5, 6])])).write(to: file)
+        let suite = "held-label-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        addTeardownBlock { defaults.removePersistentDomain(forName: suite) }
+        let s = CompanionStore(provider: Charizards(), fileURL: file, dittoDisguiseRollingEnabled: false, defaults: defaults)
+        XCTAssertTrue(s.setRepresentative(slotID: "zard"))
+        XCTAssertTrue(s.individualLabel("zard").hasPrefix("#6 "), "line not loaded, no saved names")
+        for _ in 0..<200 where s.currentLine == nil { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertTrue(s.individualLabel("zard").hasPrefix("Charizard "), s.individualLabel("zard"))
+    }
+
+    private struct Charizards: PokeProviding {
+        func line(baseSpeciesID: Int) async throws -> EvoLine {
+            EvoLine(baseID: 4, tree: EvoNode(speciesID: 4, children: [EvoNode(speciesID: 5, children: [EvoNode(speciesID: 6, children: [])])]),
+                    rarity: .common, names: [6: ["en": "Charizard"]])
+        }
+        func baseSpeciesIndex() async throws -> [BaseSpecies] { [] }
+        func baseSpecies(id: Int) async throws -> BaseSpecies? { nil }
+    }
+
     func test_Given_Magearna_and_Tatsugiri_When_reading_the_form_catalog_Then_their_looks_are_catalogued_with_PokeAPI_ids() {
         XCTAssertEqual(PokemonForm.forms(speciesID: 978).map(\.rawValue), ["curly", "droopy", "stretchy"])
         XCTAssertEqual(PokemonForm.forms(speciesID: 801).map(\.rawValue), ["normal", "original"])
