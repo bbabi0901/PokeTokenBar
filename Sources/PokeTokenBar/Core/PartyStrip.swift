@@ -13,15 +13,15 @@ struct PartyStripCell: Equatable {
     let kind: Kind
     let isRepresentative: Bool
     var pokerusMark: PokerusMark? = nil
+    /// The icon on the sprite; nil = holds nothing.
+    var heldItem: ShopEntry? = nil
     /// Ticked in the Box tab's multi-select mode.
     var isPicked: Bool = false
 }
 
 struct PartyStripAction: Equatable {
     enum Kind: Hashable {
-        case makeRepresentative, sendToBox, release, megaEvolve(Int), revertMega, gigantamax, revertGigantamax
-        /// The mega and gmax buttons sit on their own line: with two stones the row would not fit.
-        var isMega: Bool { if case .megaEvolve = self { true } else { [.revertMega, .gigantamax, .revertGigantamax].contains(self) } }
+        case heldItem, makeRepresentative, sendToBox, release
     }
     enum DisabledReason: Equatable {
         case boxesFull
@@ -58,7 +58,7 @@ enum PartyStrip {
                 .mon(speciesID: $0.currentID, isShiny: $0.displaysShiny, form: $0.specialLook ?? $0.form)
             } ?? .egg
             return PartyStripCell(slotID: slot.id, kind: kind, isRepresentative: slot.id == rep,
-                                  pokerusMark: PokerusMark.of(slot.mon?.pokerus))
+                                  pokerusMark: PokerusMark.of(slot.mon?.pokerus), heldItem: slot.mon?.heldEntry)
         }
         let empties = (filled.count..<CompanionState.maxPartySize).map { _ in
             PartyStripCell(slotID: nil, kind: .empty, isRepresentative: false)
@@ -66,22 +66,13 @@ enum PartyStrip {
         return filled + empties
     }
 
-    /// [Mega Evolve] per option, or [Revert] while mega (#86); [Gigantamax] / [Revert] with a Max Soup (#88). The same row of the box grid.
-    static func megaKinds(for slotID: String, in state: CompanionState) -> [PartyStripAction.Kind] {
-        let mon = state.individual(id: slotID)
-        if mon?.megaEntry != nil { return [.revertMega] }
-        if mon?.gmaxEntry != nil { return state.maxSoupCount >= 1 ? [.revertGigantamax] : [] }
-        return state.megaOptions(forIndividual: slotID).map { .megaEvolve($0.pokemonID) }
-            + (state.gigantamaxOption(forIndividual: slotID) == nil ? [] : [.gigantamax])
-    }
-
-    /// The representative only gets the mega buttons: it stays the lead and cannot be boxed or released here.
+    /// The representative only gets the item button: it stays the lead and cannot be boxed or released here.
     static func actions(for slotID: String, in state: CompanionState) -> [PartyStripAction] {
-        guard state.party.contains(where: { $0.id == slotID }) else { return [] }
-        let mega = megaKinds(for: slotID, in: state).map { PartyStripAction(kind: $0) }
-        guard slotID != state.representativeID else { return mega }
+        guard let slot = state.party.first(where: { $0.id == slotID }) else { return [] }
+        let item = slot.mon == nil ? [] : [PartyStripAction(kind: .heldItem)]
+        guard slotID != state.representativeID else { return item }
         let boxesFull = !state.boxes.isEmpty && !state.boxes.contains(where: \.hasRoom)
-        return mega + [
+        return item + [
             PartyStripAction(kind: .makeRepresentative),
             PartyStripAction(kind: .sendToBox, disabledReason: boxesFull ? .boxesFull : nil),
             PartyStripAction(kind: .release),
@@ -99,6 +90,8 @@ final class PartyStripController {
     private let store: CompanionStore
     private(set) var selectedSlotID: String?
     private(set) var stage: Stage = .actions
+    /// The individual whose held-item window is open.
+    private(set) var itemWindowSlotID: String?
 
     init(store: CompanionStore) { self.store = store }
 
@@ -116,12 +109,16 @@ final class PartyStripController {
         case .release: requestRelease()
         case .makeRepresentative: if store.setRepresentative(slotID: id) { clear() }
         case .sendToBox: if store.moveToBox(slotID: id) { clear() }
-        case .megaEvolve(let pokemonID): if let entry = MegaEvolutions.entry(pokemonID: pokemonID) { store.megaEvolve(id, to: entry) }
-        case .revertMega: store.revertMega(id)
-        case .gigantamax: if let entry = store.state.gigantamaxOption(forIndividual: id) { store.gigantamax(id, to: entry) }
-        case .revertGigantamax: store.revertGigantamax(id)
+        case .heldItem: openItemWindow(id)
         }
     }
+
+    func openItemWindow(_ slotID: String) {
+        guard store.state.party.contains(where: { $0.id == slotID && $0.mon != nil }) else { return }
+        itemWindowSlotID = slotID
+    }
+
+    func closeItemWindow() { itemWindowSlotID = nil }
 
     func requestRelease() {
         guard let id = liveSelection, PartyStrip.actions(for: id, in: store.state).contains(where: { $0.kind == .release }) else { return }

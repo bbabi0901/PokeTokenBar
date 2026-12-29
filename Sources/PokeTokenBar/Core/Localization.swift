@@ -1849,7 +1849,6 @@ struct L {
     var partyMakeRepresentative: String { t("대표로", "Make lead", "代表にする", "Principal", "Principal", "Principal", "Hauptpokémon", "Основным") }
     var partySendToBox: String { t("박스로", "To box", "ボックスへ", "A la caja", "En boîte", "Para caixa", "In Box", "В бокс") }
     var partyMegaEvolve: String { t("메가진화", "Mega Evolve", "メガシンカ", "Megaevolución", "Méga-évolution", "Megaevolução", "Mega-Entwicklung", "Мега-эволюция") }
-    var partyRevertMega: String { t("원래대로", "Revert", "元に戻す", "Revertir", "Revenir", "Reverter", "Zurück", "Вернуть") }
     var megaStonesGroup: String { t("메가스톤", "Mega Stones", "メガストーン", "Megapiedras", "Méga-Gemmes", "Megapedras", "Mega-Steine", "Мега-камни") }
     var notifMegaTitle: String { t("⚡ 메가진화!", "⚡ Mega Evolution!", "⚡ メガシンカ！", "⚡ ¡Megaevolución!", "⚡ Méga-évolution !", "⚡ Megaevolução!", "⚡ Mega-Entwicklung!", "⚡ Мега-эволюция!") }
     func notifMegaBody(from old: String, to new: String) -> String { t("\(KoreanParticle.subject.attach(to: old)) \(KoreanParticle.direction.attach(to: new)) 메가진화했다!", "\(old) Mega Evolved into \(new)!", "\(old) が \(new) にメガシンカしました！", "¡\(old) megaevolucionó a \(new)!", "\(old) a méga-évolué en \(new) !", "\(old) megaevoluiu para \(new)!", "\(old) hat sich zu \(new) mega-entwickelt!", "\(old) мега-эволюционировал в \(new)!") }
@@ -2080,4 +2079,18 @@ extension L {
 
     var localNetworkDeniedNotice: String { t("로컬 네트워크 접근이 꺼져 있어 근처 Mac을 찾을 수 없다", "Local network access is off, so nearby Macs can't be found", "ローカルネットワークへのアクセスがオフのため、近くのMacを探せません", "El acceso a la red local está desactivado, así que no se pueden encontrar Mac cercanos", "L'accès au réseau local est désactivé : impossible de trouver des Mac à proximité", "O acesso à rede local está desativado, então não é possível encontrar Macs por perto", "Der Zugriff auf das lokale Netzwerk ist aus, daher können keine Macs in der Nähe gefunden werden", "Доступ к локальной сети выключен, поэтому найти Mac поблизости нельзя") }
     var localNetworkOpenSettings: String { t("설정 열기", "Open Settings", "設定を開く", "Abrir Ajustes", "Ouvrir les réglages", "Abrir Ajustes", "Einstellungen öffnen", "Открыть настройки") }
+}
+
+// MARK: held-item window (#153, D66)
+extension L {
+    var partyItem: String { t("지닌 도구", "Held item", "持ち物", "Objeto equipado", "Objet tenu", "Item segurado", "Getragenes Item", "Предмет покемона") }
+    var heldGive: String { t("도구 지니게 하기", "Give an item", "道具を持たせる", "Dar un objeto", "Donner un objet", "Dar um item", "Item geben", "Дать предмет") }
+    var heldGiveAnother: String { t("다른 도구 지니게 하기", "Give another item", "他の道具を持たせる", "Dar otro objeto", "Donner un autre objet", "Dar outro item", "Anderes Item geben", "Дать другой предмет") }
+    var heldNothingToGive: String { t("지니게 할 도구가 가방에 없다.", "Nothing in the bag it can hold.", "持たせられる道具がバッグにない。", "No hay nada en la mochila que pueda llevar.", "Rien dans le sac qu'il puisse tenir.", "Não há nada na mochila que ele possa segurar.", "Nichts im Beutel, das es tragen kann.", "В сумке нет подходящих предметов.") }
+    func heldStoneDetail(primal: Bool) -> String {
+        primal ? t("지닌 동안 원시회귀할 수 있는 구슬이다.", "It can undergo Primal Reversion while holding this orb.", "持たせている間、ゲンシカイキできる珠。", "Permite la regresión primigenia mientras lo lleva.", "Permet le Retour Primal tant qu'il la tient.", "Permite a Reversão Primitiva enquanto o segura.", "Ermöglicht die Protomorphose, solange es ihn trägt.", "Пока покемон держит его, возможно первичное возрождение.")
+               : t("지닌 동안 메가진화할 수 있는 돌이다.", "It can Mega Evolve while holding this stone.", "持たせている間、メガシンカできる石。", "Permite megaevolucionar mientras la lleva.", "Permet la méga-évolution tant qu'il la tient.", "Permite megaevoluir enquanto a segura.", "Ermöglicht die Mega-Entwicklung, solange es ihn trägt.", "Пока покемон держит его, возможна мега-эволюция.")
+    }
+    var maxSoupFeed: String { t("먹이기", "Feed", "食べさせる", "Alimentar", "Nourrir", "Alimentar", "Füttern", "Скормить") }
+    var maxSoupNote: String { t("상점에서 다이스프를 사면 먹일 수 있다.", "Buy a Max Soup in the shop to feed it.", "ショップでダイスープを買うと食べさせられる。", "Compra una Maxisopa en la tienda para dársela.", "Achetez une Maxi Soupe en boutique pour le nourrir.", "Compre uma Maxissopa na loja para dar a ele.", "Kaufe im Shop eine Dyna-Suppe, um es zu füttern.", "Купите Макс-суп в магазине, чтобы накормить.") }
 }

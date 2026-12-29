@@ -156,14 +156,7 @@ struct EvolutionItemCard: View {
                     .task(id: item) { await store.loadItemText(itemName: item.rawValue) }
                 if count > 0 && choosing { actions(l) }
             }
-            ForEach(store.holders(of: item), id: \.self) { id in
-                HStack(spacing: 6) {
-                    Text(l.bagHeldBy(store.individualLabel(id))).font(.caption2.weight(.semibold)).lineLimit(1)
-                    Spacer()
-                    Button(l.bagTakeBack) { _ = store.takeBackItem(from: id) }
-                        .buttonStyle(.bordered).controlSize(.small)
-                }
-            }
+            HolderLines(store: store, holders: store.holders(of: item))
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 10).padding(.vertical, 6)
@@ -172,34 +165,63 @@ struct EvolutionItemCard: View {
         .onChange(of: count) { _, newCount in if newCount == 0 { rows.cancelChoosing() } }   // a re-bought item opens closed
     }
 
-    @ViewBuilder
     private func actions(_ l: L) -> some View {
-        do {
-            HStack {
-                Text(item.role == .use ? l.bagPickUseTarget : l.bagPickGiveTarget)
-                    .font(.caption2).foregroundStyle(.secondary)
-                Spacer()
-                Button(l.cancel) { rows.cancelChoosing() }.buttonStyle(.borderless).controlSize(.small)
-            }
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 4) {
-                    ForEach(store.itemTargets(for: item), id: \.instanceID) { target in
-                        Button { pick(target.instanceID) } label: {
-                            Text(store.individualLabel(target.instanceID)).font(.caption).lineLimit(1)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                        }
-                        .buttonStyle(.bordered).controlSize(.small)
-                        .disabled(!target.isEligible)
-                    }
-                }
-                .reservesScrollerLane()
-            }
-            .frame(maxHeight: 150)
-        }
+        ItemTargetList(store: store, prompt: item.role == .use ? l.bagPickUseTarget : l.bagPickGiveTarget,
+                       targets: store.itemTargets(for: item), cancel: { rows.cancelChoosing() }, pick: pick)
     }
 
     private func pick(_ id: String) {
         rows.cancelChoosing()
         if item.role == .use { Task { _ = await store.useItem(item, on: id) } } else { _ = store.giveItem(item, to: id) }
+    }
+}
+
+/// The inline target list of a bag card (party then box); individuals the item cannot go to are disabled.
+@MainActor
+struct ItemTargetList: View {
+    let store: CompanionStore
+    let prompt: String
+    let targets: [ItemTarget]
+    let cancel: () -> Void
+    let pick: (String) -> Void
+
+    var body: some View {
+        HStack {
+            Text(prompt).font(.caption2).foregroundStyle(.secondary)
+            Spacer()
+            Button(store.l.cancel, action: cancel).buttonStyle(.borderless).controlSize(.small)
+        }
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 4) {
+                ForEach(targets, id: \.instanceID) { target in
+                    Button { pick(target.instanceID) } label: {
+                        Text(store.individualLabel(target.instanceID)).font(.caption).lineLimit(1)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .buttonStyle(.bordered).controlSize(.small)
+                    .disabled(!target.isEligible)
+                }
+            }
+            .reservesScrollerLane()
+        }
+        .frame(maxHeight: 150)
+    }
+}
+
+/// One "held by" line with [Take back] per individual holding the card's item.
+@MainActor
+struct HolderLines: View {
+    let store: CompanionStore
+    let holders: [String]
+
+    var body: some View {
+        ForEach(holders, id: \.self) { id in
+            HStack(spacing: 6) {
+                Text(store.l.bagHeldBy(store.individualLabel(id))).font(.caption2.weight(.semibold)).lineLimit(1)
+                Spacer()
+                Button(store.l.bagTakeBack) { _ = store.takeBackItem(from: id) }
+                    .buttonStyle(.bordered).controlSize(.small)
+            }
+        }
     }
 }
