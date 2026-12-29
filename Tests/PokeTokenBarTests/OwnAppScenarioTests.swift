@@ -48,7 +48,6 @@ final class OwnAppScenarioTests: XCTestCase {
         XCTAssertEqual(AppIdentity.bundleID, "io.github.bbabi0901.poketokenbarv2")
         XCTAssertEqual(AppIdentity.urlScheme, "poketokenbarv2")
         XCTAssertEqual("\(AppIdentity.repositoryURL)", "https://github.com/bbabi0901/PokeTokenBarV2")
-        XCTAssertEqual("\(AppIdentity.originalRepositoryURL)", "https://github.com/chattymin/PokeTokenBar")
         XCTAssertEqual(AppIdentity.officialName, "PokeTokenBar")
         XCTAssertEqual(AppIdentity.officialBundleID, "io.github.chattymin.poketokenbar")
     }
@@ -192,22 +191,81 @@ final class OwnAppScenarioTests: XCTestCase {
             XCTAssertTrue(l.reportMailSubject("7.7.7").contains("v7.7.7"), "\(language)")
             XCTAssertTrue(l.reportMailBody(version: "7.7.7", os: "OS-X").contains("~/Library/Logs/PokeTokenBarV2.log"), "\(language)")
             XCTAssertTrue(l.reportFallback("ZQXURL").contains("ZQXURL"), "\(language)")
-            XCTAssertNotNil(l.originalAppLink.range(of: officialName, options: .regularExpression), "\(language)")
         }
-        XCTAssertEqual(L(.ko).originalAppLink, "원작 PokeTokenBar")
         XCTAssertTrue(L(.ko).reportMailBody(version: "7.7.7", os: "OS-X")
             .contains("로그 파일(개인 정보가 없는지 확인하고 첨부): ~/Library/Logs/PokeTokenBarV2.log"))
     }
 
-    func test_GivenTheSettingsScreen_WhenItsSourceIsRead_ThenTheFooterAndReportSectionPointAtTheForkAndTheOriginal() throws {
+    func test_GivenTheSettingsScreen_WhenItsFooterIsRead_ThenItHasTheVersionAndOnlyTheForkRepositoryLink() throws {
         let code = codeLines(try text("Sources/PokeTokenBar/UI/SettingsView.swift"), comment: "//").joined(separator: "\n")
-        for expected in ["AppIdentity.repositoryURL", "AppIdentity.originalRepositoryURL", "l.originalAppLink",
-                         "https://github.com/sponsors/chattymin", "ProblemReport.issueURL(", "l.reportFallback("] {
+        let start = try XCTUnwrap(code.range(of: "private var footer: some View"))
+        let end = try XCTUnwrap(code.range(of: "private func ", range: start.upperBound..<code.endIndex))
+        let footer = String(code[start.upperBound..<end.lowerBound])
+
+        XCTAssertTrue(footer.contains(#"Text("v\(Self.appVersion)")"#), "the version stays")
+        XCTAssertTrue(footer.contains(#"footerLink("GitHub", AppIdentity.repositoryURL)"#))
+        XCTAssertEqual(footer.components(separatedBy: "footerLink(").count - 1, 1, "one link only")
+        XCTAssertNil(footer.range(of: #"\bLink\(|https?://"#, options: .regularExpression), "no other link")
+        for removed in ["sponsor", "originalAppLink", "originalRepositoryURL"] {
+            XCTAssertNil(code.range(of: removed, options: .caseInsensitive), removed)
+        }
+    }
+
+    func test_GivenTheSettingsScreen_WhenItsSourceIsRead_ThenTheReportSectionStillOpensTheForksIssuesAndHasNoWebsiteOrMail() throws {
+        let code = codeLines(try text("Sources/PokeTokenBar/UI/SettingsView.swift"), comment: "//").joined(separator: "\n")
+        for expected in ["ProblemReport.issueURL(", "l.reportFallback("] {
             XCTAssertTrue(code.contains(expected), expected)
         }
         XCTAssertFalse(code.contains("chattymin.github.io"), "the website link goes away")
         XCTAssertFalse(code.contains("l.website"))
         XCTAssertFalse(code.contains("SupportMail"))
+    }
+
+    // MARK: no links to the original project (#146, D64)
+
+    func test_GivenEverySwiftSource_WhenCommentsAreLeftOut_ThenNoneHoldsAnAddressOfTheOriginalProjectOrTheRemovedTexts() throws {
+        let files = try XCTUnwrap(FileManager.default.enumerator(
+            at: repoRoot.appendingPathComponent("Sources"), includingPropertiesForKeys: nil))
+        let banned = ["github.com/chattymin", "github.com/sponsors", "chattymin/PokeTokenBar",
+                      "originalAppLink", "originalRepositoryURL", "var sponsor", ".sponsor"]
+        var offenders: [String] = []
+        var scanned = 0
+        for case let url as URL in files where url.pathExtension == "swift" {
+            scanned += 1
+            let code = codeLines(try String(contentsOf: url, encoding: .utf8), comment: "//").joined(separator: "\n")
+            offenders += banned.filter { code.contains($0) }.map { "\(url.lastPathComponent): \($0)" }
+        }
+        XCTAssertGreaterThan(scanned, 0)
+        XCTAssertEqual(offenders.sorted(), [])
+    }
+
+    func test_GivenTheDormantUpdateChecker_WhenItsSourceIsRead_ThenItNamesTheForksRepository() throws {
+        let code = codeLines(try text("Sources/PokeTokenBar/Core/UpdateChecker.swift"), comment: "//").joined(separator: "\n")
+        XCTAssertTrue(code.contains("bbabi0901/PokeTokenBarV2") || code.contains("AppIdentity.repositoryURL"))
+    }
+
+    func test_GivenTheRepository_WhenLookingForTheFundingFile_ThenItDoesNotExist() {
+        XCTAssertFalse(FileManager.default.fileExists(atPath: repoRoot.appendingPathComponent(".github/FUNDING.yml").path))
+    }
+
+    func test_GivenEachReadme_WhenReadingItsContributorsBadge_ThenItNamesTheForkAndNotTheOriginal() throws {
+        for file in ["README.md", "README.ko.md", "README.ja.md"] {
+            let badges = try text(file).components(separatedBy: "\n").filter { $0.contains("contrib.rocks") }
+            XCTAssertEqual(badges.count, 1, file)
+            for badge in badges {
+                XCTAssertTrue(badge.contains("contrib.rocks/image?repo=bbabi0901/PokeTokenBarV2"), "\(file): \(badge)")
+                XCTAssertTrue(badge.contains("(https://github.com/bbabi0901/PokeTokenBarV2/graphs/contributors)"), "\(file): \(badge)")
+                XCTAssertFalse(badge.contains("chattymin"), "\(file): \(badge)")
+            }
+        }
+    }
+
+    func test_GivenEachContributingGuide_WhenRead_ThenItPointsToTheProviderGuideAndNotTheOriginalRepository() throws {
+        for file in ["CONTRIBUTING.md", "CONTRIBUTING.ko.md", "CONTRIBUTING.ja.md"] {
+            let guide = try text(file)
+            XCTAssertFalse(guide.contains("github.com/chattymin"), file)
+            XCTAssertTrue(guide.contains("docs/reference/provider-extension.md"), file)
+        }
     }
 
     // MARK: problem report (AC6)
