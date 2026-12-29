@@ -400,26 +400,6 @@ struct L {
     var allOffHint: String { t("전부 끄면 캐릭터만 표시한다", "All off shows only the character", "すべてオフにするとキャラクターのみ表示", "Si desactivas todo, solo se mostrará el personaje", "Tout désactiver n'affiche que le personnage", "Se desativar tudo, só o personagem aparece", "Wenn du alles ausschaltest, wird nur das Pokémon angezeigt", "Если всё выключить, будет виден только персонаж") }
     // MARK: 대표 포켓몬
     var representativeBadge: String { t("대표", "Representative", "代表", "Representante", "Représentatif", "Representante", "Repräsentativ", "Основной") }
-    // MARK: 난이도
-    var difficultySectionTitle: String { t("난이도", "Difficulty", "難易度", "Dificultad", "Difficulté", "Dificuldade", "Schwierigkeit", "Сложность") }
-    var difficultyGrowthLabel: String { t("성장", "Growth", "成長", "Crecimiento", "Croissance", "Crescimento", "Wachstum", "Рост") }
-    var difficultyShopLabel: String { t("상점 가격", "Shop prices", "ショップ価格", "Precios de la tienda", "Prix de la boutique", "Preços da loja", "Shop-Preise", "Цены в магазине") }
-    var difficultyGrowthLowLabel: String { t("쉬움", "Easy", "やさしい", "Fácil", "Facile", "Fácil", "Leicht", "Легко") }
-    var difficultyGrowthHighLabel: String { t("어려움", "Hard", "難しい", "Difícil", "Difficile", "Difícil", "Schwer", "Сложно") }
-    var difficultyShopLowLabel: String { t("저렴", "Cheap", "安い", "Barato", "Pas cher", "Barato", "Günstig", "Дёшево") }
-    var difficultyShopHighLabel: String { t("비쌈", "Expensive", "高い", "Caro", "Cher", "Caro", "Teuer", "Дорого") }
-    func difficultyScaleHint(low: String, high: String) -> String {
-        t("낮추면 \(low), 높이면 \(high)", "Lower: \(low), higher: \(high)", "下げると\(low)、上げると\(high)",
-          "Más bajo: \(low); más alto: \(high)", "Plus bas : \(low) ; plus haut : \(high)",
-          "Mais baixo: \(low); mais alto: \(high)", "Niedriger: \(low), höher: \(high)", "Ниже: \(low), выше: \(high)")
-    }
-    /// 슬라이더 옆 현재 배율 — 10%~200%, 1.0 = 100%.
-    func difficultyValue(_ value: Double) -> String {
-        let percent = value * 100
-        if percent >= 10 { return String(format: "%.0f%%", percent) }
-        if percent >= 1 { return String(format: "%.1f%%", percent) }
-        return String(format: "%.2f%%", percent)
-    }
     // MARK: 플로팅 펫
     var floatingPetSectionTitle: String { t("플로팅 펫", "Floating Pet", "フローティングペット", "Mascota flotante", "Compagnon flottant", "Mascote flutuante", "Schwebendes Pokémon", "Питомец на экране") }
     var floatingPetEnableLabel: String { t("플로팅 펫 표시", "Show floating pet", "フローティングペットを表示", "Mostrar mascota flotante", "Afficher le compagnon flottant", "Mostrar mascote flutuante", "Schwebendes Pokémon anzeigen", "Показывать питомца на экране") }
@@ -1375,7 +1355,7 @@ struct L {
     }
     var eggImminent: String { t("곧 태어날 것 같다!", "About to hatch!", "もうすぐ孵化！", "¡Está a punto de eclosionar!", "Sur le point d'éclore !", "Está quase chocando!", "Schlüpft gleich!", "Вот-вот вылупится!") }
     /// 첫 실행(아직 토큰 적립 0) 안내 — "왜 아무 일도 안 일어나지"를 방지.
-    /// `amount` 는 성장 난이도가 반영된 부화 임계(포맷된 값) — 고정 5M 이 아니다.
+    /// `amount` 는 부화 임계(포맷된 값).
     func eggFirstRunHint(_ amount: String) -> String {
         t("토큰을 약 \(amount)개 쓰면 부화한다.",
           "Your egg hatches after ~\(amount) tokens.",

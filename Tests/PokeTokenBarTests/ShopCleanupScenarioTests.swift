@@ -11,10 +11,10 @@ import XCTest
 //     ShinyCharm.price == 5_000_000_000
 //     ShopEntry.extraBox                       // new case, no payload; `ShopEntry` stays Hashable
 //     enum ExtraBox { static let maxBoxes = 10   // boxes in total, the free first one included
-//                     static func price(forPurchased: Int) -> Int }   // base price (difficulty 1.0) of the next extra box,
+//                     static func price(forPurchased: Int) -> Int }   // price of the next extra box,
 //                                                                     // forPurchased = extra boxes bought so far (0...8)
 //   Core/CompanionStore.swift
-//     var extraBoxPrice: Int?                  // next extra box price x shop difficulty; nil at 10 boxes
+//     var extraBoxPrice: Int?                  // next extra box price; nil at 10 boxes
 //     var canBuyExtraBox: Bool                 // boxes < maxBoxes && availableTokens >= extraBoxPrice
 //     func buyExtraBox() -> Bool               // adds one empty Box, spentTokens += price; failure changes nothing
 //     shopEntries                              // [egg, shinyCharm (not owned), extraBox (< 10 boxes)], order not asserted
@@ -23,7 +23,7 @@ import XCTest
 //                                              // sets `latestEvent` (the pet/notification line). The counter is
 //                                              // persisted in the save and starts at 0 for saves without it.
 //     init                                     // one-time refund of inventory "mint" x 100M and "rareCandy" x 500M,
-//                                              // each x shop difficulty, into availableTokens; both keys removed;
+//                                              // each, into availableTokens; both keys removed;
 //                                              // a copy of the file kept as companion-state.pre-shop-cleanup-v1.json
 //                                              // next to the save (never overwritten; none when nothing to refund)
 //     grantCandies(from:limitsReady:)          // stays (limit-100% detection for D24) but grants nothing
@@ -60,17 +60,17 @@ final class ShopCleanupScenarioTests: XCTestCase {
         return dir
     }
 
-    private func makeStore(file: URL, shopDifficulty: Double? = nil) throws -> CompanionStore {
+    private func makeStore(file: URL, storedShop: Double? = nil) throws -> CompanionStore {
         let defaults = try XCTUnwrap(UserDefaults(suiteName: "shop-cleanup-\(UUID().uuidString)"))
-        if let shopDifficulty { defaults.set(shopDifficulty, forKey: "shopDifficulty") }
+        if let storedShop { defaults.set(storedShop, forKey: "shopDifficulty") }
         return CompanionStore(provider: StubProvider(value: bulbLine), clock: { epoch }, fileURL: file,
                               rng: SeededRNG(seed: 7), dittoDisguiseRollingEnabled: false, defaults: defaults)
     }
 
-    private func open(_ json: String, shopDifficulty: Double? = nil) throws -> (store: CompanionStore, file: URL) {
+    private func open(_ json: String) throws -> (store: CompanionStore, file: URL) {
         let file = try tempDir().appendingPathComponent("companion-state.json")
         try Data(json.utf8).write(to: file)
-        return (try makeStore(file: file, shopDifficulty: shopDifficulty), file)
+        return (try makeStore(file: file), file)
     }
 
     private func refundBackup(of file: URL) -> URL {
@@ -120,30 +120,18 @@ final class ShopCleanupScenarioTests: XCTestCase {
 
     // MARK: AC2
 
-    func test_Given_ShopDifficulty1_When_ReadingCharmPrice_Then5B() throws {
+    func test_Given_TheShop_When_ReadingCharmPrice_Then5B() throws {
         let f = try open(saveWithBoxes(1, used: 0))
         XCTAssertEqual(ShinyCharm.price, 5 * billion)
         XCTAssertEqual(f.store.price(of: ItemKind.shinyCharm), 5 * billion)
     }
 
-    func test_Given_ShopDifficultyHalf_When_ReadingCharmPrice_Then2_5B() throws {
-        let f = try open(saveWithBoxes(1, used: 0), shopDifficulty: 0.5)
-        XCTAssertEqual(f.store.price(of: ItemKind.shinyCharm), 2_500_000_000)
-    }
-
-    func test_Given_4BAndShopDifficulty1_When_BuyingTheCharm_ThenFailsAndNothingIsDebited() throws {
+    func test_Given_4B_When_BuyingTheCharm_ThenFailsAndNothingIsDebited() throws {
         let f = try open(saveWithBoxes(1, used: 4 * billion))
         XCTAssertFalse(f.store.canBuy(.shinyCharm))
         XCTAssertFalse(f.store.buy(.shinyCharm))
         XCTAssertEqual(f.store.availableTokens, 4 * billion)
         XCTAssertNil(f.store.state.inventory["shinyCharm"])
-    }
-
-    func test_Given_3BAndShopDifficultyHalf_When_BuyingTheCharm_ThenBoughtFor2_5B() throws {
-        let f = try open(saveWithBoxes(1, used: 3 * billion), shopDifficulty: 0.5)
-        XCTAssertTrue(f.store.buy(.shinyCharm))
-        XCTAssertEqual(f.store.availableTokens, 500_000_000)
-        XCTAssertEqual(f.store.state.inventory["shinyCharm"], 1)
     }
 
     // MARK: AC3
@@ -175,15 +163,6 @@ final class ShopCleanupScenarioTests: XCTestCase {
         }
         XCTAssertEqual(s.availableTokens, 100 * billion - 31_250_000_000)
         XCTAssertEqual(ExtraBox.maxBoxes, 10)
-    }
-
-    func test_Given_ShopDifficultyHalfAndPlentyOfTokens_When_ReadingBoxPrices_ThenEachIsHalfTheTableValue() throws {
-        let f = try open(saveWithBoxes(1, used: 100 * billion), shopDifficulty: 0.5)
-        let s = f.store
-        XCTAssertEqual(s.extraBoxPrice, 500_000_000)
-        XCTAssertTrue(s.buyExtraBox())
-        XCTAssertEqual(s.extraBoxPrice, 625_000_000)
-        XCTAssertEqual(s.availableTokens, 99_500_000_000)
     }
 
     func test_Given_FourExtraBoxesBought_When_ReadingTheNextPrice_Then4B() throws {
@@ -341,11 +320,6 @@ final class ShopCleanupScenarioTests: XCTestCase {
         XCTAssertEqual(f.store.availableTokens, 1 * billion + 100_000_000 + 4 * 500_000_000)
     }
 
-    func test_Given_ShopDifficultyHalfAndOneMintFourCandies_When_Opening_ThenRefundUsesTheScaledPrices() throws {
-        let f = try open(state(party: [monSlot("p0")], rep: "p0", inventory: #"{"mint":1,"rareCandy":4}"#), shopDifficulty: 0.5)
-        XCTAssertEqual(f.store.availableTokens, 50_000_000 + 4 * 250_000_000)
-    }
-
     func test_Given_RefundedSave_When_OpeningItAgainAndAgain_ThenTheBalanceIsNotAddedTwice() throws {
         let f = try open(state(party: [monSlot("p0")], rep: "p0", inventory: Self.oldInventory))
         XCTAssertEqual(f.store.availableTokens, 1_300_000_000)
@@ -357,10 +331,10 @@ final class ShopCleanupScenarioTests: XCTestCase {
         XCTAssertNil(third.state.inventory["rareCandy"])
     }
 
-    func test_Given_RefundedSaveAfterAChangeOfShopDifficulty_When_Reopening_ThenNothingIsRefundedAgain() throws {
+    func test_Given_RefundedSaveAndAStoredShopValueAtALaterLaunch_When_Reopening_ThenNothingIsRefundedAgain() throws {
         let f = try open(state(party: [monSlot("p0")], rep: "p0", inventory: Self.oldInventory))
         XCTAssertEqual(f.store.availableTokens, 1_300_000_000)
-        let later = try makeStore(file: f.file, shopDifficulty: 2.0)
+        let later = try makeStore(file: f.file, storedShop: 2.0)
         XCTAssertEqual(later.availableTokens, 1_300_000_000)
     }
 

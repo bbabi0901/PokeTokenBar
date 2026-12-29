@@ -13,7 +13,7 @@ import XCTest
 //         auspiciousArmor "auspicious-armor", maliciousArmor, metalAlloy "metal-alloy", unremarkableTeacup, masterpieceTeacup,
 //         blackAugurite "black-augurite", razorFang "razor-fang", razorClaw "razor-claw", ovalStone "oval-stone", everstone "everstone"
 //       var role: EvolutionItemRole              // 21 use items, 3 held level-up items, everstone = .preventsEvolution
-//       var basePrice: Int                       // difficulty 1.0: use items, everstone and held items 1_000_000_000
+//       var basePrice: Int                       // use items, everstone and held items 1_000_000_000
 //       func displayName(_ language: AppLanguage) -> String   // PokeAPI item name; English fallback
 //     enum EvolutionTimeOfDay { case day, night }                      // day = local 06:00..<18:00
 //     struct ItemEvolution: Equatable, Sendable { let to: Int; let item: EvolutionItem; let gender: PokemonGender?; let timeOfDay: EvolutionTimeOfDay? }
@@ -24,7 +24,7 @@ import XCTest
 //     MonState.heldItem: EvolutionItem?        // save key "heldItem" (raw item name); absent / unknown / non-string -> nil (lenient decode)
 //   Core/CompanionStore.swift (an extension is fine)
 //     func itemCount(_ item: EvolutionItem) -> Int          // state.inventory[item.rawValue] ?? 0
-//     func price(of item: EvolutionItem) -> Int             // basePrice x shop difficulty
+//     func price(of item: EvolutionItem) -> Int             // basePrice
 //     func canBuy(_ item: EvolutionItem) -> Bool            // wallet >= price (several may be owned)
 //     func buy(_ item: EvolutionItem) -> Bool               // spends tokens, inventory +1; failure changes nothing
 //     shopEntries                                           // contains .evolutionItem(x) for every EvolutionItem, always; ascending by price(of: ShopEntry)
@@ -132,19 +132,18 @@ final class EvolutionItemsScenarioTests: XCTestCase {
         return dir
     }
 
-    private func launch(file: URL, clock: ClockBox = ClockBox(), shopDifficulty: Double? = nil) throws -> CompanionStore {
+    private func launch(file: URL, clock: ClockBox = ClockBox()) throws -> CompanionStore {
         let suite = "evo-items-\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         addTeardownBlock { defaults.removePersistentDomain(forName: suite) }
-        if let shopDifficulty { defaults.set(shopDifficulty, forKey: "shopDifficulty") }
         return CompanionStore(provider: Provider(), clock: { clock.date }, fileURL: file,
                               rng: SeededRNG(seed: 7), dittoDisguiseRollingEnabled: false, defaults: defaults)
     }
 
-    private func open(_ json: String, clock: ClockBox = ClockBox(), shopDifficulty: Double? = nil) throws -> (store: CompanionStore, file: URL) {
+    private func open(_ json: String, clock: ClockBox = ClockBox()) throws -> (store: CompanionStore, file: URL) {
         let file = try tempDir().appendingPathComponent("companion-state.json")
         try Data(json.utf8).write(to: file)
-        return (try launch(file: file, clock: clock, shopDifficulty: shopDifficulty), file)
+        return (try launch(file: file, clock: clock), file)
     }
 
     private func push(_ s: CompanionStore, _ total: Int) {
@@ -181,12 +180,12 @@ final class EvolutionItemsScenarioTests: XCTestCase {
         XCTAssertEqual(reopened.availableTokens, 1 * billion)
     }
 
-    func test_Given_ShopDifficultyHalf_When_ReadingPrices_ThenStoneIs500MClawIs500MAndEverstoneIs500M() throws {
-        let f = try open(save(party: [mon("a", path: [4], level: 5)], rep: "a", used: 500_000_000), shopDifficulty: 0.5)
+    func test_Given_1BTokens_When_ReadingPricesAndBuyingAClaw_ThenEachIs1BAndTheWalletIsEmpty() throws {
+        let f = try open(save(party: [mon("a", path: [4], level: 5)], rep: "a", used: 1_000_000_000))
         let s = f.store
-        XCTAssertEqual(s.price(of: EvolutionItem.thunderStone), 500_000_000)
-        XCTAssertEqual(s.price(of: EvolutionItem.razorClaw), 500_000_000)
-        XCTAssertEqual(s.price(of: EvolutionItem.everstone), 500_000_000)
+        XCTAssertEqual(s.price(of: EvolutionItem.thunderStone), 1 * billion)
+        XCTAssertEqual(s.price(of: EvolutionItem.razorClaw), 1 * billion)
+        XCTAssertEqual(s.price(of: EvolutionItem.everstone), 1 * billion)
         XCTAssertEqual(EvolutionItem.razorClaw.basePrice, 1 * billion)
         XCTAssertEqual(EvolutionItem.everstone.basePrice, 1 * billion)
         XCTAssertTrue(s.buy(EvolutionItem.razorClaw))
@@ -218,7 +217,7 @@ final class EvolutionItemsScenarioTests: XCTestCase {
     }
 
     func test_Given_AnyWallet_When_ReadingTheShop_ThenEveryEvolutionItemIsListedAscendingByPriceAlongsideTheOldGoods() throws {
-        let f = try open(save(party: [mon("a", path: [4], level: 5)], rep: "a"), shopDifficulty: 2)
+        let f = try open(save(party: [mon("a", path: [4], level: 5)], rep: "a"))
         let s = f.store
         let listed = Set(s.shopEntries.compactMap { entry -> EvolutionItem? in
             if case .evolutionItem(let item) = entry { return item } else { return nil }
@@ -229,7 +228,7 @@ final class EvolutionItemsScenarioTests: XCTestCase {
         XCTAssertTrue(s.shopEntries.contains(.item(.expShare)))
         let prices = s.shopEntries.map { s.price(of: $0) }
         XCTAssertEqual(prices, prices.sorted(), "ascending by price")
-        XCTAssertEqual(s.price(of: ShopEntry.evolutionItem(.razorFang)), 2 * billion, "the entry price follows the shop difficulty")
+        XCTAssertEqual(s.price(of: ShopEntry.evolutionItem(.razorFang)), 1 * billion, "the entry price is the base price")
     }
 
     func test_Given_TheItemList_When_Listed_ThenItIsExactlyTheFortyTwoNamedItemsAndNoLinkingCord() {

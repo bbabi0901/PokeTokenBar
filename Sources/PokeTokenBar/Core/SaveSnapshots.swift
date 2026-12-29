@@ -180,9 +180,9 @@ enum SaveSnapshotManager {
         listSnapshots(for: stateFileURL).first
     }
 
-    /// Loads the latest valid snapshot as CompanionState, if available.
-    static func loadLatestValidSnapshot(for stateFileURL: URL) -> CompanionState? {
+    /// Loads the latest valid snapshot, if available. The envelope carries the growth scale its state was banked at.
+    static func loadLatestValidSnapshot(for stateFileURL: URL) -> SaveEnvelope? {
         guard let latest = latestSnapshot(for: stateFileURL) else { return nil }
-        return loadState(from: latest.fileURL)
+        return try? loadEnvelope(from: latest.fileURL)
     }
 }

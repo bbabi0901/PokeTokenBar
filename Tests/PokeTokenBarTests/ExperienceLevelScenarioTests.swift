@@ -121,10 +121,10 @@ private func exlCastSave(difficulty d: Double, eggUsage: Int? = nil) -> String {
 /// Two individuals of different groups for the rebase-rounding scenarios (R14): a Venusaur Lv.50 (medium slow, 39M per
 /// level at 1.0) and a boxed Gyarados Lv.61 (slow, 46M). `used` is how far into its level each one is, in tokens at 1.0.
 private let exlRebaseCast: [(id: String, level: Int, group: ExperienceGroup)] = [("v", 50, .mediumSlow), ("g", 61, .slow)]
-private func exlRebaseSave(used: [String: Int]) -> String {
+private func exlRebaseSave(used: [String: Int], difficulty d: Double) -> String {
     func exp(_ id: String) -> Int {
         let m = exlRebaseCast.first { $0.id == id }!
-        return levelStart(m.level, m.group, 1) + used[id]!
+        return levelStart(m.level, m.group, d) + used[id]!
     }
     return exlSave(party: [exlMon("v", base: 1, path: [1, 2, 3], planned: [1, 2, 3], level: 50, exp: exp("v"))], rep: "v",
                    box: [exlMonBody("g", base: 129, path: [129, 130], planned: [129, 130], level: 61, exp: exp("g"))])
@@ -168,17 +168,17 @@ final class ExperienceLevelScenarioTests: XCTestCase {
     }
 
     /// An egg-less install that hatches `base` right away: Lv.5, no usage yet, ledger open at 0 for provider "t".
-    private func hatched(_ base: Int, difficulty: Double = 1) async throws -> CompanionStore {
+    private func hatched(_ base: Int) async throws -> CompanionStore {
         let json = #"{"installBaselineSet":true,"usedSinceInstall":0,"spentTokens":0,"lastDate":"d1","claimedTodayTokensByProvider":{"t":0},"dex":[],"collectedFinals":[]}"#
-        let store = try makeStore(json: json, difficulty: difficulty).store
+        let store = try makeStore(json: json).store
         await store.hatch(baseID: base)
         XCTAssertEqual(store.state.active?.baseID, base)
         XCTAssertEqual(store.state.active?.profile?.level, 5, "a fresh hatch is Lv.5")
         return store
     }
 
-    private func opened(_ party: [String], rep: String, difficulty: Double = 1) async throws -> CompanionStore {
-        let store = try makeStore(json: exlSave(party: party, rep: rep), difficulty: difficulty).store
+    private func opened(_ party: [String], rep: String) async throws -> CompanionStore {
+        let store = try makeStore(json: exlSave(party: party, rep: rep)).store
         await settle(store)
         return store
     }
@@ -341,9 +341,9 @@ final class ExperienceLevelScenarioTests: XCTestCase {
         XCTAssertEqual(s.state.active?.currentID, 130)
     }
 
-    func test_GivenHalfDifficulty_WhenBulbasaurIsOneTokenShortOfLv16_ThenItIsStillBulbasaur() async throws {
-        let s = try await hatched(1, difficulty: 0.5)
-        s.applyUsage(214_500_000 - 1)
+    func test_GivenAHatchedBulbasaur_WhenItIsOneTokenShortOfLv16_ThenItIsStillBulbasaur() async throws {
+        let s = try await hatched(1)
+        s.applyUsage(429_000_000 - 1)
         XCTAssertEqual(level(s), 15)
         XCTAssertEqual(s.state.active?.currentID, 1)
         s.applyUsage(1)
@@ -543,16 +543,15 @@ final class ExperienceLevelScenarioTests: XCTestCase {
         s.state.party.first { $0.id == id }?.mon ?? s.state.boxes.flatMap(\.mons).first { $0.profile?.instanceID == id }
     }
 
-    /// Every cast member keeps its level, species and progress fraction, with experience rebased to `d`.
-    private func assertCastProgress(_ s: CompanionStore, difficulty d: Double, _ note: String,
+    /// Every cast member keeps its level, species and progress fraction, with experience priced at the base costs.
+    private func assertCastProgress(_ s: CompanionStore, _ note: String,
                                     file: StaticString = #filePath, line: UInt = #line) throws {
-        XCTAssertEqual(s.growthDifficulty, d, accuracy: 1e-9, note, file: file, line: line)
         for m in exlCast {
             let mon = try XCTUnwrap(individual(s, m.id), "\(m.id) \(note)", file: file, line: line)
             XCTAssertEqual(s.level(of: mon), m.level, "\(m.id) level \(note)", file: file, line: line)
             XCTAssertEqual(mon.currentID, m.currentID, "\(m.id) species \(note)", file: file, line: line)
             XCTAssertEqual(s.growthProgress(of: mon), m.fraction, accuracy: 1e-6, "\(m.id) bar \(note)", file: file, line: line)
-            XCTAssertEqual(Double(mon.profile?.experienceTokens ?? -1), Double(exlAt(m.level, m.group, m.fraction, d)),
+            XCTAssertEqual(Double(mon.profile?.experienceTokens ?? -1), Double(exlAt(m.level, m.group, m.fraction, 1)),
                            accuracy: 1, "\(m.id) experience \(note)", file: file, line: line)
         }
     }
@@ -603,63 +602,49 @@ final class ExperienceLevelScenarioTests: XCTestCase {
         XCTAssertEqual(HomeProgressCaption.make(store: s), .toNextEvolution(level: 32, tokens: 35 * exlM))
     }
 
-    // MARK: Difficulty keeps each individual's level and its progress inside the level
+    // MARK: A stored difficulty re-prices once at launch, keeping each individual's level and progress inside the level
 
-    func test_GivenThreeIndividualsAtDifferentLevelsAndFractions_WhenTheDifficultyBecomes2_ThenLevelsAndBarsStayAndExperienceIsRebased() async throws {
-        let s = try await opened(from: exlCastSave(difficulty: 1))
-        try assertCastProgress(s, difficulty: 1, "before")
-        s.setGrowthDifficulty(2)
-        try assertCastProgress(s, difficulty: 2, "after 1.0 -> 2.0")
+    func test_GivenThreeIndividualsBankedAtDifficulty2_WhenOpened_ThenLevelsAndBarsStayAndExperienceIsRebased() async throws {
+        let s = try await opened(from: exlCastSave(difficulty: 2), storedDifficulty: 2)
+        try assertCastProgress(s, "after 2.0 at launch")
         // The Venusaur at Lv.50 has no level evolution: its caption counts to Lv.100 from the rebased experience.
         let rep = try XCTUnwrap(individual(s, "v"))
         XCTAssertEqual(HomeProgressCaption.make(store: s),
-                       .toMaxLevel(levelStart(100, .mediumSlow, 2) - (rep.profile?.experienceTokens ?? 0)))
+                       .toMaxLevel(levelStart(100, .mediumSlow) - (rep.profile?.experienceTokens ?? 0)))
     }
 
-    func test_GivenIvysaurLv31At40Percent_WhenTheDifficultyBecomes2_ThenTheCaptionIs60PercentOfTheNewTokensPerLevel() async throws {
-        let s = try await opened([exlMon("iv", base: 1, path: [1, 2], planned: [1, 2, 3], level: 31, exp: exlAt(31, .mediumSlow, 0.4, 1))],
-                                 rep: "iv")
-        s.setGrowthDifficulty(2)
+    func test_GivenIvysaurLv31At40PercentAtDifficulty2_WhenOpened_ThenTheCaptionIs60PercentOfTheBaseTokensPerLevel() async throws {
+        let json = exlSave(party: [exlMon("iv", base: 1, path: [1, 2], planned: [1, 2, 3], level: 31,
+                                          exp: exlAt(31, .mediumSlow, 0.4, 2))], rep: "iv")
+        let s = try await opened(from: json, storedDifficulty: 2)
         XCTAssertEqual(level(s), 31)
         XCTAssertEqual(s.progress, 0.4, accuracy: 1e-6)
-        XCTAssertEqual(HomeProgressCaption.make(store: s), .toNextEvolution(level: 32, tokens: 46_800_000), "60% of 78M")
+        XCTAssertEqual(HomeProgressCaption.make(store: s), .toNextEvolution(level: 32, tokens: 23_400_000), "60% of 39M")
     }
 
-    func test_GivenThreeIndividualsAtDifferentLevelsAndFractions_WhenTheDifficultyBecomesHalf_ThenNobodyJumpsALevelOrEvolves() async throws {
-        let s = try await opened(from: exlCastSave(difficulty: 1))
-        s.setGrowthDifficulty(0.5)
-        // At 19.5M per level the raw experience would have been far past Lv.32 for the Ivysaur; it must stay Lv.31 and Ivysaur.
-        try assertCastProgress(s, difficulty: 0.5, "after 1.0 -> 0.5")
+    func test_GivenThreeIndividualsBankedAtHalfDifficulty_WhenOpened_ThenNobodyJumpsALevelOrEvolves() async throws {
+        let s = try await opened(from: exlCastSave(difficulty: 0.5), storedDifficulty: 0.5)
+        try assertCastProgress(s, "after 0.5 at launch")
         XCTAssertEqual(s.state.active?.currentID, 3)
         XCTAssertNil(s.justEvolvedTo)
     }
 
-    func test_GivenThreeIndividuals_WhenTheDifficultyGoesDownToTenthAndBackToOne_ThenLevelsAndFractionsAreTheSameNoFreeLevels() async throws {
-        let s = try await opened(from: exlCastSave(difficulty: 1))
-        s.setGrowthDifficulty(0.1)
-        try assertCastProgress(s, difficulty: 0.1, "at 0.1")
-        s.setGrowthDifficulty(1)
-        try assertCastProgress(s, difficulty: 1, "back at 1.0")
-        let original = Dictionary(uniqueKeysWithValues: exlCast.map { ($0.id, exlAt($0.level, $0.group, $0.fraction, 1)) })
-        for m in exlCast {
-            XCTAssertEqual(Double(individual(s, m.id)?.profile?.experienceTokens ?? -1), Double(original[m.id]!), accuracy: 1, m.id)
-        }
+    func test_GivenThreeIndividualsBankedAtTenth_WhenOpenedAndRelaunched_ThenLevelsAndFractionsAreTheSameNoFreeLevels() async throws {
+        let (s, dir) = try makeStore(json: exlCastSave(difficulty: 0.1), difficulty: 0.1)
+        await settle(s)
+        try assertCastProgress(s, "from 0.1")
+        let again = try launch(file: dir.appendingPathComponent("companion-state.json"))
+        try assertCastProgress(again, "after a relaunch")
     }
 
-    func test_GivenASaveExportedAtHalfDifficulty_WhenImportedOnADeviceAtDifficulty2_ThenLevelsAndFractionsAreKept() async throws {
-        let source = try await opened(from: exlCastSave(difficulty: 0.5), difficulty: 0.5)
-        try assertCastProgress(source, difficulty: 0.5, "on the source device")
-        let data = try source.exportedSaveData(appVersion: "1.0", deviceName: "source-mac")
-        let envelope = try SaveTransfer.decode(data)
-
-        let device = try await opened([exlMon("local", base: 19, path: [19], planned: [19, 20], level: 10, exp: 5 * 37 * exlM * 2)],
-                                      rep: "local", difficulty: 2)
-        try device.applySave(envelope, todayTokensByProvider: ["t": 0], todayDate: "d1", hasUsageData: true)
-        try assertCastProgress(device, difficulty: 2, "after import at 2.0")
+    func test_GivenASaveExportedAtHalfDifficulty_WhenImported_ThenLevelsAndFractionsAreKept() async throws {
+        let device = try await importing(exlEnvelope(exporter: 0.5, eggUsage: eggUsage, edited: 0.5))
+        try assertCastProgress(device, "after importing a 0.5 save")
+        XCTAssertEqual(eggCredits(device), 800_000, "16% of the egg")
     }
 
-    private func opened(from json: String, difficulty: Double = 1) async throws -> CompanionStore {
-        let store = try makeStore(json: json, difficulty: difficulty).store
+    private func opened(from json: String, storedDifficulty: Double = 1) async throws -> CompanionStore {
+        let store = try makeStore(json: json, difficulty: storedDifficulty).store
         await settle(store)
         return store
     }
@@ -670,17 +655,16 @@ final class ExperienceLevelScenarioTests: XCTestCase {
 
     private func eggCredits(_ s: CompanionStore) -> Int? { s.state.party.first { $0.id == "egg" }?.egg?.usage }
 
-    /// A device at 1.0 with its own individual, then `envelope` applied. Returns what the import left.
-    private func importing(_ envelope: SaveEnvelope, deviceDifficulty: Double = 1) async throws -> CompanionStore {
+    /// A device with its own individual, then `envelope` applied. Returns what the import left.
+    private func importing(_ envelope: SaveEnvelope) async throws -> CompanionStore {
         let device = try await opened([exlMon("local", base: 19, path: [19], planned: [19, 20], level: 10, exp: 5 * 37 * exlM)],
-                                      rep: "local", difficulty: deviceDifficulty)
+                                      rep: "local")
         try device.applySave(envelope, todayTokensByProvider: ["t": 0], todayDate: "d1", hasUsageData: true)
         return device
     }
 
     private func assertSameImport(_ a: CompanionStore, _ b: CompanionStore, _ note: String,
                                   file: StaticString = #filePath, line: UInt = #line) {
-        XCTAssertEqual(a.growthDifficulty, b.growthDifficulty, note, file: file, line: line)
         XCTAssertEqual(eggCredits(a), eggCredits(b), "egg progress \(note)", file: file, line: line)
         for m in exlCast {
             XCTAssertEqual(individual(a, m.id)?.profile?.experienceTokens, individual(b, m.id)?.profile?.experienceTokens,
@@ -696,7 +680,7 @@ final class ExperienceLevelScenarioTests: XCTestCase {
         let edited = try await importing(exlEnvelope(exporter: bound, eggUsage: eggUsage, edited: value))
         let reference = try await importing(exlEnvelope(exporter: bound, eggUsage: eggUsage, edited: bound))
         assertSameImport(edited, reference, "growthDifficulty \(value) = \(bound)", file: file, line: line)
-        try assertCastProgress(edited, difficulty: 1, "after importing \(value)", file: file, line: line)
+        try assertCastProgress(edited, "after importing \(value)", file: file, line: line)
         XCTAssertEqual(Double(eggCredits(edited) ?? -1), Double(expectedEgg), accuracy: 1, "egg progress of \(value)", file: file, line: line)
     }
 
@@ -724,60 +708,51 @@ final class ExperienceLevelScenarioTests: XCTestCase {
                 appVersion: "1.0", deviceName: "source-mac", now: exlEpoch, growthDifficulty: bound)
             try exlEditedEnvelopeData(honest, difficulty: value).write(to: snapshot.fileURL)
             try device.restoreSnapshot(snapshot, todayTokensByProvider: ["t": 0], todayDate: "d1", hasUsageData: true)
-            try assertCastProgress(device, difficulty: 1, "after restoring \(value)")
+            try assertCastProgress(device, "after restoring \(value)")
             XCTAssertEqual(Double(eggCredits(device) ?? -1), Double(egg), accuracy: 1, "egg progress after restoring \(value)")
         }
     }
 
-    // MARK: A save from before the field existed is the importer's own difficulty
+    // MARK: A save from before the field existed is taken as it is
 
-    func test_GivenAnOldEnvelopeWithoutGrowthDifficulty_WhenImportedOnADeviceAtHalfDifficulty_ThenEggProgressAndLevelsAreUnchanged() async throws {
-        let envelope = try exlEnvelope(exporter: 0.5, eggUsage: eggUsage, edited: nil)
+    func test_GivenAnOldEnvelopeWithoutGrowthDifficulty_WhenImported_ThenEggProgressAndLevelsAreUnchanged() async throws {
+        let envelope = try exlEnvelope(exporter: 1, eggUsage: eggUsage, edited: nil)
         XCTAssertNil(envelope.growthDifficulty, "the fixture is an old envelope")
-        let device = try await importing(envelope, deviceDifficulty: 0.5)
-        try assertCastProgress(device, difficulty: 0.5, "an old envelope is taken as this device's difficulty")
+        let device = try await importing(envelope)
+        try assertCastProgress(device, "an old envelope is taken at the base costs")
         XCTAssertEqual(eggCredits(device), eggUsage)
     }
 
     // MARK: Rebase rounding — the last token of a level and fractions that do not divide
 
-    private func rebased(_ json: String, to d: Double) async throws -> CompanionStore {
-        let s = try await opened(from: json)
-        s.setGrowthDifficulty(d)
-        XCTAssertEqual(s.growthDifficulty, d, accuracy: 1e-9)
-        return s
-    }
-
-    func test_GivenIndividualsOneTokenShortOfTheNextLevel_WhenTheDifficultyChanges_ThenTheyStayInTheirLevelWithTheBarNotFull() async throws {
-        let json = exlRebaseSave(used: ["v": perLevel(.mediumSlow) - 1, "g": perLevel(.slow) - 1])
+    func test_GivenIndividualsOneTokenShortOfTheNextLevel_WhenRepricedAtLaunch_ThenTheyStayInTheirLevelWithTheBarNotFull() async throws {
         for d in [0.5, 0.1, 0.77, 2.0] {
-            let s = try await rebased(json, to: d)
+            let json = exlRebaseSave(used: ["v": perLevel(.mediumSlow, d) - 1, "g": perLevel(.slow, d) - 1], difficulty: d)
+            let s = try await opened(from: json, storedDifficulty: d)
             for m in exlRebaseCast {
                 let mon = try XCTUnwrap(individual(s, m.id))
                 let exp = try XCTUnwrap(mon.profile?.experienceTokens)
-                let next = levelStart(m.level + 1, m.group, d)
-                XCTAssertEqual(s.level(of: mon), m.level, "\(m.id) level at \(d)")
-                XCTAssertLessThan(s.growthProgress(of: mon), 1, "\(m.id) bar at \(d)")
-                XCTAssertGreaterThanOrEqual(exp, levelStart(m.level, m.group, d), "\(m.id) not below its level at \(d)")
-                XCTAssertLessThan(exp, next, "\(m.id) experience must stay below the next level's start at \(d)")
-                XCTAssertGreaterThanOrEqual(exp, next - 2, "\(m.id) keeps its last token (within the integer loss) at \(d)")
+                let expected = Double(levelStart(m.level, m.group))
+                    + Double(perLevel(m.group, d) - 1) / Double(perLevel(m.group, d)) * Double(perLevel(m.group))
+                XCTAssertEqual(s.level(of: mon), m.level, "\(m.id) level from \(d)")
+                XCTAssertLessThan(s.growthProgress(of: mon), 1, "\(m.id) bar from \(d)")
+                XCTAssertLessThan(exp, levelStart(m.level + 1, m.group), "\(m.id) below the next level's start from \(d)")
+                XCTAssertEqual(Double(exp), expected, accuracy: 1, "\(m.id) experience from \(d)")
             }
         }
     }
 
-    func test_GivenAFractionOfALevelThatDoesNotDivide_WhenTheDifficultyChanges_ThenItIsKeptWithinOneToken() async throws {
-        let used = ["v": 13_000_001, "g": 15_333_333]   // about a third of 39M and of 46M, each not a multiple of anything
-        let json = exlRebaseSave(used: used)
+    func test_GivenAFractionOfALevelThatDoesNotDivide_WhenRepricedAtLaunch_ThenItIsKeptWithinOneToken() async throws {
         for d in [0.5, 0.1, 0.77, 2.0] {
-            let s = try await rebased(json, to: d)
+            let used = ["v": perLevel(.mediumSlow, d) / 3 + 1, "g": perLevel(.slow, d) / 3 + 1]
+            let s = try await opened(from: exlRebaseSave(used: used, difficulty: d), storedDifficulty: d)
             for m in exlRebaseCast {
                 let mon = try XCTUnwrap(individual(s, m.id))
-                let expected = Double(levelStart(m.level, m.group, d))
-                    + Double(used[m.id]!) / Double(perLevel(m.group)) * Double(perLevel(m.group, d))
-                XCTAssertEqual(s.level(of: mon), m.level, "\(m.id) level at \(d)")
-                XCTAssertEqual(Double(mon.profile?.experienceTokens ?? -1), expected, accuracy: 1, "\(m.id) experience at \(d)")
-                XCTAssertEqual(s.growthProgress(of: mon), Double(used[m.id]!) / Double(perLevel(m.group)), accuracy: 1e-6,
-                               "\(m.id) bar at \(d)")
+                let fraction = Double(used[m.id]!) / Double(perLevel(m.group, d))
+                let expected = Double(levelStart(m.level, m.group)) + fraction * Double(perLevel(m.group))
+                XCTAssertEqual(s.level(of: mon), m.level, "\(m.id) level from \(d)")
+                XCTAssertEqual(Double(mon.profile?.experienceTokens ?? -1), expected, accuracy: 1, "\(m.id) experience from \(d)")
+                XCTAssertEqual(s.growthProgress(of: mon), fraction, accuracy: 1e-6, "\(m.id) bar from \(d)")
             }
         }
     }

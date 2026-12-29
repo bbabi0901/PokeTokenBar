@@ -3,7 +3,7 @@
 enum ExperienceGroup: String, CaseIterable, Sendable {
     case erratic, fast, mediumFast, mediumSlow, slow, fluctuating
 
-    /// Tokens per level at difficulty 1.0 and no repeat boost.
+    /// Tokens per level with no repeat boost.
     var tokensPerLevel: Int {
         switch self {
         case .erratic:     return 22_000_000

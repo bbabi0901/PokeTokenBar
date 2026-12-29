@@ -11,7 +11,7 @@ private final class SessionKeyTestWindow: NSWindow {
 
 @MainActor
 final class SessionKeySettingsRenderingTests: XCTestCase {
-    func testSessionKeyEntryOpensInsideViewportAndPreservesDifficultyControls() async throws {
+    func testSessionKeyEntryOpensInsideViewportAndPreservesWarningControls() async throws {
         let suite = "SessionKeySettingsRendering-\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
@@ -55,14 +55,13 @@ final class SessionKeySettingsRenderingTests: XCTestCase {
             // Newer SwiftUI runtimes draw sliders without NSSlider backing views.
             // Verify each actual track; labels alone must not satisfy this fallback.
             let scroll = try XCTUnwrap(views.compactMap { $0 as? NSScrollView }.first)
-            for label in [companion.l.difficultyGrowthLabel, companion.l.difficultyShopLabel,
-                          companion.l.warning, companion.l.critical] {
+            for label in [companion.l.warning, companion.l.critical] {
                 try await assertVisibleSlider(label: label, host: host.view, scroll: scroll)
             }
         } else {
-            // Growth, shop prices, warning, and critical controls on AppKit-backed runtimes.
-            XCTAssertEqual(nativeSliders.count, 4,
-                           "growth and shop difficulty controls must survive the Settings merge")
+            // Warning and critical controls on AppKit-backed runtimes.
+            XCTAssertEqual(nativeSliders.count, 2,
+                           "warning and critical controls must survive the Settings merge")
         }
         XCTAssertTrue(navigation.showSettings)
         navigation.reset()

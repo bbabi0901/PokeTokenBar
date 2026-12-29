@@ -577,7 +577,8 @@ final class SaveTransferTests: XCTestCase {
         // gmaxSeen(#88) = 진행 — megaSeen 과 같다. 개체의 gmax 값은 개체와 함께 가고, 다이스프는 inventory 에 있다.
         // pendingTrade·appliedTradeIDs(#96) = 기기 장부 — 이 기기의 교환 상대에 묶인 진행 중 기록이라 내보내지도 불러오지도 않는다(encode·sanitized 가 비운다).
         // pokerusDate·pokerusTokensUsed(#115) = 진행 — 개체의 Pokérus 상태(party/boxes 안)와 함께 가야 같은 날이 두 번 판정되지 않는다.
-        let progress: Set<String> = ["usedSinceInstall", "spentTokens", "refundedTokens", "releasedMonCount", "releasedBySpecies", "saveVersion", "party", "boxes", "representativeID",
+        // costsFixed(#151) = 진행 — 토큰 적립분이 어느 가격 기준인지라 적립분과 함께 간다.
+        let progress: Set<String> = ["costsFixed", "usedSinceInstall", "spentTokens", "refundedTokens", "releasedMonCount", "releasedBySpecies", "saveVersion", "party", "boxes", "representativeID",
                                      "dex",
                                      "collectedFinals", "inventory", "expShareEnabled", "friendshipDate", "megaSeen", "gmaxSeen",
                                      "notifiedDexCompletions", "dexCompletionsSeeded", "pokerusDate", "pokerusTokensUsed"]

@@ -73,7 +73,7 @@ enum EvolutionItem: String, Codable, Sendable, CaseIterable, Hashable {
         }
     }
 
-    /// Price at shop difficulty 1.0 (D56): 1B for every item.
+    /// Shop price (D56): 1B for every item.
     var basePrice: Int { 1_000_000_000 }
 
     var spriteName: String { rawValue }

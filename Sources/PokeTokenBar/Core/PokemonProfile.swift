@@ -59,12 +59,12 @@ struct PokemonProfile: Codable, Sendable, Equatable {
     var abilitySlot: Int?
     var abilityName: String?
     var abilityIsHidden: Bool
-    /// The single level source. It never goes down: a harder difficulty keeps the level already earned.
+    /// The single level source. It never goes down: a level already earned is kept.
     var level: Int
     /// Raw tokens this individual received as experience. Nil = a save from before levels (#59), migrated once by the store.
     var experienceTokens: Int?
     /// The level at which evolution was last evaluated. A level above it is a level-up the evolution check has not seen yet;
-    /// the migration and a difficulty change move `level` without it, so those never evolve on their own.
+    /// the migration and re-pricing move `level` without it, so those never evolve on their own.
     var evolutionCheckedLevel: Int?
 
     static func generate(seed: UInt64, instanceID: String = UUID().uuidString) -> PokemonProfile {
@@ -133,24 +133,27 @@ struct PokemonProfile: Codable, Sendable, Equatable {
 
     /// Take `delta` tokens of experience and raise the level to what the total buys. Lv.100 takes nothing more,
     /// and a level already earned is never lowered.
-    mutating func receiveExperience(_ delta: Int, group: ExperienceGroup, difficulty: Double, growthMultiplier: Int) {
+    mutating func receiveExperience(_ delta: Int, group: ExperienceGroup, growthMultiplier: Int) {
         guard level < PokemonBalance.maxLevel else { return }
         let total = (experienceTokens ?? 0) + max(0, delta)
         experienceTokens = min(SaveTransfer.maxTokenValue, total)
         level = max(level, PokemonBalance.level(cumulative: experienceTokens ?? 0, group: group,
-                                                difficulty: difficulty, growthMultiplier: growthMultiplier))
+                                                growthMultiplier: growthMultiplier))
     }
 
-    /// A difficulty change re-prices the tokens, not the progress: keep the level and the fraction already earned inside it.
-    /// Nothing evolves and no level is gained or lost. Nil experience (not migrated yet) has nothing to rebase.
+    /// Re-price experience banked at scale `old` to scale `new`: the tokens change, not the progress, so the level and the
+    /// fraction inside it stay. Nothing evolves. Nil experience (not migrated yet) has nothing to re-price.
     mutating func rebaseExperience(group: ExperienceGroup, growthMultiplier: Int, from old: Double, to new: Double) {
         guard let experience = experienceTokens else { return }
-        let oldPer = PokemonBalance.tokensPerLevel(group: group, difficulty: old, growthMultiplier: growthMultiplier)
-        let newPer = PokemonBalance.tokensPerLevel(group: group, difficulty: new, growthMultiplier: growthMultiplier)
-        let oldStart = PokemonBalance.cumulativeAtStart(of: level, group: group, difficulty: old, growthMultiplier: growthMultiplier)
-        let newStart = PokemonBalance.cumulativeAtStart(of: level, group: group, difficulty: new, growthMultiplier: growthMultiplier)
+        // Not `tokensPerLevel(difficulty:)`: it clamps to 0.1–2.0 and older releases banked outside that range.
+        func perLevel(_ scale: Double) -> Int {
+            max(1, Int((Double(group.tokensPerLevel) * scale / Double(max(1, growthMultiplier))).rounded()))
+        }
+        let levels = min(PokemonBalance.maxLevel, max(PokemonBalance.hatchLevel, level)) - PokemonBalance.hatchLevel
+        let (oldPer, newPer) = (perLevel(old), perLevel(new))
+        let (oldStart, newStart) = (levels * oldPer, levels * newPer)
         let used = min(oldPer - 1, max(0, experience - oldStart))
-        // Integer math: used < oldPer <= ~1.2e9 and newPer <= ~1.2e9 keep the product inside Int.
+        // Integer math: used < oldPer <= ~1.2e9 and newPer <= ~6e7 keep the product inside Int.
         experienceTokens = min(SaveTransfer.maxTokenValue, newStart + used * newPer / oldPer)
     }
 

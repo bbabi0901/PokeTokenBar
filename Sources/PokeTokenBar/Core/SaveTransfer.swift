@@ -19,7 +19,7 @@ struct SaveEnvelope: Codable, Sendable {
     var exportedAt: Date
     var sourceDevice: String
     var state: CompanionState
-    /// The exporter's growth difficulty: experience and egg credits are tokens at that difficulty. Nil in older exports.
+    /// The exporter's growth scale: experience and egg credits are tokens at that scale. Always 1.0 since D65; nil in older exports.
     var growthDifficulty: Double?
 }
 

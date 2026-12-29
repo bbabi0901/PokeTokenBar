@@ -3,7 +3,7 @@ import Foundation
 /// Gigantamax (#88): buying Max Soup (stacks, never leaves the shop) and the soup-per-press toggle (D7, D48).
 extension CompanionStore {
     var maxSoupCount: Int { state.maxSoupCount }
-    var maxSoupPrice: Int { PokemonBalance.scaled(Gigantamax.soupBasePrice, by: shopDifficulty) }
+    var maxSoupPrice: Int { Gigantamax.soupBasePrice }
     var canBuyMaxSoup: Bool { availableTokens >= maxSoupPrice }
 
     @discardableResult

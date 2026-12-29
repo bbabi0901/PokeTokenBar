@@ -101,7 +101,7 @@ enum Rarity: String, Codable, Sendable {
 }
 
 /// 토큰 경제 — 실측 평균(~253M/일) 기준.
-/// 성장은 레벨이다(#59): Lv.1당 토큰은 종의 경험치 그룹이 정하고(`ExperienceGroup`), 난이도를 곱하고 반복 보정으로 나눈다.
+/// 성장은 레벨이다(#59): Lv.1당 토큰은 종의 경험치 그룹이 정하고(`ExperienceGroup`), 반복 보정으로 나눈다.
 enum PokemonBalance {
     /// 알 부화 임계 — 이만큼 토큰을 써야 알이 깨진다(즉시 부화 대신 기대감). 초과분은 부화체 성장에 이월.
     static let eggHatchThreshold = 5_000_000
@@ -110,7 +110,7 @@ enum PokemonBalance {
     static let hatchLevel = 5
     static let maxLevel = 100
 
-    /// 한 레벨에 필요한 토큰 — 그룹 기본값 × 난이도 ÷ 반복 보정, 반올림, 최소 1.
+    /// 한 레벨에 필요한 토큰 — 그룹 기본값 × `difficulty` ÷ 반복 보정, 반올림, 최소 1.
     static func tokensPerLevel(group: ExperienceGroup, difficulty: Double = defaultDifficulty,
                                growthMultiplier: Int = 1) -> Int {
         let tokens = Double(group.tokensPerLevel) * clampDifficulty(difficulty) / Double(max(1, growthMultiplier))
@@ -131,50 +131,18 @@ enum PokemonBalance {
         return (min(maxLevel, max(hatchLevel, level)) - hatchLevel) * perLevel
     }
 
-    // MARK: 난이도 배율 (설정 슬라이더)
+    // MARK: 옛 배율 (D65 이전 설정)
+    // 비용은 고정이다. `difficulty` 인자와 아래 값은 D65 이전에 배율로 적립·내보낸 진행을 환산할 때만 쓴다.
 
-    /// 사용자 조절 배율의 허용 범위. 1 미만이면 기본보다 빠르고·싸며, 1 초과면 느리고·비싸다.
+    /// 마지막 설정 화면이 허용하던 범위.
     static let difficultyRange: ClosedRange<Double> = 0.1...2.0
-    /// 기본값 — 이 값에서 모든 밸런스가 위 상수표 그대로다(기존 동작과 동일).
+    /// 지금의 고정 비용.
     static let defaultDifficulty: Double = 1.0
 
-    /// 저장값을 허용 범위로 조인다. UserDefaults 는 `defaults write` 로 외부에서 쓸 수 있어
-    /// 0·음수·NaN 이 실제로 들어올 수 있고, 배율 0 은 임계 0(진행률 0 나눗셈·퇴화한 진화 루프)이 된다.
+    /// 범위 밖·NaN 배율이 비용 0 이나 트랩이 되지 않게 조인다.
     static func clampDifficulty(_ value: Double) -> Double {
         guard value.isFinite else { return defaultDifficulty }
         return min(max(value, difficultyRange.lowerBound), difficultyRange.upperBound)
-    }
-
-    /// 기본값 × 난이도 — 알 임계·가격 공통. **상수표 자체는 스케일하지 않는다**: 소비 지점에서만 곱해
-    /// 성장 배율과 상점 배율을 서로 독립으로 유지한다.
-    static func scaled(_ base: Int, by difficulty: Double) -> Int {
-        Int((Double(base) * clampDifficulty(difficulty)).rounded())
-    }
-
-    // MARK: 슬라이더 위치 ↔ 배율 (로그 매핑)
-    // 같은 비율의 변화가 같은 거리를 차지한다. 기본값은 트랙의 ±1%에서 스냅한다.
-    private static let defaultSnapWidth = 0.01
-
-    /// 슬라이더 위치(0…1) → 배율.
-    static func difficulty(atPosition position: Double) -> Double {
-        let lo = difficultyRange.lowerBound, hi = difficultyRange.upperBound
-        let p = min(max(position, 0), 1)
-        if abs(p - difficultyPosition(defaultDifficulty)) < defaultSnapWidth { return defaultDifficulty }
-        return snapDifficulty(lo * pow(hi / lo, p))
-    }
-
-    /// 배율 → 슬라이더 위치(0…1).
-    static func difficultyPosition(_ value: Double) -> Double {
-        let lo = difficultyRange.lowerBound, hi = difficultyRange.upperBound
-        return log(clampDifficulty(value) / lo) / log(hi / lo)
-    }
-
-    /// 로그 슬라이더에서 나온 값을 유효숫자 2자리로 정리한다 — 없으면 1.0473 같은 값이 그대로 표시된다.
-    /// 기본값 되돌리기는 여기가 아니라 `difficulty(atPosition:)` 의 위치 스냅이 담당한다.
-    static func snapDifficulty(_ value: Double) -> Double {
-        guard value > 0 else { return difficultyRange.lowerBound }
-        let magnitude = pow(10, (log10(value)).rounded(.down) - 1)
-        return ((value / magnitude).rounded() * magnitude)
     }
 }
 
@@ -194,11 +162,11 @@ enum ItemKind: String, Codable, Sendable, CaseIterable {
 
 /// 학습장치(Exp. Share, D40) 밸런스 상수 — 보유형(1회 구매·영구). 켜면 대표가 받는 토큰의 절반을 파티의 나머지가 받는다.
 enum ExpShare {
-    /// 상점 구매가(난이도 1.0 기준 15억, D56).
+    /// 상점 구매가(15억, D56).
     static let price = 1_500_000_000
 }
 
-/// #61 이전 세이브에 남은 민트·이상한사탕의 일회성 환불 단가(그때의 상점 기본가, 상점 난이도는 환불 때 곱한다).
+/// #61 이전 세이브에 남은 민트·이상한사탕의 일회성 환불 단가(그때의 상점 기본가).
 /// 인벤토리는 rawValue 문자열 키라 `ItemKind` 에서 케이스가 사라져도 옛 세이브는 그대로 디코드된다.
 enum LegacyItemRefund {
     static let mintKey = "mint"
@@ -221,7 +189,7 @@ enum ShinyCharm {
 /// 추가 박스 밸런스 상수(D27·D32). 첫 박스(30칸)는 무료라 `maxBoxes` 는 그것까지 센 총 개수다.
 enum ExtraBox {
     static let maxBoxes = 10
-    /// 난이도 1.0 기준 가격표(순서대로 10/12.5/20/30/40억, 이후 50억 고정, D56).
+    /// 가격표(순서대로 10/12.5/20/30/40억, 이후 50억 고정, D56).
     private static let prices = [1_000_000_000, 1_250_000_000, 2_000_000_000, 3_000_000_000, 4_000_000_000]
     private static let capPrice = 5_000_000_000
     /// 지금까지 산 추가 박스 수(`forPurchased`)에 따른 다음 박스의 기본가.
@@ -450,10 +418,10 @@ struct MonState: Codable, Sendable {
     /// Five-hour segments this individual used tokens in as the representative (#70, Stantler), and the key of the last one counted.
     var usageSegments = 0
     var usageSegmentKey: String?
-    /// Five-hour segments with half the limit (or 100M x difficulty tokens without limit info) used as the representative (Primeape).
+    /// Five-hour segments with half the limit (or 100M tokens without limit info) used as the representative (Primeape).
     var heavySegments = 0
     var heavySegmentKey: String?
-    /// Five-hour segments that reached 100% of the limit (200M x difficulty tokens without limit info) as the representative
+    /// Five-hour segments that reached 100% of the limit (200M tokens without limit info) as the representative
     /// (#84, Sirfetch'd), the key of the last one counted ("t:<unix>" like `heavySegmentKey`), and the weekly limit hits as the
     /// representative (Runerigus) with the key of the last weekly window counted.
     var fullSegments = 0
@@ -681,6 +649,9 @@ struct CompanionState: Codable, Sendable {
     /// Save structure version. 1 = legacy (one raised individual + graduation records), 2 = party/box.
     /// A legacy file is converted while decoding; `isLegacyJSON` tells the store a backup is due.
     var saveVersion = 2
+    /// Token credits in this state are priced at the fixed costs (D65). Absent in older saves, which may still be banked
+    /// at a growth scale; it is saved in the same file as the credits, so they are converted once.
+    var costsFixed = true
     /// Up to 6 cells, each an individual or an egg. The representative slot is the one being raised
     /// (`active`); only it receives tokens.
     var party: [PartySlot] = []
@@ -759,6 +730,7 @@ struct CompanionState: Codable, Sendable {
         }
         lastDate           = c.lenient(String.self, forKey: .lastDate, default: "")
         // 도감은 항목별 격리 — 손상 항목 하나가 도감 전체를 날리지 않게.
+        costsFixed         = c.lenient(Bool.self, forKey: .costsFixed, default: false)
         dex                = c.lenient([Lossy<DexEntry>].self, forKey: .dex, default: []).compactMap(\.value)
         // A broken `saveVersion` must not send a v2 file down the legacy path (that would drop party/boxes).
         if c.lenient(Int.self, forKey: .saveVersion, default: 1) >= 2 || c.contains(.party) || c.contains(.boxes) {

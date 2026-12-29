@@ -18,7 +18,7 @@ private struct HPNoProvider: PokeProviding {
 
 private let hpMon = #"{"baseID":1,"pathIDs":[1,2],"plannedPathIDs":[1,2,3],"stageIndex":1,"usedAtStage":1200000,"rarity":"common","totalForms":3,"isShiny":false,"nature":"modest","profile":{"instanceID":"p0","seed":42,"ivs":{"hp":1,"attack":2,"defense":3,"specialAttack":4,"specialDefense":5,"speed":6},"abilityIsHidden":false,"level":20,"growthTokens":1200000,"moves":[]}}"#
 
-/// One priced good: its new base price (difficulty 1.0) and how to read, check and buy it.
+/// One priced good: its new base price and how to read, check and buy it.
 @MainActor private struct HPGood {
     let name: String
     let basePrice: Int
@@ -73,7 +73,7 @@ final class ShopPriceHalvingScenarioTests: XCTestCase {
         return try JSONEncoder().encode(state)
     }
 
-    private func open(_ data: Data, difficulty: Double = 1.0, file existing: URL? = nil) throws -> Opened {
+    private func open(_ data: Data, file existing: URL? = nil) throws -> Opened {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("shop-price-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         addTeardownBlock { try? FileManager.default.removeItem(at: dir) }
@@ -82,97 +82,64 @@ final class ShopPriceHalvingScenarioTests: XCTestCase {
         let suite = "shop-price-\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         addTeardownBlock { defaults.removePersistentDomain(forName: suite) }
-        defaults.set(difficulty, forKey: "shopDifficulty")
         let store = CompanionStore(provider: HPNoProvider(), clock: { Date(timeIntervalSince1970: 1_700_000_000) }, fileURL: file,
                                    rng: SeededRNG(seed: 7), dittoDisguiseRollingEnabled: false, defaults: defaults)
         return Opened(store: store, file: file, defaults: defaults)
     }
 
-    // MARK: AC1 — difficulty 1.0 prices, each good in its own Given
+    // MARK: AC1 — prices, each good in its own Given
 
     private func assertPrice(_ good: HPGood, file: StaticString = #filePath, line: UInt = #line) throws {
         let s = try open(try save()).store
         XCTAssertEqual(good.price(s), good.basePrice, good.name, file: file, line: line)
     }
 
-    func test_Given_Difficulty1_When_ReadingTheEggPrice_Then500M() throws {
+    func test_Given_TheShop_When_ReadingTheEggPrice_Then500M() throws {
         try assertPrice(hpEgg)
         XCTAssertEqual(FreshEgg.price, 500_000_000)
     }
-    func test_Given_Difficulty1_When_ReadingAUseEvolutionItemPrice_Then1B() throws {
+    func test_Given_TheShop_When_ReadingAUseEvolutionItemPrice_Then1B() throws {
         try assertPrice(hpThunderStone)
         XCTAssertEqual(EvolutionItem.thunderStone.basePrice, 1_000_000_000)
     }
-    func test_Given_Difficulty1_When_ReadingTheEverstonePrice_Then1B() throws {
+    func test_Given_TheShop_When_ReadingTheEverstonePrice_Then1B() throws {
         try assertPrice(hpEverstone)
         XCTAssertEqual(EvolutionItem.everstone.basePrice, 1_000_000_000)
     }
-    func test_Given_Difficulty1_When_ReadingAHeldLevelUpItemPrice_Then1B() throws {
+    func test_Given_TheShop_When_ReadingAHeldLevelUpItemPrice_Then1B() throws {
         try assertPrice(hpRazorFang)
         XCTAssertEqual(EvolutionItem.razorFang.basePrice, 1_000_000_000)
     }
-    func test_Given_Difficulty1_When_ReadingAHeldTradeItemPrice_Then1B() throws {
+    func test_Given_TheShop_When_ReadingAHeldTradeItemPrice_Then1B() throws {
         try assertPrice(hpKingsRock)
         XCTAssertEqual(EvolutionItem.kingsRock.basePrice, 1_000_000_000)
     }
-    func test_Given_Difficulty1_When_ReadingThePeatBlockPrice_Then1B() throws {
+    func test_Given_TheShop_When_ReadingThePeatBlockPrice_Then1B() throws {
         try assertPrice(hpPeatBlock)
         XCTAssertEqual(EvolutionItem.peatBlock.basePrice, 1_000_000_000)
     }
-    func test_Given_Difficulty1_When_ReadingAMegaStonePrice_Then1_25B() throws {
+    func test_Given_TheShop_When_ReadingAMegaStonePrice_Then1_25B() throws {
         try assertPrice(hpMegaStone)
         XCTAssertEqual(hpZardX.basePrice, 1_250_000_000)
     }
-    func test_Given_Difficulty1_When_ReadingTheMaxSoupPrice_Then1_25B() throws {
+    func test_Given_TheShop_When_ReadingTheMaxSoupPrice_Then1_25B() throws {
         try assertPrice(hpMaxSoup)
         XCTAssertEqual(Gigantamax.soupBasePrice, 1_250_000_000)
     }
-    func test_Given_Difficulty1_When_ReadingTheExpSharePrice_Then1_5B() throws {
+    func test_Given_TheShop_When_ReadingTheExpSharePrice_Then1_5B() throws {
         try assertPrice(hpExpShare)
         XCTAssertEqual(ExpShare.price, 1_500_000_000)
     }
-    func test_Given_Difficulty1_When_ReadingTheShinyCharmPrice_Then5B() throws {
+    func test_Given_TheShop_When_ReadingTheShinyCharmPrice_Then5B() throws {
         try assertPrice(hpCharm)
         XCTAssertEqual(ShinyCharm.price, 5_000_000_000)
     }
 
-    func test_Given_Difficulty1_When_ReadingEachExtraBoxPrice_Then1st1B2nd1_25B3rd2B4th3B5th4B6thTo9th5B() throws {
+    func test_Given_TheShop_When_ReadingEachExtraBoxPrice_Then1st1B2nd1_25B3rd2B4th3B5th4B6thTo9th5B() throws {
         for (i, expected) in hpBoxPrices.enumerated() {
             let s = try open(try save(boxes: i + 1)).store   // i extra boxes already bought
             XCTAssertEqual(s.extraBoxPrice, expected, "extra box #\(i + 1)")
             XCTAssertEqual(ExtraBox.price(forPurchased: i), expected, "extra box #\(i + 1) table")
-        }
-    }
-
-    // MARK: AC2 — the shop difficulty multiplies the new base price
-
-    func test_Given_ShopDifficultyHalf_When_ReadingEveryPrice_Then_EachIsTheNewBasePriceTimesHalf() throws {
-        for good in hpAllGoods {
-            let s = try open(try save(), difficulty: 0.5).store
-            XCTAssertEqual(good.price(s), PokemonBalance.scaled(good.basePrice, by: 0.5), good.name)
-            XCTAssertEqual(good.price(s), good.basePrice / 2, good.name)
-        }
-    }
-
-    func test_Given_ShopDifficultyTwo_When_ReadingEveryPrice_Then_EachIsTheNewBasePriceTimesTwo() throws {
-        for good in hpAllGoods {
-            let s = try open(try save(), difficulty: 2.0).store
-            XCTAssertEqual(good.price(s), PokemonBalance.scaled(good.basePrice, by: 2.0), good.name)
-            XCTAssertEqual(good.price(s), good.basePrice * 2, good.name)
-        }
-    }
-
-    func test_Given_ShopDifficulty1_5_When_ReadingTheMegaStoneAndTheEgg_Then_ScaledFromTheNewBase() throws {
-        let s = try open(try save(), difficulty: 1.5).store
-        XCTAssertEqual(hpMegaStone.price(s), 1_875_000_000)
-        XCTAssertEqual(hpEgg.price(s), 750_000_000)
-    }
-
-    func test_Given_ShopDifficultyTwo_When_ReadingEachExtraBoxPrice_Then_EachIsTheNewBasePriceTimesTwo() throws {
-        for (i, base) in hpBoxPrices.enumerated() {
-            let s = try open(try save(boxes: i + 1), difficulty: 2.0).store
-            XCTAssertEqual(s.extraBoxPrice, PokemonBalance.scaled(base, by: 2.0), "extra box #\(i + 1)")
-            XCTAssertEqual(s.extraBoxPrice, base * 2, "extra box #\(i + 1)")
         }
     }
 
@@ -196,15 +163,6 @@ final class ShopPriceHalvingScenarioTests: XCTestCase {
             XCTAssertTrue(o.store.buyExtraBox(), "extra box #\(i + 1)")
             XCTAssertEqual(o.store.state.spentTokens, price, "extra box #\(i + 1)")
             XCTAssertEqual(o.store.state.boxes.count, i + 2)
-        }
-    }
-
-    func test_Given_ShopDifficultyHalfAndExactlyTheScaledPrice_When_Buying_Then_SpentTokensRisesByTheScaledPrice() throws {
-        for good in hpAllGoods {
-            let scaled = good.basePrice / 2
-            let o = try open(try save(used: scaled), difficulty: 0.5)
-            XCTAssertTrue(good.buy(o.store), good.name)
-            XCTAssertEqual(o.store.state.spentTokens, scaled, good.name)
         }
     }
 
@@ -239,8 +197,8 @@ final class ShopPriceHalvingScenarioTests: XCTestCase {
         XCTAssertEqual(LegacyItemRefund.rareCandyPrice, 500_000_000)
         let o = try open(try save(inventory: #"{"mint":2,"rareCandy":3}"#))
         XCTAssertEqual(o.store.availableTokens, 2 * 100_000_000 + 3 * 500_000_000)
-        let half = try open(try save(inventory: #"{"mint":4,"rareCandy":1}"#), difficulty: 0.5)
-        XCTAssertEqual(half.store.availableTokens, 4 * 50_000_000 + 1 * 250_000_000)
+        let other = try open(try save(inventory: #"{"mint":4,"rareCandy":1}"#))
+        XCTAssertEqual(other.store.availableTokens, 4 * 100_000_000 + 1 * 500_000_000)
     }
 
     func test_Given_ASaveWithSpentTokensAndOwnedItems_When_OpeningAfterThePriceChange_Then_ValuesStayAsTheyWere() throws {

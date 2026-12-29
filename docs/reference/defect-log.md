@@ -314,8 +314,8 @@ read_when:
   남은 토큰으로 샌다. 결과는 `MonState.hasGrowthBoost` 에 저장하고 Home 표시·일반 성장·메타몽 리빌이 모두
   `stageThreshold(for:)` 에서 `MonState.phaseThreshold` 에 난이도를 곱한 값을 읽는다.
   #244/#254 통합 시 한쪽 임계값만 선택하면 다른 배율이 사라진다. 기존 테스트는 두 기능을 따로 검증했다.
-  `testRepeatBoostComposesWithDifficultyAndLiveChanges` 는 실제 졸업·재부화 후 두 배율을 합성하고,
-  표시 임계 직전/도달·설정 즉시 변경·최종 졸업까지 검증한다.
+  난이도 설정은 #151 에서 없앴다. 반복 보정의 실제 재부화는
+  `ProfileGrowthIntegrationTests.testEveryRepeatHatchReachesLevel100AtTheLimit` 가 검증한다.
   가드: `testRepeatGrowthIsDecidedFromTheCollectedBaseNotThePlannedFinal`·
   `testRepeatGrowthPersistsAcrossRestartWhileLegacyActiveDefaultsToStandardGrowth`·
   `testRoundTripPreservesActiveRepeatGrowthBoost`·`testBoostedDisguiseRevealsAtTheHalvedThresholdAndANewDittoDropsTheBoost`.
@@ -1647,14 +1647,26 @@ read_when:
   (`rescaled`); `rebuiltProfile`, the rare candy plan and `receiveExperience` read the current difficulty
   for tokens just received, which is correct. Guard: the difficulty scenarios in
   `ExperienceLevelScenarioTests` (three individuals at different levels, groups and fractions, up, down,
-  round trip, import) and `DifficultySaveTests`. Any new place that stores tokens priced at a difficulty
-  must rebase when the difficulty it was priced at can differ from the current one.
+  round trip, import). The setting was removed in #151: the guards are now `ExperienceLevelScenarioTests`,
+  `FixedTokenCostsScenarioTests` and `GrowthRescaleSlotsTests`. Any new place that stores tokens priced at a scale
+  must convert them when that scale can differ from the current one.
+- **A one-time conversion keeps its "done" marker in the same atomic file as the data.** #151 converted the
+  banked progress to fixed costs and recorded "done" only by removing the `UserDefaults` scale keys. The save
+  and the key removal are two writes: with the file written and the removal lost, the next launch converted
+  again (an egg at 60% became 600%, a level at 40% about 100%). The same gap let automatic recovery read an old
+  snapshot at today's costs, because it dropped the envelope's scale. Why tests missed it: the second-launch
+  scenario ran after a successful key removal, never with the keys still there, and the recovery path had no
+  scenario. Fix: `CompanionState.costsFixed` is saved with the progress, every entry path (launch, import,
+  restore, recovery) converts through `fixCosts`, and the pre-conversion file is kept as
+  `companion-state.pre-fixed-costs-v1.json`. Guard: the converted-save-with-keys, recovery and kept-copy
+  scenarios in `FixedTokenCostsScenarioTests`. A new one-time conversion must put its marker in the data file
+  and be tested with the external flag still set.
 - **An imported field added after the sanitizer is easy to miss.** The envelope's `growthDifficulty` (added
   for the rebase above) was read raw by `applySave`: 1e300 crashed `rescaled`'s `Int(...)`, and -5 / 0
   inflated egg usage to 2e12. `SaveTransfer.sanitized` only covered `state`. Fix: `decode` clamps the field
   with `PokemonBalance.clampDifficulty` (import and snapshot restore share that decode). Sweep: no other
-  imported/UserDefaults Double reaches an Int conversion or division (the store's own difficulty keys are
-  already clamped in `init`). Guard: the import-clamp scenarios in `ExperienceLevelScenarioTests`. Any new
+  imported/UserDefaults Double reaches an Int conversion or division (the store's own stored scale is
+  bounded in `fixCosts`). Guard: the import-clamp scenarios in `ExperienceLevelScenarioTests`. Any new
   envelope field must be normalized in `decode` in the same change.
   **Repeated in #61:** `state.releasedMonCount` (free egg per five releases) was decoded with only `max(0, …)`;
   an imported `Int.max` trapped on the next release's `+= 1`. The written rule above did not stop it, so it is

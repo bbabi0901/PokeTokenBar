@@ -11,7 +11,7 @@ import XCTest
 //       // pure, offline. Uses the device's local calendar date of `date`: true when that date is within one day of a full moon
 //       // (a 3-day window, +-1 day tolerance on the astronomical date) AND the local hour is 18...23 or 0..<6 (night = not 06:00..<18:00).
 //   Core/EvolutionItems.swift
-//     EvolutionItem.peatBlock     // rawValue "peat-block" (also the inventory key), role .use, basePrice 1_000_000_000 (10B x shop difficulty),
+//     EvolutionItem.peatBlock     // rawValue "peat-block" (also the inventory key), role .use, basePrice 1_000_000_000,
 //                                 // displayName en "Peat Block", ko "피트블록", every language non-empty
 //       // The item list is now 26 items (22 of role .use). Peat Block has NO row in `ItemEvolutions` (it is gated by the moon, not by a species table).
 //     canUseItem(.peatBlock, on:) / useItem(.peatBlock, on:) / itemTargets(for: .peatBlock) additionally require:
@@ -22,7 +22,7 @@ import XCTest
 //     HiddenEvolution gains (declare AFTER `shed`, all default nil / false):
 //       var releasedCount: Int? = nil     // releases of the evolving species itself (save-wide) needed
 //       var usageSegments: Int? = nil     // segments as representative with tokens used
-//       var heavySegments: Int? = nil     // segments as representative with >= 50% of the 5-hour limit (or >= 100M x difficulty tokens without limit info)
+//       var heavySegments: Int? = nil     // segments as representative with >= 50% of the 5-hour limit (or >= 100M tokens without limit info)
 //       var peatBlock: Bool = false       // needs the Peat Block on a full-moon night
 //       category == .special when any of the four is set (checked before the old rules)
 //     table rows: 625 -> HiddenEvolution(to: 983, releasedCount: 3)      234 -> HiddenEvolution(to: 899, usageSegments: 20)
@@ -48,8 +48,8 @@ import XCTest
 //                     (a use at >= start + 5h opens the next segment starting at THAT use's time).
 //       usageSegments += 1 when the key differs from usageSegmentKey (then usageSegmentKey = key). A 0-token update counts nothing.
 //       heavySegments += 1 when the key differs from heavySegmentKey AND (with a session window: its utilization >= 50;
-//                          without: the tokens used in the segment so far, summed over all providers, >= 100_000_000 x growth difficulty).
-//       Tests only use difficulty 1.0 for the 100M rule. Counting happens BEFORE the level-evolution check of the same update.
+//                          without: the tokens used in the segment so far, summed over all providers, >= 100_000_000).
+//       Counting happens BEFORE the level-evolution check of the same update.
 //       A session window being known makes the token fallback irrelevant. `grantCandies` records the window even before `candyFeatureSeeded`.
 //     Level evolution (evolveByLevel and the Exp. Share path, Lv.100 re-check) applies the four new HiddenEvolution fields:
 //       releasedCount: releasedBySpecies[from] >= n (any individual, representative or not);
@@ -162,20 +162,18 @@ final class SpecialEvolutionScenarioTests: XCTestCase {
         return dir
     }
 
-    private func launch(file: URL, clock: ClockBox = ClockBox(), shopDifficulty: Double? = nil, growthDifficulty: Double? = nil) throws -> CompanionStore {
+    private func launch(file: URL, clock: ClockBox = ClockBox()) throws -> CompanionStore {
         let suite = "special-evo-\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         addTeardownBlock { defaults.removePersistentDomain(forName: suite) }
-        if let shopDifficulty { defaults.set(shopDifficulty, forKey: "shopDifficulty") }
-        if let growthDifficulty { defaults.set(growthDifficulty, forKey: "growthDifficulty") }
         return CompanionStore(provider: Provider(), clock: { clock.date }, fileURL: file,
                               rng: SeededRNG(seed: 7), dittoDisguiseRollingEnabled: false, defaults: defaults)
     }
 
-    private func open(_ json: String, clock: ClockBox = ClockBox(), shopDifficulty: Double? = nil, growthDifficulty: Double? = nil) throws -> (store: CompanionStore, file: URL) {
+    private func open(_ json: String, clock: ClockBox = ClockBox()) throws -> (store: CompanionStore, file: URL) {
         let file = try tempDir().appendingPathComponent("companion-state.json")
         try Data(json.utf8).write(to: file)
-        return (try launch(file: file, clock: clock, shopDifficulty: shopDifficulty, growthDifficulty: growthDifficulty), file)
+        return (try launch(file: file, clock: clock), file)
     }
 
     private func push(_ s: CompanionStore, _ total: Int) {
@@ -672,18 +670,18 @@ final class SpecialEvolutionScenarioTests: XCTestCase {
         XCTAssertEqual(try launch(file: f.file).itemCount(.peatBlock), 1)
     }
 
-    func test_Given_ShopDifficultyHalfAnd900MTokens_When_BuyingPeatBlocks_Then_500MEachAndTheSecondFails() throws {
-        let f = try open(save(party: [mon("u", path: ursaring, level: 40)], rep: "u", used: 900_000_000), shopDifficulty: 0.5)
+    func test_Given_1_9BTokens_When_BuyingPeatBlocks_Then_1BEachAndTheSecondFails() throws {
+        let f = try open(save(party: [mon("u", path: ursaring, level: 40)], rep: "u", used: 1_900_000_000))
         let s = f.store
-        XCTAssertEqual(s.price(of: EvolutionItem.peatBlock), 500_000_000)
+        XCTAssertEqual(s.price(of: EvolutionItem.peatBlock), 1_000_000_000)
         XCTAssertTrue(s.buy(.peatBlock))
-        XCTAssertEqual(s.availableTokens, 400_000_000)
+        XCTAssertEqual(s.availableTokens, 900_000_000)
         XCTAssertFalse(s.buy(.peatBlock))
         XCTAssertEqual(s.itemCount(.peatBlock), 1)
-        XCTAssertEqual(s.availableTokens, 400_000_000)
+        XCTAssertEqual(s.availableTokens, 900_000_000)
     }
 
-    func test_Given_900MTokens_When_BuyingAPeatBlockAtDifficulty1_Then_ItFailsAndNothingChanges() throws {
+    func test_Given_900MTokens_When_BuyingAPeatBlock_Then_ItFailsAndNothingChanges() throws {
         let f = try open(save(party: [mon("u", path: ursaring, level: 40)], rep: "u", used: 900_000_000))
         let s = f.store
         XCTAssertFalse(s.canBuy(.peatBlock))
@@ -1246,34 +1244,19 @@ final class SpecialEvolutionScenarioTests: XCTestCase {
         XCTAssertEqual(updateFirst.heavy, windowFirst.heavy)
     }
 
-    // MARK: Rework 1 — heavy threshold scales with the growth difficulty (AC3)
+    // MARK: Rework 1 — the token fallback of the heavy threshold (AC3)
 
-    private func heavyAfter(tokens: Int, difficulty: Double) async throws -> Int {
+    private func heavyAfter(tokens: Int) async throws -> Int {
         let clock = ClockBox(); clock.date = t0
-        let f = try open(primeapeSave(count: 5), clock: clock, growthDifficulty: difficulty)
-        XCTAssertEqual(f.store.growthDifficulty, difficulty)
+        let f = try open(primeapeSave(count: 5), clock: clock)
         await settle(f.store)
         push(f.store, tokens)
         return f.store.heavySegments(of: "r")
     }
 
-    func test_Given_GrowthDifficultyHalf_When_ASegmentUses60MAnd40M_Then_Only60MCounts() async throws {
-        let sixty = try await heavyAfter(tokens: 60_000_000, difficulty: 0.5)
-        let forty = try await heavyAfter(tokens: 40_000_000, difficulty: 0.5)
-        XCTAssertEqual(sixty, 6)
-        XCTAssertEqual(forty, 5)
-    }
-
-    func test_Given_GrowthDifficultyTwo_When_ASegmentUses150MAnd250M_Then_Only250MCounts() async throws {
-        let small = try await heavyAfter(tokens: 150_000_000, difficulty: 2.0)
-        let big = try await heavyAfter(tokens: 250_000_000, difficulty: 2.0)
-        XCTAssertEqual(small, 5)
-        XCTAssertEqual(big, 6)
-    }
-
-    func test_Given_DifficultyOne_When_ASegmentUsesExactly100MAnd99999999_Then_Only100MCounts() async throws {
-        let exact = try await heavyAfter(tokens: 100_000_000, difficulty: 1.0)
-        let below = try await heavyAfter(tokens: 99_999_999, difficulty: 1.0)
+    func test_Given_NoLimitInfo_When_ASegmentUsesExactly100MAnd99999999_Then_Only100MCounts() async throws {
+        let exact = try await heavyAfter(tokens: 100_000_000)
+        let below = try await heavyAfter(tokens: 99_999_999)
         XCTAssertEqual(exact, 6)
         XCTAssertEqual(below, 5)
     }

@@ -144,20 +144,19 @@ final class TradeReceiveScenarioTests: XCTestCase {
         return dir.appendingPathComponent("companion-state.json")
     }
 
-    private func launch(file: URL, shopDifficulty: Double? = nil, missing: Set<Int> = []) throws -> CompanionStore {
+    private func launch(file: URL, missing: Set<Int> = []) throws -> CompanionStore {
         let suite = "trade-receive-\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         addTeardownBlock { defaults.removePersistentDomain(forName: suite) }
-        if let shopDifficulty { defaults.set(shopDifficulty, forKey: "shopDifficulty") }
         defaults.set(1.0, forKey: "growthDifficulty")
         return CompanionStore(provider: Provider(missing: missing), clock: { Date(timeIntervalSince1970: 1_700_000_000) }, fileURL: file,
                               rng: SeededRNG(seed: 7), dittoDisguiseRollingEnabled: false, defaults: defaults)
     }
 
-    private func open(_ json: String, shopDifficulty: Double? = nil, missing: Set<Int> = []) throws -> (store: CompanionStore, file: URL) {
+    private func open(_ json: String, missing: Set<Int> = []) throws -> (store: CompanionStore, file: URL) {
         let file = try tempFile()
         try Data(json.utf8).write(to: file)
-        return (try launch(file: file, shopDifficulty: shopDifficulty, missing: missing), file)
+        return (try launch(file: file, missing: missing), file)
     }
 
     private func receive(_ s: CompanionStore, _ slotJSON: String, partner: Int? = nil) async -> TradeReceiveResult {
@@ -492,18 +491,18 @@ final class TradeReceiveScenarioTests: XCTestCase {
         XCTAssertFalse(sections.first { $0.group == .heldLevelUp }?.items.contains(.metalCoat) ?? true)
     }
 
-    func test_Given_ShopDifficultyTwoAndFiveBillionTokens_When_BuyingAMetalCoatTwice_Then_ThePriceIsTwoBillionAndTheThirdBuyFails() throws {
-        let f = try open(save(used: 5 * billion), shopDifficulty: 2)
+    func test_Given_2_5BillionTokens_When_BuyingAMetalCoatTwice_Then_ThePriceIsOneBillionAndTheThirdBuyFails() throws {
+        let f = try open(save(used: 2_500_000_000))
         let s = f.store
-        XCTAssertEqual(s.price(of: .metalCoat), 2 * billion)
-        XCTAssertEqual(s.price(of: ShopEntry.evolutionItem(.kingsRock)), 2 * billion)
+        XCTAssertEqual(s.price(of: .metalCoat), 1 * billion)
+        XCTAssertEqual(s.price(of: ShopEntry.evolutionItem(.kingsRock)), 1 * billion)
         XCTAssertTrue(s.buy(EvolutionItem.metalCoat))
         XCTAssertTrue(s.buy(EvolutionItem.metalCoat), "several can be owned")
         XCTAssertEqual(s.itemCount(.metalCoat), 2)
-        XCTAssertEqual(s.availableTokens, 1 * billion)
+        XCTAssertEqual(s.availableTokens, 500_000_000)
         XCTAssertFalse(s.buy(EvolutionItem.metalCoat), "the wallet decides")
         XCTAssertEqual(s.itemCount(.metalCoat), 2)
-        XCTAssertEqual(s.availableTokens, 1 * billion)
+        XCTAssertEqual(s.availableTokens, 500_000_000)
     }
 
     func test_Given_AMetalCoatBought_When_SeeingTheBagAndGivingItToAnOnix_Then_TheBagListsItUnderTradeAndTheOnixHoldsIt() async throws {
