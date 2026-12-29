@@ -234,16 +234,6 @@ struct L {
     var tokenOutput: String { t("출력", "Output", "出力", "Salida", "Sortie", "Saída", "Ausgabe", "Вывод") }
     var tokenCacheWrite: String { t("캐시 쓰기", "Cache write", "キャッシュ書込", "Escritura caché", "Écriture cache", "Gravação cache", "Cache schreiben", "Запись в кэш") }
     var tokenCacheRead: String { t("캐시 읽기", "Cache read", "キャッシュ読込", "Lectura caché", "Lecture cache", "Leitura cache", "Cache lesen", "Чтение кэша") }
-    var originalAppLink: String {
-        t("원작 PokeTokenBar",
-          "Original PokeTokenBar",
-          "原作 PokeTokenBar",
-          "PokeTokenBar original",
-          "PokeTokenBar d'origine",
-          "PokeTokenBar original",
-          "Original: PokeTokenBar",
-          "Оригинал PokeTokenBar")
-    }
     var firstLaunchImportFailed: String {
         t("PokeTokenBar의 데이터를 복사하지 못했다. 원본은 그대로다. 앱을 다시 켜면 다시 시도한다.",
           "Couldn't copy the data from PokeTokenBar. The original is unchanged. Open the app again to retry.",
@@ -254,7 +244,6 @@ struct L {
           "Die Daten von PokeTokenBar konnten nicht kopiert werden. Das Original ist unverändert. Öffne die App erneut, um es noch einmal zu versuchen.",
           "Не удалось скопировать данные из PokeTokenBar. Оригинал не изменён. Откройте приложение снова, чтобы повторить.")
     }
-    var sponsor: String { t("후원", "Sponsor", "支援", "Apoyar", "Soutenir", "Apoiar", "Unterstützen", "Поддержать") }
     var evolutionScrollPrevious: String { t("이전 진화 보기", "Show previous evolutions", "前の進化を見る", "Ver evoluciones anteriores", "Voir les évolutions précédentes", "Ver evoluções anteriores", "Vorherige Entwicklungen anzeigen", "Показать предыдущие эволюции") }
     var evolutionScrollNext: String { t("다음 진화 보기", "Show next evolutions", "次の進化を見る", "Ver evoluciones siguientes", "Voir les évolutions suivantes", "Ver próximas evoluções", "Nächste Entwicklungen anzeigen", "Показать следующие эволюции") }
 

@@ -110,4 +110,25 @@ final class NoUpdateCheckScenarioTests: XCTestCase {
         XCTAssertEqual(fetches, 2)
         XCTAssertNil(checker.available)
     }
+
+    // AC5 (#146): the wiring. The flag tests above pass even if the app builds an enabled checker.
+    func test_GivenTheSources_WhenCommentsAreLeftOut_ThenTheAppBuildsTheCheckerForThisBuildAndNothingElseBuildsOne() throws {
+        let sources = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Sources")
+        let files = try XCTUnwrap(FileManager.default.enumerator(at: sources, includingPropertiesForKeys: nil))
+        var app = ""
+        var direct: [String] = []
+        for case let file as URL in files where file.pathExtension == "swift" {
+            let code = try String(contentsOf: file, encoding: .utf8).components(separatedBy: "\n")
+                .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }.joined(separator: "\n")
+            if file.lastPathComponent == "PokeTokenBarApp.swift" { app = code }
+            if !file.path.hasSuffix("Core/UpdateChecker.swift"),
+               code.range(of: #"\bUpdateChecker(\.init)?\s*\("#, options: .regularExpression) != nil {
+                direct.append(file.lastPathComponent)
+            }
+        }
+        XCTAssertTrue(app.contains("UpdateChecker.forThisBuild("), "the app builds the checker for this build")
+        XCTAssertEqual(direct, [], "a direct init turns the update check on")
+    }
 }

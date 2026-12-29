@@ -49,7 +49,7 @@ final class UpdateChecker {
         self.isEnabled = enabled
         self.clock = clock
         self.defaults = defaults
-        self.fetchLatest = fetchLatest ?? { await Self.liveLatestRelease(repo: "chattymin/PokeTokenBar") }
+        self.fetchLatest = fetchLatest ?? { await Self.liveLatestRelease(repo: "bbabi0901/PokeTokenBarV2") }
     }
 
     static func forThisBuild(currentVersion: String? = nil, clock: @escaping () -> Date = Date.init,
