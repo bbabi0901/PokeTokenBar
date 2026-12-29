@@ -28,7 +28,7 @@ final class MegaEvolutionRenderTests: XCTestCase {
     }
 
     private func monObject(_ id: String, path: [Int], mega: String? = nil) -> String {
-        let megaField = mega.map { #","mega":"\#($0)""# } ?? ""
+        let megaField = mega.map { #","mega":"\#($0)","megaStone":"charizardite-\#($0.suffix(1))""# } ?? ""
         return #"{"baseID":\#(path[0]),"pathIDs":\#(path),"stageIndex":\#(path.count - 1),"usedAtStage":0,"rarity":"common","totalForms":\#(path.count)\#(megaField),"nature":"modest","profile":{"instanceID":"\#(id)","seed":42,"ivs":{"hp":1,"attack":2,"defense":3,"specialAttack":4,"specialDefense":5,"speed":6},"abilityIsHidden":false,"level":52,"growthTokens":0,"moves":[]}}"#
     }
 
