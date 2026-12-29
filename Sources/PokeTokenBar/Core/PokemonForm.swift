@@ -203,7 +203,7 @@ struct PokemonForm: RawRepresentable, Codable, Hashable, Sendable {
         guard let form = resolved(speciesID: speciesID, form: form) else { return name }
         if speciesID == unownSpeciesID { return "\(name) [\(form.symbol)]" }
         if form.isRegional {
-            // The full name ("Galarian Ponyta") once loaded; until then the bare identifier is only a label, so it stays "Name [Label]".
+            // The full name ("Galarian Ponyta"); the bare identifier is only a label, so that stays "Name [Label]".
             guard let label, !label.isEmpty else { return name }
             return label == PokemonNameLocalization.identifier(form.rawValue) ? "\(name) [\(label)]" : label
         }
@@ -257,22 +257,27 @@ extension PokemonForm {
     }
 
     /// Localized form name ("Forme Céleste"), Unown's letter, or the identifier until PokéAPI answers.
+    /// A regional form reads as the whole Pokémon's name, composed with `speciesName` when PokéAPI has none.
     /// Nil for species without forms.
     @MainActor
     static func label(speciesID: Int, form: PokemonForm?, language: AppLanguage,
-                      names: PokemonNameDisplayStore = .shared) -> String? {
+                      speciesName: String? = nil, names: PokemonNameDisplayStore = .shared) -> String? {
         guard let form = resolved(speciesID: speciesID, form: form) else { return nil }
         if speciesID == unownSpeciesID { return form.symbol }
         if hasUnnamedDefault(speciesID: speciesID, form: form) || form.rawValue == Self.regionalDefault {
             return L(language).normalForm
         }
         let translations = nameResource(speciesID: speciesID, form: form).flatMap { names.names[$0] }
-        return translations.flatMap(language.resolveName) ?? PokemonNameLocalization.identifier(form.rawValue)
+        let identifier = PokemonNameLocalization.identifier(form.rawValue)
+        guard form.isRegional else { return translations.flatMap(language.resolveName) ?? identifier }
+        return SpecialFormName.resolve(translations, language: language, speciesName: speciesName, ownIsBareForm: false,
+                                       compose: { form.regionalName($0, speciesID: speciesID, language: language) },
+                                       unloaded: identifier)
     }
 
     @MainActor
     static func displayName(_ name: String, speciesID: Int, form: PokemonForm?, language: AppLanguage) -> String {
         displayName(name, speciesID: speciesID, form: form,
-                    label: label(speciesID: speciesID, form: form, language: language))
+                    label: label(speciesID: speciesID, form: form, language: language, speciesName: name))
     }
 }

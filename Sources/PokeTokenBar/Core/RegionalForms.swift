@@ -104,4 +104,40 @@ extension PokemonForm {
         let resolved = resolved(speciesID: speciesID, form: form)
         return entries(speciesID: speciesID).first { $0.form == resolved }?.pokemonID ?? speciesID
     }
+
+    /// A regional form's name in the app language while PokéAPI has none (#155: it has no ko / ja / es / pt / ru
+    /// regional names): the region with the species name, plus the look where one region alone does not tell it.
+    func regionalName(_ species: String, speciesID: Int, language: AppLanguage) -> String {
+        let l = L(language)
+        let name: String
+        switch rawValue {
+        case "alola":
+            name = l.t("알로라 \(species)", "Alolan \(species)", "アローラ\(species)", "\(species) de Alola",
+                       "\(species) d’Alola", "\(species) de Alola", "Alola-\(species)", "Алольский \(species)")
+        case "galar":
+            name = l.t("가라르 \(species)", "Galarian \(species)", "ガラル\(species)", "\(species) de Galar",
+                       "\(species) de Galar", "\(species) de Galar", "Galar-\(species)", "Галарский \(species)")
+        case "hisui", "white-striped":
+            name = l.t("히스이 \(species)", "Hisuian \(species)", "ヒスイ\(species)", "\(species) de Hisui",
+                       "\(species) de Hisui", "\(species) de Hisui", "Hisui-\(species)", "Хисуйский \(species)")
+        default:
+            name = l.t("팔데아 \(species)", "Paldean \(species)", "パルデア\(species)", "\(species) de Paldea",
+                       "\(species) de Paldea", "\(species) de Paldea", "Paldea-\(species)", "Палдейский \(species)")
+        }
+        let look: String? = switch rawValue {
+        case "paldea-combat":
+            l.t("컴뱃종", "Combat Breed", "コンバット種", "Variedad Combatiente", "Race Combative", "Raça Combate", "Gefechtsvariante", "боевая порода")
+        case "paldea-blaze":
+            l.t("블레이즈종", "Blaze Breed", "ブレイズ種", "Variedad Ardiente", "Race Flamboyante", "Raça Chamas", "Flammenvariante", "огненная порода")
+        case "paldea-aqua":
+            l.t("워터종", "Aqua Breed", "ウォーター種", "Variedad Acuática", "Race Aquatique", "Raça Aquática", "Flutenvariante", "водная порода")
+        case "white-striped":
+            l.t("백색근", "White-Striped", "しろすじ", "Raya Blanca", "Motif Blanc", "Listra Branca", "Weißlinig", "белополосый")
+        // Darmanitan has a second Galarian mode (Zen), so this one is named.
+        case "galar" where speciesID == 555:
+            l.t("노말모드", "Standard Mode", "ノーマルモード", "Modo Normal", "Mode Normal", "Modo Normal", "Normalmodus", "обычный режим")
+        default: nil
+        }
+        return look.map { "\(name) (\($0))" } ?? name
+    }
 }

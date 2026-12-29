@@ -1726,3 +1726,9 @@ read_when:
   nothing failed: the fixtures carried the languages the code hoped for. Fix: `SpecialFormName.resolve` takes the app
   language's own name, else composes it from the species name. Guard: `MegaFormNameScenarioTests`. When a new kind of
   PokéAPI name is shown, check the real response per app language before relying on the fallback.
+- **The same fallback hid regional forms, moves and the egg (#155).** The #152 sweep stopped at the names with their
+  own `label` function: a regional form's `names` has only en / fr / de ("Alolan Raichu" in the Korean app), hidden
+  evolution conditions printed the move identifier, and the egg was the literal "Token Egg". Fix: regional forms go
+  through `SpecialFormName.resolve` in `PokemonForm.label` (pass the species name), move names through the loaded
+  PokéAPI name or `HiddenEvolutions.moveNames`. Guard: `RegionalMoveEggNameScenarioTests`. Sweep for identifiers
+  (`PokemonNameLocalization.identifier`) and string literals shown as names, not only for `resolveName`.
