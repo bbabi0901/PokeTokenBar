@@ -16,6 +16,8 @@ extension L {
     }
     var condDay: String { t("낮(06~18시)", "Daytime (06-18h)", "昼(6〜18時)", "De día (6-18 h)", "Le jour (6-18 h)", "De dia (6-18 h)", "Tagsüber (6-18 Uhr)", "Днём (6-18 ч)") }
     var condNight: String { t("밤(18~06시)", "Night (18-06h)", "夜(18〜6時)", "De noche (18-6 h)", "La nuit (18-6 h)", "De noite (18-6 h)", "Nachts (18-6 Uhr)", "Ночью (18-6 ч)") }
+    var condDayBeforeDusk: String { t("낮(06~17시)", "Daytime (06-17h)", "昼(6〜17時)", "De día (6-17 h)", "Le jour (6-17 h)", "De dia (6-17 h)", "Tagsüber (6-17 Uhr)", "Днём (6-17 ч)") }
+    var condDusk: String { t("황혼(17~18시)", "Dusk (17-18h)", "夕方(17〜18時)", "Al atardecer (17-18 h)", "Au crépuscule (17-18 h)", "Ao entardecer (17-18 h)", "Abenddämmerung (17-18 Uhr)", "В сумерках (17-18 ч)") }
     func condPartySpecies(_ name: String) -> String { t("파티에 \(name)", "\(name) in the party", "パーティに\(name)", "\(name) en el equipo", "\(name) dans l’équipe", "\(name) na equipe", "\(name) im Team", "\(name) в команде") }
     func condPartyType(_ type: String) -> String { t("파티에 \(type) 타입", "A \(type) type in the party", "パーティに\(type)タイプ", "Tipo \(type) en el equipo", "Type \(type) dans l’équipe", "Tipo \(type) na equipe", "\(type)-Typ im Team", "Тип «\(type)» в команде") }
     var condFemale: String { t("암컷", "Female", "メス", "Hembra", "Femelle", "Fêmea", "Weiblich", "Самка") }

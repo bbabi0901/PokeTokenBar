@@ -18,6 +18,7 @@
 //       gender + min_level       -> gender (1 female, 2 male). Both genders at one level only pick the evolved form (Meowstic,
 //                                   Oinkologne): that is a plain level evolution (SpeciesGrowth), not a row here.
 //       time_of_day + min_level  -> timeOfDay (day / night; Rockruff keeps its day and night rows, both to #745)
+//   - By hand (D67): Rockruff's rows name the look they give, plus a dusk row that only the evolution section shows.
 //   - trigger == shed (Nincada -> Shedinja): minLevel 20, shed (the extra individual; the main edge is Ninjask's plain level row).
 //   - trigger == trade (any held_item / trade_species): the trade table below (the detail view's "Trade" rows).
 // Left out: item / held-item rows (ItemEvolutionTable), plain level rows (SpeciesGrowth), every row whose required_pokemon_form,
@@ -65,7 +66,9 @@ extension HiddenEvolutions {
         696: [HiddenEvolution(to: 697, minLevel: 39, timeOfDay: .day)],
         698: [HiddenEvolution(to: 699, minLevel: 39, timeOfDay: .night)],
         734: [HiddenEvolution(to: 735, minLevel: 20, timeOfDay: .day)],
-        744: [HiddenEvolution(to: 745, minLevel: 25, timeOfDay: .day), HiddenEvolution(to: 745, minLevel: 25, timeOfDay: .night)],
+        744: [HiddenEvolution(to: 745, minLevel: 25, timeOfDay: .day, evolvedForm: PokemonForm("midday")),
+              HiddenEvolution(to: 745, minLevel: 25, timeOfDay: .night, evolvedForm: PokemonForm("midnight")),
+              HiddenEvolution(to: 745, minLevel: 25, timeOfDay: .dusk, evolvedForm: PokemonForm("dusk"))],
         753: [HiddenEvolution(to: 754, minLevel: 34, timeOfDay: .day)],
         757: [HiddenEvolution(to: 758, minLevel: 33, gender: .female)],
         762: [HiddenEvolution(to: 763, minLevel: 28, move: "stomp")],

@@ -132,7 +132,8 @@ enum EvolutionItem: String, Codable, Sendable, CaseIterable, Hashable {
 
 /// Local clock: day is 06:00 up to 18:00, night is the rest (D18).
 enum EvolutionTimeOfDay: Sendable {
-    case day, night
+    /// `dusk` only labels Lycanroc's row in the evolution section (D67): `at(_:)` never answers it.
+    case day, night, dusk
 
     static func at(_ date: Date, calendar: Calendar = .current) -> EvolutionTimeOfDay {
         (6..<18).contains(calendar.component(.hour, from: date)) ? .day : .night
