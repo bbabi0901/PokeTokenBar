@@ -42,7 +42,8 @@ variety. The catalog lives in `PokemonForm.catalog`, default form first:
 
 Regional forms (Alola, Galar, Hisui, Paldea) are listed per species in
 `PokemonForm.regionalCatalog` (`Core/RegionalForms.swift`). A species that has
-one hatches in it 20% of the time, split evenly when it has several. Mega and
+one hatches in it 20% of the time, split evenly when it has several.
+White-striped Basculin is in the table above but follows the same 20% rule. Mega and
 Gigantamax looks are states of an individual, not collectible forms: see
 `Core/MegaEvolutions.swift` and `Core/Gigantamax.swift`.
 
@@ -68,6 +69,10 @@ several species show the form, it counts as collected only once every one of
 them is owned in it. There is no duplicate streak counter or guaranteed new
 form, and the draw does not change species weights or shiny odds.
 
+Two kinds of form are not in this weighted draw: regional forms use the 20%
+rule above, and the looks marked in the table as set by an evolution are decided
+when the Pokémon evolves.
+
 ## Pokédex
 
 The main Pokédex shows one cell per species with a form count (`3/4`). The
@@ -87,7 +92,8 @@ keep Unown's letter; their sprite already shows the form. Names are loaded with
 the egg's sprites, when the raised Pokémon's line loads, and by the views that
 show them.
 
-Forms change appearance, names and collection slots. Types, stats, abilities,
+Regional forms use the data of their own PokéAPI variety. Other forms change
+only appearance, names and collection slots. Their types, stats, abilities,
 height, weight and moves continue to use the species' default-form data. When
 these details are loaded for a non-default form, Home and the Pokédex show a
 localized "Data uses the default form" note beside the type badges. The note
@@ -110,7 +116,8 @@ save.
 ## Sprites
 
 Animated GIFs and cache keys use `<id>-<form>` (`492-sky.gif`,
-`201-question.gif`), and the default form keeps the plain `<id>` names. Static
+`201-question.gif`), and the default form keeps the plain `<id>` names. Regional
+forms and the forms of species after #649 use the PokéAPI variety ID instead. Static
 PNGs use the PokeAPI Pokémon ID for forms that are separate Pokémon
 (`10006.png` for Sky Shaymin) and `<id>-<form>` for cosmetic forms
 (`412-sandy.png`).
