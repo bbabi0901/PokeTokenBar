@@ -107,7 +107,7 @@ Shiny hatches keep their distinct colors through every evolution — menu bar, h
 <td width="45%" align="center"><img src="assets/screenshot-pokemon-forms.png" width="300" alt="Rotom form picker and form-specific individuals"><br><small>Production UI rendered locally with sample Pokémon.</small></td>
 <td width="55%" valign="middle">
 <h3>Collect more than one look</h3>
-Collect Rotom appliances, Shaymin's Land and Sky Formes, Deerling seasons, Unown letters and other forms, plus Alolan, Galarian, Hisuian and Paldean Pokémon. A species with a regional form hatches in it 20% of the time. Lycanroc, Dudunsparce, Urshifu and Basculegion get their look when they evolve. The Pokédex shows your form count and the individuals in each form. Make an individual in the party your representative to show its form in the menu bar and on the desktop. Forms stay in saves and exports. Apart from regional forms, types, stats and abilities use the default form’s data.
+Collect Rotom appliances, Shaymin's Land and Sky Formes, Deerling seasons, Unown letters and other forms, plus Alolan, Galarian, Hisuian and Paldean Pokémon. A line with a regional form gets it 20% of the time at hatching; if only a later stage has one, it shows after evolving. Lycanroc, Dudunsparce, Urshifu and Basculegion get their look when they evolve. The Pokédex shows your form count and the individuals in each form. Make an individual in the party your representative to show its form in the menu bar and on the desktop. Forms stay in saves and exports. Apart from regional forms, types, stats and abilities use the default form’s data.
 </td>
 </tr>
 <tr>
@@ -170,10 +170,10 @@ Reset countdowns include the clock time, and the colored percentage stays aligne
 
 ## Also in the box
 
-- **Held items** — click the item icon on a Pokémon to give, swap or take back what it holds. A Pokémon holds one item at a time.
+- **Held items** — select a Pokémon and press the bag button to give it an item. Click the item icon on a Pokémon that already holds one to swap it or take it back. A Pokémon holds one item at a time.
 - **Mega Evolution** — a Pokémon holding its Mega Stone can Mega Evolve and change back for free, as often as you like. Rayquaza needs no stone.
 - **Gigantamax** — feed Max Soup once to a Pokémon whose species has a Gigantamax form (regional forms cannot), then switch its Gigantamax look on and off for free.
-- **Trading** — swap one boxed Pokémon or egg with someone on a nearby Mac that also runs V2. Both sides confirm. Pokémon that evolve by trading evolve on arrival, and each one remembers its Original Trainer.
+- **Trading** — swap one boxed Pokémon or egg with someone on a nearby Mac that also runs V2. Both sides confirm. Pokémon that evolve by trading evolve on arrival when their conditions are met, and each one remembers its Original Trainer.
 - **Pokérus** — your representative can catch it on days you use tokens, and it can spread to neighbors in the party. An infected Pokémon gains double experience for 1 to 4 days.
 - **Growth progress** — A hatch from a line whose final form you already have grows <b>2× faster</b>. Hover the hatch or growth bar on Home to see used tokens, the target, and progress as a percentage.
 - **Menu-bar shortcuts** — right-click or Control-click for today's summary, Refresh, Pokédex, Settings, floating-pet visibility, and Quit.

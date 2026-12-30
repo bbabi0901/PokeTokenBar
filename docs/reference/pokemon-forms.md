@@ -41,8 +41,9 @@ variety. The catalog lives in `PokemonForm.catalog`, default form first:
 | Dudunsparce #982 | two-segment, three-segment (1% when it evolves) |
 
 Regional forms (Alola, Galar, Hisui, Paldea) are listed per species in
-`PokemonForm.regionalCatalog` (`Core/RegionalForms.swift`). A species that has
-one hatches in it 20% of the time, split evenly when it has several.
+`PokemonForm.regionalCatalog` (`Core/RegionalForms.swift`). A line that has one
+gets it 20% of the time at hatching, split evenly when it has several. If only a
+later stage has the form (Raichu), it shows after evolving.
 White-striped Basculin is in the table above but follows the same 20% rule. Mega and
 Gigantamax looks are states of an individual, not collectible forms: see
 `Core/MegaEvolutions.swift` and `Core/Gigantamax.swift`.
