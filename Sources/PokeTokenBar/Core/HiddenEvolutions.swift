@@ -56,6 +56,8 @@ struct HiddenEvolution: Equatable, Sendable {
     var partyReleases: Int? = nil
     /// Tokens used while the individual was the representative (Gimmighoul, D67).
     var leadTokens: Int? = nil
+    /// The look this row gives, for species whose rows differ only in that (Lycanroc, D67).
+    var evolvedForm: PokemonForm? = nil
 
     static let friendshipNeeded = 6
     static let friendshipMax = 10
@@ -92,7 +94,12 @@ struct HiddenEvolution: Equatable, Sendable {
         if let minLevel, move == nil { parts.append("Lv.\(minLevel)") }
         if friendship { parts.append(l.condFriendship(Self.friendshipNeeded)) }
         if let move { parts.append(l.condMove(moveName(move, language), level: minLevel ?? 0)) }
-        if let timeOfDay { parts.append(timeOfDay == .day ? l.condDay : l.condNight) }
+        switch timeOfDay {
+        case .day: parts.append(evolvedForm == nil ? l.condDay : l.condDayBeforeDusk)   // Midday ends where Dusk starts
+        case .night: parts.append(l.condNight)
+        case .dusk: parts.append(l.condDusk)
+        case nil: break
+        }
         if let partySpecies { parts.append(l.condPartySpecies(l.speciesLabel(partySpecies))) }
         if let partyType { parts.append(l.condPartyType(SpeciesTypes.menuName(of: partyType, language: language))) }
         if let gender, gender != .genderless { parts.append(gender == .female ? l.condFemale : l.condMale) }

@@ -118,9 +118,22 @@ extension CompanionStore {
             evolved.stageIndex += 1
             evolved.adoptFormOfEvolution(to: next.speciesID)
             if let details = pokemonDetailsByID[next.speciesID] { evolved.profile?.enrich(with: details) }
-            return evolved
+            return withEvolvedLook(evolved)
         }
-        return evolvedByItem(mon, to: next)
+        return withEvolvedLook(evolvedByItem(mon, to: next))
+    }
+
+    /// The look decided at the moment of evolving (D67). Both species are reached through a hidden condition only.
+    private func withEvolvedLook(_ mon: MonState) -> MonState {
+        var mon = mon
+        switch mon.currentID {
+        case 745:
+            let isDusk = Calendar.current.component(.hour, from: now) == 17
+            mon.form = PokemonForm(isDusk ? "dusk" : EvolutionTimeOfDay.at(now) == .day ? "midday" : "midnight")
+        case 982: mon.form = PokemonForm(nextRandom() % 100 == 0 ? "three-segment" : "two-segment")
+        default: break
+        }
+        return mon
     }
 
     /// The Shedinja row that goes with the main level edge `mon` is about to take at `level`.
@@ -170,9 +183,13 @@ extension CompanionStore {
         }
         rows += rules.trades.map { EvolutionRow(speciesID: $0, condition: .trade, form: form($0)) }
         var seenHidden = Set<Int>()
-        for edge in rules.hidden where seenHidden.insert(edge.to).inserted {   // Rockruff: one row for day and night
-            rows.append(EvolutionRow(speciesID: edge.to, condition: state.ownsSpecies(edge.to) ? .revealed(edge) : .hidden(edge.category),
-                                     form: form(edge.to)))
+        for edge in rules.hidden {
+            // Any look registers the species (`ownsSpecies` without a form only asks for the default one).
+            let owned = state.ownsSpecies(edge.to) || !state.collectedForms(speciesID: edge.to).isEmpty
+            // One row per species; once registered, one per look (Rockruff's three, D67).
+            guard seenHidden.insert(edge.to).inserted || (owned && edge.evolvedForm != nil) else { continue }
+            rows.append(EvolutionRow(speciesID: edge.to, condition: owned ? .revealed(edge) : .hidden(edge.category),
+                                     form: owned ? edge.evolvedForm ?? form(edge.to) : form(edge.to)))
         }
         guard !rows.isEmpty else { return nil }
         let sorted = rows.enumerated().sorted { ($0.element.speciesID, $0.offset) < ($1.element.speciesID, $1.offset) }.map(\.element)

@@ -85,8 +85,8 @@ extension PokemonForm {
         rawValue == "alola" || rawValue == "galar" || rawValue == "hisui" || rawValue.hasPrefix("paldea") || rawValue == "white-striped"
     }
 
-    /// Basculegion's male / female look is the result of an evolution; nothing hatches with it.
-    var isHatchable: Bool { rawValue != "male" && rawValue != "female" }
+    /// Basculegion's gender, Lycanroc's and Dudunsparce's looks are results of an evolution; nothing hatches with them.
+    var isHatchable: Bool { !["male", "female", "midday", "midnight", "dusk", "two-segment", "three-segment"].contains(rawValue) }
 
     /// The species' regional forms in catalog order. Empty when it has none.
     static func regionalForms(speciesID: Int) -> [PokemonForm] {
