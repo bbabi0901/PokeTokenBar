@@ -411,15 +411,19 @@ final class KoreanPlainTextScenarioTests: XCTestCase {
         }
     }
 
-    func test_GivenEveryUseItem_WhenReadingInEveryLanguage_ThenStonesShareOneTextAndTheRestAnother() {
+    func test_GivenEveryUseItem_WhenReadingInEveryLanguage_ThenStonesShareOneTextTheRestAnotherAndTheD67ItemsHaveTheirOwn() {
         XCTAssertEqual(EvolutionItemGroup.stones.items.count, 10)
         for language in AppLanguage.allCases {
             let l = L(language)
             let stones = Set(EvolutionItemGroup.stones.items.map { l.evolutionItemDescription($0) })
-            let others = Set(EvolutionItemGroup.useItems.items.map { l.evolutionItemDescription($0) })
+            let own: [EvolutionItem] = [.strawberrySweet, .scrollOfDarkness, .scrollOfWaters]   // #159
+            let others = Set(EvolutionItemGroup.useItems.items.filter { !own.contains($0) }.map { l.evolutionItemDescription($0) })
+            let ownTexts = Set(own.map { l.evolutionItemDescription($0) })
             XCTAssertEqual(stones.count, 1, "\(language)")
             XCTAssertEqual(others.count, 1, "\(language)")
             XCTAssertNotEqual(stones, others, "\(language)")
+            XCTAssertEqual(ownTexts.count, 3, "\(language)")
+            XCTAssertTrue(ownTexts.isDisjoint(with: stones.union(others)), "\(language)")
         }
     }
 
