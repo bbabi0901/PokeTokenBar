@@ -69,13 +69,26 @@ struct HiddenEvolution: Equatable, Sendable {
         return .timeOfDay
     }
 
+    /// The PokéAPI name of `move`, for the view that shows the condition to request.
+    var moveNameResource: PokemonNameResource? { move.map { PokemonNameResource(kind: .move, name: $0) } }
+
+    /// The loaded name in the app language, else `HiddenEvolutions.moveNames`, else English.
+    @MainActor
+    private func moveName(_ move: String, _ language: AppLanguage) -> String {
+        let loaded = moveNameResource.flatMap { PokemonNameDisplayStore.shared.names[$0] }
+        return language.apiCodes.lazy.compactMap { loaded?[$0] }.first
+            ?? HiddenEvolutions.moveNames[move]?[language]
+            ?? loaded?["en"] ?? PokemonNameLocalization.identifier(move)
+    }
+
     /// The revealed condition, one short line.
+    @MainActor
     func conditionText(_ language: AppLanguage) -> String {
         let l = L(language)
         var parts: [String] = []
         if let minLevel, move == nil { parts.append("Lv.\(minLevel)") }
         if friendship { parts.append(l.condFriendship(Self.friendshipNeeded)) }
-        if let move { parts.append(l.condMove(PokemonNameLocalization.identifier(move), level: minLevel ?? 0)) }
+        if let move { parts.append(l.condMove(moveName(move, language), level: minLevel ?? 0)) }
         if let timeOfDay { parts.append(timeOfDay == .day ? l.condDay : l.condNight) }
         if let partySpecies { parts.append(l.condPartySpecies(l.speciesLabel(partySpecies))) }
         if let partyType { parts.append(l.condPartyType(SpeciesTypes.menuName(of: partyType, language: language))) }
@@ -96,4 +109,20 @@ struct HiddenEvolution: Equatable, Sendable {
 enum HiddenEvolutions {
     static func edges(from number: Int) -> [HiddenEvolution] { table[number] ?? [] }
     static func tradeTargets(from number: Int) -> [Int] { tradeTable[number] ?? [] }
+
+    /// The move conditions' names until PokéAPI's are loaded, copied from `/move/<name>` (#155). It has no pt / ru names,
+    /// and English is the identifier.
+    static let moveNames: [String: [AppLanguage: String]] = [
+        "ancient-power": [.ko: "원시의힘", .ja: "げんしのちから", .es: "Poder Pasado", .fr: "Pouvoir Antique", .de: "Antik-Kraft"],
+        "barb-barrage": [.ko: "독침천발", .ja: "どくばりセンボン", .es: "Mil Púas Tóxicas", .fr: "Multitoxik", .de: "Giftstachelregen"],
+        "double-hit": [.ko: "더블어택", .ja: "ダブルアタック", .es: "Doble Golpe", .fr: "Coup Double", .de: "Doppelschlag"],
+        "dragon-cheer": [.ko: "드래곤옐", .ja: "ドラゴンエール", .es: "Bramido Dragón", .fr: "Cri Draconique", .de: "Drachenschrei"],
+        "dragon-pulse": [.ko: "용의파동", .ja: "りゅうのはどう", .es: "Pulso Dragón", .fr: "Draco-Choc", .de: "Drachenpuls"],
+        "hyper-drill": [.ko: "하이퍼드릴", .ja: "ハイパードリル", .es: "Hipertaladro", .fr: "Hyperceuse", .de: "Hyperbohrer"],
+        "mimic": [.ko: "흉내내기", .ja: "ものまね", .es: "Mimético", .fr: "Copie", .de: "Mimikry"],
+        "rollout": [.ko: "구르기", .ja: "ころがる", .es: "Rodar", .fr: "Roulade", .de: "Walzer"],
+        "stomp": [.ko: "짓밟기", .ja: "ふみつけ", .es: "Pisotón", .fr: "Écrasement", .de: "Stampfer"],
+        "taunt": [.ko: "도발", .ja: "ちょうはつ", .es: "Mofa", .fr: "Provoc", .de: "Verhöhner"],
+        "twin-beam": [.ko: "트윈빔", .ja: "ツインビーム", .es: "Láser Doble", .fr: "Double Laser", .de: "Doppelstrahl"],
+    ]
 }
