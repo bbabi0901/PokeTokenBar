@@ -247,6 +247,7 @@ struct PopoverView: View {
             footer
         }
         .padding(PopoverMetrics.padding)
+        .hostsHeldItemWindow(store: companion)
     }
 
     // MARK: 헤더 — 오늘 합계 + provider/토큰타입 분해

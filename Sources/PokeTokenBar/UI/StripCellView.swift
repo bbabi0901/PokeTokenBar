@@ -16,6 +16,9 @@ struct StripCellView: View {
     /// The mark's hover bubble; nil = no individual to describe.
     var pokerusHelp: PokerusHelp? = nil
     let spriteStore: SpriteStore
+    /// The held item's name, and what a click on its icon does (nil = the icon only shows).
+    var itemName: String? = nil
+    var onItem: (() -> Void)? = nil
     let onTap: () -> Void
 
     var body: some View {
@@ -53,6 +56,11 @@ struct StripCellView: View {
             .buttonStyle(.plain)
             .help(label)
             .accessibilityLabel(label)
+            .overlay(alignment: .bottomTrailing) {
+                if let entry = cell.heldItem {
+                    HeldItemBadge(entry: entry, name: itemName ?? "", action: onItem).padding(2)
+                }
+            }
         }
     }
 

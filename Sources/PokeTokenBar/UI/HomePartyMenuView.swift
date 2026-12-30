@@ -112,6 +112,7 @@ struct HomePartyMenuView<LeadSprite: View>: View {
             }
         }
         .modifier(LayoutReport(onLayout: onLayout, space: Self.space))
+        .heldItemWindow(controller.itemWindowSlotID) { [controller] in controller.closeItemWindow() }
         // Types for the lead card and the stripes; cached after the first fetch.
         // Keyed by the set of species, not the party order: reordering ([Make lead]) must not cancel a
         // fetch in flight, which would leave that species' types neutral until the Home reopens.
@@ -182,7 +183,9 @@ struct HomePartyMenuView<LeadSprite: View>: View {
                 .buttonStyle(.plain)
                 .disabled(!leadHasActions)
                 if let level = lead.level { Text("Lv.\(level)").font(.caption.weight(.medium)).foregroundStyle(.secondary) }
-                leadSprite.frame(maxWidth: .infinity)
+                leadSprite
+                    .overlay(alignment: .bottomTrailing) { badge(lead) }
+                    .frame(maxWidth: .infinity)
             }
             .fixedSize(horizontal: false, vertical: true)   // never squeezed to make room for a roomier block below
             if lead.kind == .mon {
@@ -278,6 +281,15 @@ struct HomePartyMenuView<LeadSprite: View>: View {
             .buttonStyle(.plain)
             .help(row.name)
             .accessibilityLabel(row.name)
+            // Beside the row button, not inside it, so it is clickable: the sprite's bottom right corner.
+            .overlay(alignment: .bottomLeading) { badge(row).offset(x: 6 + Self.rowSpriteBox - 13, y: -1) }
+        }
+    }
+
+    @ViewBuilder
+    private func badge(_ row: HomePartyRow) -> some View {
+        if let entry = row.heldItem, let id = row.slotID {
+            HeldItemBadge(entry: entry, name: store.shopEntryName(entry)) { controller.openItemWindow(id) }
         }
     }
 
@@ -305,21 +317,14 @@ struct HomePartyMenuView<LeadSprite: View>: View {
                         Text(slotName).font(.caption.weight(.semibold)).lineLimit(1).truncationMode(.tail)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    ForEach(actions.filter { !$0.kind.isMega }, id: \.kind) { action in
-                        Button(title(action.kind, l)) { controller.perform(action.kind) }
-                            .buttonStyle(.bordered).controlSize(.small).fixedSize()
-                            .disabled(action.disabledReason != nil)
-                            .help(action.disabledReason?.text(in: l) ?? title(action.kind, l))
-                    }
-                }
-                let megaActions = actions.filter { $0.kind.isMega }
-                if !megaActions.isEmpty {
-                    HStack(spacing: 6) {
-                        ForEach(megaActions, id: \.kind) { action in
-                            Button(title(action.kind, l)) { controller.perform(action.kind) }
-                                .buttonStyle(.bordered).controlSize(.small).fixedSize()
+                    ForEach(actions, id: \.kind) { action in
+                        Button { controller.perform(action.kind) } label: {
+                            if action.kind == .heldItem { Image(systemName: "bag") } else { Text(title(action.kind, l)) }
                         }
-                        Spacer(minLength: 0)
+                        .buttonStyle(.bordered).controlSize(.small).fixedSize()
+                        .disabled(action.disabledReason != nil)
+                        .help(action.disabledReason?.text(in: l) ?? title(action.kind, l))
+                        .accessibilityLabel(title(action.kind, l))
                     }
                 }
                 if let reason = actions.compactMap(\.disabledReason).first {
@@ -337,9 +342,7 @@ struct HomePartyMenuView<LeadSprite: View>: View {
         case .makeRepresentative: l.partyMakeRepresentative
         case .sendToBox: l.partySendToBox
         case .release: l.partyRelease
-        case .megaEvolve(let pokemonID): MegaEvolutions.buttonTitle(pokemonID: pokemonID, language: store.language)
-        case .revertMega, .revertGigantamax: l.partyRevertMega
-        case .gigantamax: l.partyGigantamax
+        case .heldItem: l.partyItem
         }
     }
 }

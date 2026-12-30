@@ -65,7 +65,7 @@ final class PartyStripTests: XCTestCase {
 
     func test_GivenNoBoxesAtAll_WhenReadingSendToBox_ThenItIsEnabledAndCreatesABox() throws {
         let s = try store(party: [mon("a"), mon("b")], boxes: "[]", rep: "a")
-        XCTAssertNil(PartyStrip.actions(for: "b", in: s.state)[1].disabledReason)
+        XCTAssertNil(PartyStrip.actions(for: "b", in: s.state).first { $0.kind == .sendToBox }?.disabledReason)
         let c = PartyStripController(store: s)
         c.select("b"); c.perform(.sendToBox)
         XCTAssertEqual(s.state.party.map(\.id), ["a"])

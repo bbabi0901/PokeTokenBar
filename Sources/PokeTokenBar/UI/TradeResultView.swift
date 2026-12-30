@@ -33,7 +33,7 @@ struct TradeResultView: View {
                     HStack(spacing: 4) {
                         Text("Lv.\(store.level(of: mon))").font(.caption).monospacedDigit().foregroundStyle(.secondary)
                         Text("·").font(.caption).foregroundStyle(.tertiary)
-                        HeldItemLabel(item: mon.heldItem, language: store.language, l: l)
+                        HeldItemLabel(item: mon.heldEntry, language: store.language, l: l)
                     }
                     Text(OriginalTrainerText.line(for: mon.originalTrainer, myName: model.trainerName, l: l))
                         .font(.caption).foregroundStyle(.secondary)

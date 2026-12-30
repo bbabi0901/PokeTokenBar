@@ -57,7 +57,7 @@ extension CompanionStore {
 
     /// Party then box individuals. Eligible = the item can be used on it (use items) or held by it (the other roles).
     func itemTargets(for item: EvolutionItem) -> [ItemTarget] {
-        state.individualIDs.map { ItemTarget(instanceID: $0, isEligible: item.role == .use ? canUseItem(item, on: $0) : true) }
+        state.individualIDs.map { ItemTarget(instanceID: $0, isEligible: item.role == .use ? canUseItem(item, on: $0) : !isPromisedInTrade($0)) }
     }
 
     func heldItem(of instanceID: String) -> EvolutionItem? { state.individual(id: instanceID)?.heldItem }
@@ -76,7 +76,9 @@ extension CompanionStore {
     /// Species name and level of an individual, for the target list and the holder line.
     func individualLabel(_ instanceID: String) -> String {
         guard let mon = state.individual(id: instanceID) else { return "" }
-        let name = PartyStrip.displayName(for: PartySlot(id: instanceID, mon: mon), language: language)
+        // The same name source as the home card: the loaded line for the lead, the saved names otherwise.
+        let name = instanceID == state.representativeID && currentLine != nil ? displayName
+            : PartyStrip.displayName(for: PartySlot(id: instanceID, mon: mon), language: language)
         return "\(name) Lv.\(level(of: mon))"
     }
 
@@ -90,7 +92,8 @@ extension CompanionStore {
     }
 
     func canUseItem(_ item: EvolutionItem, on instanceID: String) -> Bool {
-        guard item.role == .use, itemCount(item) >= 1, let mon = state.individual(id: instanceID),
+        // Evolving a promised one would spend the item on an individual that leaves as it was offered.
+        guard item.role == .use, itemCount(item) >= 1, !isPromisedInTrade(instanceID), let mon = state.individual(id: instanceID),
               mon.heldItem != .everstone, !mon.hasSpecialLook, mon.dittoDisguise == nil || mon.dittoRevealed else { return false }
         return useTarget(item, for: mon) != nil
     }
@@ -149,32 +152,40 @@ extension CompanionStore {
 
     // MARK: Give and take back
 
-    /// Holds the item (one per individual): a previously held item returns to the bag.
+    /// Holds the item (one per individual): what it held before, item or Mega Stone, returns to the bag.
     @discardableResult
     func giveItem(_ item: EvolutionItem, to instanceID: String) -> Bool {
-        guard item.role != .use, itemCount(item) >= 1, var mon = state.individual(id: instanceID) else { return false }
-        let previous = mon.heldItem
-        let remaining = itemCount(item) - 1
-        mon.heldItem = item
+        guard item.role != .use, itemCount(item) >= 1, !isPromisedInTrade(instanceID), var mon = state.individual(id: instanceID) else { return false }
         mutateState {
-            if let previous { $0.inventory[previous.rawValue, default: 0] += 1 }
-            $0.inventory[item.rawValue, default: 0] = remaining + (previous == item ? 1 : 0)
+            $0.inventory[item.rawValue, default: 0] -= 1
+            $0.returnHeld(from: &mon)
+            mon.heldItem = item
             $0.setIndividual(id: instanceID, mon)
         }
         save()
         return true
     }
 
+    /// Takes back the evolution item or the Mega Stone (which switches its Mega off).
     @discardableResult
     func takeBackItem(from instanceID: String) -> Bool {
-        guard var mon = state.individual(id: instanceID), let item = mon.heldItem else { return false }
-        mon.heldItem = nil
+        guard !isPromisedInTrade(instanceID), var mon = state.individual(id: instanceID), mon.heldEntry != nil else { return false }
         mutateState {
-            $0.inventory[item.rawValue, default: 0] += 1
+            $0.returnHeld(from: &mon)
             $0.setIndividual(id: instanceID, mon)
         }
         save()
         return true
+    }
+
+    /// What the bag has that this individual can hold: evolution items, then fitting Mega Stones. Not what it holds already.
+    func holdableItems(for instanceID: String) -> [ShopEntry] {
+        guard let mon = state.individual(id: instanceID) else { return [] }
+        let items = EvolutionItem.allCases.filter { $0.role != .use && $0 != mon.heldItem && itemCount($0) > 0 }
+        let stones = MegaEvolutions.stones.filter {
+            (state.inventory[$0.itemName] ?? 0) > 0 && $0.itemName != mon.megaStone && mon.canHold($0)
+        }
+        return items.map { .evolutionItem($0) } + stones.map { .megaStone($0) }
     }
 
     // MARK: Held level-up item

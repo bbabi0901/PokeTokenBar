@@ -73,6 +73,7 @@ struct BoxGridView: View {
             let layout = BoxGridLayout(cells: (0..<Box.capacity).compactMap { frames.cells[$0] }, actionArea: frames.actionArea)
             Task { @MainActor in report(layout) }
         }
+        .heldItemWindow(controller.itemWindowSlotID) { controller.closeItemWindow() }
         .task { await store.backfillMissingDexNames() }   // boxed mons' names must not wait for the dex (#9)
     }
 
@@ -124,7 +125,9 @@ struct BoxGridView: View {
                       label: cell.slotID.map { slotName($0, l) } ?? "",
                       emptyLabel: l.partyEmptySlot,
                       pokerusHelp: PokerusText.help(slotID: cell.slotID, in: store.state, l: l),
-                      spriteStore: spriteStore) {
+                      spriteStore: spriteStore,
+                      itemName: cell.heldItem.map(store.shopEntryName),
+                      onItem: controller.isSelecting ? nil : cell.slotID.map { id in { controller.openItemWindow(id) } }) {
             if controller.isSelecting { controller.togglePick(cell.slotID) } else { controller.select(cell.slotID) }
         }
     }
@@ -186,21 +189,14 @@ struct BoxGridView: View {
                         Button(l.dexTitle) { onOpenDexEntry(target) }
                             .buttonStyle(.bordered).controlSize(.small).fixedSize()
                     }
-                    ForEach(actions.filter { !$0.kind.isMega }, id: \.kind) { action in
-                        Button(title(action.kind, l)) { controller.perform(action.kind) }
-                            .buttonStyle(.bordered).controlSize(.small).fixedSize()
-                            .disabled(action.disabledReason != nil)
-                            .help(action.disabledReason?.text(in: l) ?? title(action.kind, l))
-                    }
-                }
-                let megaActions = actions.filter { $0.kind.isMega }
-                if !megaActions.isEmpty {
-                    HStack(spacing: 6) {
-                        ForEach(megaActions, id: \.kind) { action in
-                            Button(title(action.kind, l)) { controller.perform(action.kind) }
-                                .buttonStyle(.bordered).controlSize(.small).fixedSize()
+                    ForEach(actions, id: \.kind) { action in
+                        Button { controller.perform(action.kind) } label: {
+                            if action.kind == .heldItem { Image(systemName: "bag") } else { Text(title(action.kind, l)) }
                         }
-                        Spacer(minLength: 0)
+                        .buttonStyle(.bordered).controlSize(.small).fixedSize()
+                        .disabled(action.disabledReason != nil)
+                        .help(action.disabledReason?.text(in: l) ?? title(action.kind, l))
+                        .accessibilityLabel(title(action.kind, l))
                     }
                 }
                 if let reason = actions.compactMap(\.disabledReason).first {
@@ -217,9 +213,7 @@ struct BoxGridView: View {
         switch kind {
         case .moveToParty: l.boxMoveToParty
         case .release: l.partyRelease
-        case .megaEvolve(let pokemonID): MegaEvolutions.buttonTitle(pokemonID: pokemonID, language: store.language)
-        case .revertMega, .revertGigantamax: l.partyRevertMega
-        case .gigantamax: l.partyGigantamax
+        case .heldItem: l.partyItem
         }
     }
 }

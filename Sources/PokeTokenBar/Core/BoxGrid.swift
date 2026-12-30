@@ -6,8 +6,7 @@ typealias BoxGridCell = PartyStripCell
 
 struct BoxGridAction: Equatable {
     enum Kind: Hashable {
-        case moveToParty, release, megaEvolve(Int), revertMega, gigantamax, revertGigantamax
-        var isMega: Bool { if case .megaEvolve = self { true } else { [.revertMega, .gigantamax, .revertGigantamax].contains(self) } }
+        case heldItem, moveToParty, release
     }
     enum DisabledReason: Equatable {
         case partyFull
@@ -38,17 +37,6 @@ struct BoxGridLayout: Equatable {
     var actionArea: CGRect?
 }
 
-private extension PartyStripAction.Kind {
-    var boxKind: BoxGridAction.Kind {
-        switch self {
-        case .megaEvolve(let id): .megaEvolve(id)
-        case .gigantamax: .gigantamax
-        case .revertGigantamax: .revertGigantamax
-        default: .revertMega
-        }
-    }
-}
-
 enum BoxGrid {
     /// Always `Box.capacity` cells: individuals, then eggs, then empties.
     static func cells(forBoxAt index: Int, in state: CompanionState, picked: Set<String> = []) -> [BoxGridCell] {
@@ -56,7 +44,7 @@ enum BoxGrid {
         let mons = source.mons.map {
             BoxGridCell(slotID: $0.profile?.instanceID,
                         kind: .mon(speciesID: $0.currentID, isShiny: $0.displaysShiny, form: $0.specialLook ?? $0.form),
-                        isRepresentative: false, pokerusMark: PokerusMark.of($0.pokerus),
+                        isRepresentative: false, pokerusMark: PokerusMark.of($0.pokerus), heldItem: $0.heldEntry,
                         isPicked: $0.profile.map { picked.contains($0.instanceID) } ?? false)
         }
         let eggs = source.eggs.map { BoxGridCell(slotID: $0.id, kind: .egg, isRepresentative: false, isPicked: picked.contains($0.id)) }
@@ -70,7 +58,8 @@ enum BoxGrid {
     static func actions(for slotID: String, in state: CompanionState) -> [BoxGridAction] {
         guard boxIndex(of: slotID, in: state) != nil else { return [] }
         let full = state.party.count >= CompanionState.maxPartySize
-        return PartyStrip.megaKinds(for: slotID, in: state).map { BoxGridAction(kind: $0.boxKind) } + [
+        let item = state.individual(id: slotID) == nil ? [] : [BoxGridAction(kind: .heldItem)]   // eggs hold nothing
+        return item + [
             BoxGridAction(kind: .moveToParty, disabledReason: full ? .partyFull : nil),
             BoxGridAction(kind: .release),
         ]
@@ -116,6 +105,8 @@ final class BoxController {
     /// Multi-select mode (D60): taps pick cells of the shown box instead of selecting one.
     private(set) var isSelecting = false
     private(set) var picked: Set<String> = []
+    /// The individual whose held-item window is open.
+    private(set) var itemWindowSlotID: String?
 
     init(store: CompanionStore) { self.store = store }
 
@@ -186,12 +177,16 @@ final class BoxController {
         switch kind {
         case .release: requestRelease()
         case .moveToParty: if store.moveToParty(slotID: id) { clear() }
-        case .megaEvolve(let pokemonID): if let entry = MegaEvolutions.entry(pokemonID: pokemonID) { store.megaEvolve(id, to: entry) }
-        case .revertMega: store.revertMega(id)
-        case .gigantamax: if let entry = store.state.gigantamaxOption(forIndividual: id) { store.gigantamax(id, to: entry) }
-        case .revertGigantamax: store.revertGigantamax(id)
+        case .heldItem: openItemWindow(id)
         }
     }
+
+    func openItemWindow(_ slotID: String) {
+        guard isShown(slotID), store.state.individual(id: slotID) != nil else { return }
+        itemWindowSlotID = slotID
+    }
+
+    func closeItemWindow() { itemWindowSlotID = nil }
 
     func requestRelease() {
         guard liveSelection != nil else { return }

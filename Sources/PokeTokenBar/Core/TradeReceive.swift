@@ -68,7 +68,7 @@ extension CompanionStore {
         var isFinal = false
         if var arriving = mon {
             arriving.friendship = 0
-            arriving.mega = nil   // the stone and the soup stay with the sender (D28)
+            arriving.mega = nil   // arrives switched off; the held stone and the fed state come along (D66)
             arriving.gmax = nil
             if let ot = arriving.originalTrainer {
                 guard (1...128).contains(ot.id.utf8.count) else { return .failure(.corrupt) }

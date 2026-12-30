@@ -24,7 +24,7 @@ struct TradePartnerOffer: Equatable, Sendable { var speciesID: Int?; var isEgg: 
 
 @MainActor
 final class TradeSession {
-    static let protocolVersion = 1
+    static let protocolVersion = 2   // 2: the held Mega Stone and the fed state travel; a version 1 build would drop them
     private struct Violation: Error {}
     private struct Offer { var id: String; var slot: Data; var species: Int? }
 

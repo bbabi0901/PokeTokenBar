@@ -26,7 +26,7 @@ import XCTest
 //     enum TradeSessionError: Error, Equatable { case alreadyInProgress, notActive, notInBox, unknownSlot, locked }
 //     struct TradePartnerOffer: Equatable, Sendable { var speciesID: Int?; var isEgg: Bool }   // speciesID nil for an egg
 //     @MainActor final class TradeSession {
-//         static let protocolVersion = 1
+//         static let protocolVersion = 2   // 2 = megaStone / gmaxFed travel with the individual (#153)
 //         init(store: CompanionStore, channel: any TradeChannel, deviceID: String, protocolVersion: Int = TradeSession.protocolVersion)
 //         private(set) var outcome: TradeOutcome?          // nil while running
 //         private(set) var partnerOffer: TradePartnerOffer?
@@ -63,6 +63,7 @@ private func line(_ base: Int, _ tree: EvoNode) -> EvoLine {
     return EvoLine(baseID: base, tree: tree, rarity: .common, names: names)
 }
 private let lines: [Int: EvoLine] = [
+    4: line(4, node(4, [node(5, [node(6)])])),
     1: line(1, node(1, [node(2, [node(3)])])),
     63: line(63, node(63, [node(64, [node(65)])])),
     172: line(172, node(172, [node(25, [node(26)])])),
@@ -702,7 +703,7 @@ final class TradeSessionScenarioTests: XCTestCase {
 
     private func isCancelled(_ o: TradeOutcome?) -> Bool { if case .cancelled = o { return true }; return false }
     private func isRecovered(_ o: TradeOutcome?) -> Bool { if case .recovered = o { return true }; return false }
-    private func helloB(_ device: String = "device-B") -> Data { Data(#"{"type":"hello","version":1,"deviceID":"\#(device)"}"#.utf8) }
+    private func helloB(_ device: String = "device-B") -> Data { Data(#"{"type":"hello","version":\#(TradeSession.protocolVersion),"deviceID":"\#(device)"}"#.utf8) }
     private func sentMessage(_ c: FakeChannel, _ type: String) -> Data? { c.sent.first { messageType($0) == type } }
     private func partySlot(_ json: String) throws -> PartySlot { try JSONDecoder().decode(PartySlot.self, from: Data(json.utf8)) }
     private func count(_ id: String, _ stores: CompanionStore...) -> Int { stores.filter { $0.owns(id: id) }.count }
@@ -1376,7 +1377,7 @@ final class TradeSessionScenarioTests: XCTestCase {
     // hello.deviceID (128) and hello.nonce (64) go into the journal and the trade id, the offered slot's id (128) into both as well;
     // the trade id is then kept in `appliedTradeIDs` (64 entries), so one unbounded string would be stored 64 times over.
 
-    private func helloB(device: String = "device-B", nonce: String) -> Data { Data(#"{"type":"hello","version":1,"deviceID":"\#(device)","nonce":"\#(nonce)"}"#.utf8) }
+    private func helloB(device: String = "device-B", nonce: String) -> Data { Data(#"{"type":"hello","version":\#(TradeSession.protocolVersion),"deviceID":"\#(device)","nonce":"\#(nonce)"}"#.utf8) }
     private func offerB(_ slotJSON: String) -> Data { Data(#"{"type":"offer","slot":"\#(Data(slotJSON.utf8).base64EncodedString())","rev":1}"#.utf8) }
 
     func test_Given_APeerStringOutsideItsByteBounds_When_DeliveredToA_Then_ACancelsWithProtocolViolationClosesTheChannelAndTheSaveIsByteIdentical() async throws {
@@ -1423,5 +1424,61 @@ final class TradeSessionScenarioTests: XCTestCase {
             XCTAssertEqual(r.sa.partnerOffer, offer, name)
             XCTAssertNoThrow(try r.sa.offer(slotID: "kad"), name)   // the hello was taken: the session is past it and usable
         }
+    }
+
+    // MARK: #153 — the individual promised in a trade keeps its hands
+
+    /// A boxes a Charizard holding X (or `item`) and has a Max Soup, an X stone's sibling and an Everstone in the bag; B boxes a Pikachu.
+    private func zardRig() throws -> Rig {
+        func json(_ s: CompanionState) throws -> String { String(decoding: try JSONEncoder().encode(s), as: UTF8.self) }
+        return try rig(a: json(Held.state(boxes: [[Held.mon("zard", [4, 5, 6], stone: "charizardite-x")]],
+                                          inventory: ["charizardite-y": 1, "everstone": 1, heldSoup: 1])),
+                       b: json(Held.state(boxes: [[Held.mon("pik", [172, 25])]])))
+    }
+
+    private func assertHandsRefused(_ s: CompanionStore, _ when: String) throws {
+        let before = try XCTUnwrap(mon(s, "zard"))
+        let bag = s.state.inventory
+        XCTAssertFalse(s.takeBackItem(from: "zard"), "take back \(when)")
+        XCTAssertFalse(s.giveItem(.everstone, to: "zard"), "give an item \(when)")
+        XCTAssertFalse(s.giveMegaStone(heldZardY, to: "zard"), "give a stone \(when)")
+        XCTAssertFalse(s.feedMaxSoup(to: "zard"), "feed \(when)")
+        let after = try XCTUnwrap(mon(s, "zard"))
+        XCTAssertEqual(after.megaStone, before.megaStone, when)
+        XCTAssertEqual(after.heldItem, before.heldItem, when)
+        XCTAssertEqual(after.gmaxFed, before.gmaxFed, when)
+        XCTAssertEqual(s.state.inventory, bag, when)
+    }
+
+    func test_Given_AHeldStoneHolderIsOffered_When_ItsHandsAreChangedBeforeTheTradeEnds_Then_EveryChangeIsRefused() async throws {
+        let r = try zardRig()
+        try await offered(r, a: "zard", b: "pik")
+        XCTAssertEqual(r.storeA.tradeOfferedID, "zard")
+        try assertHandsRefused(r.storeA, "while offered")
+    }
+
+    func test_Given_TheLinkDiesAfterThePartnerApplied_When_ThePromisedHoldersHandsAreChangedAndTheTradeIsRecovered_Then_RefusedAndExactlyOneStoneExists() async throws {
+        let r = try await cutAfterBApplied(try zardRig(), a: "zard", b: "pik")
+        XCTAssertEqual(r.sa.outcome, .interrupted)
+        XCTAssertEqual(r.storeA.state.pendingTrade?.givenID, "zard")
+        XCTAssertEqual(mon(r.storeB, "zard")?.megaStone, "charizardite-x", "the partner already has it, stone and all")
+        try assertHandsRefused(r.storeA, "while journaled")
+        let again = try await reconnect(r, a: r.storeA, b: r.storeB)
+        XCTAssertEqual(again.sa.outcome, .recovered(applied: true))
+        XCTAssertEqual(Held.total("charizardite-x", r.storeA) + Held.total("charizardite-x", r.storeB), 1, "one stone on one side")
+    }
+
+    // MARK: #153 — an old build would drop the stone and the fed state
+
+    func test_Given_AnOldBuildSpeakingVersion1_When_ItTradesWithThisBuild_Then_BothCancelForAVersionMismatchAndNothingIsWritten() async throws {
+        XCTAssertEqual(TradeSession.protocolVersion, 2)
+        let r = try rig(a: save(boxes: [([monBody("kad", path: [63, 64])], [])]),
+                        b: save(boxes: [([monBody("pik", path: [172, 25])], [])]), versionB: 1)
+        let before = try bytes(r.fileA)
+        try r.sa.start()
+        try r.sb.start()
+        await r.link.pump()
+        XCTAssertEqual(r.sa.outcome, .cancelled(.versionMismatch))
+        XCTAssertEqual(try bytes(r.fileA), before)
     }
 }

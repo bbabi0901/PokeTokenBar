@@ -276,7 +276,7 @@ final class MegaEvolutionScenarioTests: XCTestCase {
     // MARK: Fixtures
 
     private func mon(_ id: String, base: Int, path: [Int]? = nil, form: String? = nil, gender: PokemonGender? = nil,
-                     mega: String? = nil, shiny: Bool = false) -> MonState {
+                     mega: String? = nil, shiny: Bool = false, holding: String? = nil) -> MonState {
         let path = path ?? [base]
         var m = MonState(baseID: base, pathIDs: path, plannedPathIDs: path, stageIndex: path.count - 1, usedAtStage: 0,
                          rarity: .common, totalForms: path.count, isShiny: shiny, form: form.map { PokemonForm($0) })
@@ -284,6 +284,9 @@ final class MegaEvolutionScenarioTests: XCTestCase {
         m.profile?.gender = gender
         m.profile?.experienceTokens = 0
         m.mega = mega
+        // D66: a mega individual holds the stone of its entry.
+        let fitting = mega.flatMap { MegaEvolutions.entry(speciesID: path.last!, value: $0) }.flatMap { m.fits($0) ? $0 : nil }
+        m.megaStone = holding ?? fitting?.stone?.itemName
         return m
     }
 
@@ -472,58 +475,45 @@ final class MegaEvolutionScenarioTests: XCTestCase {
 
     // MARK: AC3 actions
 
-    func test_Given_Charizardite_X_owned_and_a_party_Charizard_When_reading_the_action_row_Then_Mega_Evolve_X_shows_and_not_Y_or_Revert() throws {
-        let state = makeState(party: [mon("zard", base: 4, path: [4, 5, 6])], inventory: ["charizardite-x": 1])
-        let k = kinds(PartyStrip.actions(for: "zard", in: state))
-        XCTAssertTrue(k.contains(.megaEvolve(10034)))
-        XCTAssertFalse(k.contains(.megaEvolve(10035)), "Y needs its own stone")
-        XCTAssertFalse(k.contains(.revertMega))
+    func test_Given_a_party_Charizard_holding_X_When_reading_options_Then_Mega_X_is_offered_and_not_Y() throws {
+        let state = makeState(party: [mon("zard", base: 4, path: [4, 5, 6], holding: "charizardite-x")])
         XCTAssertEqual(state.megaOptions(forIndividual: "zard").map(\.pokemonID), [10034])
-        XCTAssertTrue(k.contains(.makeRepresentative) && k.contains(.release), "the usual actions stay")
+        XCTAssertEqual(kinds(PartyStrip.actions(for: "zard", in: state)), [.heldItem, .makeRepresentative, .sendToBox, .release])
     }
 
-    func test_Given_both_Charizard_stones_When_reading_the_action_row_Then_both_buttons_show_in_X_then_Y_order() throws {
-        let state = makeState(party: [mon("zard", base: 4, path: [4, 5, 6])],
-                              inventory: ["charizardite-x": 1, "charizardite-y": 1])
-        XCTAssertEqual(state.megaOptions(forIndividual: "zard").map(\.pokemonID), [10034, 10035])
-        let k = kinds(PartyStrip.actions(for: "zard", in: state))
-        XCTAssertTrue(k.contains(.megaEvolve(10034)) && k.contains(.megaEvolve(10035)))
-    }
-
-    func test_Given_no_stone_or_another_species_stone_When_reading_the_action_row_Then_there_is_no_mega_button() throws {
-        let none = makeState(party: [mon("zard", base: 4, path: [4, 5, 6])])
-        let other = makeState(party: [mon("zard", base: 4, path: [4, 5, 6]), mon("pika", base: 25)],
-                              inventory: ["venusaurite": 1, "raichunite-x": 1])
-        for state in [none, other] {
-            for id in ["zard", "pika"] where state.party.contains(where: { $0.id == id }) {
-                let k = kinds(PartyStrip.actions(for: id, in: state))
-                XCTAssertFalse(k.contains(.megaEvolve(10034)) || k.contains(.megaEvolve(10033)) || k.contains(.megaEvolve(10304)), id)
-                XCTAssertFalse(k.contains(.revertMega), id)
-            }
-            XCTAssertEqual(state.megaOptions(forIndividual: "zard"), [])
+    func test_Given_both_Charizard_stones_and_one_held_When_reading_options_Then_only_the_held_one_counts() throws {
+        for (stone, pokemonID) in [("charizardite-x", 10034), ("charizardite-y", 10035)] {
+            let state = makeState(party: [mon("zard", base: 4, path: [4, 5, 6], holding: stone)],
+                                  inventory: [stone == "charizardite-x" ? "charizardite-y" : "charizardite-x": 1])
+            XCTAssertEqual(state.megaOptions(forIndividual: "zard").map(\.pokemonID), [pokemonID])
         }
     }
 
-    func test_Given_Charizardite_X_When_pressing_Mega_Evolve_then_Revert_in_the_party_Then_the_mon_becomes_Mega_Charizard_X_and_back() throws {
-        let s = try store(makeState(party: [mon("zard", base: 4, path: [4, 5, 6])], inventory: ["charizardite-x": 1]))
-        let controller = PartyStripController(store: s)
-        controller.select("zard")
-        controller.perform(.megaEvolve(10034))
+    func test_Given_no_stone_or_only_stones_in_the_bag_When_reading_options_Then_there_is_no_mega_option() throws {
+        let none = makeState(party: [mon("zard", base: 4, path: [4, 5, 6])])
+        let other = makeState(party: [mon("zard", base: 4, path: [4, 5, 6]), mon("pika", base: 25)],
+                              inventory: ["venusaurite": 1, "raichunite-x": 1, "charizardite-x": 1])
+        for state in [none, other] {
+            for id in ["zard", "pika"] { XCTAssertEqual(state.megaOptions(forIndividual: id), [], id) }
+        }
+    }
+
+    func test_Given_a_held_Charizardite_X_When_switching_Mega_on_then_off_Then_the_mon_becomes_Mega_Charizard_X_and_back() throws {
+        let s = try store(makeState(party: [mon("zard", base: 4, path: [4, 5, 6], holding: "charizardite-x")]))
+        XCTAssertTrue(s.megaEvolve("zard", to: try entry(10034)))
         XCTAssertEqual(s.state.individual(id: "zard")?.mega, "mega-x")
         XCTAssertEqual(s.state.individual(id: "zard")?.megaEntry?.pokemonID, 10034)
         XCTAssertEqual(s.state.individual(id: "zard")?.currentID, 6, "the species is unchanged")
-        let k = kinds(PartyStrip.actions(for: "zard", in: s.state))
-        XCTAssertTrue(k.contains(.revertMega))
-        XCTAssertFalse(k.contains(where: { if case .megaEvolve = $0 { true } else { false } }), "a mega only offers Revert")
-        if controller.selectedSlotID != "zard" { controller.select("zard") }
-        controller.perform(.revertMega)
+        XCTAssertFalse(s.megaEvolve("zard", to: try entry(10034)), "already on")
+        XCTAssertTrue(s.revertMega("zard"))
         XCTAssertNil(s.state.individual(id: "zard")?.mega)
         XCTAssertEqual(s.state.individual(id: "zard")?.currentID, 6)
-        XCTAssertTrue(kinds(PartyStrip.actions(for: "zard", in: s.state)).contains(.megaEvolve(10034)))
+        XCTAssertEqual(s.state.individual(id: "zard")?.megaStone, "charizardite-x")
     }
 
     func test_Given_only_Charizardite_X_When_asking_for_Mega_Charizard_Y_Then_it_cannot_and_X_still_works() throws {
         let s = try store(makeState(party: [mon("zard", base: 4, path: [4, 5, 6])], inventory: ["charizardite-x": 1]))
+        XCTAssertTrue(s.giveMegaStone(zardX, to: "zard"))
         XCTAssertFalse(s.canMegaEvolve("zard", to: try entry(10035)))
         XCTAssertFalse(s.megaEvolve("zard", to: try entry(10035)))
         XCTAssertNil(s.state.individual(id: "zard")?.mega)
@@ -532,47 +522,37 @@ final class MegaEvolutionScenarioTests: XCTestCase {
         XCTAssertEqual(s.state.individual(id: "zard")?.mega, "mega-x")
     }
 
-    func test_Given_Charizardite_Y_When_pressing_Mega_Evolve_in_the_box_Then_the_boxed_Charizard_becomes_Mega_Charizard_Y() throws {
-        let s = try store(makeState(box: [mon("boxed", base: 4, path: [4, 5, 6])], inventory: ["charizardite-y": 1]))
-        XCTAssertEqual(boxKinds(BoxGrid.actions(for: "boxed", in: s.state)).filter { $0 == .megaEvolve(10035) }.count, 1)
-        XCTAssertFalse(boxKinds(BoxGrid.actions(for: "boxed", in: s.state)).contains(.megaEvolve(10034)))
-        let controller = BoxController(store: s)
-        controller.select("boxed")
-        controller.perform(.megaEvolve(10035))
+    func test_Given_a_boxed_Charizard_holding_Y_When_switching_Mega_Then_it_becomes_Mega_Charizard_Y_and_back() throws {
+        let s = try store(makeState(box: [mon("boxed", base: 4, path: [4, 5, 6], holding: "charizardite-y")]))
+        XCTAssertFalse(s.megaEvolve("boxed", to: try entry(10034)))
+        XCTAssertTrue(s.megaEvolve("boxed", to: try entry(10035)))
         XCTAssertEqual(s.state.individual(id: "boxed")?.mega, "mega-y")
-        XCTAssertTrue(boxKinds(BoxGrid.actions(for: "boxed", in: s.state)).contains(.revertMega))
-        if controller.selectedSlotID != "boxed" { controller.select("boxed") }
-        controller.perform(.revertMega)
+        XCTAssertTrue(s.revertMega("boxed"))
         XCTAssertNil(s.state.individual(id: "boxed")?.mega)
     }
 
     func test_Given_Kyogre_with_the_Blue_Orb_When_toggling_Then_it_goes_primal_and_back_for_free() throws {
-        let s = try store(makeState(party: [mon("kyo", base: 382)], inventory: ["blue-orb": 1], used: 0))
+        let s = try store(makeState(party: [mon("kyo", base: 382, holding: "blue-orb")], used: 0))
         let before = s.availableTokens
         XCTAssertTrue(s.megaEvolve("kyo", to: try entry(10077)))
         XCTAssertEqual(s.state.individual(id: "kyo")?.mega, "primal")
         XCTAssertTrue(s.revertMega("kyo"))
         XCTAssertTrue(s.megaEvolve("kyo", to: try entry(10077)), "no limit on toggles")
         XCTAssertEqual(s.availableTokens, before, "toggling costs nothing")
-        XCTAssertEqual(s.state.inventory["blue-orb"], 1, "the stone is never consumed")
+        XCTAssertEqual(s.state.individual(id: "kyo")?.megaStone, "blue-orb", "the stone is never consumed")
     }
 
-    func test_Given_Meowstic_of_each_gender_and_the_one_stone_When_reading_actions_Then_each_gets_only_its_own_mega() throws {
-        let state = makeState(party: [mon("he", base: 677, path: [677, 678], gender: .male),
-                                      mon("she", base: 677, path: [677, 678], gender: .female)],
-                              inventory: ["meowsticite": 1])
-        let he = kinds(PartyStrip.actions(for: "he", in: state)), she = kinds(PartyStrip.actions(for: "she", in: state))
-        XCTAssertTrue(he.contains(.megaEvolve(10314)))
-        XCTAssertFalse(he.contains(.megaEvolve(10326)))
-        XCTAssertTrue(she.contains(.megaEvolve(10326)))
-        XCTAssertFalse(she.contains(.megaEvolve(10314)))
+    func test_Given_Meowstic_of_each_gender_holding_Meowsticite_When_reading_options_Then_each_gets_only_its_own_mega() throws {
+        let state = makeState(party: [mon("he", base: 677, path: [677, 678], gender: .male, holding: "meowsticite"),
+                                      mon("she", base: 677, path: [677, 678], gender: .female, holding: "meowsticite")])
+        XCTAssertEqual(state.megaOptions(forIndividual: "he").map(\.pokemonID), [10314])
+        XCTAssertEqual(state.megaOptions(forIndividual: "she").map(\.pokemonID), [10326])
     }
 
     func test_Given_Tatsugiri_looks_and_Magearna_looks_When_reading_actions_Then_each_individual_gets_its_own_mega() throws {
-        let state = makeState(party: [mon("c", base: 978, form: "curly"), mon("d", base: 978, form: "droopy"),
-                                      mon("s", base: 978, form: "stretchy"),
-                                      mon("mo", base: 801, form: "original"), mon("mp", base: 801)],
-                              inventory: ["tatsugirinite": 1, "magearnite": 1])
+        let state = makeState(party: [mon("c", base: 978, form: "curly", holding: "tatsugirinite"), mon("d", base: 978, form: "droopy", holding: "tatsugirinite"),
+                                      mon("s", base: 978, form: "stretchy", holding: "tatsugirinite"),
+                                      mon("mo", base: 801, form: "original", holding: "magearnite"), mon("mp", base: 801, holding: "magearnite")])
         func offered(_ id: String) -> [Int] { state.megaOptions(forIndividual: id).map(\.pokemonID) }
         XCTAssertEqual(offered("c"), [10322])
         XCTAssertEqual(offered("d"), [10323])
@@ -671,6 +651,7 @@ final class MegaEvolutionScenarioTests: XCTestCase {
         let (file, defaults) = try fileAndDefaults()
         try JSONEncoder().encode(makeState(party: [mon("zard", base: 4, path: [4, 5, 6])], inventory: ["charizardite-x": 1])).write(to: file)
         let first = open(file: file, defaults: defaults)
+        XCTAssertTrue(first.giveMegaStone(zardX, to: "zard"))
         XCTAssertTrue(first.megaEvolve("zard", to: try entry(10034)))
         let again = open(file: file, defaults: defaults)
         XCTAssertEqual(again.state.individual(id: "zard")?.mega, "mega-x")
@@ -745,19 +726,19 @@ final class MegaEvolutionScenarioTests: XCTestCase {
 
     func test_Given_a_female_Meowstic_and_male_mega_When_calling_Mega_Evolve_directly_Then_it_fails_and_no_male_button_shows() throws {
         let s = try store(makeState(party: [mon("she", base: 677, path: [677, 678], gender: .female),
-                                            mon("he", base: 677, path: [677, 678], gender: .male)],
+                                            mon("he", base: 677, path: [677, 678], gender: .male, holding: "meowsticite")],
                                     inventory: ["meowsticite": 1]))
+        XCTAssertTrue(s.giveMegaStone(MegaStone("meowsticite"), to: "she"))
         XCTAssertFalse(s.canMegaEvolve("she", to: try entry(10314)))
         XCTAssertFalse(s.megaEvolve("she", to: try entry(10314)))
         XCTAssertNil(s.state.individual(id: "she")?.mega)
-        XCTAssertFalse(kinds(PartyStrip.actions(for: "she", in: s.state)).contains(.megaEvolve(10314)))
         XCTAssertFalse(s.megaEvolve("he", to: try entry(10326)), "and the male cannot take the female mega")
         XCTAssertTrue(s.megaEvolve("she", to: try entry(10326)))
         XCTAssertEqual(s.state.individual(id: "she")?.mega, "female-mega")
     }
 
     func test_Given_a_Tatsugiri_of_the_wrong_look_When_calling_Mega_Evolve_directly_Then_it_fails() throws {
-        let s = try store(makeState(party: [mon("d", base: 978, form: "droopy")], inventory: ["tatsugirinite": 1]))
+        let s = try store(makeState(party: [mon("d", base: 978, form: "droopy", holding: "tatsugirinite")]))
         XCTAssertFalse(s.megaEvolve("d", to: try entry(10322)))
         XCTAssertFalse(s.megaEvolve("d", to: try entry(10324)))
         XCTAssertNil(s.state.individual(id: "d")?.mega)
@@ -777,10 +758,9 @@ final class MegaEvolutionScenarioTests: XCTestCase {
         XCTAssertEqual(SpriteStore.spriteURL(speciesID: 25, animated: true, shiny: false, mega: "mega-x").absoluteString, "\(gifBase)/25.gif")
         XCTAssertEqual(SpriteStore.cacheKey(speciesID: 6, animated: true, shiny: false, form: nil, back: false, mega: "mega-q"),
                        SpriteStore.cacheKey(speciesID: 6, animated: true, shiny: false))
-        // The broken value is simply "not mega": the stone still offers the real mega, and nothing offers a revert.
-        let k = kinds(PartyStrip.actions(for: "q", in: s.state))
-        XCTAssertTrue(k.contains(.megaEvolve(10034)))
-        XCTAssertFalse(k.contains(.revertMega))
+        // The broken value is simply "not mega": the stone still gives the real mega.
+        XCTAssertTrue(s.giveMegaStone(zardX, to: "q"))
+        XCTAssertEqual(s.state.megaOptions(forIndividual: "q").map(\.pokemonID), [10034])
         XCTAssertTrue(s.megaEvolve("q", to: try entry(10034)))
         XCTAssertEqual(s.state.individual(id: "q")?.mega, "mega-x")
     }
@@ -811,16 +791,17 @@ final class MegaEvolutionScenarioTests: XCTestCase {
     // D47: a mega belongs to the species' own form only.
     func test_Given_Alolan_Raichu_and_Galarian_Slowbro_with_their_stones_When_reading_options_and_calling_Mega_Evolve_Then_they_fail_while_the_plain_ones_can() throws {
         let state = makeState(party: [mon("alo", base: 172, path: [172, 25, 26], form: "alola"),
-                                      mon("pr", base: 172, path: [172, 25, 26]),
+                                      mon("pr", base: 172, path: [172, 25, 26], holding: "raichunite-x"),
+                                      mon("pr2", base: 172, path: [172, 25, 26], holding: "raichunite-y"),
                                       mon("gal", base: 79, path: [79, 80], form: "galar"),
-                                      mon("ps", base: 79, path: [79, 80])],
+                                      mon("ps", base: 79, path: [79, 80], holding: "slowbronite")],
                               inventory: ["raichunite-x": 1, "raichunite-y": 1, "slowbronite": 1])
         XCTAssertEqual(state.individual(id: "alo")?.form, PokemonForm("alola"), "the fixture really is Alolan")
         XCTAssertEqual(state.individual(id: "gal")?.form, PokemonForm("galar"), "the fixture really is Galarian")
         let s = try store(state)
         for id in ["alo", "gal"] {
             XCTAssertEqual(s.state.megaOptions(forIndividual: id), [], id)
-            XCTAssertTrue(kinds(PartyStrip.actions(for: id, in: s.state)).filter(\.isMega).isEmpty, id)
+            XCTAssertFalse(s.giveMegaStone(MegaStone(id == "alo" ? "raichunite-x" : "slowbronite"), to: id), id)
         }
         for pokemonID in [10304, 10305] {
             XCTAssertFalse(s.canMegaEvolve("alo", to: try entry(pokemonID)))
@@ -829,7 +810,8 @@ final class MegaEvolutionScenarioTests: XCTestCase {
         XCTAssertFalse(s.megaEvolve("gal", to: try entry(10071)))
         XCTAssertNil(s.state.individual(id: "alo")?.mega)
         XCTAssertNil(s.state.individual(id: "gal")?.mega)
-        XCTAssertEqual(s.state.megaOptions(forIndividual: "pr").map(\.pokemonID), [10304, 10305])
+        XCTAssertEqual(s.state.megaOptions(forIndividual: "pr").map(\.pokemonID), [10304])
+        XCTAssertEqual(s.state.megaOptions(forIndividual: "pr2").map(\.pokemonID), [10305])
         XCTAssertEqual(s.state.megaOptions(forIndividual: "ps").map(\.pokemonID), [10071])
         XCTAssertTrue(s.megaEvolve("ps", to: try entry(10071)))
     }
@@ -856,6 +838,7 @@ final class MegaEvolutionScenarioTests: XCTestCase {
     func test_Given_a_representative_Charizard_When_it_Mega_Evolves_Then_the_title_and_menu_bar_subject_show_the_mega_and_Revert_restores_them() async throws {
         let s = try store(makeState(party: [], inventory: ["charizardite-x": 1], rep: mon("rep", base: 4, path: [4, 5, 6])))
         try await lineLoaded(s)
+        XCTAssertTrue(s.giveMegaStone(zardX, to: "rep"))
         let plainName = s.displayName
         XCTAssertNil(s.representativeSubject.form)
         XCTAssertTrue(s.megaEvolve("rep", to: try entry(10034)))
@@ -892,35 +875,31 @@ final class MegaEvolutionScenarioTests: XCTestCase {
     }
 
     // Mega -> another mega goes through Revert.
-    func test_Given_Mega_Charizard_X_and_both_stones_When_calling_Mega_Evolve_to_Y_Then_it_fails_and_after_Revert_Y_works() throws {
-        let s = try store(makeState(party: [mon("zard", base: 4, path: [4, 5, 6])],
-                                    inventory: ["charizardite-x": 1, "charizardite-y": 1]))
+    func test_Given_Mega_Charizard_X_and_Y_in_the_bag_When_calling_Mega_Evolve_to_Y_Then_it_fails_until_the_Y_stone_is_given() throws {
+        let s = try store(makeState(party: [mon("zard", base: 4, path: [4, 5, 6], holding: "charizardite-x")],
+                                    inventory: ["charizardite-y": 1]))
         XCTAssertTrue(s.megaEvolve("zard", to: try entry(10034)))
         XCTAssertFalse(s.canMegaEvolve("zard", to: try entry(10035)))
         XCTAssertFalse(s.megaEvolve("zard", to: try entry(10035)))
         XCTAssertEqual(s.state.individual(id: "zard")?.mega, "mega-x")
-        XCTAssertEqual(kinds(PartyStrip.actions(for: "zard", in: s.state)).filter(\.isMega), [.revertMega])
-        XCTAssertTrue(s.revertMega("zard"))
+        XCTAssertTrue(s.giveMegaStone(zardY, to: "zard"))
+        XCTAssertNil(s.state.individual(id: "zard")?.mega)
         XCTAssertTrue(s.megaEvolve("zard", to: try entry(10035)))
         XCTAssertEqual(s.state.individual(id: "zard")?.mega, "mega-y")
     }
 
     // Primal Reversion wording.
-    func test_Given_Kyogre_Groudon_and_Charizard_When_reading_the_action_titles_Then_primal_says_Primal_Reversion_and_Charizard_says_Mega_Evolve_X() throws {
-        let state = makeState(party: [mon("kyo", base: 382), mon("gro", base: 383), mon("zard", base: 4, path: [4, 5, 6])],
-                              inventory: ["blue-orb": 1, "red-orb": 1, "charizardite-x": 1])
-        func title(_ id: String, _ language: AppLanguage) throws -> String {
-            let kind = try XCTUnwrap(kinds(PartyStrip.actions(for: id, in: state)).first { $0.isMega })
-            guard case .megaEvolve(let pokemonID) = kind else { throw XCTSkip("not a mega button") }
-            return MegaEvolutions.buttonTitle(pokemonID: pokemonID, language: language)
+    func test_Given_Kyogre_Groudon_and_Charizard_When_reading_the_window_switch_titles_Then_primal_says_Primal_Reversion_and_Charizard_says_Mega_Evolve() throws {
+        for (language, primal) in [(AppLanguage.en, "Primal Reversion"), (.ko, "원시회귀")] {
+            var state = makeState(party: [mon("kyo", base: 382, holding: "blue-orb"), mon("gro", base: 383, holding: "red-orb"),
+                                          mon("zard", base: 4, path: [4, 5, 6], holding: "charizardite-x")])
+            state.language = language
+            let s = try store(state)
+            func title(_ id: String) -> String? { HeldItemWindow(store: s, instanceID: id)?.mega?.title }
+            XCTAssertEqual(title("kyo"), primal)
+            XCTAssertEqual(title("gro"), primal)
+            XCTAssertTrue(title("zard")?.hasPrefix(L(language).partyMegaEvolve) == true)
         }
-        XCTAssertEqual(try title("kyo", .en), "Primal Reversion")
-        XCTAssertEqual(try title("gro", .en), "Primal Reversion")
-        XCTAssertEqual(try title("kyo", .ko), "원시회귀")
-        XCTAssertEqual(try title("gro", .ko), "원시회귀")
-        XCTAssertEqual(try title("zard", .en), "Mega Evolve X")
-        XCTAssertEqual(try title("zard", .ko), "\(L(.ko).partyMegaEvolve) X")
-        XCTAssertEqual(L(.en).partyRevertMega, "Revert", "Revert keeps its wording")
     }
 
     func test_Given_a_representative_Kyogre_and_Charizard_When_they_toggle_Then_the_notice_says_primal_for_Kyogre_and_Mega_Evolved_for_Charizard() throws {
@@ -928,6 +907,7 @@ final class MegaEvolutionScenarioTests: XCTestCase {
             var kyogre = makeState(inventory: ["blue-orb": 1], rep: mon("rep", base: 382))
             kyogre.language = language
             let k = try store(kyogre)
+            XCTAssertTrue(k.giveMegaStone(MegaStone("blue-orb"), to: "rep"))
             XCTAssertTrue(k.megaEvolve("rep", to: try entry(10077)))
             let text = try XCTUnwrap(k.latestEvent?.text)
             XCTAssertTrue(text.contains(primalWord), "\(language): \(text)")
@@ -936,6 +916,7 @@ final class MegaEvolutionScenarioTests: XCTestCase {
             var zard = makeState(inventory: ["charizardite-x": 1], rep: mon("rep", base: 4, path: [4, 5, 6]))
             zard.language = language
             let z = try store(zard)
+            XCTAssertTrue(z.giveMegaStone(zardX, to: "rep"))
             XCTAssertTrue(z.megaEvolve("rep", to: try entry(10034)))
             XCTAssertTrue(try XCTUnwrap(z.latestEvent?.text).contains(megaWord))
         }
@@ -990,32 +971,17 @@ final class MegaEvolutionScenarioTests: XCTestCase {
         return SpriteStore(directory: dir)
     }
 
-    func test_Given_a_selected_party_Charizard_When_the_action_row_is_rendered_Then_Mega_Evolve_shows_only_with_the_stone_and_Revert_only_while_mega() async throws {
+    func test_Given_a_selected_party_Charizard_holding_a_stone_When_the_action_row_is_rendered_Then_there_is_no_Mega_or_Revert_button() async throws {
         let en = L(.en)
-        // With the stone: [Mega Evolve] next to the usual [To box].
-        let withStone = try store(makeState(party: [mon("zard", base: 4, path: [4, 5, 6])], inventory: ["charizardite-x": 1]))
-        let c1 = PartyStripController(store: withStone)
-        c1.select("zard")
-        let host1 = mount(HomePartyMenuView(store: withStone, controller: c1, eggImminent: false, spriteStore: try sprites()) { EmptyView() })
-        let text1 = try await screenText(host1, anchors: [en.partySendToBox, "Mega Evolve"])
-        XCTAssertFalse(text1.localizedCaseInsensitiveContains("Revert"), text1)
-
-        // Mega: [Revert] replaces it.
-        let isMega = try store(makeState(party: [mon("zard", base: 4, path: [4, 5, 6], mega: "mega-x")], inventory: ["charizardite-x": 1]))
-        let c2 = PartyStripController(store: isMega)
-        c2.select("zard")
-        let host2 = mount(HomePartyMenuView(store: isMega, controller: c2, eggImminent: false, spriteStore: try sprites()) { EmptyView() })
-        let text2 = try await screenText(host2, anchors: [en.partySendToBox, "Revert"])
-        XCTAssertFalse(text2.localizedCaseInsensitiveContains("Mega Evolve"), text2)
-
-        // No stone: neither button.
-        let none = try store(makeState(party: [mon("zard", base: 4, path: [4, 5, 6])]))
-        let c3 = PartyStripController(store: none)
-        c3.select("zard")
-        let host3 = mount(HomePartyMenuView(store: none, controller: c3, eggImminent: false, spriteStore: try sprites()) { EmptyView() })
-        let text3 = try await screenText(host3, anchors: [en.partySendToBox])
-        XCTAssertFalse(text3.localizedCaseInsensitiveContains("Mega"), text3)
-        XCTAssertFalse(text3.localizedCaseInsensitiveContains("Revert"), text3)
+        for mega in [nil, "mega-x"] {
+            let s = try store(makeState(party: [mon("zard", base: 4, path: [4, 5, 6], mega: mega, holding: "charizardite-x")]))
+            let controller = PartyStripController(store: s)
+            controller.select("zard")
+            let host = mount(HomePartyMenuView(store: s, controller: controller, eggImminent: false, spriteStore: try sprites()) { EmptyView() })
+            let text = try await screenText(host, anchors: [en.partySendToBox])
+            XCTAssertFalse(text.localizedCaseInsensitiveContains("Mega Evolve"), text)
+            XCTAssertFalse(text.localizedCaseInsensitiveContains("Revert"), text)
+        }
     }
 
     func test_Given_Charizard_registered_When_the_shop_Evolution_tab_and_the_bag_are_rendered_Then_the_Mega_Stones_group_shows_Charizardite_and_no_other_species_stone() async throws {

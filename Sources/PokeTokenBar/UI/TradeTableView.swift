@@ -7,26 +7,34 @@ private struct TradeCardData {
     var shiny = false
     var name: String
     var level: Int?
-    var item: EvolutionItem?
+    var item: ShopEntry?
 }
 
 /// The held item with its icon, or "no held item".
 @MainActor
 struct HeldItemLabel: View {
-    let item: EvolutionItem?
+    let item: ShopEntry?
     let language: AppLanguage
     let l: L
 
     var body: some View {
         HStack(spacing: 2) {
             if let item {
-                ItemIconView(item: item, size: 16)
-                Text(item.displayName(language)).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                ItemIconView(held: item, size: 16).id(item)
+                Text(name(item)).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
             } else {
                 Text(l.tradeNoHeldItem).font(.caption2).foregroundStyle(.tertiary).lineLimit(1)
             }
         }
         .frame(height: 16)
+    }
+
+    private func name(_ entry: ShopEntry) -> String {
+        switch entry {
+        case .evolutionItem(let item): item.displayName(language)
+        case .megaStone(let stone): stone.displayName(language)
+        default: ""
+        }
     }
 }
 
@@ -65,7 +73,7 @@ struct TradeTableView: View {
         if let mon = store.state.individual(id: id) {
             return TradeCardData(species: mon.currentID, form: mon.specialLook ?? mon.form, shiny: mon.displaysShiny,
                                  name: PartyStrip.displayName(for: PartySlot(id: id, mon: mon), language: store.language),
-                                 level: store.level(of: mon), item: mon.heldItem)
+                                 level: store.level(of: mon), item: mon.heldEntry)
         }
         return TradeCardData(species: nil, name: store.l.partyEgg)   // an egg offer
     }
@@ -74,7 +82,7 @@ struct TradeTableView: View {
         guard let offer = model.theirOffer else { return nil }
         guard let mon = model.theirMon, !offer.isEgg else { return TradeCardData(species: nil, name: model.theirName) }
         return TradeCardData(species: mon.currentID, form: mon.specialLook ?? mon.form, shiny: mon.displaysShiny,
-                             name: model.theirName, level: store.level(of: mon), item: mon.heldItem)
+                             name: model.theirName, level: store.level(of: mon), item: mon.heldEntry)
     }
 
     private func card(_ title: String, _ data: TradeCardData?, confirmed: Bool, placeholder: String, _ l: L) -> some View {
@@ -136,7 +144,8 @@ struct TradeTableView: View {
                             StripCellView(cell: cell, selected: cell.slotID != nil && cell.slotID == model.myOffer, label: "",
                                           emptyLabel: l.partyEmptySlot,
                                           pokerusHelp: PokerusText.help(slotID: cell.slotID, in: store.state, l: l),
-                                          spriteStore: spriteStore) {
+                                          spriteStore: spriteStore,
+                                          itemName: cell.heldItem.map(store.shopEntryName)) {
                                 if let id = cell.slotID { model.toggleOffer(id) }
                             }
                         }

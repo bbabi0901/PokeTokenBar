@@ -137,10 +137,10 @@ final class BoxScreenScenarioTests: XCTestCase {
 
     // MARK: AC2
 
-    func test_GivenMixedBox_WhenReadingActionsPerCell_ThenIndividualAndEggGetMoveToPartyThenReleaseBothEnabledAndOtherIDsGetNone() throws {
+    func test_GivenMixedBox_WhenReadingActionsPerCell_ThenIndividualAlsoGetsTheItemButtonAndEggGetsMoveToPartyThenReleaseBothEnabledAndOtherIDsGetNone() throws {
         let s = try mixedBoxStore()
         let both = boxKinds.map { BoxGridAction(kind: $0, disabledReason: nil) }
-        XCTAssertEqual(BoxGrid.actions(for: "wart", in: s.state), both)
+        XCTAssertEqual(BoxGrid.actions(for: "wart", in: s.state), [BoxGridAction(kind: .heldItem)] + both)
         XCTAssertEqual(BoxGrid.actions(for: "egg1", in: s.state), both)
         XCTAssertEqual(BoxGrid.actions(for: "bulb", in: s.state), [], "a party slot is not a box cell")
         XCTAssertEqual(BoxGrid.actions(for: "no-such-slot", in: s.state), [])
@@ -202,6 +202,7 @@ final class BoxScreenScenarioTests: XCTestCase {
     func test_GivenPartyOfSixAndBoxCharizard_WhenSelectingIt_ThenMoveToPartyIsDisabledForPartyFullAndReleaseStaysEnabled() throws {
         let s = try openStore(v2JSON(party: sixInParty(), boxes: [boxJSON(mons: [charizard()])]))
         XCTAssertEqual(BoxGrid.actions(for: "zard", in: s.state), [
+            BoxGridAction(kind: .heldItem, disabledReason: nil),
             BoxGridAction(kind: .moveToParty, disabledReason: .partyFull),
             BoxGridAction(kind: .release, disabledReason: nil),
         ])

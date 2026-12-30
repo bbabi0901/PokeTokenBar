@@ -72,6 +72,8 @@ final class MegaFormNameScenarioTests: XCTestCase {
         m.profile = PokemonProfile.generate(seed: 5, instanceID: id)
         m.profile?.gender = gender
         m.mega = mega
+        // D66: a mega individual holds its stone.
+        m.megaStone = mega.flatMap { MegaEvolutions.entry(speciesID: species, value: $0)?.stone?.itemName }
         m.gmax = gmax
         if named { m.names = speciesNames[species].map { [species: $0] } }
         return m
@@ -303,6 +305,7 @@ final class MegaFormNameScenarioTests: XCTestCase {
     func test_Given_a_Korean_player_When_Raichu_Mega_Evolves_and_reverts_Then_both_notifications_say_the_Korean_mega_name() async throws {
         try await loadMega(26, "mega-x", ["en": "Mega Raichu X"])
         let s = try store(rep: mon(26), language: .ko, inventory: ["raichunite-x": 1])
+        XCTAssertTrue(s.giveMegaStone(MegaStone("raichunite-x"), to: "m"))
         let sent = SentNotifications()
         s.companionNotificationSink = { _, body in sent.bodies.append(body) }
         XCTAssertTrue(s.megaEvolve("m", to: try mega(26, "mega-x")))

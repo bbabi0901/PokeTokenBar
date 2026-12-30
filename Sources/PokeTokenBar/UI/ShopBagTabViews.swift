@@ -229,17 +229,36 @@ struct BagEvolutionList: View {
     }
 }
 
+/// An owned stone: [Give] while one is in the bag, and a [Take back] line per holder.
 @MainActor
 struct BagMegaStoneRow: View {
     let store: CompanionStore
     let stone: MegaStone
+    @State private var choosing = false
 
     var body: some View {
-        HStack(spacing: 8) {
-            ItemIconView(spriteName: stone.spriteName, fallbackEmoji: "💎", size: 22)
-            Text(store.shopEntryName(.megaStone(stone))).font(.callout.weight(.semibold)).lineLimit(1)
-            Spacer(minLength: 0)
-            Text(MegaEvolutions.ownedText(store.language)).font(.caption2.weight(.semibold)).foregroundStyle(.green)
+        let l = store.l
+        let count = store.state.inventory[stone.itemName] ?? 0
+        let name = store.shopEntryName(.megaStone(stone))
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
+                ItemIconView(spriteName: stone.spriteName, fallbackEmoji: "💎", size: 22)
+                Text(count > 1 ? "\(name) ×\(count)" : name).font(.callout.weight(.semibold)).lineLimit(1)
+                Spacer(minLength: 0)
+                if count == 0 {
+                    Text(MegaEvolutions.ownedText(store.language)).font(.caption2.weight(.semibold)).foregroundStyle(.green)
+                } else if !choosing {
+                    Button(l.bagGiveItem) { choosing = true }.buttonStyle(.bordered).controlSize(.small)
+                }
+            }
+            if choosing && count > 0 {
+                ItemTargetList(store: store, prompt: l.bagPickGiveTarget, targets: store.itemTargets(for: stone),
+                               cancel: { choosing = false }) { id in
+                    choosing = false
+                    store.giveMegaStone(stone, to: id)
+                }
+            }
+            HolderLines(store: store, holders: store.holders(of: stone))
         }
         .padding(.horizontal, 10).padding(.vertical, 6)
         .frame(maxWidth: .infinity, alignment: .leading)

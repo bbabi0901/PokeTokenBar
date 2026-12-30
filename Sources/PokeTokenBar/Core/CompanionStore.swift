@@ -15,6 +15,11 @@ final class CompanionStore {
     @ObservationIgnored var isTradeSessionRunning = false
     /// The individual the running trade session currently offers: release / move are refused until the offer changes or the session ends.
     @ObservationIgnored var tradeOfferedID: String?
+    /// Offered in the running trade, or promised in an interrupted one (#96): the partner may already have it as it is, so it
+    /// is not released or moved, and nothing is put into or taken out of its hands.
+    func isPromisedInTrade(_ instanceID: String) -> Bool {
+        instanceID == tradeOfferedID || instanceID == state.pendingTrade?.givenID
+    }
     private(set) var isSharingPartyProgress = false   // one share pass (egg hatch / slot evolution) at a time
     func setSharingPartyProgress(_ on: Bool) { isSharingPartyProgress = on }
     /// Draws from the injected generator for the Exp. Share hatch (`ExpShare.swift`); `rng` itself is not settable there.
@@ -103,6 +108,8 @@ final class CompanionStore {
     private var convertedFromLegacy = false
     /// The v1 file must not be overwritten until its `pre-party-v2` copy exists; `save()` retries the copy.
     private var legacyBackupPending = false
+    /// The original bytes while the `pre-held-items-v1` copy could not be written: `save()` retries and holds until then.
+    private var pendingHeldItemsBackup: Data?
     private(set) var availableSnapshots: [SaveSnapshot] = []
 
     /// Set while converted progress is not on disk yet; `save()` then drops the stored scale keys.
@@ -1286,10 +1293,10 @@ final class CompanionStore {
     /// Box -> party end / non-representative party -> box / release. Only non-representative slots change, so the
     /// raised individual's generation, line cache and prefetch stay untouched. Failure leaves state as it was.
     @discardableResult
-    func moveToParty(slotID: String) -> Bool { slotID != tradeOfferedID && commit(state.moveToParty(slotID: slotID)) }
+    func moveToParty(slotID: String) -> Bool { !isPromisedInTrade(slotID) && commit(state.moveToParty(slotID: slotID)) }
 
     @discardableResult
-    func moveToBox(slotID: String) -> Bool { slotID != tradeOfferedID && commit(state.moveToBox(slotID: slotID)) }
+    func moveToBox(slotID: String) -> Bool { !isPromisedInTrade(slotID) && commit(state.moveToBox(slotID: slotID)) }
 
     @discardableResult
     func release(slotID: String) -> Bool {
@@ -1308,7 +1315,7 @@ final class CompanionStore {
 
     private func releaseWithoutSaving(_ slotID: String) -> Bool {
         let before = state.releasedMonCount
-        guard slotID != tradeOfferedID, state.release(slotID: slotID, at: clock()) else { return false }
+        guard !isPromisedInTrade(slotID), state.release(slotID: slotID, at: clock()) else { return false }
         // Every fifth released individual (eggs do not count) adds a free egg. The release freed a cell, so there is room.
         if state.releasedMonCount != before, state.releasedMonCount % FreshEgg.releasesPerFreeEgg == 0,
            state.addEgg(EggState()) {
@@ -1909,7 +1916,8 @@ final class CompanionStore {
     func applySave(_ envelope: SaveEnvelope, todayTokensByProvider: [String: Int], todayDate: String,
                    hasUsageData: Bool) throws {
         try backupStateBeforeImport()
-        state = SaveTransfer.rebasedForThisDevice(envelope.state,
+        // Sanitized again here: an old-style snapshot file reaches this without `SaveTransfer.decode`.
+        state = SaveTransfer.rebasedForThisDevice(SaveTransfer.sanitized(envelope.state),
                                                   current: state,
                                                   todayTokensByProvider: todayTokensByProvider,
                                                   todayDate: todayDate,
@@ -2375,12 +2383,37 @@ final class CompanionStore {
         // 극단값은 그대로 남아, 앱이 매 기동마다 같은 값을 읽어 산술 트랩으로 죽는 상태를 못 벗어난다
         // (디코드는 *성공*하므로 위의 .corrupt 복구도 발동하지 않는다). 여기서 걸면 자가 복구된다.
         state = SaveTransfer.sanitized(s)
+        backUpBeforeHeldItems(data, decoded: s)
         backUpBeforeMovesRemoval(data)
         if CompanionState.isLegacyJSON(data) {
             legacyBackupPending = true
             convertedFromLegacy = true
             if ensureLegacyBackup() { legacyBackupPending = false }
         }
+    }
+
+    /// The original file, kept once when loading it moves or drops something in an individual's hands (D66). Never
+    /// overwritten, and the file is not saved over until the copy exists. The conversion needs no marker: what it produces it leaves unchanged the next time.
+    private func backUpBeforeHeldItems(_ data: Data, decoded: CompanionState) {
+        func hands(_ s: CompanionState) -> [[String?]] {
+            s.ownedMons.map { [$0.mega, $0.megaStone, $0.heldItem?.rawValue, $0.gmaxFed ? "fed" : nil] }
+        }
+        guard hands(decoded) != hands(state) else { return }
+        pendingHeldItemsBackup = data
+        _ = ensureHeldItemsBackup()
+    }
+
+    private func ensureHeldItemsBackup() -> Bool {
+        guard let data = pendingHeldItemsBackup else { return true }
+        let backup = fileURL.deletingLastPathComponent().appendingPathComponent("companion-state.pre-held-items-v1.json")
+        if !FileManager.default.fileExists(atPath: backup.path) {
+            do { try data.write(to: backup, options: .atomic) } catch {
+                AppLog.write("held-items backup failed, keeping the file as is: \(error)")
+                return false
+            }
+        }
+        pendingHeldItemsBackup = nil
+        return true
     }
 
     /// One-time copy of a save that still carries the removed `moves` key (#71), same scheme as `pre-profiles-v1`. Never overwritten.
@@ -2406,6 +2439,7 @@ final class CompanionStore {
         return true
     }
     func save() {
+        if state.hasUnfitStone { state.returnUnfitStones() }   // an evolution can leave a stone that no longer fits
         refreshRepresentativeSubject()
         refreshPetSubject()
         checkDexCompletions()   // 보유 성장분이 영속되는 매 지점에서 세대 완성 알림을 한 번만 띄운다
@@ -2414,6 +2448,7 @@ final class CompanionStore {
             guard ensureLegacyBackup() else { return }   // keep the v1 original until it is backed up
             legacyBackupPending = false
         }
+        guard ensureHeldItemsBackup() else { return }   // likewise the pre-D66 original
         guard (try? data.write(to: fileURL, options: .atomic)) != nil else { return }   // 부분 쓰기 손상 방지(펫 상태)
         if storedScalesPendingRemoval {
             removeStoredScales()

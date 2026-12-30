@@ -1,6 +1,6 @@
 import Foundation
 
-/// Gigantamax (#88): buying Max Soup (stacks, never leaves the shop) and the soup-per-press toggle (D7, D48).
+/// Gigantamax (#88, D66): buying Max Soup (stacks, never leaves the shop), feeding one once, and the free toggle after that.
 extension CompanionStore {
     var maxSoupCount: Int { state.maxSoupCount }
     var maxSoupPrice: Int { Gigantamax.soupBasePrice }
@@ -22,15 +22,28 @@ extension CompanionStore {
         state.gigantamaxOption(forIndividual: instanceID) == entry
     }
 
-    /// Costs one soup. False = nothing changed.
+    /// Uses up one soup, for good, and switches Gigantamax on. False = nothing changed.
+    @discardableResult
+    func feedMaxSoup(to instanceID: String) -> Bool {
+        guard maxSoupCount >= 1, !isPromisedInTrade(instanceID), var mon = state.individual(id: instanceID), !mon.gmaxFed,
+              let entry = mon.gigantamaxFit else { return false }
+        mon.gmaxFed = true
+        mutateState {
+            $0.setIndividual(id: instanceID, mon)
+            $0.inventory[Gigantamax.soupItemName] = $0.maxSoupCount - 1
+        }
+        return gigantamax(instanceID, to: entry)   // saves both changes at once
+    }
+
+    /// Free once fed; Mega goes off. False = nothing changed.
     @discardableResult
     func gigantamax(_ instanceID: String, to entry: GigantamaxEntry) -> Bool {
         guard canGigantamax(instanceID, to: entry), var mon = state.individual(id: instanceID) else { return false }
         let before = megaToggleName(instanceID, mon)
         mon.gmax = entry.value
+        mon.mega = nil
         mutateState {
             $0.setIndividual(id: instanceID, mon)
-            $0.inventory[Gigantamax.soupItemName] = $0.maxSoupCount - 1
             $0.gmaxSeen.insert(entry.pokemonID)
         }
         Task { await self.loadGigantamaxDetails(entry); await self.loadFormNames([Gigantamax.nameResource(entry)]) }
@@ -40,16 +53,13 @@ extension CompanionStore {
         return true
     }
 
-    /// Back to the usual look; costs one soup too (D7). False (no soup, not gmax) = nothing changed.
+    /// Back to the usual look, free. False (not gmax) = nothing changed.
     @discardableResult
     func revertGigantamax(_ instanceID: String) -> Bool {
-        guard maxSoupCount >= 1, var mon = state.individual(id: instanceID), mon.gmaxEntry != nil else { return false }
+        guard var mon = state.individual(id: instanceID), mon.gmaxEntry != nil else { return false }
         let before = megaToggleName(instanceID, mon)
         mon.gmax = nil
-        mutateState {
-            $0.setIndividual(id: instanceID, mon)
-            $0.inventory[Gigantamax.soupItemName] = $0.maxSoupCount - 1
-        }
+        mutateState { $0.setIndividual(id: instanceID, mon) }
         save()
         announceMegaToggle(instanceID, before: before, after: megaToggleName(instanceID, mon),
                            title: l.notifGmaxTitle, body: { l.notifMegaRevertBody(from: $0, to: $1) })
