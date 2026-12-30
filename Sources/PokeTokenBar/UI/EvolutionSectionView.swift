@@ -6,7 +6,7 @@ import SwiftUI
 struct EvolutionSectionView: View {
     let store: CompanionStore
     let section: EvolutionSection
-    /// The individual whose section this is: revealed counters ("12/20") read its progress.
+    /// The individual whose section this is: revealed counters ("3/10") read its progress.
     let instanceID: String
     /// Base species of the individual's line: the names of the targets come from that line.
     let baseID: Int

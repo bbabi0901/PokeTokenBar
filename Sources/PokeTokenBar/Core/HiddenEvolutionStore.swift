@@ -128,8 +128,8 @@ extension CompanionStore {
         var mon = mon
         switch mon.currentID {
         case 745:
-            let isDusk = Calendar.current.component(.hour, from: now) == 17
-            mon.form = PokemonForm(isDusk ? "dusk" : EvolutionTimeOfDay.at(now) == .day ? "midday" : "midnight")
+            let time: EvolutionTimeOfDay = Calendar.current.component(.hour, from: now) == 17 ? .dusk : .at(now)
+            mon.form = HiddenEvolutions.edges(from: 744).first { $0.timeOfDay == time }?.evolvedForm
         case 982: mon.form = PokemonForm(nextRandom() % 100 == 0 ? "three-segment" : "two-segment")
         default: break
         }
@@ -169,6 +169,12 @@ extension CompanionStore {
 
     // MARK: Evolution section
 
+    /// Whether a revealed condition may show: any look registers the species (`ownsSpecies` without a form only asks
+    /// for the default one).
+    func hasRegisteredAnyLook(_ speciesID: Int) -> Bool {
+        state.ownsSpecies(speciesID) || !state.collectedForms(speciesID: speciesID).isEmpty
+    }
+
     /// The next evolutions of a party or box individual, one row each, for the detail view. Nil for an egg, an unknown id, or a
     /// species without any next evolution (the view hides the section).
     func evolutionSection(for instanceID: String) -> EvolutionSection? {
@@ -184,8 +190,7 @@ extension CompanionStore {
         rows += rules.trades.map { EvolutionRow(speciesID: $0, condition: .trade, form: form($0)) }
         var seenHidden = Set<Int>()
         for edge in rules.hidden {
-            // Any look registers the species (`ownsSpecies` without a form only asks for the default one).
-            let owned = state.ownsSpecies(edge.to) || !state.collectedForms(speciesID: edge.to).isEmpty
+            let owned = hasRegisteredAnyLook(edge.to)
             // One row per species; once registered, one per look (Rockruff's three, D67).
             guard seenHidden.insert(edge.to).inserted || (owned && edge.evolvedForm != nil) else { continue }
             rows.append(EvolutionRow(speciesID: edge.to, condition: owned ? .revealed(edge) : .hidden(edge.category),

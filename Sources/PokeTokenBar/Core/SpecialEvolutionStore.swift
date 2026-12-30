@@ -1,6 +1,6 @@
 import Foundation
 
-/// How far a revealed special condition has come: `current` of `goal` (the detail view shows "12/20").
+/// How far a revealed special condition has come: `current` of `goal` (the detail view shows "3/10").
 struct EvolutionProgress: Equatable {
     let current: Int
     let goal: Int
@@ -30,7 +30,7 @@ extension CompanionStore {
 
     /// Progress toward a REVEALED special row of this individual's species; nil for a hidden row, the Peat Block, or no such row.
     func evolutionProgress(of instanceID: String, toward speciesID: Int) -> EvolutionProgress? {
-        guard let mon = state.individual(id: instanceID), state.ownsSpecies(speciesID),
+        guard let mon = state.individual(id: instanceID), hasRegisteredAnyLook(speciesID),
               let edge = RegionalEvolutions.rules(for: mon).hidden.first(where: { $0.to == speciesID }) else { return nil }
         let counter: (current: Int, goal: Int)
         if let n = edge.releasedCount { counter = (releasedCount(ofSpecies: mon.currentID), n) }
