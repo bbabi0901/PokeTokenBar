@@ -70,8 +70,9 @@ them is owned in it. There is no duplicate streak counter or guaranteed new
 form, and the draw does not change species weights or shiny odds.
 
 Two kinds of form are not in this weighted draw: regional forms use the 20%
-rule above, and the looks marked in the table as set by an evolution are decided
-when the Pokémon evolves.
+rule above, and the looks of Lycanroc, Dudunsparce and Basculegion are decided
+when the Pokémon evolves. Kubfu's line is drawn, but the scroll that evolves it
+replaces the drawn form.
 
 ## Pokédex
 
@@ -92,7 +93,7 @@ keep Unown's letter; their sprite already shows the form. Names are loaded with
 the egg's sprites, when the raised Pokémon's line loads, and by the views that
 show them.
 
-Regional forms use the data of their own PokéAPI variety. Other forms change
+Regional forms show the types and stats of their own PokéAPI variety. Other forms change
 only appearance, names and collection slots. Their types, stats, abilities,
 height, weight and moves continue to use the species' default-form data. When
 these details are loaded for a non-default form, Home and the Pokédex show a

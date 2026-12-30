@@ -172,7 +172,7 @@ Reset countdowns include the clock time, and the colored percentage stays aligne
 
 - **Held items** — click the item icon on a Pokémon to give, swap or take back what it holds. A Pokémon holds one item at a time.
 - **Mega Evolution** — a Pokémon holding its Mega Stone can Mega Evolve and change back for free, as often as you like. Rayquaza needs no stone.
-- **Gigantamax** — feed Max Soup once to a Pokémon whose species has a Gigantamax form, then switch its Gigantamax look on and off for free.
+- **Gigantamax** — feed Max Soup once to a Pokémon whose species has a Gigantamax form (regional forms cannot), then switch its Gigantamax look on and off for free.
 - **Trading** — swap one boxed Pokémon or egg with someone on a nearby Mac that also runs V2. Both sides confirm. Pokémon that evolve by trading evolve on arrival, and each one remembers its Original Trainer.
 - **Pokérus** — your representative can catch it on days you use tokens, and it can spread to neighbors in the party. An infected Pokémon gains double experience for 1 to 4 days.
 - **Growth progress** — A hatch from a line whose final form you already have grows <b>2× faster</b>. Hover the hatch or growth bar on Home to see used tokens, the target, and progress as a percentage.
