@@ -41,7 +41,10 @@ private struct ConstantRNG: RandomNumberGenerator {
     let value: UInt64
     mutating func next() -> UInt64 { value }
 }
-private let hitDraw: UInt64 = 700, missDraw: UInt64 = 701
+/// Together these pin the divisor of `draw % d == 0` to exactly 100, so 1 % is measured and not just "some multiples hit":
+/// a `d` that accepts both hits divides 100; 701 rules out 1, 750 rules out 2, 5, 10, 25 and 50, 720 rules out 4 and 20.
+/// A larger divisor such as 200 fails on 700. The same value feeds every other draw of the run too.
+private let hitDraws: [UInt64] = [700, 100], missDraws: [UInt64] = [701, 750, 720]
 
 private final class ClockBox: @unchecked Sendable { var date: Date; init(_ date: Date) { self.date = date } }
 
@@ -224,32 +227,40 @@ final class EvolvedLookScenarioTests: XCTestCase {
     // MARK: AC8 - Three-Segment Dudunsparce is a 1 % draw
 
     func test_Given_RepDunsparceAndADrawThatHits_When_ItEvolves_Then_ThreeSegmentAndItSurvivesAReload() async throws {
-        let f = try await repLevelUp(206, level: 31, rng: ConstantRNG(value: hitDraw))
-        XCTAssertEqual(party(f.store, 0)?.currentID, 982)
-        XCTAssertEqual(look(f.store), threeSegment)
-        XCTAssertEqual(sprite(f.store), "10255")
-        let reopened = try launch(f.file)
-        await settle(reopened)
-        XCTAssertEqual(look(reopened), threeSegment)
+        for draw in hitDraws {
+            let f = try await repLevelUp(206, level: 31, rng: ConstantRNG(value: draw))
+            XCTAssertEqual(party(f.store, 0)?.currentID, 982, "\(draw)")
+            XCTAssertEqual(look(f.store), threeSegment, "\(draw)")
+            XCTAssertEqual(sprite(f.store), "10255", "\(draw)")
+            let reopened = try launch(f.file)
+            await settle(reopened)
+            XCTAssertEqual(look(reopened), threeSegment, "\(draw)")
+        }
     }
 
     func test_Given_RepDunsparceAndADrawNextToAHit_When_ItEvolves_Then_TwoSegment() async throws {
-        let s = try await repLevelUp(206, level: 31, rng: ConstantRNG(value: missDraw)).store
-        XCTAssertEqual(party(s, 0)?.currentID, 982)
-        XCTAssertEqual(look(s), twoSegment)
-        XCTAssertEqual(sprite(s), "982")
+        for draw in missDraws {
+            let s = try await repLevelUp(206, level: 31, rng: ConstantRNG(value: draw)).store
+            XCTAssertEqual(party(s, 0)?.currentID, 982, "\(draw)")
+            XCTAssertEqual(look(s), twoSegment, "\(draw)")
+            XCTAssertEqual(sprite(s), "982", "\(draw)")
+        }
     }
 
     func test_Given_ASharedDunsparceAndADrawThatHits_When_ItEvolves_Then_ThreeSegment() async throws {
-        let s = try await sharedLevelUp(206, level: 31, rng: ConstantRNG(value: hitDraw))
-        XCTAssertEqual(party(s, 1)?.currentID, 982)
-        XCTAssertEqual(look(s, 1), threeSegment)
+        for draw in hitDraws {
+            let s = try await sharedLevelUp(206, level: 31, rng: ConstantRNG(value: draw))
+            XCTAssertEqual(party(s, 1)?.currentID, 982, "\(draw)")
+            XCTAssertEqual(look(s, 1), threeSegment, "\(draw)")
+        }
     }
 
     func test_Given_ASharedDunsparceAndADrawThatMisses_When_ItEvolves_Then_TwoSegment() async throws {
-        let s = try await sharedLevelUp(206, level: 31, rng: ConstantRNG(value: missDraw))
-        XCTAssertEqual(party(s, 1)?.currentID, 982)
-        XCTAssertEqual(look(s, 1), twoSegment)
+        for draw in missDraws {
+            let s = try await sharedLevelUp(206, level: 31, rng: ConstantRNG(value: draw))
+            XCTAssertEqual(party(s, 1)?.currentID, 982, "\(draw)")
+            XCTAssertEqual(look(s, 1), twoSegment, "\(draw)")
+        }
     }
 
     func test_Given_Dunsparce_When_ItEvolvesOrIsHeldByAnEverstone_Then_ExactlyOneDrawMoreAndOtherEvolutionsDrawNone() async throws {
@@ -299,7 +310,7 @@ final class EvolvedLookScenarioTests: XCTestCase {
 
     func test_Given_AnOldSaveWithLycanrocAndDudunsparceWithoutAForm_When_ItIsLoadedAtNight_Then_TheyStayMiddayAndTwoSegment() async throws {
         let s = try open(save(party: [mon("l", path: [744, 745], level: 30), mon("d", path: [206, 982], level: 40)], rep: "l"),
-                         hour: 23, rng: ConstantRNG(value: hitDraw)).store
+                         hour: 23, rng: ConstantRNG(value: hitDraws[0])).store
         await settle(s)
         push(s, oneLevel(30, 745))
         await quiet()
