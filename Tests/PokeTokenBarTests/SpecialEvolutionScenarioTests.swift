@@ -656,15 +656,15 @@ final class SpecialEvolutionScenarioTests: XCTestCase {
 
     // MARK: AC4 — the shop
 
-    func test_Given_400MTokens_When_BuyingAPeatBlock_Then_400MLeftAndOneInTheBag() throws {
-        let f = try open(save(party: [mon("u", path: ursaring, level: 40)], rep: "u", used: 400_000_000))
+    func test_Given_750MTokens_When_BuyingAPeatBlock_Then_250MLeftAndOneInTheBag() throws {
+        let f = try open(save(party: [mon("u", path: ursaring, level: 40)], rep: "u", used: 750_000_000))
         let s = f.store
         XCTAssertEqual(EvolutionItem.peatBlock.basePrice, 500_000_000)
         XCTAssertEqual(EvolutionItem.peatBlock.role, .use)
         XCTAssertEqual(EvolutionItem.peatBlock.rawValue, "peat-block")
         XCTAssertTrue(s.shopEntries.contains(.evolutionItem(.peatBlock)))
         XCTAssertTrue(s.buy(.peatBlock))
-        XCTAssertEqual(s.availableTokens, 400_000_000)
+        XCTAssertEqual(s.availableTokens, 250_000_000)
         XCTAssertEqual(s.itemCount(.peatBlock), 1)
         XCTAssertEqual(s.itemCount(.razorClaw), 0, "a different item is untouched")
         XCTAssertEqual(try launch(file: f.file).itemCount(.peatBlock), 1)
@@ -681,12 +681,12 @@ final class SpecialEvolutionScenarioTests: XCTestCase {
         XCTAssertEqual(s.availableTokens, 400_000_000)
     }
 
-    func test_Given_900MTokens_When_BuyingAPeatBlock_Then_ItFailsAndNothingChanges() throws {
-        let f = try open(save(party: [mon("u", path: ursaring, level: 40)], rep: "u", used: 900_000_000))
+    func test_Given_499_999_999Tokens_When_BuyingAPeatBlock_Then_ItFailsAndNothingChanges() throws {
+        let f = try open(save(party: [mon("u", path: ursaring, level: 40)], rep: "u", used: 499_999_999))
         let s = f.store
         XCTAssertFalse(s.canBuy(.peatBlock))
         XCTAssertFalse(s.buy(.peatBlock))
-        XCTAssertEqual(s.availableTokens, 900_000_000)
+        XCTAssertEqual(s.availableTokens, 499_999_999)
         XCTAssertEqual(s.itemCount(.peatBlock), 0)
     }
 

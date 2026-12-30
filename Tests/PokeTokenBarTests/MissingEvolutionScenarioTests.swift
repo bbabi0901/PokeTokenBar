@@ -323,7 +323,7 @@ final class MissingEvolutionScenarioTests: XCTestCase {
     }
 
     func test_Given_GholdengoRegisteredAnd345_6MCounted_When_TheSectionIsRendered_Then_TheRowShowsShortTokenProgress() async throws {
-        let s = try open(save([mon("r", [999], 5, #","leadTokens":345600000"#)], box: [monBody("g", [999, 1000], 40)])).store
+        let s = try open(save([mon("r", [999], 5, #","leadTokens":345600000"#)], box: [monBody("g", [999, 1000], 40)]), language: .en).store
         let section = try XCTUnwrap(s.evolutionSection(for: "r"))
         XCTAssertEqual(section.rows.map(\.condition), [.revealed(HiddenEvolution(to: 1000, leadTokens: gholdengoGoal))])
         XCTAssertEqual(s.evolutionProgress(of: "r", toward: 1000), EvolutionProgress(current: 345_600_000, goal: gholdengoGoal))

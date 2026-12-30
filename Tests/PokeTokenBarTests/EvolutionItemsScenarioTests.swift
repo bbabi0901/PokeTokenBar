@@ -204,14 +204,14 @@ final class EvolutionItemsScenarioTests: XCTestCase {
         XCTAssertEqual(s.availableTokens, 400_000_000)
     }
 
-    func test_Given_2_5BTokens_When_BuyingTwoThunderStonesAndThenAThird_ThenTwoOwned500MLeftAndTheThirdFails() throws {
-        let f = try open(save(party: [mon("a", path: [4], level: 5)], rep: "a", used: 2_500_000_000))
+    func test_Given_1_4BTokens_When_BuyingTwoThunderStonesAndThenAThird_ThenTwoOwned400MLeftAndTheThirdFails() throws {
+        let f = try open(save(party: [mon("a", path: [4], level: 5)], rep: "a", used: 1_400_000_000))
         let s = f.store
         XCTAssertTrue(s.buy(EvolutionItem.thunderStone))
         XCTAssertTrue(s.shopEntries.contains(.evolutionItem(.thunderStone)), "still for sale: use items stack")
         XCTAssertTrue(s.buy(EvolutionItem.thunderStone))
         XCTAssertEqual(s.itemCount(EvolutionItem.thunderStone), 2)
-        XCTAssertEqual(s.availableTokens, 500_000_000)
+        XCTAssertEqual(s.availableTokens, 400_000_000)
         XCTAssertFalse(s.buy(EvolutionItem.thunderStone))
         XCTAssertEqual(s.itemCount(EvolutionItem.thunderStone), 2)
     }

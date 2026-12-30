@@ -491,18 +491,18 @@ final class TradeReceiveScenarioTests: XCTestCase {
         XCTAssertFalse(sections.first { $0.group == .heldLevelUp }?.items.contains(.metalCoat) ?? true)
     }
 
-    func test_Given_2_5BillionTokens_When_BuyingAMetalCoatTwice_Then_ThePriceIsOneBillionAndTheThirdBuyFails() throws {
-        let f = try open(save(used: 2_500_000_000))
+    func test_Given_1_4BillionTokens_When_BuyingAMetalCoatTwice_Then_ThePriceIs500MAndTheThirdBuyFails() throws {
+        let f = try open(save(used: 1_400_000_000))
         let s = f.store
-        XCTAssertEqual(s.price(of: .metalCoat), 1 * billion)
-        XCTAssertEqual(s.price(of: ShopEntry.evolutionItem(.kingsRock)), 1 * billion)
+        XCTAssertEqual(s.price(of: .metalCoat), 500_000_000)
+        XCTAssertEqual(s.price(of: ShopEntry.evolutionItem(.kingsRock)), 500_000_000)
         XCTAssertTrue(s.buy(EvolutionItem.metalCoat))
         XCTAssertTrue(s.buy(EvolutionItem.metalCoat), "several can be owned")
         XCTAssertEqual(s.itemCount(.metalCoat), 2)
-        XCTAssertEqual(s.availableTokens, 500_000_000)
+        XCTAssertEqual(s.availableTokens, 400_000_000)
         XCTAssertFalse(s.buy(EvolutionItem.metalCoat), "the wallet decides")
         XCTAssertEqual(s.itemCount(.metalCoat), 2)
-        XCTAssertEqual(s.availableTokens, 500_000_000)
+        XCTAssertEqual(s.availableTokens, 400_000_000)
     }
 
     func test_Given_AMetalCoatBought_When_SeeingTheBagAndGivingItToAnOnix_Then_TheBagListsItUnderTradeAndTheOnixHoldsIt() async throws {
@@ -525,11 +525,11 @@ final class TradeReceiveScenarioTests: XCTestCase {
     }
 
     func test_Given_TooFewTokens_When_BuyingATradeItem_Then_NothingChanges() throws {
-        let s = try open(save(used: 900_000_000)).store
+        let s = try open(save(used: 499_999_999)).store
         XCTAssertFalse(s.canBuy(EvolutionItem.protector))
         XCTAssertFalse(s.buy(EvolutionItem.protector))
         XCTAssertEqual(s.itemCount(.protector), 0)
-        XCTAssertEqual(s.availableTokens, 900_000_000)
+        XCTAssertEqual(s.availableTokens, 499_999_999)
     }
 
     // MARK: AC7 — rejections leave the save untouched
