@@ -1636,9 +1636,18 @@ final class CompanionStore {
 
     /// Warms the localized names the hatch, evolution and graduation messages of this line show.
     private func loadFormNames(baseID: Int, form: PokemonForm?) async {
-        await loadFormNames(PokemonForm.formSpecies(baseID: baseID).compactMap {
-            PokemonForm.nameResource(speciesID: $0, form: form)
-        })
+        await loadFormNames(Self.lineNameResources(baseID: baseID, form: form))
+    }
+
+    /// Species whose look is decided by the evolution itself (clock, draw, scroll, gender): every look's name is
+    /// needed before the notice that announces it.
+    private static let lookDecidedAtEvolution: Set<Int> = [745, 892, 902, 982]
+
+    static func lineNameResources(baseID: Int, form: PokemonForm?) -> [PokemonNameResource] {
+        PokemonForm.formSpecies(baseID: baseID).flatMap { species in
+            lookDecidedAtEvolution.contains(species) ? PokemonForm.nameResources(speciesID: species)
+                : [PokemonForm.nameResource(speciesID: species, form: form)].compactMap { $0 }
+        }
     }
 
     /// The raised Pokémon's form names, for its title and its evolution and graduation messages.

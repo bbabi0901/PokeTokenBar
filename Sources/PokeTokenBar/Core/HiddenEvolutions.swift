@@ -54,6 +54,10 @@ struct HiddenEvolution: Equatable, Sendable {
     var fullWeeks: Int? = nil
     /// Other individuals released while this one is in the party (Basculegion).
     var partyReleases: Int? = nil
+    /// Tokens used while the individual was the representative (Gimmighoul, D67).
+    var leadTokens: Int? = nil
+    /// The look this row gives, for species whose rows differ only in that (Lycanroc, D67).
+    var evolvedForm: PokemonForm? = nil
 
     static let friendshipNeeded = 6
     static let friendshipMax = 10
@@ -61,7 +65,8 @@ struct HiddenEvolution: Equatable, Sendable {
     /// Which hint hides this row.
     var category: HiddenEvolutionCategory {
         if releasedCount != nil || usageSegments != nil || heavySegments != nil || peatBlock
-            || fullSegments != nil || fullWeeks != nil || partyReleases != nil { return .special }
+            || fullSegments != nil || fullWeeks != nil || partyReleases != nil
+            || leadTokens != nil { return .special }
         if friendship { return .friendship }
         if move != nil { return .move }
         if partySpecies != nil || partyType != nil || shed { return .party }
@@ -89,7 +94,12 @@ struct HiddenEvolution: Equatable, Sendable {
         if let minLevel, move == nil { parts.append("Lv.\(minLevel)") }
         if friendship { parts.append(l.condFriendship(Self.friendshipNeeded)) }
         if let move { parts.append(l.condMove(moveName(move, language), level: minLevel ?? 0)) }
-        if let timeOfDay { parts.append(timeOfDay == .day ? l.condDay : l.condNight) }
+        switch timeOfDay {
+        case .day: parts.append(evolvedForm == nil ? l.condDay : l.condDayBeforeDusk)   // Midday ends where Dusk starts
+        case .night: parts.append(l.condNight)
+        case .dusk: parts.append(l.condDusk)
+        case nil: break
+        }
         if let partySpecies { parts.append(l.condPartySpecies(l.speciesLabel(partySpecies))) }
         if let partyType { parts.append(l.condPartyType(SpeciesTypes.menuName(of: partyType, language: language))) }
         if let gender, gender != .genderless { parts.append(gender == .female ? l.condFemale : l.condMale) }
@@ -102,6 +112,7 @@ struct HiddenEvolution: Equatable, Sendable {
         if let fullSegments { parts.append(l.condFullSegments(fullSegments)) }
         if let fullWeeks { parts.append(l.condFullWeeks(fullWeeks)) }
         if let partyReleases { parts.append(l.condPartyReleases(partyReleases)) }
+        if let leadTokens { parts.append(l.condLeadTokens(TokenFormatter.compact(leadTokens))) }
         return parts.joined(separator: " · ")
     }
 }

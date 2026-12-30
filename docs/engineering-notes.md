@@ -68,3 +68,9 @@ Nobody saw it because the test passed, and the message is only built on failure.
 listing or a credential file, keep the raw text inside the helper and return only the expected entries that were found
 (`environmentEntries(_:of:)` in `TestOCRScenarioTests`). Check it by making the assertion fail with a canary variable set and
 counting the canary in the log, not by reading the log.
+
+A chance written as `draw % n == 0` is not measured by one hit and its neighbour (#159). The Three-Segment Dudunsparce tests
+used 700 and 701, so `% 2` and `% 10` passed as well and the 1 % of AC8 was never pinned. Pick the draws from the divisors:
+misses that are multiples of every proper divisor of `n` (for 100: 750 covers 2, 5, 10, 25, 50 and 720 covers 4, 20, one value
+cannot do both), and a hit equal to `n` itself next to another multiple, so only divisors of `n` accept the hits. Then mutate
+the divisor (smaller, larger, unrelated) and see each run fail, for every path that draws (`EvolvedLookScenarioTests`).

@@ -1,6 +1,6 @@
 import Foundation
 
-/// How far a revealed special condition has come: `current` of `goal` (the detail view shows "12/20").
+/// How far a revealed special condition has come: `current` of `goal` (the detail view shows "3/10").
 struct EvolutionProgress: Equatable {
     let current: Int
     let goal: Int
@@ -8,7 +8,7 @@ struct EvolutionProgress: Equatable {
 
 /// Special evolutions (#70, D24 / D43): Bisharp (releases), Stantler and Primeape (five-hour segments as the representative),
 /// Ursaring (Peat Block on a full-moon night); #84 adds the regional rows: Sirfetch'd (five-hour limit at 100%), Runerigus
-/// (weekly limit at 100%) and Basculegion (releases while in the party).
+/// (weekly limit at 100%) and Basculegion (releases while in the party); D67 adds Gimmighoul (tokens as the representative).
 extension CompanionStore {
     static let segmentLength: TimeInterval = 5 * 3600
     static let weekLength: TimeInterval = 7 * 24 * 3600
@@ -26,9 +26,11 @@ extension CompanionStore {
     func fullWeeks(of instanceID: String) -> Int { state.individual(id: instanceID)?.fullWeeks ?? 0 }
     func partyReleases(of instanceID: String) -> Int { state.individual(id: instanceID)?.partyReleases ?? 0 }
 
+    func leadTokens(of instanceID: String) -> Int { state.individual(id: instanceID)?.leadTokens ?? 0 }
+
     /// Progress toward a REVEALED special row of this individual's species; nil for a hidden row, the Peat Block, or no such row.
     func evolutionProgress(of instanceID: String, toward speciesID: Int) -> EvolutionProgress? {
-        guard let mon = state.individual(id: instanceID), state.ownsSpecies(speciesID),
+        guard let mon = state.individual(id: instanceID), hasRegisteredAnyLook(speciesID),
               let edge = RegionalEvolutions.rules(for: mon).hidden.first(where: { $0.to == speciesID }) else { return nil }
         let counter: (current: Int, goal: Int)
         if let n = edge.releasedCount { counter = (releasedCount(ofSpecies: mon.currentID), n) }
@@ -36,6 +38,7 @@ extension CompanionStore {
         else if let n = edge.heavySegments { counter = (mon.heavySegments, n) }
         else if let n = edge.fullSegments { counter = (mon.fullSegments, n) }
         else if let n = edge.fullWeeks { counter = (mon.fullWeeks, n) }
+        else if let n = edge.leadTokens { counter = (mon.leadTokens, n) }
         else if let n = edge.partyReleases { counter = (mon.partyReleases, n) }
         else { return nil }
         return EvolutionProgress(current: min(counter.current, counter.goal), goal: counter.goal)
@@ -89,6 +92,7 @@ extension CompanionStore {
         let segmentStart = start ?? at
         let key = "t:\(Int(segmentStart.timeIntervalSince1970))"
         guard var mon = state.active else { return }
+        mon.leadTokens = Self.saturatingAdd(mon.leadTokens, delta)
         let usage = Self.advance(last: mon.usageSegmentKey, to: key, start: segmentStart, fromWindow: fromWindow, eligible: true)
         mon.usageSegmentKey = usage.key
         if usage.counted { mon.usageSegments = Self.saturatingAdd(mon.usageSegments, 1) }
@@ -183,6 +187,7 @@ extension CompanionStore {
         if let n = edge.fullSegments, mon.fullSegments < n { return false }
         if let n = edge.fullWeeks, mon.fullWeeks < n { return false }
         if let n = edge.partyReleases, mon.partyReleases < n { return false }
+        if let n = edge.leadTokens, mon.leadTokens < n { return false }
         return true
     }
 

@@ -6,7 +6,7 @@ import SwiftUI
 struct EvolutionSectionView: View {
     let store: CompanionStore
     let section: EvolutionSection
-    /// The individual whose section this is: revealed counters ("12/20") read its progress.
+    /// The individual whose section this is: revealed counters ("3/10") read its progress.
     let instanceID: String
     /// Base species of the individual's line: the names of the targets come from that line.
     let baseID: Int
@@ -80,7 +80,10 @@ struct EvolutionSectionView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
         case .revealed(let edge):
-            let progress = store.evolutionProgress(of: instanceID, toward: row.speciesID).map { " (\($0.current)/\($0.goal))" } ?? ""
+            let progress = store.evolutionProgress(of: instanceID, toward: row.speciesID).map {
+                edge.leadTokens == nil ? " (\($0.current)/\($0.goal))"
+                    : " (\(TokenFormatter.compact($0.current))/\(TokenFormatter.compact($0.goal)))"
+            } ?? ""
             Text(edge.conditionText(language) + progress).font(.caption).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }

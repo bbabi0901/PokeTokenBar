@@ -47,6 +47,10 @@ enum EvolutionItem: String, Codable, Sendable, CaseIterable, Hashable {
     /// Galarian Slowpoke -> Slowbro / Slowking (#84). Their rows live in `RegionalEvolutions` only.
     case galaricaCuff = "galarica-cuff"
     case galaricaWreath = "galarica-wreath"
+    /// Milcery and Kubfu (D67); the scroll decides Urshifu's look.
+    case strawberrySweet = "strawberry-sweet"
+    case scrollOfDarkness = "scroll-of-darkness"
+    case scrollOfWaters = "scroll-of-waters"
     /// Held through a trade (#94, D41): the fourteen distinct items of the 16 category C trade evolutions.
     case kingsRock = "kings-rock"
     case metalCoat = "metal-coat"
@@ -73,8 +77,8 @@ enum EvolutionItem: String, Codable, Sendable, CaseIterable, Hashable {
         }
     }
 
-    /// Shop price (D56): 1B for every item.
-    var basePrice: Int { 1_000_000_000 }
+    /// Shop price (D67): 500M for every item.
+    var basePrice: Int { 500_000_000 }
 
     var spriteName: String { rawValue }
     var fallbackEmoji: String { role == .use ? "💎" : "🪨" }
@@ -112,6 +116,9 @@ enum EvolutionItem: String, Codable, Sendable, CaseIterable, Hashable {
         .everstone: ["ko": "변함없는돌", "en": "Everstone", "ja": "かわらずのいし", "es": "Piedra Eterna", "fr": "Pierre Stase", "de": "Ewigstein"],
         .galaricaCuff: ["ko": "가라두구팔찌", "en": "Galarica Cuff", "ja": "ガラナツブレス", "es": "Brazal Galanuez", "fr": "Bracelet Galanoa", "de": "Galarnuss-Reif"],
         .galaricaWreath: ["ko": "가라두구머리장식", "en": "Galarica Wreath", "ja": "ガラナツリース", "es": "Corona Galanuez", "fr": "Couronne Galanoa", "de": "Galarnuss-Kranz"],
+        .strawberrySweet: ["ko": "딸기사탕공예", "en": "Strawberry Sweet", "ja": "いちごアメざいく", "es": "Confite Fresa", "fr": "Fraise en Sucre", "de": "Zucker-Erdbeere"],
+        .scrollOfDarkness: ["ko": "악의 족자", "en": "Scroll of Darkness", "ja": "あくのかけじく", "es": "Manuscrito Sombras", "fr": "Rouleau des Ténèbres", "de": "Unlicht-Schriftrolle"],
+        .scrollOfWaters: ["ko": "물의 족자", "en": "Scroll of Waters", "ja": "みずのかけじく", "es": "Manuscrito Aguas", "fr": "Rouleau de l'Eau", "de": "Wasser-Schriftrolle"],
         .kingsRock: ["ko": "왕의징표석", "en": "King's Rock", "ja": "おうじゃのしるし", "es": "Roca del Rey", "fr": "Roche Royale", "de": "King-Stein"],
         .metalCoat: ["ko": "금속코트", "en": "Metal Coat", "ja": "メタルコート", "es": "Revest. Metálico", "fr": "Peau Métal", "de": "Metallmantel"],
         .protector: ["ko": "프로텍터", "en": "Protector", "ja": "プロテクター", "es": "Protector", "fr": "Protecteur", "de": "Schutzschild"],
@@ -132,7 +139,8 @@ enum EvolutionItem: String, Codable, Sendable, CaseIterable, Hashable {
 
 /// Local clock: day is 06:00 up to 18:00, night is the rest (D18).
 enum EvolutionTimeOfDay: Sendable {
-    case day, night
+    /// `dusk` only labels Lycanroc's row in the evolution section (D67): `at(_:)` never answers it.
+    case day, night, dusk
 
     static func at(_ date: Date, calendar: Calendar = .current) -> EvolutionTimeOfDay {
         (6..<18).contains(calendar.component(.hour, from: date)) ? .day : .night
@@ -146,12 +154,15 @@ struct ItemEvolution: Equatable, Sendable {
     let item: EvolutionItem
     let gender: PokemonGender?
     let timeOfDay: EvolutionTimeOfDay?
+    /// The look the item gives the evolved species (scrolls, D67); nil keeps the individual's own.
+    let evolvedForm: PokemonForm?
 
-    init(to: Int, item: EvolutionItem, gender: PokemonGender? = nil, timeOfDay: EvolutionTimeOfDay? = nil) {
+    init(to: Int, item: EvolutionItem, gender: PokemonGender? = nil, timeOfDay: EvolutionTimeOfDay? = nil, evolvedForm: PokemonForm? = nil) {
         self.to = to
         self.item = item
         self.gender = gender
         self.timeOfDay = timeOfDay
+        self.evolvedForm = evolvedForm
     }
 }
 

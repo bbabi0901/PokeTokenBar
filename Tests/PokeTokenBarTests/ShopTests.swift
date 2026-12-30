@@ -144,16 +144,16 @@ final class ShopTests: XCTestCase {
         XCTAssertEqual(s.state.party.count, 2)
     }
 
-    /// 박스가 늘면 추가 박스의 가격이 올라 목록 안의 자리도 따라 움직인다(5B 에서는 부적과 값이 같고, 값이 같으면 부적이 앞).
-    func testExtraBoxMovesDownTheListAsItsPriceRises() {
+    /// 추가 박스 값은 몇 개를 샀든 같아 목록 안의 자리가 그대로다(D67).
+    func testExtraBoxKeepsItsPlaceHoweverManyWereBought() {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("shop-box-order-\(UUID().uuidString).json")
         let boxes = Array(repeating: "{\"mons\":[],\"eggs\":[]}", count: 7).joined(separator: ",")   // 6 extra boxes bought
         let json = "{\"saveVersion\":2,\"installBaselineSet\":true,\"usedSinceInstall\":0,\"spentTokens\":0,"
             + "\"lastDate\":\"d\",\"boxes\":[\(boxes)],\"dex\":[],\"collectedFinals\":[]}"
         try? json.data(using: .utf8)!.write(to: url)
         let s = CompanionStore(provider: ShopNoProvider(), clock: { self.now }, fileURL: url, rng: SeededRNG(seed: 1))
-        XCTAssertEqual(s.extraBoxPrice, 5_000_000_000)
-        XCTAssertEqual(s.shopEntries.withoutEvolutionItems, [.egg(nil), .item(.expShare), .item(.shinyCharm), .extraBox])
+        XCTAssertEqual(s.extraBoxPrice, 1_000_000_000)
+        XCTAssertEqual(s.shopEntries.withoutEvolutionItems, [.egg(nil), .extraBox, .item(.expShare), .item(.shinyCharm)])
     }
 }
 

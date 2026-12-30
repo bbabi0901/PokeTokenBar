@@ -118,9 +118,22 @@ extension CompanionStore {
             evolved.stageIndex += 1
             evolved.adoptFormOfEvolution(to: next.speciesID)
             if let details = pokemonDetailsByID[next.speciesID] { evolved.profile?.enrich(with: details) }
-            return evolved
+            return withEvolvedLook(evolved)
         }
-        return evolvedByItem(mon, to: next)
+        return withEvolvedLook(evolvedByItem(mon, to: next))
+    }
+
+    /// The look decided at the moment of evolving (D67). Both species are reached through a hidden condition only.
+    private func withEvolvedLook(_ mon: MonState) -> MonState {
+        var mon = mon
+        switch mon.currentID {
+        case 745:
+            let time: EvolutionTimeOfDay = Calendar.current.component(.hour, from: now) == 17 ? .dusk : .at(now)
+            mon.form = HiddenEvolutions.edges(from: 744).first { $0.timeOfDay == time }?.evolvedForm
+        case 982: mon.form = PokemonForm(nextRandom() % 100 == 0 ? "three-segment" : "two-segment")
+        default: break
+        }
+        return mon
     }
 
     /// The Shedinja row that goes with the main level edge `mon` is about to take at `level`.
@@ -156,6 +169,12 @@ extension CompanionStore {
 
     // MARK: Evolution section
 
+    /// Whether a revealed condition may show: any look registers the species (`ownsSpecies` without a form only asks
+    /// for the default one).
+    func hasRegisteredAnyLook(_ speciesID: Int) -> Bool {
+        state.ownsSpecies(speciesID) || !state.collectedForms(speciesID: speciesID).isEmpty
+    }
+
     /// The next evolutions of a party or box individual, one row each, for the detail view. Nil for an egg, an unknown id, or a
     /// species without any next evolution (the view hides the section).
     func evolutionSection(for instanceID: String) -> EvolutionSection? {
@@ -165,13 +184,17 @@ extension CompanionStore {
         let form = { (to: Int) in RegionalEvolutions.regionalForm(speciesID: to, form: mon.form) }
         var rows = rules.levels.map { EvolutionRow(speciesID: $0.to, condition: .level($0.minLevel), form: form($0.to)) }
         rows += rules.items.map {
-            EvolutionRow(speciesID: $0.to, condition: .item($0.item, inBag: itemCount($0.item) >= 1), form: form($0.to))
+            EvolutionRow(speciesID: $0.to, condition: .item($0.item, inBag: itemCount($0.item) >= 1),
+                         form: $0.evolvedForm ?? form($0.to))
         }
         rows += rules.trades.map { EvolutionRow(speciesID: $0, condition: .trade, form: form($0)) }
         var seenHidden = Set<Int>()
-        for edge in rules.hidden where seenHidden.insert(edge.to).inserted {   // Rockruff: one row for day and night
-            rows.append(EvolutionRow(speciesID: edge.to, condition: state.ownsSpecies(edge.to) ? .revealed(edge) : .hidden(edge.category),
-                                     form: form(edge.to)))
+        for edge in rules.hidden {
+            let owned = hasRegisteredAnyLook(edge.to)
+            // One row per species; once registered, one per look (Rockruff's three, D67).
+            guard seenHidden.insert(edge.to).inserted || (owned && edge.evolvedForm != nil) else { continue }
+            rows.append(EvolutionRow(speciesID: edge.to, condition: owned ? .revealed(edge) : .hidden(edge.category),
+                                     form: owned ? edge.evolvedForm ?? form(edge.to) : form(edge.to)))
         }
         guard !rows.isEmpty else { return nil }
         let sorted = rows.enumerated().sorted { ($0.element.speciesID, $0.offset) < ($1.element.speciesID, $1.offset) }.map(\.element)

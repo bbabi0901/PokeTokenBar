@@ -13,7 +13,7 @@ import XCTest
 //         auspiciousArmor "auspicious-armor", maliciousArmor, metalAlloy "metal-alloy", unremarkableTeacup, masterpieceTeacup,
 //         blackAugurite "black-augurite", razorFang "razor-fang", razorClaw "razor-claw", ovalStone "oval-stone", everstone "everstone"
 //       var role: EvolutionItemRole              // 21 use items, 3 held level-up items, everstone = .preventsEvolution
-//       var basePrice: Int                       // use items, everstone and held items 1_000_000_000
+//       var basePrice: Int                       // use items, everstone and held items 500_000_000 (D67)
 //       func displayName(_ language: AppLanguage) -> String   // PokeAPI item name; English fallback
 //     enum EvolutionTimeOfDay { case day, night }                      // day = local 06:00..<18:00
 //     struct ItemEvolution: Equatable, Sendable { let to: Int; let item: EvolutionItem; let gender: PokemonGender?; let timeOfDay: EvolutionTimeOfDay? }
@@ -165,53 +165,53 @@ final class EvolutionItemsScenarioTests: XCTestCase {
 
     // MARK: AC1 — shop
 
-    func test_Given_2BTokens_When_BuyingAThunderStone_Then1BLeftAndOneInTheBagAndItPersists() throws {
+    func test_Given_2BTokens_When_BuyingAThunderStone_Then1_5BLeftAndOneInTheBagAndItPersists() throws {
         let f = try open(save(party: [mon("a", path: [4], level: 5)], rep: "a", used: 2 * billion))
         let s = f.store
-        XCTAssertEqual(EvolutionItem.thunderStone.basePrice, 1_000_000_000)
-        XCTAssertEqual(s.price(of: EvolutionItem.thunderStone), 1_000_000_000)
+        XCTAssertEqual(EvolutionItem.thunderStone.basePrice, 500_000_000)
+        XCTAssertEqual(s.price(of: EvolutionItem.thunderStone), 500_000_000)
         XCTAssertTrue(s.canBuy(EvolutionItem.thunderStone))
         XCTAssertTrue(s.buy(EvolutionItem.thunderStone))
-        XCTAssertEqual(s.availableTokens, 1 * billion)
+        XCTAssertEqual(s.availableTokens, 1_500_000_000)
         XCTAssertEqual(s.itemCount(EvolutionItem.thunderStone), 1)
         XCTAssertEqual(s.itemCount(EvolutionItem.fireStone), 0, "a different item is untouched")
         let reopened = try launch(file: f.file)
         XCTAssertEqual(reopened.itemCount(EvolutionItem.thunderStone), 1)
-        XCTAssertEqual(reopened.availableTokens, 1 * billion)
+        XCTAssertEqual(reopened.availableTokens, 1_500_000_000)
     }
 
-    func test_Given_1BTokens_When_ReadingPricesAndBuyingAClaw_ThenEachIs1BAndTheWalletIsEmpty() throws {
-        let f = try open(save(party: [mon("a", path: [4], level: 5)], rep: "a", used: 1_000_000_000))
+    func test_Given_500MTokens_When_ReadingPricesAndBuyingAClaw_ThenEachIs500MAndTheWalletIsEmpty() throws {
+        let f = try open(save(party: [mon("a", path: [4], level: 5)], rep: "a", used: 500_000_000))
         let s = f.store
-        XCTAssertEqual(s.price(of: EvolutionItem.thunderStone), 1 * billion)
-        XCTAssertEqual(s.price(of: EvolutionItem.razorClaw), 1 * billion)
-        XCTAssertEqual(s.price(of: EvolutionItem.everstone), 1 * billion)
-        XCTAssertEqual(EvolutionItem.razorClaw.basePrice, 1 * billion)
-        XCTAssertEqual(EvolutionItem.everstone.basePrice, 1 * billion)
+        XCTAssertEqual(s.price(of: EvolutionItem.thunderStone), 500_000_000)
+        XCTAssertEqual(s.price(of: EvolutionItem.razorClaw), 500_000_000)
+        XCTAssertEqual(s.price(of: EvolutionItem.everstone), 500_000_000)
+        XCTAssertEqual(EvolutionItem.razorClaw.basePrice, 500_000_000)
+        XCTAssertEqual(EvolutionItem.everstone.basePrice, 500_000_000)
         XCTAssertTrue(s.buy(EvolutionItem.razorClaw))
         XCTAssertEqual(s.availableTokens, 0)
         XCTAssertEqual(s.itemCount(EvolutionItem.razorClaw), 1)
     }
 
-    func test_Given_900MTokens_When_BuyingAThunderStone_ThenItFailsAndTheTokensStay() throws {
-        let f = try open(save(party: [mon("a", path: [4], level: 5)], rep: "a", used: 900_000_000))
+    func test_Given_400MTokens_When_BuyingAThunderStone_ThenItFailsAndTheTokensStay() throws {
+        let f = try open(save(party: [mon("a", path: [4], level: 5)], rep: "a", used: 400_000_000))
         let s = f.store
         XCTAssertFalse(s.canBuy(EvolutionItem.thunderStone))
         XCTAssertFalse(s.buy(EvolutionItem.thunderStone))
-        XCTAssertEqual(s.availableTokens, 900_000_000)
+        XCTAssertEqual(s.availableTokens, 400_000_000)
         XCTAssertEqual(s.itemCount(EvolutionItem.thunderStone), 0)
-        XCTAssertFalse(s.buy(EvolutionItem.razorClaw), "the 1B claw is out of reach too")
-        XCTAssertEqual(s.availableTokens, 900_000_000)
+        XCTAssertFalse(s.buy(EvolutionItem.razorClaw), "the 500M claw is out of reach too")
+        XCTAssertEqual(s.availableTokens, 400_000_000)
     }
 
-    func test_Given_2_5BTokens_When_BuyingTwoThunderStonesAndThenAThird_ThenTwoOwned500MLeftAndTheThirdFails() throws {
-        let f = try open(save(party: [mon("a", path: [4], level: 5)], rep: "a", used: 2_500_000_000))
+    func test_Given_1_4BTokens_When_BuyingTwoThunderStonesAndThenAThird_ThenTwoOwned400MLeftAndTheThirdFails() throws {
+        let f = try open(save(party: [mon("a", path: [4], level: 5)], rep: "a", used: 1_400_000_000))
         let s = f.store
         XCTAssertTrue(s.buy(EvolutionItem.thunderStone))
         XCTAssertTrue(s.shopEntries.contains(.evolutionItem(.thunderStone)), "still for sale: use items stack")
         XCTAssertTrue(s.buy(EvolutionItem.thunderStone))
         XCTAssertEqual(s.itemCount(EvolutionItem.thunderStone), 2)
-        XCTAssertEqual(s.availableTokens, 500_000_000)
+        XCTAssertEqual(s.availableTokens, 400_000_000)
         XCTAssertFalse(s.buy(EvolutionItem.thunderStone))
         XCTAssertEqual(s.itemCount(EvolutionItem.thunderStone), 2)
     }
@@ -228,23 +228,24 @@ final class EvolutionItemsScenarioTests: XCTestCase {
         XCTAssertTrue(s.shopEntries.contains(.item(.expShare)))
         let prices = s.shopEntries.map { s.price(of: $0) }
         XCTAssertEqual(prices, prices.sorted(), "ascending by price")
-        XCTAssertEqual(s.price(of: ShopEntry.evolutionItem(.razorFang)), 1 * billion, "the entry price is the base price")
+        XCTAssertEqual(s.price(of: ShopEntry.evolutionItem(.razorFang)), 500_000_000, "the entry price is the base price")
     }
 
-    func test_Given_TheItemList_When_Listed_ThenItIsExactlyTheFortyTwoNamedItemsAndNoLinkingCord() {
+    func test_Given_TheItemList_When_Listed_ThenItIsExactlyTheNamedItemsAndNoLinkingCord() {
         let expected: Set<String> = [
             "fire-stone", "water-stone", "thunder-stone", "leaf-stone", "moon-stone", "sun-stone", "shiny-stone", "dusk-stone",
             "dawn-stone", "ice-stone", "tart-apple", "sweet-apple", "syrupy-apple", "cracked-pot", "chipped-pot",
             "auspicious-armor", "malicious-armor", "metal-alloy", "unremarkable-teacup", "masterpiece-teacup", "black-augurite",
             "razor-fang", "razor-claw", "oval-stone", "everstone", "peat-block", "galarica-cuff", "galarica-wreath",   // #70 adds the Peat Block, #84 the two Galarica items
             "kings-rock", "metal-coat", "protector", "dragon-scale", "electirizer", "magmarizer", "up-grade", "dubious-disc",
-            "prism-scale", "reaper-cloth", "deep-sea-tooth", "deep-sea-scale", "sachet", "whipped-dream"]   // #94: the 14 distinct held items of the 16 category C trade evolutions
+            "prism-scale", "reaper-cloth", "deep-sea-tooth", "deep-sea-scale", "sachet", "whipped-dream",
+            "strawberry-sweet", "scroll-of-darkness", "scroll-of-waters"]   // #159   // #94: the 14 distinct held items of the 16 category C trade evolutions
         XCTAssertEqual(Set(EvolutionItem.allCases.map(\.rawValue)), expected)
-        XCTAssertEqual(EvolutionItem.allCases.count, 42)
+        XCTAssertEqual(EvolutionItem.allCases.count, 45)
         for banned in ["linking-cord"] {
             XCTAssertNil(EvolutionItem(rawValue: banned), banned)
         }
-        XCTAssertEqual(EvolutionItem.allCases.filter { $0.role == .use }.count, 24)
+        XCTAssertEqual(EvolutionItem.allCases.filter { $0.role == .use }.count, 27)
         XCTAssertEqual(Set(EvolutionItem.allCases.filter { $0.role == .heldLevelUp }), [.razorFang, .razorClaw, .ovalStone])
         XCTAssertEqual(EvolutionItem.allCases.filter { $0.role == .preventsEvolution }, [.everstone])
     }

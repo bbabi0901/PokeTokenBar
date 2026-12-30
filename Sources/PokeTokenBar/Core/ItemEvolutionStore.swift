@@ -84,11 +84,11 @@ extension CompanionStore {
 
     /// The species a use item turns this individual's current species into, nil when it opens nothing: the gender must match
     /// when the row has one; the Peat Block is gated by the moon instead of a table row (#70).
-    private func useTarget(_ item: EvolutionItem, for mon: MonState) -> Int? {
-        if item == .peatBlock { return peatBlockTarget(for: mon) }
+    private func useTarget(_ item: EvolutionItem, for mon: MonState) -> (to: Int, form: PokemonForm?)? {
+        if item == .peatBlock { return peatBlockTarget(for: mon).map { ($0, nil) } }
         return RegionalEvolutions.rules(for: mon).items.first {
             $0.item == item && ($0.gender == nil || $0.gender == mon.profile?.gender)
-        }?.to
+        }.map { ($0.to, $0.evolvedForm) }
     }
 
     func canUseItem(_ item: EvolutionItem, on instanceID: String) -> Bool {
@@ -109,8 +109,8 @@ extension CompanionStore {
         // The line fetch may have taken a while: look again before changing anything.
         guard canUseItem(item, on: instanceID), let current = state.individual(id: instanceID), current.currentID == mon.currentID,
               let target = useTarget(item, for: current), let node = line.tree.node(withID: current.currentID),
-              let next = node.children.first(where: { $0.speciesID == target }) else { return false }
-        let evolved = evolvedByItem(current, to: next)
+              let next = node.children.first(where: { $0.speciesID == target.to }) else { return false }
+        let evolved = evolvedByItem(current, to: next, form: target.form)
         let name = { (id: Int, form: PokemonForm?) in
             self.formDisplayName(line.localizedName(id, self.state.language), speciesID: id, form: form)
         }
@@ -135,13 +135,14 @@ extension CompanionStore {
     }
 
     /// `mon` one step on, at `next`; the plan is rebuilt from there (the old plan may point down another branch).
-    func evolvedByItem(_ mon: MonState, to next: EvoNode) -> MonState {
+    func evolvedByItem(_ mon: MonState, to next: EvoNode, form: PokemonForm? = nil) -> MonState {
         var evolved = mon
         evolved.pathIDs = Array(mon.pathIDs.prefix(mon.stageIndex + 1)) + [next.speciesID]
         evolved.stageIndex = evolved.pathIDs.count - 1
         evolved.plannedPathIDs = evolved.pathIDs + makeEvolutionPlan(from: next, baseID: mon.baseID, form: mon.form).dropFirst()
         evolved.totalForms = evolved.plannedPathIDs.count
         evolved.adoptFormOfEvolution(to: next.speciesID)
+        if let form { evolved.form = form }
         if let details = pokemonDetailsByID[next.speciesID] { evolved.profile?.enrich(with: details) }
         return evolved
     }

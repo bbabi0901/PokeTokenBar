@@ -11,7 +11,7 @@ import XCTest
 //       // pure, offline. Uses the device's local calendar date of `date`: true when that date is within one day of a full moon
 //       // (a 3-day window, +-1 day tolerance on the astronomical date) AND the local hour is 18...23 or 0..<6 (night = not 06:00..<18:00).
 //   Core/EvolutionItems.swift
-//     EvolutionItem.peatBlock     // rawValue "peat-block" (also the inventory key), role .use, basePrice 1_000_000_000,
+//     EvolutionItem.peatBlock     // rawValue "peat-block" (also the inventory key), role .use, basePrice 500_000_000 (D67),
 //                                 // displayName en "Peat Block", ko "피트블록", every language non-empty
 //       // The item list is now 26 items (22 of role .use). Peat Block has NO row in `ItemEvolutions` (it is gated by the moon, not by a species table).
 //     canUseItem(.peatBlock, on:) / useItem(.peatBlock, on:) / itemTargets(for: .peatBlock) additionally require:
@@ -25,8 +25,8 @@ import XCTest
 //       var heavySegments: Int? = nil     // segments as representative with >= 50% of the 5-hour limit (or >= 100M tokens without limit info)
 //       var peatBlock: Bool = false       // needs the Peat Block on a full-moon night
 //       category == .special when any of the four is set (checked before the old rules)
-//     table rows: 625 -> HiddenEvolution(to: 983, releasedCount: 3)      234 -> HiddenEvolution(to: 899, usageSegments: 20)
-//                 57  -> HiddenEvolution(to: 979, heavySegments: 20)     217 -> HiddenEvolution(to: 901, peatBlock: true)
+//     table rows: 625 -> HiddenEvolution(to: 983, releasedCount: 3)      234 -> HiddenEvolution(to: 899, usageSegments: 10)
+//                 57  -> HiddenEvolution(to: 979, heavySegments: 10)     217 -> HiddenEvolution(to: 901, peatBlock: true)
 //   Core/CompanionModel.swift
 //     CompanionState.releasedBySpecies: [Int: Int]  // save key "releasedBySpecies": {"625": 3} (species id as a string key); counts individuals by their
 //                                                   // CURRENT species at release time, never eggs, only releases after this change; absent / malformed -> [:]
@@ -40,7 +40,7 @@ import XCTest
 //     func heavySegments(of instanceID: String) -> Int
 //     struct EvolutionProgress: Equatable { let current: Int; let goal: Int }
 //     func evolutionProgress(of instanceID: String, toward speciesID: Int) -> EvolutionProgress?
-//       // only for a REVEALED row with a counter: Bisharp (releasedBySpecies[625], 3), Stantler (usageSegments, 20), Primeape (heavySegments, 20).
+//       // only for a REVEALED row with a counter: Bisharp (releasedBySpecies[625], 3), Stantler (usageSegments, 10), Primeape (heavySegments, 10).
 //       // nil for a still hidden row, the Peat Block row, a species without such a row, an egg, an unknown id.
 //     Segment counting, on every update() with delta > 0 (tokens added), for the REPRESENTATIVE at that moment only:
 //       segment key = the session ("kind == .session") window of the latest `grantCandies(from:limitsReady: true)` call that had one (its epoch);
@@ -276,13 +276,13 @@ final class SpecialEvolutionScenarioTests: XCTestCase {
              extraState: extraState)
     }
 
-    func test_Given_RepStantlerAt19InANewWindow_When_TokensAreUsedWithoutALevelUpAndLaterItLevelsUp_Then_20ThenWyrdeerOnlyAtTheLevelUp() async throws {
-        let f = try open(stantlerSave(count: 19), clock: clock())
+    func test_Given_RepStantlerAt9InANewWindow_When_TokensAreUsedWithoutALevelUpAndLaterItLevelsUp_Then_10ThenWyrdeerOnlyAtTheLevelUp() async throws {
+        let f = try open(stantlerSave(count: 9), clock: clock())
         let s = f.store
         await settle(s)
         feed(s, [win(t0, 10)])
         push(s, 1)
-        XCTAssertEqual(s.usageSegments(of: "r"), 20)
+        XCTAssertEqual(s.usageSegments(of: "r"), 10)
         await quiet()
         XCTAssertEqual(rep(s), 234, "the check is made at the next level-up")
         push(s, oneLevel(50, 234))
@@ -290,8 +290,8 @@ final class SpecialEvolutionScenarioTests: XCTestCase {
         XCTAssertTrue(evolved)
     }
 
-    func test_Given_RepStantlerAt19_When_ANewWindowsTokensAreTheLevelUpItself_Then_Wyrdeer() async throws {
-        let f = try open(stantlerSave(count: 19), clock: clock())
+    func test_Given_RepStantlerAt9_When_ANewWindowsTokensAreTheLevelUpItself_Then_Wyrdeer() async throws {
+        let f = try open(stantlerSave(count: 9), clock: clock())
         let s = f.store
         await settle(s)
         feed(s, [win(t0, 10)])
@@ -300,15 +300,15 @@ final class SpecialEvolutionScenarioTests: XCTestCase {
         XCTAssertTrue(evolved, "the segment is counted before the level-up is judged")
     }
 
-    func test_Given_RepStantlerAt18InANewWindow_When_ItUsesTokensAndLevelsUp_Then_19AndStillStantler() async throws {
-        let f = try open(stantlerSave(count: 18), clock: clock())
+    func test_Given_RepStantlerAt8InANewWindow_When_ItUsesTokensAndLevelsUp_Then_9AndStillStantler() async throws {
+        let f = try open(stantlerSave(count: 8), clock: clock())
         let s = f.store
         await settle(s)
         feed(s, [win(t0, 10)])
         push(s, oneLevel(50, 234))
         let leveled = await waitUntil { s.state.party[0].mon?.profile?.level == 51 }
         XCTAssertTrue(leveled)
-        XCTAssertEqual(s.usageSegments(of: "r"), 19)
+        XCTAssertEqual(s.usageSegments(of: "r"), 9)
         await quiet()
         XCTAssertEqual(rep(s), 234)
     }
@@ -402,13 +402,13 @@ final class SpecialEvolutionScenarioTests: XCTestCase {
              extraState: extraState)
     }
 
-    func test_Given_RepPrimeapeAt19AndA52PercentWindow_When_ItLevelsUp_Then_Annihilape() async throws {
-        let f = try open(primeapeSave(count: 19), clock: clock())
+    func test_Given_RepPrimeapeAt9AndA52PercentWindow_When_ItLevelsUp_Then_Annihilape() async throws {
+        let f = try open(primeapeSave(count: 9), clock: clock())
         let s = f.store
         await settle(s)
         feed(s, [win(t0, 52)])
         push(s, 1)
-        XCTAssertEqual(s.heavySegments(of: "r"), 20)
+        XCTAssertEqual(s.heavySegments(of: "r"), 10)
         await quiet()
         XCTAssertEqual(rep(s), 57)
         push(s, oneLevel(50, 57))
@@ -417,15 +417,15 @@ final class SpecialEvolutionScenarioTests: XCTestCase {
         XCTAssertEqual(party(s, 0)?.pathIDs, [56, 57, 979])
     }
 
-    func test_Given_RepPrimeapeAt19AndA49PercentWindow_When_ItUsesTokensAndLevelsUp_Then_Still19AndPrimeape() async throws {
-        let f = try open(primeapeSave(count: 19), clock: clock())
+    func test_Given_RepPrimeapeAt9AndA49PercentWindow_When_ItUsesTokensAndLevelsUp_Then_Still9AndPrimeape() async throws {
+        let f = try open(primeapeSave(count: 9), clock: clock())
         let s = f.store
         await settle(s)
         feed(s, [win(t0, 49)])
         push(s, oneLevel(50, 57))
         let leveled = await waitUntil { s.state.party[0].mon?.profile?.level == 51 }
         XCTAssertTrue(leveled)
-        XCTAssertEqual(s.heavySegments(of: "r"), 19)
+        XCTAssertEqual(s.heavySegments(of: "r"), 9)
         await quiet()
         XCTAssertEqual(rep(s), 57)
     }
@@ -656,37 +656,37 @@ final class SpecialEvolutionScenarioTests: XCTestCase {
 
     // MARK: AC4 — the shop
 
-    func test_Given_1_5BTokens_When_BuyingAPeatBlock_Then_500MLeftAndOneInTheBag() throws {
-        let f = try open(save(party: [mon("u", path: ursaring, level: 40)], rep: "u", used: 1_500_000_000))
+    func test_Given_750MTokens_When_BuyingAPeatBlock_Then_250MLeftAndOneInTheBag() throws {
+        let f = try open(save(party: [mon("u", path: ursaring, level: 40)], rep: "u", used: 750_000_000))
         let s = f.store
-        XCTAssertEqual(EvolutionItem.peatBlock.basePrice, 1 * billion)
+        XCTAssertEqual(EvolutionItem.peatBlock.basePrice, 500_000_000)
         XCTAssertEqual(EvolutionItem.peatBlock.role, .use)
         XCTAssertEqual(EvolutionItem.peatBlock.rawValue, "peat-block")
         XCTAssertTrue(s.shopEntries.contains(.evolutionItem(.peatBlock)))
         XCTAssertTrue(s.buy(.peatBlock))
-        XCTAssertEqual(s.availableTokens, 500_000_000)
+        XCTAssertEqual(s.availableTokens, 250_000_000)
         XCTAssertEqual(s.itemCount(.peatBlock), 1)
         XCTAssertEqual(s.itemCount(.razorClaw), 0, "a different item is untouched")
         XCTAssertEqual(try launch(file: f.file).itemCount(.peatBlock), 1)
     }
 
-    func test_Given_1_9BTokens_When_BuyingPeatBlocks_Then_1BEachAndTheSecondFails() throws {
-        let f = try open(save(party: [mon("u", path: ursaring, level: 40)], rep: "u", used: 1_900_000_000))
+    func test_Given_900MTokens_When_BuyingPeatBlocks_Then_500MEachAndTheSecondFails() throws {
+        let f = try open(save(party: [mon("u", path: ursaring, level: 40)], rep: "u", used: 900_000_000))
         let s = f.store
-        XCTAssertEqual(s.price(of: EvolutionItem.peatBlock), 1_000_000_000)
+        XCTAssertEqual(s.price(of: EvolutionItem.peatBlock), 500_000_000)
         XCTAssertTrue(s.buy(.peatBlock))
-        XCTAssertEqual(s.availableTokens, 900_000_000)
+        XCTAssertEqual(s.availableTokens, 400_000_000)
         XCTAssertFalse(s.buy(.peatBlock))
         XCTAssertEqual(s.itemCount(.peatBlock), 1)
-        XCTAssertEqual(s.availableTokens, 900_000_000)
+        XCTAssertEqual(s.availableTokens, 400_000_000)
     }
 
-    func test_Given_900MTokens_When_BuyingAPeatBlock_Then_ItFailsAndNothingChanges() throws {
-        let f = try open(save(party: [mon("u", path: ursaring, level: 40)], rep: "u", used: 900_000_000))
+    func test_Given_499_999_999Tokens_When_BuyingAPeatBlock_Then_ItFailsAndNothingChanges() throws {
+        let f = try open(save(party: [mon("u", path: ursaring, level: 40)], rep: "u", used: 499_999_999))
         let s = f.store
         XCTAssertFalse(s.canBuy(.peatBlock))
         XCTAssertFalse(s.buy(.peatBlock))
-        XCTAssertEqual(s.availableTokens, 900_000_000)
+        XCTAssertEqual(s.availableTokens, 499_999_999)
         XCTAssertEqual(s.itemCount(.peatBlock), 0)
     }
 
@@ -696,7 +696,7 @@ final class SpecialEvolutionScenarioTests: XCTestCase {
         XCTAssertTrue(s.buy(.peatBlock))
         XCTAssertTrue(s.buy(.peatBlock))
         XCTAssertEqual(s.itemCount(.peatBlock), 2)
-        XCTAssertEqual(s.availableTokens, 1 * billion)
+        XCTAssertEqual(s.availableTokens, 2 * billion)
         XCTAssertTrue(s.shopEntries.contains(.evolutionItem(.peatBlock)))
     }
 
@@ -720,20 +720,20 @@ final class SpecialEvolutionScenarioTests: XCTestCase {
         XCTAssertNil(s.evolutionProgress(of: "st", toward: 899))
     }
 
-    func test_Given_AnnihilapeRegisteredAndHeavySegments12_When_ReadingPrimeapesSection_Then_TheConditionIsRevealedWith12Of20() throws {
-        let f = try open(save(party: [mon("pr", path: primeape, level: 5, extra: #","heavySegments":12,"heavySegmentKey":"\#(oldKey)""#)], rep: "pr",
+    func test_Given_AnnihilapeRegisteredAndHeavySegments7_When_ReadingPrimeapesSection_Then_TheConditionIsRevealedWith7Of10() throws {
+        let f = try open(save(party: [mon("pr", path: primeape, level: 5, extra: #","heavySegments":7,"heavySegmentKey":"\#(oldKey)""#)], rep: "pr",
                               boxMons: [monBody("an", path: [56, 57, 979], level: 50)]))
         let s = f.store
-        XCTAssertEqual(s.evolutionSection(for: "pr")?.rows, [EvolutionRow(speciesID: 979, condition: .revealed(HiddenEvolution(to: 979, heavySegments: 20)))])
-        XCTAssertEqual(s.evolutionProgress(of: "pr", toward: 979), EvolutionProgress(current: 12, goal: 20))
+        XCTAssertEqual(s.evolutionSection(for: "pr")?.rows, [EvolutionRow(speciesID: 979, condition: .revealed(HiddenEvolution(to: 979, heavySegments: 10)))])
+        XCTAssertEqual(s.evolutionProgress(of: "pr", toward: 979), EvolutionProgress(current: 7, goal: 10))
     }
 
-    func test_Given_WyrdeerRegisteredAndUsageSegments7_When_ReadingStantlersSection_Then_RevealedWith7Of20() throws {
+    func test_Given_WyrdeerRegisteredAndUsageSegments7_When_ReadingStantlersSection_Then_RevealedWith7Of10() throws {
         let f = try open(save(party: [mon("st", path: stantler, level: 5, extra: #","usageSegments":7,"usageSegmentKey":"\#(oldKey)""#)], rep: "st",
                               boxMons: [monBody("wy", path: [234, 899], level: 50)]))
         let s = f.store
-        XCTAssertEqual(s.evolutionSection(for: "st")?.rows, [EvolutionRow(speciesID: 899, condition: .revealed(HiddenEvolution(to: 899, usageSegments: 20)))])
-        XCTAssertEqual(s.evolutionProgress(of: "st", toward: 899), EvolutionProgress(current: 7, goal: 20))
+        XCTAssertEqual(s.evolutionSection(for: "st")?.rows, [EvolutionRow(speciesID: 899, condition: .revealed(HiddenEvolution(to: 899, usageSegments: 10)))])
+        XCTAssertEqual(s.evolutionProgress(of: "st", toward: 899), EvolutionProgress(current: 7, goal: 10))
     }
 
     func test_Given_KingambitRegisteredAndOneBisharpReleased_When_ReadingBisharpsSection_Then_RevealedWith1Of3() throws {
@@ -759,8 +759,8 @@ final class SpecialEvolutionScenarioTests: XCTestCase {
         XCTAssertEqual(Set(HiddenEvolutionCategory.allCases.map { $0.hint(.en) }).count, 6)
         for language in AppLanguage.allCases { XCTAssertFalse(HiddenEvolutionCategory.special.hint(language).isEmpty, "\(language)") }
         XCTAssertTrue(HiddenEvolutionCategory.special.hint(.ko).contains("특별한 조건이 있다"))
-        let rows = [HiddenEvolution(to: 983, releasedCount: 3), HiddenEvolution(to: 899, usageSegments: 20),
-                    HiddenEvolution(to: 979, heavySegments: 20), HiddenEvolution(to: 901, peatBlock: true)]
+        let rows = [HiddenEvolution(to: 983, releasedCount: 3), HiddenEvolution(to: 899, usageSegments: 10),
+                    HiddenEvolution(to: 979, heavySegments: 10), HiddenEvolution(to: 901, peatBlock: true)]
         for row in rows {
             XCTAssertEqual(row.category, .special, "\(row.to)")
             for language in AppLanguage.allCases { XCTAssertFalse(row.conditionText(language).isEmpty, "\(row.to) \(language)") }
@@ -772,8 +772,8 @@ final class SpecialEvolutionScenarioTests: XCTestCase {
 
     func test_Given_TheHiddenTable_When_LookingUpTheFourSpecialRows_Then_TheD24Conditions() {
         XCTAssertEqual(HiddenEvolutions.edges(from: 625), [HiddenEvolution(to: 983, releasedCount: 3)])
-        XCTAssertEqual(HiddenEvolutions.edges(from: 234), [HiddenEvolution(to: 899, usageSegments: 20)])
-        XCTAssertEqual(HiddenEvolutions.edges(from: 57), [HiddenEvolution(to: 979, heavySegments: 20)])
+        XCTAssertEqual(HiddenEvolutions.edges(from: 234), [HiddenEvolution(to: 899, usageSegments: 10)])
+        XCTAssertEqual(HiddenEvolutions.edges(from: 57), [HiddenEvolution(to: 979, heavySegments: 10)])
         XCTAssertEqual(HiddenEvolutions.edges(from: 217), [HiddenEvolution(to: 901, peatBlock: true)])
         for from in [624, 56, 216] { XCTAssertTrue(HiddenEvolutions.edges(from: from).isEmpty, "\(from): the earlier stage has no special row") }
         XCTAssertTrue(ItemEvolutions.edges(from: 217).isEmpty, "the Peat Block is not an item-table row")
@@ -783,8 +783,8 @@ final class SpecialEvolutionScenarioTests: XCTestCase {
 
     func test_Given_EverstoneOnBisharpStantlerAndPrimeapeWhoseConditionsAreMet_When_EachLevelsUp_Then_NoneEvolves() async throws {
         let bi = try open(save(party: [mon("r", path: bisharp, level: 52, held: #""everstone""#)], rep: "r", extraState: #","releasedBySpecies":{"625":3}"#))
-        let st = try open(stantlerSave(count: 20, held: #""everstone""#))
-        let pr = try open(primeapeSave(count: 20, held: #""everstone""#))
+        let st = try open(stantlerSave(count: 10, held: #""everstone""#))
+        let pr = try open(primeapeSave(count: 10, held: #""everstone""#))
         for (f, path) in [(bi, 625), (st, 234), (pr, 57)] {
             await settle(f.store)
             push(f.store, oneLevel(50 + (path == 625 ? 2 : 0), path))
@@ -795,8 +795,8 @@ final class SpecialEvolutionScenarioTests: XCTestCase {
         }
     }
 
-    func test_Given_StantlerAt20HoldingAnEverstone_When_TheStoneIsTakenBackAndItLevelsUpAgain_Then_Wyrdeer() async throws {
-        let f = try open(stantlerSave(count: 20, held: #""everstone""#))
+    func test_Given_StantlerAt10HoldingAnEverstone_When_TheStoneIsTakenBackAndItLevelsUpAgain_Then_Wyrdeer() async throws {
+        let f = try open(stantlerSave(count: 10, held: #""everstone""#))
         let s = f.store
         await settle(s)
         push(s, oneLevel(50, 234))
@@ -870,24 +870,24 @@ final class SpecialEvolutionScenarioTests: XCTestCase {
         XCTAssertEqual(rep(f.store), 625)
     }
 
-    func test_Given_RepStantlerLv100At19AndAt20_When_ANewWindowsTokensArrive_Then_WyrdeerOnlyWhenTheCountReaches20() async throws {
-        let ready = try open(stantlerSave(count: 19, level: 100), clock: clock())
+    func test_Given_RepStantlerLv100At9AndAt10_When_ANewWindowsTokensArrive_Then_WyrdeerOnlyWhenTheCountReaches10() async throws {
+        let ready = try open(stantlerSave(count: 9, level: 100), clock: clock())
         await settle(ready.store)
         feed(ready.store, [win(t0, 10)])
         push(ready.store, 5)
         let evolved = await waitUntil { self.rep(ready.store) == 899 }
-        XCTAssertTrue(evolved, "the 20th segment is counted and Lv.100 evolves on that update")
-        let short = try open(stantlerSave(count: 18, level: 100), clock: clock())
+        XCTAssertTrue(evolved, "the 10th segment is counted and Lv.100 evolves on that update")
+        let short = try open(stantlerSave(count: 8, level: 100), clock: clock())
         await settle(short.store)
         feed(short.store, [win(t0, 10)])
         push(short.store, 5)
         await quiet()
         XCTAssertEqual(rep(short.store), 234)
-        XCTAssertEqual(short.store.usageSegments(of: "r"), 19)
+        XCTAssertEqual(short.store.usageSegments(of: "r"), 9)
     }
 
-    func test_Given_RepPrimeapeLv100At20_When_ATokenUpdateArrives_Then_AnnihilapeAtOnce() async throws {
-        let f = try open(primeapeSave(count: 20, level: 100), clock: clock())
+    func test_Given_RepPrimeapeLv100At10_When_ATokenUpdateArrives_Then_AnnihilapeAtOnce() async throws {
+        let f = try open(primeapeSave(count: 10, level: 100), clock: clock())
         await settle(f.store)
         feed(f.store, [win(t0, 80)])
         push(f.store, 5)
@@ -1303,8 +1303,8 @@ final class SpecialEvolutionScenarioTests: XCTestCase {
                               extraState: #","releasedBySpecies":{"625":5}"#))
         let s = f.store
         XCTAssertEqual(s.evolutionProgress(of: "bi", toward: 983), EvolutionProgress(current: 3, goal: 3))
-        XCTAssertEqual(s.evolutionProgress(of: "st", toward: 899), EvolutionProgress(current: 20, goal: 20))
-        XCTAssertEqual(s.evolutionProgress(of: "pr", toward: 979), EvolutionProgress(current: 20, goal: 20))
+        XCTAssertEqual(s.evolutionProgress(of: "st", toward: 899), EvolutionProgress(current: 10, goal: 10))
+        XCTAssertEqual(s.evolutionProgress(of: "pr", toward: 979), EvolutionProgress(current: 10, goal: 10))
     }
 
     // MARK: Rework 1 — the moon is the true full moon (AC4)
@@ -1320,12 +1320,12 @@ final class SpecialEvolutionScenarioTests: XCTestCase {
         return MoonPhase.isFullMoonNight(date, calendar: c)
     }
 
-    func test_Given_TrueFullMoon2026Jan3At1903KST_When_AskingNights_Then_Jan2To4AreFullMoonNightsAndJan1AndJan5AreNot() {
+    func test_Given_TrueFullMoon2026Jan3At903KST_When_AskingNights_Then_Jan2To4AreFullMoonNightsAndJan1AndJan5AreNot() {
         for d in [2, 3, 4] { XCTAssertTrue(isFullMoonNightInSeoul(2026, 1, d), "Jan \(d)") }
         for d in [1, 5] { XCTAssertFalse(isFullMoonNightInSeoul(2026, 1, d), "Jan \(d)") }
     }
 
-    func test_Given_TrueFullMoon2026Mar3At2037KST_When_AskingNights_Then_Mar2To4AreFullMoonNightsAndMar1AndMar5AreNot() {
+    func test_Given_TrueFullMoon2026Mar3At1037KST_When_AskingNights_Then_Mar2To4AreFullMoonNightsAndMar1AndMar5AreNot() {
         for d in [2, 3, 4] { XCTAssertTrue(isFullMoonNightInSeoul(2026, 3, d), "Mar \(d)") }
         for d in [1, 5] { XCTAssertFalse(isFullMoonNightInSeoul(2026, 3, d), "Mar \(d)") }
     }

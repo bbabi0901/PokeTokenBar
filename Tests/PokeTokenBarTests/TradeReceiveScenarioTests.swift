@@ -17,7 +17,7 @@ import XCTest
 // Interface these tests assume (new; see report). Everything from #61 / #65 / #68 / #84 / #86 / #88 stays as it is.
 //   Core/EvolutionItems.swift
 //     EvolutionItemRole gains `case heldTrade`: held through a trade, evolves the individual that receives it, then disappears. Never consumed otherwise.
-//     EvolutionItem gains 14 cases (the 12 below plus sachet "sachet" and whippedDream "whipped-dream") (rawValue = PokeAPI item name = spriteName), role .heldTrade, basePrice 1_000_000_000 (D56 held items):
+//     EvolutionItem gains 14 cases (the 12 below plus sachet "sachet" and whippedDream "whipped-dream") (rawValue = PokeAPI item name = spriteName), role .heldTrade, basePrice 500_000_000 (D67 evolution items):
 //       kingsRock "kings-rock", metalCoat "metal-coat", protector "protector", dragonScale "dragon-scale", electirizer "electirizer",
 //       magmarizer "magmarizer", upGrade "up-grade", dubiousDisc "dubious-disc", prismScale "prism-scale", reaperCloth "reaper-cloth",
 //       deepSeaTooth "deep-sea-tooth", deepSeaScale "deep-sea-scale"      // displayName en: King's Rock, Metal Coat, Protector, Dragon Scale,
@@ -472,7 +472,7 @@ final class TradeReceiveScenarioTests: XCTestCase {
         XCTAssertEqual(EvolutionItem.metalCoat.displayName(.ko), "금속코트")
         for item in tradeItems {
             XCTAssertEqual(item.role, .heldTrade, "\(item)")
-            XCTAssertEqual(item.basePrice, 1 * billion, "\(item)")
+            XCTAssertEqual(item.basePrice, 500_000_000, "\(item)")
             XCTAssertEqual(item.spriteName, item.rawValue)
             for language in AppLanguage.allCases { XCTAssertFalse(item.displayName(language).isEmpty, "\(item) \(language)") }
         }
@@ -491,18 +491,18 @@ final class TradeReceiveScenarioTests: XCTestCase {
         XCTAssertFalse(sections.first { $0.group == .heldLevelUp }?.items.contains(.metalCoat) ?? true)
     }
 
-    func test_Given_2_5BillionTokens_When_BuyingAMetalCoatTwice_Then_ThePriceIsOneBillionAndTheThirdBuyFails() throws {
-        let f = try open(save(used: 2_500_000_000))
+    func test_Given_1_4BillionTokens_When_BuyingAMetalCoatTwice_Then_ThePriceIs500MAndTheThirdBuyFails() throws {
+        let f = try open(save(used: 1_400_000_000))
         let s = f.store
-        XCTAssertEqual(s.price(of: .metalCoat), 1 * billion)
-        XCTAssertEqual(s.price(of: ShopEntry.evolutionItem(.kingsRock)), 1 * billion)
+        XCTAssertEqual(s.price(of: .metalCoat), 500_000_000)
+        XCTAssertEqual(s.price(of: ShopEntry.evolutionItem(.kingsRock)), 500_000_000)
         XCTAssertTrue(s.buy(EvolutionItem.metalCoat))
         XCTAssertTrue(s.buy(EvolutionItem.metalCoat), "several can be owned")
         XCTAssertEqual(s.itemCount(.metalCoat), 2)
-        XCTAssertEqual(s.availableTokens, 500_000_000)
+        XCTAssertEqual(s.availableTokens, 400_000_000)
         XCTAssertFalse(s.buy(EvolutionItem.metalCoat), "the wallet decides")
         XCTAssertEqual(s.itemCount(.metalCoat), 2)
-        XCTAssertEqual(s.availableTokens, 500_000_000)
+        XCTAssertEqual(s.availableTokens, 400_000_000)
     }
 
     func test_Given_AMetalCoatBought_When_SeeingTheBagAndGivingItToAnOnix_Then_TheBagListsItUnderTradeAndTheOnixHoldsIt() async throws {
@@ -525,11 +525,11 @@ final class TradeReceiveScenarioTests: XCTestCase {
     }
 
     func test_Given_TooFewTokens_When_BuyingATradeItem_Then_NothingChanges() throws {
-        let s = try open(save(used: 900_000_000)).store
+        let s = try open(save(used: 499_999_999)).store
         XCTAssertFalse(s.canBuy(EvolutionItem.protector))
         XCTAssertFalse(s.buy(EvolutionItem.protector))
         XCTAssertEqual(s.itemCount(.protector), 0)
-        XCTAssertEqual(s.availableTokens, 900_000_000)
+        XCTAssertEqual(s.availableTokens, 499_999_999)
     }
 
     // MARK: AC7 — rejections leave the save untouched

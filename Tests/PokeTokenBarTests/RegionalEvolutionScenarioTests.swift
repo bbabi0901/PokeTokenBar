@@ -40,7 +40,7 @@ import XCTest
 //       Any other individual never uses a row with a requiredForm; a row with a region needs form == region. A planned path that points to a
 //       row the individual cannot take (a stale plan, a hatch roll of the other branch) is repaired: hatch plans only branches the form can take.
 //   Core/EvolutionItems.swift
-//     EvolutionItem.galaricaCuff = "galarica-cuff", .galaricaWreath = "galarica-wreath"   // role .use, basePrice 1_000_000_000, spriteName = rawValue
+//     EvolutionItem.galaricaCuff = "galarica-cuff", .galaricaWreath = "galarica-wreath"   // role .use, basePrice 500_000_000 (D67), spriteName = rawValue
 //       // displayName: ko/ja/fr/de/es from PokeAPI as in the header above, en "Galarica Cuff" / "Galarica Wreath", pt and ru fall back to English.
 //       // The item list is now 28 items (24 of role .use); both are in EvolutionItemGroup.useItems. Their rows live in RegionalEvolutions only.
 //   Core/HiddenEvolutions.swift
@@ -1253,25 +1253,25 @@ final class RegionalEvolutionScenarioTests: XCTestCase {
 
     // MARK: AC5 — Galarica items
 
-    func test_Given_1_5BTokens_When_BuyingAGalaricaCuff_Then_500MLeftAndTheWreathCostsTheSame() throws {
-        let f = try open(save(party: [mon("a", path: [1], level: 5)], rep: "a", used: 1_500_000_000))
+    func test_Given_900MTokens_When_BuyingAGalaricaCuff_Then_400MLeftAndTheWreathCostsTheSame() throws {
+        let f = try open(save(party: [mon("a", path: [1], level: 5)], rep: "a", used: 900_000_000))
         let s = f.store
-        XCTAssertEqual(EvolutionItem.galaricaCuff.basePrice, 1_000_000_000)
-        XCTAssertEqual(EvolutionItem.galaricaWreath.basePrice, 1_000_000_000)
-        XCTAssertEqual(s.price(of: EvolutionItem.galaricaCuff), 1_000_000_000)
+        XCTAssertEqual(EvolutionItem.galaricaCuff.basePrice, 500_000_000)
+        XCTAssertEqual(EvolutionItem.galaricaWreath.basePrice, 500_000_000)
+        XCTAssertEqual(s.price(of: EvolutionItem.galaricaCuff), 500_000_000)
         XCTAssertTrue(s.buy(EvolutionItem.galaricaCuff))
-        XCTAssertEqual(s.availableTokens, 500_000_000)
+        XCTAssertEqual(s.availableTokens, 400_000_000)
         XCTAssertEqual(s.itemCount(.galaricaCuff), 1)
         XCTAssertEqual(s.itemCount(.galaricaWreath), 0, "the other item is untouched")
-        XCTAssertFalse(s.buy(EvolutionItem.galaricaWreath), "500M is not enough")
+        XCTAssertFalse(s.buy(EvolutionItem.galaricaWreath), "400M is not enough")
         XCTAssertEqual(s.itemCount(.galaricaWreath), 0)
         XCTAssertEqual(try launch(file: f.file).itemCount(.galaricaCuff), 1, "saved")
     }
 
-    func test_Given_TheShop_When_ReadingTheGalaricaPrices_Then_1BEach() throws {
+    func test_Given_TheShop_When_ReadingTheGalaricaPrices_Then_500MEach() throws {
         let f = try open(save(party: [mon("a", path: [1], level: 5)], rep: "a", used: 3 * billion))
-        XCTAssertEqual(f.store.price(of: EvolutionItem.galaricaCuff), 1 * billion)
-        XCTAssertEqual(f.store.price(of: EvolutionItem.galaricaWreath), 1 * billion)
+        XCTAssertEqual(f.store.price(of: EvolutionItem.galaricaCuff), 500_000_000)
+        XCTAssertEqual(f.store.price(of: EvolutionItem.galaricaWreath), 500_000_000)
         XCTAssertTrue(f.store.shopEntries.contains(.evolutionItem(.galaricaCuff)))
         XCTAssertTrue(f.store.shopEntries.contains(.evolutionItem(.galaricaWreath)))
     }

@@ -84,6 +84,10 @@ struct PokemonForm: RawRepresentable, Codable, Hashable, Sendable {
                   .init("white", formID: 10083, pokemonID: 10023)],
             647: [.init("ordinary", formID: 647), .init("resolute", formID: 10084, pokemonID: 10024)],
             648: [.init("aria", formID: 648), .init("pirouette", formID: 10074, pokemonID: 10018)],
+            // Looks only evolving gives (D67): Lycanroc by the clock, Dudunsparce by a 1 % draw.
+            745: [.init("midday", formID: 745), .init("midnight", formID: 10228, pokemonID: 10126),
+                  .init("dusk", formID: 10311, pokemonID: 10152)],
+            982: [.init("two-segment", formID: 982), .init("three-segment", formID: 10424, pokemonID: 10255)],
             // Basculegion's gender look: an evolution result (a white-striped Basculin becomes the form of its gender), never rolled at hatch.
             902: [.init("male", formID: 902), .init("female", formID: 10417, pokemonID: 10248)],
             649: [.init("normal", formID: 649), .init("douse", formID: 10075), .init("shock", formID: 10076),
@@ -102,7 +106,7 @@ struct PokemonForm: RawRepresentable, Codable, Hashable, Sendable {
 
     /// Catalogued species whose line starts elsewhere. The individual's form is chosen at hatch,
     /// so Cherubi and Darumaka eggs already know which Cherrim or Darmanitan they will become.
-    private static let lineBaseIDs: [Int: Int] = [413: 412, 421: 420, 423: 422, 586: 585, 902: 550, 849: 848, 892: 891].merging(regionalLineBaseIDs) { $1 }
+    private static let lineBaseIDs: [Int: Int] = [413: 412, 745: 744, 982: 206, 421: 420, 423: 422, 586: 585, 902: 550, 849: 848, 892: 891].merging(regionalLineBaseIDs) { $1 }
 
     static func entries(speciesID: Int) -> [Entry] { catalog[speciesID] ?? [] }
 
@@ -138,6 +142,8 @@ struct PokemonForm: RawRepresentable, Codable, Hashable, Sendable {
         guard let first = forms.first else { return nil }
         // A line that only gained regional forms keeps "no form" for older records: that is its default look.
         if form == nil, first.rawValue == regionalDefault { return nil }
+        // Nor does a line whose looks only come from evolving (Rockruff, Dunsparce): no form until then.
+        if form == nil, !forms.contains(where: \.isHatchable) { return nil }
         return form.flatMap { forms.contains($0) ? $0 : nil } ?? first
     }
 

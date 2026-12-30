@@ -3,12 +3,12 @@
 // Source: PokéAPI, fetched 2026-12-18. Regenerate by re-running this procedure:
 // evolution-chain/{id} for every chain (540); walk each node's evolves_to[] and keep, per evolution_details[] entry, an edge
 // (from -> to, both in 1...1025) when either:
-//   - trigger == use-item and item is one of the 21 use items (fire/water/thunder/leaf/moon/sun/shiny/dusk/dawn/ice stone,
+//   - trigger == use-item and item is one of the 24 use items (fire/water/thunder/leaf/moon/sun/shiny/dusk/dawn/ice stone,
 //     tart/sweet/syrupy apple, cracked/chipped pot, auspicious/malicious armor, metal alloy, unremarkable/masterpiece teacup,
-//     black augurite) and time_of_day is empty; the row keeps its gender (1 = female, 2 = male) when present, or
+//     black augurite, strawberry sweet, scroll of darkness / waters; the last three are written by hand, D67) and time_of_day is empty; the row keeps its gender (1 = female, 2 = male) when present, or
 //   - trigger == level-up and held_item is razor-fang, razor-claw or oval-stone; the row keeps its time_of_day (day / night).
 // Left out: trade-only and trade-plus-item rows (metal coat, protector, electirizer, ...), linking cord, peat block, Galarica
-// items, scroll items, Legends: Arceus use-item twins of the held rows, and every row whose required_pokemon_form or
+// items, Legends: Arceus use-item twins of the held rows, and every row whose required_pokemon_form or
 // evolved_pokemon_form is a regional form (-alola, -galar, -hisui, -paldea): Alolan Sandslash and Ninetales (Ice Stone), Hisuian
 // Electrode, Sneasler, Galarian Darmanitan, and the regional twins of Raichu, Exeggutor, Arcanine and Lilligant (the regular
 // row of those species is kept, so the stone gives the regular form, D41).
@@ -63,7 +63,9 @@ extension ItemEvolutions {
         739: [ItemEvolution(to: 740, item: .iceStone)],
         840: [ItemEvolution(to: 841, item: .tartApple), ItemEvolution(to: 842, item: .sweetApple), ItemEvolution(to: 1011, item: .syrupyApple)],
         854: [ItemEvolution(to: 855, item: .chippedPot), ItemEvolution(to: 855, item: .crackedPot)],
+        868: [ItemEvolution(to: 869, item: .strawberrySweet)],
         884: [ItemEvolution(to: 1018, item: .metalAlloy)],
+        891: [ItemEvolution(to: 892, item: .scrollOfDarkness, evolvedForm: PokemonForm("single-strike")), ItemEvolution(to: 892, item: .scrollOfWaters, evolvedForm: PokemonForm("rapid-strike"))],
         935: [ItemEvolution(to: 936, item: .auspiciousArmor), ItemEvolution(to: 937, item: .maliciousArmor)],
         938: [ItemEvolution(to: 939, item: .thunderStone)],
         951: [ItemEvolution(to: 952, item: .fireStone)],

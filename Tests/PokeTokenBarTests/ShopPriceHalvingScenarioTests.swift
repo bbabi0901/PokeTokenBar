@@ -2,6 +2,7 @@ import XCTest
 @testable import PokeTokenBar
 
 // Scenario tests for #111 (D56): every shop base price is halved (the 1.5B goods become 1B).
+// #159 (D67): evolution items are 500M and every extra box is 1B.
 //
 // Interface used (all already exist; only the constants change):
 //   ExpShare.price, ShinyCharm.price, FreshEgg.price, ExtraBox.price(forPurchased:), EvolutionItem.basePrice,
@@ -31,19 +32,19 @@ private let hpMon = #"{"baseID":1,"pathIDs":[1,2],"plannedPathIDs":[1,2,3],"stag
 
 @MainActor private let hpEgg = HPGood(name: "egg", basePrice: 500_000_000, price: { $0.price(of: ShopEntry.egg(nil)) },
                            canBuy: { $0.canBuyEgg(nil) }, buy: { $0.buyEgg(nil) })
-@MainActor private let hpThunderStone = HPGood(name: "thunder stone (use item)", basePrice: 1_000_000_000,
+@MainActor private let hpThunderStone = HPGood(name: "thunder stone (use item)", basePrice: 500_000_000,
                                     price: { $0.price(of: EvolutionItem.thunderStone) },
                                     canBuy: { $0.canBuy(EvolutionItem.thunderStone) }, buy: { $0.buy(EvolutionItem.thunderStone) })
-@MainActor private let hpEverstone = HPGood(name: "everstone", basePrice: 1_000_000_000,
+@MainActor private let hpEverstone = HPGood(name: "everstone", basePrice: 500_000_000,
                                  price: { $0.price(of: EvolutionItem.everstone) },
                                  canBuy: { $0.canBuy(EvolutionItem.everstone) }, buy: { $0.buy(EvolutionItem.everstone) })
-@MainActor private let hpRazorFang = HPGood(name: "razor fang (held level-up)", basePrice: 1_000_000_000,
+@MainActor private let hpRazorFang = HPGood(name: "razor fang (held level-up)", basePrice: 500_000_000,
                                  price: { $0.price(of: EvolutionItem.razorFang) },
                                  canBuy: { $0.canBuy(EvolutionItem.razorFang) }, buy: { $0.buy(EvolutionItem.razorFang) })
-@MainActor private let hpKingsRock = HPGood(name: "king's rock (held trade)", basePrice: 1_000_000_000,
+@MainActor private let hpKingsRock = HPGood(name: "king's rock (held trade)", basePrice: 500_000_000,
                                  price: { $0.price(of: EvolutionItem.kingsRock) },
                                  canBuy: { $0.canBuy(EvolutionItem.kingsRock) }, buy: { $0.buy(EvolutionItem.kingsRock) })
-@MainActor private let hpPeatBlock = HPGood(name: "peat block", basePrice: 1_000_000_000,
+@MainActor private let hpPeatBlock = HPGood(name: "peat block", basePrice: 500_000_000,
                                  price: { $0.price(of: EvolutionItem.peatBlock) },
                                  canBuy: { $0.canBuy(EvolutionItem.peatBlock) }, buy: { $0.buy(EvolutionItem.peatBlock) })
 @MainActor private let hpMegaStone = HPGood(name: "mega stone", basePrice: 1_250_000_000, price: { $0.price(of: hpZardX) },
@@ -57,8 +58,7 @@ private let hpMon = #"{"baseID":1,"pathIDs":[1,2],"plannedPathIDs":[1,2,3],"stag
 
 @MainActor private let hpAllGoods = [hpEgg, hpThunderStone, hpEverstone, hpRazorFang, hpKingsRock, hpPeatBlock, hpMegaStone, hpMaxSoup, hpExpShare, hpCharm]
 /// New base price of the 1st..9th extra box.
-private let hpBoxPrices = [1_000_000_000, 1_250_000_000, 2_000_000_000, 3_000_000_000, 4_000_000_000,
-                           5_000_000_000, 5_000_000_000, 5_000_000_000, 5_000_000_000]
+private let hpBoxPrices = Array(repeating: 1_000_000_000, count: 9)
 
 @MainActor
 final class ShopPriceHalvingScenarioTests: XCTestCase {
@@ -98,25 +98,25 @@ final class ShopPriceHalvingScenarioTests: XCTestCase {
         try assertPrice(hpEgg)
         XCTAssertEqual(FreshEgg.price, 500_000_000)
     }
-    func test_Given_TheShop_When_ReadingAUseEvolutionItemPrice_Then1B() throws {
+    func test_Given_TheShop_When_ReadingAUseEvolutionItemPrice_Then500M() throws {
         try assertPrice(hpThunderStone)
-        XCTAssertEqual(EvolutionItem.thunderStone.basePrice, 1_000_000_000)
+        XCTAssertEqual(EvolutionItem.thunderStone.basePrice, 500_000_000)
     }
-    func test_Given_TheShop_When_ReadingTheEverstonePrice_Then1B() throws {
+    func test_Given_TheShop_When_ReadingTheEverstonePrice_Then500M() throws {
         try assertPrice(hpEverstone)
-        XCTAssertEqual(EvolutionItem.everstone.basePrice, 1_000_000_000)
+        XCTAssertEqual(EvolutionItem.everstone.basePrice, 500_000_000)
     }
-    func test_Given_TheShop_When_ReadingAHeldLevelUpItemPrice_Then1B() throws {
+    func test_Given_TheShop_When_ReadingAHeldLevelUpItemPrice_Then500M() throws {
         try assertPrice(hpRazorFang)
-        XCTAssertEqual(EvolutionItem.razorFang.basePrice, 1_000_000_000)
+        XCTAssertEqual(EvolutionItem.razorFang.basePrice, 500_000_000)
     }
-    func test_Given_TheShop_When_ReadingAHeldTradeItemPrice_Then1B() throws {
+    func test_Given_TheShop_When_ReadingAHeldTradeItemPrice_Then500M() throws {
         try assertPrice(hpKingsRock)
-        XCTAssertEqual(EvolutionItem.kingsRock.basePrice, 1_000_000_000)
+        XCTAssertEqual(EvolutionItem.kingsRock.basePrice, 500_000_000)
     }
-    func test_Given_TheShop_When_ReadingThePeatBlockPrice_Then1B() throws {
+    func test_Given_TheShop_When_ReadingThePeatBlockPrice_Then500M() throws {
         try assertPrice(hpPeatBlock)
-        XCTAssertEqual(EvolutionItem.peatBlock.basePrice, 1_000_000_000)
+        XCTAssertEqual(EvolutionItem.peatBlock.basePrice, 500_000_000)
     }
     func test_Given_TheShop_When_ReadingAMegaStonePrice_Then1_25B() throws {
         try assertPrice(hpMegaStone)
@@ -135,7 +135,7 @@ final class ShopPriceHalvingScenarioTests: XCTestCase {
         XCTAssertEqual(ShinyCharm.price, 5_000_000_000)
     }
 
-    func test_Given_TheShop_When_ReadingEachExtraBoxPrice_Then1st1B2nd1_25B3rd2B4th3B5th4B6thTo9th5B() throws {
+    func test_Given_TheShop_When_ReadingEachExtraBoxPrice_Then1BFromThe1stToThe9th() throws {
         for (i, expected) in hpBoxPrices.enumerated() {
             let s = try open(try save(boxes: i + 1)).store   // i extra boxes already bought
             XCTAssertEqual(s.extraBoxPrice, expected, "extra box #\(i + 1)")

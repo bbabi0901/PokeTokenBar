@@ -1959,6 +1959,37 @@ extension L {
     }
 
     private func evolutionItemKindDescription(_ item: EvolutionItem) -> String {
+        // The D67 items each name their own species; the official text replaces these when it loads.
+        switch item {
+        case .strawberrySweet:
+            return t("마빌크에게 쓰면 마휘핑이 된다.",
+              "Use it on Milcery to get Alcremie.",
+              "マホミルに使うとマホイップに進化する。",
+              "Úsalo en Milcery para que evolucione a Alcremie.",
+              "Utilisé sur Crèmy, il le fait évoluer en Charmilly.",
+              "Use em Milcery para que evolua para Alcremie.",
+              "Auf Hokumil angewendet, entsteht Pokusan.",
+              "Используйте на Milcery, чтобы получить Alcremie.")
+        case .scrollOfDarkness:
+            return t("치고마를 일격의 태세 우라오스로 진화시킨다.",
+              "It evolves Kubfu into Single Strike Urshifu.",
+              "ダクマをいちげきのかたのウーラオスに進化させる。",
+              "Hace evolucionar a Kubfu en Urshifu Estilo Brusco.",
+              "Il fait évoluer Wushours en Shifours Style Poing Final.",
+              "Faz Kubfu evoluir para Urshifu de Golpe Decisivo.",
+              "Entwickelt Dakuma zu Wulaosu im fokussierten Stil.",
+              "Превращает Kubfu в Urshifu стиля одного удара.")
+        case .scrollOfWaters:
+            return t("치고마를 연격의 태세 우라오스로 진화시킨다.",
+              "It evolves Kubfu into Rapid Strike Urshifu.",
+              "ダクマをれんげきのかたのウーラオスに進化させる。",
+              "Hace evolucionar a Kubfu en Urshifu Estilo Fluido.",
+              "Il fait évoluer Wushours en Shifours Style Mille Poings.",
+              "Faz Kubfu evoluir para Urshifu de Golpe Fluido.",
+              "Entwickelt Dakuma zu Wulaosu im fließenden Stil.",
+              "Превращает Kubfu в Urshifu стиля серии ударов.")
+        default: break
+        }
         switch item.role {
         case .use where item.isStone:
             return t("어느 특정 포켓몬을 진화시키는 이상한 돌.",
