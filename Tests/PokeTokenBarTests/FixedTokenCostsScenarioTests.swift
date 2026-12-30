@@ -169,7 +169,7 @@ final class FixedTokenCostsScenarioTests: XCTestCase {
         XCTAssertEqual(s.price(of: ShopEntry.egg(nil)), 500 * ftcM, "egg")
         XCTAssertEqual(s.price(of: ItemKind.expShare), 1_500 * ftcM, "Exp. Share")
         XCTAssertEqual(s.extraBoxPrice, 1_000 * ftcM, "first extra box")
-        XCTAssertEqual(s.price(of: EvolutionItem.thunderStone), 1_000 * ftcM, "evolution item")
+        XCTAssertEqual(s.price(of: EvolutionItem.thunderStone), 500 * ftcM, "evolution item")
         XCTAssertEqual(s.price(of: MegaStone("charizardite-x")), 1_250 * ftcM, "Mega Stone")
         XCTAssertEqual(s.maxSoupPrice, 1_250 * ftcM, "Max Soup")
     }
@@ -179,7 +179,7 @@ final class FixedTokenCostsScenarioTests: XCTestCase {
         let twoBoxes = ftcCast(1).replacingOccurrences(of: #""boxes":["#, with: #""boxes":[\#(box),"#)
         let s = try open(twoBoxes, shop: 2).store
         XCTAssertEqual(s.price(of: ItemKind.shinyCharm), 5_000 * ftcM)
-        XCTAssertEqual(s.extraBoxPrice, 1_250 * ftcM)
+        XCTAssertEqual(s.extraBoxPrice, 1_000 * ftcM)
     }
 
     func test_GivenStoredShopTenthAndMintsAndCandiesInTheBag_WhenOpening_ThenTheRefundIsAtBasePrices() throws {

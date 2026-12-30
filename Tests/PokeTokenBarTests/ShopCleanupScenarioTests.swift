@@ -136,7 +136,7 @@ final class ShopCleanupScenarioTests: XCTestCase {
 
     // MARK: AC3
 
-    func test_Given_OneBoxAnd3B_When_BuyingAnExtraBox_ThenTwoBoxes2BLeftAndNextPriceIs1_25B() throws {
+    func test_Given_OneBoxAnd3B_When_BuyingAnExtraBox_ThenTwoBoxes2BLeftAndNextPriceIsStill1B() throws {
         let f = try open(saveWithBoxes(1, used: 3 * billion))
         let s = f.store
         XCTAssertEqual(s.extraBoxPrice, 1 * billion)
@@ -145,14 +145,13 @@ final class ShopCleanupScenarioTests: XCTestCase {
         XCTAssertEqual(s.state.boxes.count, 2)
         XCTAssertTrue(s.state.boxes[1].mons.isEmpty && s.state.boxes[1].eggs.isEmpty)
         XCTAssertEqual(s.availableTokens, 2 * billion)
-        XCTAssertEqual(s.extraBoxPrice, 1_250_000_000)
+        XCTAssertEqual(s.extraBoxPrice, 1 * billion)
     }
 
-    func test_Given_PlentyOfTokens_When_BuyingNineExtraBoxesInARow_ThenPricesFollowTheTableAndTotal31_25B() throws {
+    func test_Given_PlentyOfTokens_When_BuyingNineExtraBoxesInARow_ThenEachIs1BAndTotal9B() throws {
         let f = try open(saveWithBoxes(1, used: 100 * billion))
         let s = f.store
-        let table = [1_000_000_000, 1_250_000_000, 2_000_000_000, 3_000_000_000, 4_000_000_000,
-                     5_000_000_000, 5_000_000_000, 5_000_000_000, 5_000_000_000]
+        let table = Array(repeating: 1_000_000_000, count: 9)
         XCTAssertEqual((0..<9).map { ExtraBox.price(forPurchased: $0) }, table)
         for (i, price) in table.enumerated() {
             let before = s.availableTokens
@@ -161,15 +160,15 @@ final class ShopCleanupScenarioTests: XCTestCase {
             XCTAssertEqual(before - s.availableTokens, price, "debit of extra box #\(i + 1)")
             XCTAssertEqual(s.state.boxes.count, i + 2)
         }
-        XCTAssertEqual(s.availableTokens, 100 * billion - 31_250_000_000)
+        XCTAssertEqual(s.availableTokens, 100 * billion - 9 * billion)
         XCTAssertEqual(ExtraBox.maxBoxes, 10)
     }
 
-    func test_Given_FourExtraBoxesBought_When_ReadingTheNextPrice_Then4B() throws {
+    func test_Given_FourExtraBoxesBought_When_ReadingTheNextPrice_Then1B() throws {
         let f = try open(saveWithBoxes(5, used: 50 * billion))
-        XCTAssertEqual(f.store.extraBoxPrice, 4 * billion)
+        XCTAssertEqual(f.store.extraBoxPrice, 1 * billion)
         XCTAssertTrue(f.store.buyExtraBox())
-        XCTAssertEqual(f.store.availableTokens, 46 * billion)
+        XCTAssertEqual(f.store.availableTokens, 49 * billion)
     }
 
     func test_Given_TenBoxesAndPlentyOfTokens_When_BuyingAnExtraBox_ThenFailsAndNothingChanges() throws {

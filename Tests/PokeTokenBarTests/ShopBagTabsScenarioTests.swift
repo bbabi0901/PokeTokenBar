@@ -92,11 +92,11 @@ final class ShopBagTabsScenarioTests: XCTestCase {
         XCTAssertEqual(k.filter { $0 != .egg }.count, 3, "one entry each for box, exp share, charm")
     }
 
-    func test_GivenANewSave_WhenTheShopEvolutionTabIsListed_ThenItHasAllFortyTwoItemsAndTheMaxSoupAndNothingElse() throws {
+    func test_GivenANewSave_WhenTheShopEvolutionTabIsListed_ThenItHasEveryItemAndTheMaxSoupAndNothingElse() throws {
         let entries = try store().shopEntries(for: .evolutionItems)
-        XCTAssertEqual(EvolutionItem.allCases.count, 42)
+        XCTAssertEqual(EvolutionItem.allCases.count, 45)
         XCTAssertEqual(Set(entries), Set(EvolutionItem.allCases.map { ShopEntry.evolutionItem($0) } + [.maxSoup]))
-        XCTAssertEqual(entries.count, 43)
+        XCTAssertEqual(entries.count, 46)
     }
 
     func test_GivenExpShareOwnedAndTenBoxes_WhenTheShopBasicTabIsListed_ThenOnlyEggsAndShinyCharmRemain() throws {
@@ -107,14 +107,14 @@ final class ShopBagTabsScenarioTests: XCTestCase {
     func test_GivenCharmOwned_WhenTheShopTabsAreListed_ThenTheCharmIsGoneFromBasicButTheEvolutionTabIsUnchanged() throws {
         let s = try store(inventory: ["shinyCharm": 1])
         XCTAssertFalse(kinds(s.shopEntries(for: .basic)).contains(.shinyCharm))
-        XCTAssertEqual(s.shopEntries(for: .evolutionItems).count, 43)
+        XCTAssertEqual(s.shopEntries(for: .evolutionItems).count, 46)
     }
 
     func test_GivenTheShop_WhenGroupingEvolutionItems_ThenFiveGroupsSplitTheItemsByRole() throws {
         let sections = try store().shopEvolutionSections()
         XCTAssertEqual(sections.map(\.group), [.stones, .useItems, .heldLevelUp, .trade, .other])
         XCTAssertEqual(sections[0].items.count, 10)
-        XCTAssertEqual(sections[1].items.count, 13)
+        XCTAssertEqual(sections[1].items.count, 16)
         XCTAssertEqual(Set(sections[0].items.map(\.role) + sections[1].items.map(\.role)), [.use])
         XCTAssertEqual(sections[2].items, [.razorFang, .razorClaw, .ovalStone])
         XCTAssertEqual(sections[3].items.count, 14)
@@ -123,7 +123,7 @@ final class ShopBagTabsScenarioTests: XCTestCase {
         XCTAssertTrue(sections[0].items.contains(.thunderStone))
         XCTAssertTrue(sections[1].items.contains(.blackAugurite))
         XCTAssertEqual(Set(sections.flatMap(\.items)), Set(EvolutionItem.allCases))
-        XCTAssertEqual(sections.flatMap(\.items).count, 42)
+        XCTAssertEqual(sections.flatMap(\.items).count, 45)
     }
 
     // MARK: AC2 bag
@@ -204,13 +204,13 @@ final class ShopBagTabsScenarioTests: XCTestCase {
         XCTAssertEqual(ShopTab.evolutionItems.title(.en), "Evolution Items")
     }
 
-    func test_GivenJustUnderOneBillionTokens_WhenCheckingThunderStone_ThenBuyIsDisabledUntilTheBalanceCoversIt() throws {
-        let short = try store(used: 999_999_999)
-        XCTAssertEqual(short.price(of: .thunderStone), 1_000_000_000)
+    func test_GivenJustUnderHalfABillionTokens_WhenCheckingThunderStone_ThenBuyIsDisabledUntilTheBalanceCoversIt() throws {
+        let short = try store(used: 499_999_999)
+        XCTAssertEqual(short.price(of: .thunderStone), 500_000_000)
         XCTAssertFalse(short.canBuy(.thunderStone))
         XCTAssertFalse(short.buy(.thunderStone))
         XCTAssertEqual(short.itemCount(.thunderStone), 0)
-        XCTAssertTrue(try store(used: 1_000_000_000).canBuy(.thunderStone))
+        XCTAssertTrue(try store(used: 500_000_000).canBuy(.thunderStone))
     }
 
     // MARK: Rendered wiring
@@ -381,10 +381,10 @@ final class ShopBagTabsScenarioTests: XCTestCase {
         return 1
     }
 
-    func test_GivenJustUnderOneAndTwoBillionTokens_WhenTheEvolutionShopRowsAreRendered_ThenThunderStonesBuyLabelIsGreyedOnlyWhenShort() async throws {
+    func test_GivenJustUnderHalfABillionAndTwoBillionTokens_WhenTheEvolutionShopRowsAreRendered_ThenThunderStonesBuyLabelIsGreyedOnlyWhenShort() async throws {
         var ink: [Bool: Double] = [:]   // short? -> darkest Buy-label ink on Thunder Stone's row
         for short in [true, false] {
-            let s = try store(used: short ? 999_999_999 : 2 * billion)
+            let s = try store(used: short ? 499_999_999 : 2 * billion)
             XCTAssertEqual(!s.canBuy(.thunderStone), short)
             let (host, window) = mount(VStack(spacing: 0) { ShopEvolutionList(store: s) }, height: 1600)
             defer { window.close() }
@@ -392,6 +392,6 @@ final class ShopBagTabsScenarioTests: XCTestCase {
             ink[short] = try buyInk(host, row: "Thunder Stone")
         }
         let (grey, dark) = (try XCTUnwrap(ink[true]), try XCTUnwrap(ink[false]))
-        XCTAssertGreaterThan(grey, dark + 0.2, "1B: Buy greyed (ink \(grey)); 2B: Buy dark (ink \(dark))")
+        XCTAssertGreaterThan(grey, dark + 0.2, "under 500M: Buy greyed (ink \(grey)); 2B: Buy dark (ink \(dark))")
     }
 }

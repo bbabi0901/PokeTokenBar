@@ -30,7 +30,7 @@ final class EvolutionStoneSectionScenarioTests: XCTestCase {
         let oldGroup = EvolutionItem.allCases.filter { $0.role == .use && $0 != .peatBlock }
         let use = oldGroup.filter { !tenStones.contains($0) }
         XCTAssertEqual(sections[1].items, use)
-        XCTAssertEqual(use.count, 13)
+        XCTAssertEqual(use.count, 16)
         XCTAssertTrue(Set(sections[0].items).isDisjoint(with: sections[1].items))
         XCTAssertEqual(Set(sections[0].items + sections[1].items), Set(oldGroup),
                        "together they are the old single group")

@@ -25,7 +25,7 @@ import XCTest
 //                                                       // else genderStats if gender/stats; else timeOfDay
 //       func conditionText(_ language: AppLanguage) -> String   // the revealed condition, every language non-empty
 //     enum HiddenEvolutions { static let table: [Int: [HiddenEvolution]]; static func edges(from: Int) -> [HiddenEvolution] }
-//       // species 1...1025 plain forms only; the D42 species and the D24 next-piece species have NO entries; plain level / item rows are not repeated here
+//       // species 1...1025 plain forms only; the D42 / D24 species got their rows in #159 (D67); plain level / item rows are not repeated here
 //   Core/CompanionModel.swift
 //     MonState.friendship: Int            // save key "friendship"; absent / non-number -> 0; sanitized into 0...10 by SaveTransfer.sanitized
 //     CompanionState.friendshipDate: String?   // save key "friendshipDate": the todayDate on which the day's friendship was granted (nil = never)
@@ -508,12 +508,12 @@ final class HiddenEvolutionScenarioTests: XCTestCase {
         XCTAssertEqual(rep(tyrunt), 696)
     }
 
-    func test_Given_Pawmo99AndInkay_When_EachReachesLv100AndTokensKeepComing_Then_NeitherEvolvesD42() async throws {
+    func test_Given_Pawmo99AndInkay_When_EachReachesLv100AndTokensKeepComing_Then_NeitherEvolvesWithoutItsD67Condition() async throws {
         let pawmo = try await repLevelUp(path: [921, 922], level: 99)
         XCTAssertEqual(rep(pawmo), 922)
         push(pawmo, 50_000_000_000)
         await quiet()
-        XCTAssertEqual(rep(pawmo), 922, "Lv.100 and still no steps-walked evolution")
+        XCTAssertEqual(rep(pawmo), 922, "Lv.100 with too few counted segments")
         let inkay = try await repLevelUp(path: [686], level: 99)
         XCTAssertEqual(rep(inkay), 686)
         push(inkay, 50_000_000_000)
@@ -708,13 +708,6 @@ final class HiddenEvolutionScenarioTests: XCTestCase {
         XCTAssertEqual(edge(236, 237)?.category, .genderStats)
     }
 
-    func test_Given_TheHiddenTable_When_LookingUpD42AndD24NextPieceSpecies_Then_NoEdgesAndNoTargets() {
-        let excluded = [922, 946, 953, 963, 999, 808, 686, 705]   // #70 took 625, 234, 57, 217 in
-        for from in excluded { XCTAssertTrue(HiddenEvolutions.edges(from: from).isEmpty, "\(from)") }
-        let targets = Set(HiddenEvolutions.table.values.flatMap { $0.map(\.to) })
-        for to in [923, 947, 954, 964, 1000, 809, 687, 706] { XCTAssertFalse(targets.contains(to), "\(to)") }
-    }
-
     func test_Given_TheHiddenTable_When_ScanningEveryRow_Then_IdsInRangeAndEveryRowHasAConditionAndLevelsAreSane() {
         XCTAssertFalse(HiddenEvolutions.table.isEmpty)
         for (from, edges) in HiddenEvolutions.table {
@@ -724,7 +717,7 @@ final class HiddenEvolutionScenarioTests: XCTestCase {
                 XCTAssertTrue((1...1025).contains(e.to), "\(from)->\(e.to)")
                 XCTAssertTrue((2...100).contains(e.minLevel ?? 2), "\(from)->\(e.to) level")
                 let hasCondition = e.friendship || e.timeOfDay != nil || e.move != nil || e.partySpecies != nil || e.partyType != nil
-                    || e.gender != nil || e.stats != nil || e.shed || e.releasedCount != nil || e.usageSegments != nil || e.heavySegments != nil || e.peatBlock
+                    || e.gender != nil || e.stats != nil || e.shed || e.releasedCount != nil || e.usageSegments != nil || e.heavySegments != nil || e.peatBlock || e.leadTokens != nil
                 XCTAssertTrue(hasCondition, "\(from)->\(e.to) would be a plain level evolution, which lives in SpeciesGrowth")
             }
         }

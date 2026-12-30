@@ -17,7 +17,7 @@ import XCTest
 // Interface these tests assume (new; see report). Everything from #61 / #65 / #68 / #84 / #86 / #88 stays as it is.
 //   Core/EvolutionItems.swift
 //     EvolutionItemRole gains `case heldTrade`: held through a trade, evolves the individual that receives it, then disappears. Never consumed otherwise.
-//     EvolutionItem gains 14 cases (the 12 below plus sachet "sachet" and whippedDream "whipped-dream") (rawValue = PokeAPI item name = spriteName), role .heldTrade, basePrice 1_000_000_000 (D56 held items):
+//     EvolutionItem gains 14 cases (the 12 below plus sachet "sachet" and whippedDream "whipped-dream") (rawValue = PokeAPI item name = spriteName), role .heldTrade, basePrice 500_000_000 (D67 evolution items):
 //       kingsRock "kings-rock", metalCoat "metal-coat", protector "protector", dragonScale "dragon-scale", electirizer "electirizer",
 //       magmarizer "magmarizer", upGrade "up-grade", dubiousDisc "dubious-disc", prismScale "prism-scale", reaperCloth "reaper-cloth",
 //       deepSeaTooth "deep-sea-tooth", deepSeaScale "deep-sea-scale"      // displayName en: King's Rock, Metal Coat, Protector, Dragon Scale,
@@ -472,7 +472,7 @@ final class TradeReceiveScenarioTests: XCTestCase {
         XCTAssertEqual(EvolutionItem.metalCoat.displayName(.ko), "금속코트")
         for item in tradeItems {
             XCTAssertEqual(item.role, .heldTrade, "\(item)")
-            XCTAssertEqual(item.basePrice, 1 * billion, "\(item)")
+            XCTAssertEqual(item.basePrice, 500_000_000, "\(item)")
             XCTAssertEqual(item.spriteName, item.rawValue)
             for language in AppLanguage.allCases { XCTAssertFalse(item.displayName(language).isEmpty, "\(item) \(language)") }
         }
