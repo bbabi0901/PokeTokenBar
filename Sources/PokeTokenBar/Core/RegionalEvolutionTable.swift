@@ -16,8 +16,8 @@ import Foundation
 //   - level-up with min_happiness (160) / min_level + time_of_day / known_move                              -> .hidden (friendship,
 //       night, move: the level of the move is the latest main-series level-up learn level, Barb Barrage Lv.28, Mimic Lv.32 as plain)
 //   - trade (Graveler-Alola -> Golem-Alola)                                                                 -> tradeTable
-// Left out: use-move / strong-style-move twins of Barb Barrage, the use-item twin of Sneasler's held Razor Claw, Hisuian
-// Sliggoo -> Goodra (overworld rain, D42), and every row whose three form fields are cosmetic (Vivillon, Alcremie, Gourgeist, ...).
+// Left out: use-move / strong-style-move twins of Barb Barrage, the use-item twin of Sneasler's held Razor Claw, and every row whose three form fields are cosmetic (Vivillon, Alcremie, Gourgeist, ...).
+// Hisuian Sliggoo -> Goodra is written by hand with the plain row's app condition (D67).
 // The three D24 rows are written by hand: their PokéAPI triggers are battle events (three critical hits, taking damage,
 // recoil damage), so the app counts usage instead (#84, D24 / D43 / D46). Rows of one species are ordered by evolved species number.
 
@@ -60,6 +60,7 @@ extension RegionalEvolutions {
         570: [RegionalEvolution(to: 571, rule: .level(30), requiredForm: hisui, evolvedForm: hisui)],
         627: [RegionalEvolution(to: 628, rule: .level(54), evolvedForm: hisui, region: hisui)],
         704: [RegionalEvolution(to: 705, rule: .level(40), evolvedForm: hisui, region: hisui)],
+        705: [RegionalEvolution(to: 706, rule: .hidden(HiddenEvolution(to: 706, minLevel: 50, partyType: .water)), requiredForm: hisui, evolvedForm: hisui)],
         712: [RegionalEvolution(to: 713, rule: .level(37), evolvedForm: hisui, region: hisui)],
         723: [RegionalEvolution(to: 724, rule: .level(36), evolvedForm: hisui, region: hisui)],
     ]

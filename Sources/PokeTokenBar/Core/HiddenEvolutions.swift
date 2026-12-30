@@ -54,6 +54,8 @@ struct HiddenEvolution: Equatable, Sendable {
     var fullWeeks: Int? = nil
     /// Other individuals released while this one is in the party (Basculegion).
     var partyReleases: Int? = nil
+    /// Tokens used while the individual was the representative (Gimmighoul, D67).
+    var leadTokens: Int? = nil
 
     static let friendshipNeeded = 6
     static let friendshipMax = 10
@@ -61,7 +63,8 @@ struct HiddenEvolution: Equatable, Sendable {
     /// Which hint hides this row.
     var category: HiddenEvolutionCategory {
         if releasedCount != nil || usageSegments != nil || heavySegments != nil || peatBlock
-            || fullSegments != nil || fullWeeks != nil || partyReleases != nil { return .special }
+            || fullSegments != nil || fullWeeks != nil || partyReleases != nil
+            || leadTokens != nil { return .special }
         if friendship { return .friendship }
         if move != nil { return .move }
         if partySpecies != nil || partyType != nil || shed { return .party }
@@ -102,6 +105,7 @@ struct HiddenEvolution: Equatable, Sendable {
         if let fullSegments { parts.append(l.condFullSegments(fullSegments)) }
         if let fullWeeks { parts.append(l.condFullWeeks(fullWeeks)) }
         if let partyReleases { parts.append(l.condPartyReleases(partyReleases)) }
+        if let leadTokens { parts.append(l.condLeadTokens(TokenFormatter.compact(leadTokens))) }
         return parts.joined(separator: " · ")
     }
 }

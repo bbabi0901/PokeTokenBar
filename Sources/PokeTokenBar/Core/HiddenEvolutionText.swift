@@ -34,12 +34,14 @@ extension L {
     func condFullSegments(_ n: Int) -> String { t("대표로 5시간 한도 100%에 닿은 구간 \(n)개", "\(n) five-hour segments that hit 100% of the limit as the representative", "代表で5時間の上限の100%に達した区間が\(n)個", "\(n) tramos de 5 horas que llegaron al 100 % del límite como representante", "\(n) tranches de 5 h ayant atteint 100 % de la limite comme représentant", "\(n) intervalos de 5 horas que atingiram 100% do limite como representante", "\(n) Fünf-Stunden-Abschnitte mit 100 % des Limits als Repräsentant", "\(n) пятичасовых отрезков со 100% лимита в роли главного") }
     func condFullWeeks(_ n: Int) -> String { t("대표로 주간 한도 100%에 \(n)번 도달", "Reach 100% of the weekly limit \(n)x as the representative", "代表で週間上限の100%に\(n)回到達", "Llegar \(n)× al 100 % del límite semanal como representante", "Atteindre \(n)× 100 % de la limite hebdomadaire comme représentant", "Atingir \(n)× 100% do limite semanal como representante", "\(n)× 100 % des Wochenlimits als Repräsentant erreichen", "Достичь 100% недельного лимита \(n)× в роли главного") }
     func condPartyReleases(_ n: Int) -> String { t("파티에 있는 동안 다른 포켓몬 \(n)마리 내보내기", "Release \(n) other Pokémon while in the party", "手持ちにいる間に他のポケモンを\(n)匹逃がす", "Liberar \(n) Pokémon más mientras está en el equipo", "Relâcher \(n) autres Pokémon pendant qu’il est dans l’équipe", "Soltar \(n) outros Pokémon enquanto estiver na equipe", "\(n) andere Pokémon freilassen, solange es im Team ist", "Отпустить \(n) других покемонов, пока он в команде") }
+    func condLeadTokens(_ n: String) -> String { t("대표로 토큰 \(n) 사용", "\(n) tokens as representative", "代表でトークンを\(n)使う", "\(n) tokens usados como representante", "\(n) tokens utilisés comme représentant", "\(n) tokens usados como representante", "\(n) Tokens als Repräsentant verbraucht", "Потратить \(n) токенов в роли главного") }
     var condPeatBlock: String { t("보름달 밤에 피트블록", "Peat Block on a full-moon night", "満月の夜にピートブロック", "Bloque de Turba en una noche de luna llena", "Bloc de Tourbe une nuit de pleine lune", "Peat Block em uma noite de lua cheia", "Torfblock in einer Vollmondnacht", "Peat Block в полнолуние ночью") }
 
-    /// The only species a condition names (Mantyke: Remoraid); anything else would read as its number.
+    /// The species a condition names (Mantyke: Remoraid, Finizen: another Finizen); anything else would read as its number.
     func speciesLabel(_ id: Int) -> String {
         switch id {
         case 223: return t("총어", "Remoraid", "テッポウオ", "Remoraid", "Rémoraid", "Remoraid", "Remoraid", "Remoraid")
+        case 963: return t("맨돌핀", "Finizen", "ナミイルカ", "Finizen", "Dofin", "Finizen", "Normifin", "Finizen")
         default: return "#\(id)"
         }
     }

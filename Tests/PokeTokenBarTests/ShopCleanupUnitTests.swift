@@ -23,11 +23,8 @@ final class ShopCleanupUnitTests: XCTestCase {
                                defaults: defaults), url)
     }
 
-    func testExtraBoxPriceTableClampsOutOfRangeCounts() {
-        XCTAssertEqual(ExtraBox.price(forPurchased: -1), 1_000_000_000, "a negative count reads as the first box")
-        XCTAssertEqual(ExtraBox.price(forPurchased: 4), 4_000_000_000)
-        XCTAssertEqual(ExtraBox.price(forPurchased: 5), 5_000_000_000)
-        XCTAssertEqual(ExtraBox.price(forPurchased: 40), 5_000_000_000, "beyond the table stays at the cap price")
+    func testExtraBoxPriceIsFlatForAnyCount() {
+        for bought in [-1, 0, 9, 40] { XCTAssertEqual(ExtraBox.price(forPurchased: bought), 1_000_000_000, "\(bought)") }
     }
 
     func testZeroCountsOfRemovedItemsAreDroppedWithoutARefundOrABackup() throws {

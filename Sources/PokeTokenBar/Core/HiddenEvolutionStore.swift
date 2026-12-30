@@ -165,7 +165,8 @@ extension CompanionStore {
         let form = { (to: Int) in RegionalEvolutions.regionalForm(speciesID: to, form: mon.form) }
         var rows = rules.levels.map { EvolutionRow(speciesID: $0.to, condition: .level($0.minLevel), form: form($0.to)) }
         rows += rules.items.map {
-            EvolutionRow(speciesID: $0.to, condition: .item($0.item, inBag: itemCount($0.item) >= 1), form: form($0.to))
+            EvolutionRow(speciesID: $0.to, condition: .item($0.item, inBag: itemCount($0.item) >= 1),
+                         form: $0.evolvedForm ?? form($0.to))
         }
         rows += rules.trades.map { EvolutionRow(speciesID: $0, condition: .trade, form: form($0)) }
         var seenHidden = Set<Int>()

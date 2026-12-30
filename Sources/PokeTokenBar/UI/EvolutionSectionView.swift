@@ -80,7 +80,10 @@ struct EvolutionSectionView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
         case .revealed(let edge):
-            let progress = store.evolutionProgress(of: instanceID, toward: row.speciesID).map { " (\($0.current)/\($0.goal))" } ?? ""
+            let progress = store.evolutionProgress(of: instanceID, toward: row.speciesID).map {
+                edge.leadTokens == nil ? " (\($0.current)/\($0.goal))"
+                    : " (\(TokenFormatter.compact($0.current))/\(TokenFormatter.compact($0.goal)))"
+            } ?? ""
             Text(edge.conditionText(language) + progress).font(.caption).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }

@@ -209,6 +209,7 @@ enum SaveTransfer {
             active.fullSegments = clampToken(active.fullSegments)   // counted by +1 on a token update
             active.fullWeeks = clampToken(active.fullWeeks)
             active.partyReleases = clampToken(active.partyReleases)   // release() adds 1 to every party individual
+            active.leadTokens = clampToken(active.leadTokens)   // adds each token update's delta
             if active.megaEntry == nil { active.mega = nil }   // unknown or mismatched (#86): the plain look
             if active.gmaxEntry != nil { active.gmaxFed = true }   // D66 conversion: a Gigantamax individual was fed
             if active.gmaxEntry == nil || active.mega != nil { active.gmax = nil }   // likewise (#88); mega wins over gmax

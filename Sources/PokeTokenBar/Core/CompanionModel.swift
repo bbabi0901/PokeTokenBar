@@ -189,14 +189,8 @@ enum ShinyCharm {
 /// 추가 박스 밸런스 상수(D27·D32). 첫 박스(30칸)는 무료라 `maxBoxes` 는 그것까지 센 총 개수다.
 enum ExtraBox {
     static let maxBoxes = 10
-    /// 가격표(순서대로 10/12.5/20/30/40억, 이후 50억 고정, D56).
-    private static let prices = [1_000_000_000, 1_250_000_000, 2_000_000_000, 3_000_000_000, 4_000_000_000]
-    private static let capPrice = 5_000_000_000
-    /// 지금까지 산 추가 박스 수(`forPurchased`)에 따른 다음 박스의 기본가.
-    static func price(forPurchased purchased: Int) -> Int {
-        let index = max(0, purchased)
-        return index < prices.count ? prices[index] : capPrice
-    }
+    /// Every extra box costs the same, the first and the ninth alike (D67).
+    static func price(forPurchased _: Int) -> Int { 1_000_000_000 }
 }
 
 /// 새 알(리롤) 밸런스 상수 — 상점 구매 시 현재 포켓몬을 폐기하고 새 알로 되돌린다.
@@ -430,6 +424,8 @@ struct MonState: Codable, Sendable {
     var fullWeekKey: String?
     /// Other individuals released while this one was in the party (Basculegion).
     var partyReleases = 0
+    /// Tokens used while this individual was the representative (Gimmighoul, D67).
+    var leadTokens = 0
     /// The Mega / Primal form the individual is in (`MegaEntry.value`), nil = its usual look (#86). Absent in old saves;
     /// an unknown value or one that does not fit its species / look / gender reads as nil (`megaEntry`).
     var mega: String?
@@ -516,6 +512,7 @@ struct MonState: Codable, Sendable {
         fullWeeks = c.lenient(Int.self, forKey: .fullWeeks, default: 0)
         fullWeekKey = c.lenientOptional(String.self, forKey: .fullWeekKey)
         partyReleases = c.lenient(Int.self, forKey: .partyReleases, default: 0)
+        leadTokens = c.lenient(Int.self, forKey: .leadTokens, default: 0)   // clamped by SaveTransfer.sanitized
         mega = c.lenientOptional(String.self, forKey: .mega)
         gmax = c.lenientOptional(String.self, forKey: .gmax)
         megaStone = c.lenientOptional(String.self, forKey: .megaStone)
