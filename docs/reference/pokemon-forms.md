@@ -8,8 +8,9 @@ read_when:
 # Pokémon forms
 
 Species from generations 1 to 5 with alternate forms are collectible when the
-PokeAPI sprites repository has an animated Black/White GIF for every form. The
-catalog lives in `PokemonForm.catalog`, default form first:
+PokeAPI sprites repository has an animated Black/White GIF for every form.
+Regional forms and the later species below use the images of their own PokéAPI
+variety. The catalog lives in `PokemonForm.catalog`, default form first:
 
 | Species | Forms |
 | --- | --- |
@@ -23,7 +24,7 @@ catalog lives in `PokemonForm.catalog`, default form first:
 | Giratina #487 | altered, origin |
 | Shaymin #492 | land, sky |
 | Arceus #493 | the 18 types |
-| Basculin #550 | red-striped, blue-striped |
+| Basculin #550 | red-striped, blue-striped, white-striped |
 | Darmanitan #555 | standard, zen |
 | Deerling #585, Sawsbuck #586 | spring, summer, autumn, winter |
 | Tornadus #641, Thundurus #642, Landorus #645 | incarnate, therian |
@@ -31,11 +32,24 @@ catalog lives in `PokemonForm.catalog`, default form first:
 | Keldeo #647 | ordinary, resolute |
 | Meloetta #648 | aria, pirouette |
 | Genesect #649 | normal, douse, shock, burn, chill |
+| Lycanroc #745 | midday, midnight, dusk (set by the hour it evolves) |
+| Magearna #801 | normal, original |
+| Toxtricity #849 | amped, low-key |
+| Urshifu #892 | single-strike, rapid-strike (set by the scroll) |
+| Basculegion #902 | male, female (set by gender when it evolves) |
+| Tatsugiri #978 | curly, droopy, stretchy |
+| Dudunsparce #982 | two-segment, three-segment (1% when it evolves) |
+
+Regional forms (Alola, Galar, Hisui, Paldea) are listed per species in
+`PokemonForm.regionalCatalog` (`Core/RegionalForms.swift`). A species that has
+one hatches in it 20% of the time, split evenly when it has several. Mega and
+Gigantamax looks are states of an individual, not collectible forms: see
+`Core/MegaEvolutions.swift` and `Core/Gigantamax.swift`.
 
 Left out on purpose: spiky-eared Pichu and Arceus `unknown` (no animated GIF),
 gender differences such as female Frillish (not forms), Mothim's cloaks (same
-sprite), and forms that only have static sprites (regional forms, Mega and
-Gigantamax, cap Pikachu, white-striped Basculin, Origin Dialga and Palkia).
+sprite), Alcremie's looks (it evolves into the default one), cap Pikachu, and
+Origin Dialga and Palkia.
 
 ## Drawing a form
 

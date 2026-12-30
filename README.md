@@ -21,7 +21,7 @@
 >
 > **Build and install** (no release downloads, no Homebrew): `./scripts/build-app.sh` installs `/Applications/PokeTokenBarV2.app`. It can run next to the original. On the first launch it copies the original's save and settings and leaves them unchanged.
 >
-> Screenshots and animations below were made with the original app.
+> The party and evolution images below show V2. Most other screenshots and animations were made with the original app.
 
 PokeTokenBarV2 turns the AI coding tokens you're already burning — Claude Code, Codex, Gemini CLI, Antigravity, OpenCode, Hermes Agent, Cursor, Grok CLI, Copilot CLI, Kiro CLI, Pi Agent, omp, omo, Aside, Kimi Code & Devin CLI — into a growing **Pokémon party** in your macOS menu bar. Spend tokens, hatch an egg, evolve it through its real evolution line, and fill your Pokédex. Underneath, it's a precise usage tracker — today's spend, cost, and official 5-hour / weekly limits, read straight from your local logs.
 
@@ -41,13 +41,39 @@ PokeTokenBarV2 turns the AI coding tokens you're already burning — Claude Code
 
 1. 🥚 **Code as usual.** The tokens you burn in your coding tools incubate an egg and raise your representative Pokémon — nothing extra to run.
 2. 🐣 **Hatch.** Eggs hatch into Pokémon with real evolution lines from [PokéAPI](https://pokeapi.co/). Each has its own nature, and once in a rare while one is **✨ Shiny**.
-3. ⚡ **Evolve.** It grows by level along its evolution tree. Some species need an item, a hidden condition or a trade.
-4. 👥 **Keep them.** Your Pokémon stay with you: six in the party, the rest in boxes, every species recorded in the **Pokédex**.
-5. 🛒 **Spend at the Shop.** Used tokens are your currency: eggs, boxes, evolution items, the Exp. Share and the Shiny Charm.
+3. ⚡ **Evolve.** It grows by level along its evolution tree. Some species need an evolution item, a hidden condition or a trade.
+4. 👥 **Keep them.** Your Pokémon stay with you: six in the party, the rest in boxes of 30 (up to 10 boxes), every species recorded in the **Pokédex**.
+5. 🛒 **Spend at the Shop.** Used tokens are your currency. See the [prices](#shop-prices).
+
+## Shop prices
+
+| Item | Used tokens |
+| --- | --- |
+| Egg | 500M |
+| Evolution item | 500M |
+| Extra box (30 slots) | 1B |
+| Mega Stone | 1.25B |
+| Max Soup | 1.25B |
+| Exp. Share | 1.5B |
+| Shiny Charm | 5B |
 
 ## Tour
 
 <table>
+<tr>
+<td width="45%" align="center"><img src="assets/screenshot-v2-party.png" width="300" alt="Home with the representative and five party Pokémon"><br><small>V2 UI rendered locally with sample Pokémon.</small></td>
+<td width="55%" valign="middle">
+<h3>A party of six</h3>
+Your representative leads the party and lives in the menu bar. The Exp. Share gives the other party Pokémon half of the experience. Boxes hold everyone else, and you can release Pokémon you no longer want.
+</td>
+</tr>
+<tr>
+<td width="45%" align="center"><img src="assets/screenshot-v2-evolution.png" width="300" alt="Evolution conditions for Rockruff, Kubfu and Finizen"><br><small>V2 UI rendered locally with sample Pokémon.</small></td>
+<td width="55%" valign="middle">
+<h3>Every evolution has a way</h3>
+The evolution section shows what a Pokémon needs. Rockruff becomes a different Lycanroc by day, at dusk and at night. Kubfu takes one of two scrolls. Some conditions stay hidden behind a hint until you meet them, such as who is in the party or how long a Pokémon has been your representative.
+</td>
+</tr>
 <tr>
 <td width="45%" align="center"><img src="assets/floating-pet.gif" width="340" alt="Floating desktop pet with a hover callout and right-click menu"></td>
 <td width="55%" valign="middle">
@@ -81,7 +107,7 @@ Shiny hatches keep their distinct colors through every evolution — menu bar, h
 <td width="45%" align="center"><img src="assets/screenshot-pokemon-forms.png" width="300" alt="Rotom form picker and form-specific individuals"><br><small>Production UI rendered locally with sample Pokémon.</small></td>
 <td width="55%" valign="middle">
 <h3>Collect more than one look</h3>
-Collect Rotom appliances, Shaymin's Land and Sky Formes, Deerling seasons, Unown letters, and other supported Gen 1–5 forms. The Pokédex shows your form count and the individuals in each form. Make an individual in the party your representative to show its form in the menu bar and on the desktop. An East Sea Shellos keeps its appearance when it becomes Gastrodon, and forms stay in saves and exports. Apart from regional forms, types, stats and abilities use the default form’s data.
+Collect Rotom appliances, Shaymin's Land and Sky Formes, Deerling seasons, Unown letters and other forms, plus Alolan, Galarian, Hisuian and Paldean Pokémon. A species with a regional form hatches in it 20% of the time. Lycanroc, Dudunsparce, Urshifu and Basculegion get their look when they evolve. The Pokédex shows your form count and the individuals in each form. Make an individual in the party your representative to show its form in the menu bar and on the desktop. Forms stay in saves and exports. Apart from regional forms, types, stats and abilities use the default form’s data.
 </td>
 </tr>
 <tr>
@@ -144,6 +170,11 @@ Reset countdowns include the clock time, and the colored percentage stays aligne
 
 ## Also in the box
 
+- **Held items** — click the item icon on a Pokémon to give, swap or take back what it holds. A Pokémon holds one item at a time.
+- **Mega Evolution** — a Pokémon holding its Mega Stone can Mega Evolve and change back for free, as often as you like. Rayquaza needs no stone.
+- **Gigantamax** — feed Max Soup to a Pokémon once, then switch its Gigantamax look on and off for free.
+- **Trading** — swap one boxed Pokémon or egg with someone on a nearby Mac that also runs V2. Both sides confirm. Pokémon that evolve by trading evolve on arrival, and each one remembers its Original Trainer.
+- **Pokérus** — your representative can catch it on days you use tokens, and it can spread to neighbors in the party. An infected Pokémon gains double experience for 1 to 4 days.
 - **Growth progress** — A hatch from a line whose final form you already have grows <b>2× faster</b>. Hover the hatch or growth bar on Home to see used tokens, the target, and progress as a percentage.
 - **Menu-bar shortcuts** — right-click or Control-click for today's summary, Refresh, Pokédex, Settings, floating-pet visibility, and Quit.
 - **Low Power Mode** — menu-bar animation continues at Power saver quality.
@@ -160,7 +191,7 @@ Reset countdowns include the clock time, and the colored percentage stays aligne
 - **Usage recap** — a Pokédex-style recap of any week, month, or year (total, meters, comparison, best day, best streak). Hover a meter for its date and full token count, and jump back to This week / This month / This year in one click. History is kept locally for this year and the last.
 
 - **Local save backups** — automatic snapshots and corruption recovery, with a restore screen in Settings. Backup history starts collapsed; expand it to browse snapshots. **Create snapshot** stays available outside the list.
-- **Pokémon forms** — collect Gen 1–5 alternate forms, and inspect form-specific individuals. An individual's form follows evolution and stays in saves and exports; existing Unown letter saves remain readable. See the [form catalog](docs/reference/pokemon-forms.md).
+- **Pokémon forms** — collect alternate and regional forms, and inspect form-specific individuals. An individual's form follows evolution and stays in saves and exports; existing Unown letter saves remain readable. See the [form catalog](docs/reference/pokemon-forms.md).
 - **Quota pace** — gauge markers show the elapsed share of a limit window; six color tiers indicate usage pace, and menu-bar limit percentages use the same colors.
 
 <img src="assets/screenshot-usage-recap.png" width="360" alt="Usage recap for a selected period">
@@ -284,6 +315,7 @@ If a provider's logs live **outside** those built-in paths, add the folder in **
 
 - **On-device first.** Token usage is read directly from local Claude Code, Codex, Gemini CLI, Antigravity, OpenCode, Hermes Agent, Cursor, Grok CLI, Copilot CLI, Kiro CLI, Pi Agent, omp, omo, Aside, Kimi Code, and Devin CLI data. The app never uploads usage or runs model turns. To split Claude usage between accounts, each config folder's `history.jsonl` is read for session ids and prompt times only; the prompt text is ignored and nothing leaves the Mac.
 - **Outbound requests.** The app is not fully offline. It talks to fourteen hosts: `pokeapi.co` and `graphql.pokeapi.co` (species/evolution), `raw.githubusercontent.com` (sprites), `api.anthropic.com` (Claude official limits), `claude.ai` (Claude official limits when you save an optional claude.ai session key in Settings — the key only, no prompts or project paths), `cursor.com` (Cursor usage summary when you are signed into Cursor locally — session credential only, no prompts or project paths), `api2.cursor.sh` (Cursor official monthly included usage — Bearer JWT only, same credential class as the IDE login), `opencode.ai` (OpenCode Go official limits when an OpenCode Go key is connected locally — the API key only), `cli-chat-proxy.grok.com` (Grok official credit allowance when you are signed into Grok CLI — its access token only), `cloudcode-pa.googleapis.com` and `daily-cloudcode-pa.googleapis.com` (Antigravity official limits) plus `oauth2.googleapis.com` (their token refresh), and `status.claude.com` and `status.openai.com` (incident banner — off switch in Settings). **None of them carry your usage logs, prompts, or project paths** — only the request itself (Cursor sends your session cookie to fetch your own usage rows, same as the web dashboard).
+- **Nearby trading.** While the trade screen is open, the app looks for other Macs on your local network and shows them your trainer name (your Mac's name unless you change it in Settings). A trade sends the Pokémon you offer and its Original Trainer. macOS asks for local network access first.
 - **Keychain (optional).** The Claude OAuth credential is read **only when you press a refresh button** (Settings, or the limits row in the popover). Automatic polling never touches the Keychain, so it never raises a password prompt; when `~/.claude/.credentials.json` is present, each poll re-reads it, so an in-place `/login` to another account is picked up without pressing refresh. The token is held in memory only — the app creates no Keychain item of its own. If there is no credentials file, limits stay on the cached token until it expires or you refresh. Turn it off in Settings — the limits section simply hides. With several Claude accounts, a refresh also reads each other config folder's own item, once per folder, and a declined prompt stops the remaining ones.
 - **Pokémon data and assets** are fetched at runtime from PokéAPI and cached only under `~/Library/Application Support/PokeTokenBarV2/`. Generated individual values (such as IVs, gender and ability) are stored in the local companion save so they remain stable. The app binary and its release artifacts contain no Pokémon assets.
 
